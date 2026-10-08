@@ -12,6 +12,10 @@ dependencies:
   camera: 0.11.0+2
   cupertino_icons: 1.0.8
 
+dependency_overrides:
+  # Keep the AndroidX Camera artifacts compatible with Flutter 3.24's D8.
+  camera_android_camerax: 0.6.10+1
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
