@@ -14,3 +14,10 @@ usage = "\t<key>NSCameraUsageDescription</key>\n\t<string>La cámara se usa para
 if "NSCameraUsageDescription" not in plist:
     plist = plist.replace("<dict>", "<dict>\n" + usage, 1)
 ios_plist.write_text(plist, encoding="utf-8")
+
+# camera_android_camerax currently resolves Kotlin 1.9 metadata dependencies;
+# Flutter 3.24's generated template defaults to Kotlin 1.7.10.
+gradle_settings = Path(".ci_scaffold/android/settings.gradle")
+settings = gradle_settings.read_text(encoding="utf-8")
+settings = settings.replace('version "1.7.10"', 'version "1.9.24"')
+gradle_settings.write_text(settings, encoding="utf-8")
