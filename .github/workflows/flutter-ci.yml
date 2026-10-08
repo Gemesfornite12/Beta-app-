@@ -1,0 +1,69 @@
+name: Flutter CI and test APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.24.0
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out private prototype
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      # Generate canonical platform boilerplate into a temporary project, then
+      # copy only Android/iOS files so lib/, test/, and pubspec.yaml stay intact.
+      - name: Generate Android and iOS scaffolds
+        run: |
+          flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          python3 tool/prepare_platforms.py
+          cp -R .ci_scaffold/android ./android
+          cp -R .ci_scaffold/ios ./ios
+          rm -rf .ci_scaffold
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build debug APK
+        run: flutter build apk --debug
+
+      - name: Build debug App Bundle
+        run: flutter build appbundle --debug
+
+      - name: Upload private test APK and App Bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnistudio-flutter-prototype-test-builds
+          path: |
+            build/app/outputs/flutter-apk/app-debug.apk
+            build/app/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 7

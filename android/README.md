@@ -1,0 +1,1 @@
+Android platform scaffold for the Flutter prototype. CI hydrates this directory with the canonical Flutter 3.24.0 Android Gradle/runner files before building; camera permission is declared in the manifest.

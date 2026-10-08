@@ -1,0 +1,1 @@
+iOS platform scaffold for the Flutter prototype. CI hydrates this directory with the canonical Flutter 3.24.0 Xcode/runner files before building; camera usage text is set in Runner/Info.plist.
