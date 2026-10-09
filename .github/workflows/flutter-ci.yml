@@ -92,7 +92,7 @@ jobs:
 
       - name: Generate canonical iOS scaffold
         run: |
-          flutter create --platforms=ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
           python3 tool/prepare_platforms.py
           rm -rf ios
           cp -R .ci_scaffold/ios ./ios
