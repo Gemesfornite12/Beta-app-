@@ -59,7 +59,8 @@ ios_plist.write_text(plist, encoding="utf-8")
 # CocoaPods' framework linkage static too, avoiding an invalid dynamic-to-static
 # dependency graph in the generated Runner target.
 ios_podfile = Path(".ci_scaffold/ios/Podfile")
-podfile = ios_podfile.read_text(encoding="utf-8")
-podfile = re.sub(r"(?m)^\s*use_frameworks!\s*$", "  use_frameworks! :linkage => :static", podfile)
-podfile = re.sub(r"(?m)^# platform :ios, '12\.0'$", "platform :ios, '12.0'", podfile)
-ios_podfile.write_text(podfile, encoding="utf-8")
+if ios_podfile.exists():
+    podfile = ios_podfile.read_text(encoding="utf-8")
+    podfile = re.sub(r"(?m)^\s*use_frameworks!\s*$", "  use_frameworks! :linkage => :static", podfile)
+    podfile = re.sub(r"(?m)^# platform :ios, '12\.0'$", "platform :ios, '12.0'", podfile)
+    ios_podfile.write_text(podfile, encoding="utf-8")
