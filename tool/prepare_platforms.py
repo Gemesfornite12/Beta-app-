@@ -1,6 +1,7 @@
 """Prepare canonical Flutter Android/iOS scaffolds for this private prototype."""
 from pathlib import Path
 import json
+import os
 import plistlib
 import re
 import shutil
@@ -31,6 +32,91 @@ def validate_android_config() -> None:
     ]
     if not matching_clients:
         raise RuntimeError("The provided Android Firebase config does not match the registered application ID")
+
+
+def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
+    """Override debug signing with the private CI test key when supplied."""
+    if not os.environ.get("FLUTTER_TEST_KEYSTORE_PATH"):
+        return text
+    if re.search(r"(?m)^\s*signingConfigs\s*\{", text):
+        raise RuntimeError("Unexpected generated signingConfigs block; refusing duplicate signing setup")
+    match = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", text)
+    if not match:
+        raise RuntimeError("Could not find Android buildTypes for test signing")
+    indent = match.group(1)
+    inner = indent + "    "
+    if kotlin_dsl:
+        block = (
+            f"{indent}signingConfigs {{\n"
+            f"{inner}getByName(\"debug\") {{\n"
+            f"{inner}    storeFile = file(System.getenv(\"FLUTTER_TEST_KEYSTORE_PATH\"))\n"
+            f"{inner}    storePassword = System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    keyAlias = System.getenv(\"FLUTTER_TEST_KEY_ALIAS\")\n"
+            f"{inner}    keyPassword = System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    storeType = \"PKCS12\"\n"
+            f"{inner}}}\n"
+            f"{indent}}}\n\n"
+        )
+    else:
+        block = (
+            f"{indent}signingConfigs {{\n"
+            f"{inner}debug {{\n"
+            f"{inner}    storeFile file(System.getenv(\"FLUTTER_TEST_KEYSTORE_PATH\"))\n"
+            f"{inner}    storePassword System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    keyAlias System.getenv(\"FLUTTER_TEST_KEY_ALIAS\")\n"
+            f"{inner}    keyPassword System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    storeType \"PKCS12\"\n"
+            f"{inner}}}\n"
+            f"{indent}}}\n\n"
+        )
+    return text[:match.start()] + block + text[match.start():]
+
+
+def ensure_ios_firebase_resource(project: str) -> str:
+    """Add GoogleService-Info.plist to Runner's Xcode resources phase."""
+    build_file_id = "A11CE0000000000000000001"
+    file_ref_id = "A11CE0000000000000000002"
+    if "GoogleService-Info.plist" in project:
+        if file_ref_id in project and build_file_id in project:
+            return project
+        if "GoogleService-Info.plist in Resources" in project:
+            return project
+        raise RuntimeError("GoogleService-Info.plist exists in the Xcode project but is not explicitly in Runner resources")
+
+    project = project.replace(
+        "/* Begin PBXBuildFile section */",
+        "/* Begin PBXBuildFile section */\n\t\t" + build_file_id + " /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = " + file_ref_id + " /* GoogleService-Info.plist */; };",
+        1,
+    )
+    project = project.replace(
+        "/* Begin PBXFileReference section */",
+        "/* Begin PBXFileReference section */\n\t\t" + file_ref_id + ' /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };',
+        1,
+    )
+    runner_group = re.compile(r"(/\* Runner \*/ = \{\s*isa = PBXGroup;\s*children = \()(.*?)(\);)", re.S)
+    project, group_count = runner_group.subn(
+        lambda m: m.group(1) + m.group(2) + "\n\t\t\t\t" + file_ref_id + " /* GoogleService-Info.plist */," + m.group(3),
+        project, count=1,
+    )
+    if group_count != 1:
+        raise RuntimeError("Could not add GoogleService-Info.plist to the Runner Xcode group")
+    resources_phase = re.compile(r"(/\* Resources \*/ = \{\s*isa = PBXResourcesBuildPhase;\s*buildActionMask = [^;]+;\s*files = \()(.*?)(\);)", re.S)
+    project, phase_count = resources_phase.subn(
+        lambda m: m.group(1) + m.group(2) + "\n\t\t\t\t" + build_file_id + " /* GoogleService-Info.plist in Resources */," + m.group(3),
+        project, count=1,
+    )
+    if phase_count != 1:
+        raise RuntimeError("Could not add GoogleService-Info.plist to Runner's resources build phase")
+    return project
+
+
+def ensure_modular_headers(podfile: str) -> str:
+    """Enable CocoaPods modular headers without enabling dynamic frameworks."""
+    podfile = re.sub(r"(?m)^[ \t]*use_modular_headers!.*(?:\n|$)", "", podfile)
+    platform_line = re.search(r"(?m)^platform :ios,.*$", podfile)
+    if platform_line:
+        return podfile[:platform_line.end()] + "\nuse_modular_headers!" + podfile[platform_line.end():]
+    return "use_modular_headers!\n" + podfile
 
 
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
@@ -74,12 +160,12 @@ for gradle_path in (
             count=1,
         )
         text = re.sub(
-            r'(?m)^(\s*namespace\s+["\']?)[^"\'\s]+(["\']?)',
-            rf'\g<1>{ANDROID_APPLICATION_ID}\2', text, count=1,
+            r'(?m)^(\s*namespace\s*(?:=\s*)?)["\']?[^"\'\s]+["\']?',
+            rf'\g<1>"{ANDROID_APPLICATION_ID}"', text, count=1,
         )
         text = re.sub(
-            r'(?m)^(\s*applicationId\s+["\']?)[^"\'\s]+(["\']?)',
-            rf'\g<1>{ANDROID_APPLICATION_ID}\2', text, count=1,
+            r'(?m)^(\s*applicationId\s*(?:=\s*)?)["\']?[^"\'\s]+["\']?',
+            rf'\g<1>"{ANDROID_APPLICATION_ID}"', text, count=1,
         )
         if "noCompress 'task'" not in text:
             text = text.replace("android {", "android {\n    androidResources { noCompress 'task' }", 1)
@@ -93,6 +179,7 @@ for gradle_path in (
             text = add_to_gradle_plugin_block(text, 'id("com.google.gms.google-services")')
         else:
             text = add_to_gradle_plugin_block(text, "id 'com.google.gms.google-services'")
+    text = add_stable_test_debug_signing(text, kotlin_dsl=gradle_path.suffix == ".kts")
     gradle_path.write_text(text, encoding="utf-8")
 
 # Declare the Google Services plugin only when the user's registered Android client config is present.
@@ -143,22 +230,19 @@ if IOS_CONFIG.exists():
     if not reversed_client_id:
         raise RuntimeError("The provided iOS Firebase config has no reversed OAuth client ID")
     shutil.copy2(IOS_CONFIG, ".ci_scaffold/ios/Runner/GoogleService-Info.plist")
-    if "<key>CFBundleURLTypes</key>" not in plist_text:
-        url_types = (
-            "\t<key>CFBundleURLTypes</key>\n"
-            "\t<array>\n\t\t<dict>\n"
-            "\t\t\t<key>CFBundleTypeRole</key>\n\t\t\t<string>Editor</string>\n"
-            "\t\t\t<key>CFBundleURLSchemes</key>\n\t\t\t<array>\n"
-            f"\t\t\t\t<string>{reversed_client_id}</string>\n"
-            "\t\t\t</array>\n\t\t</dict>\n\t</array>\n"
-        )
-        plist_text = plist_text.replace("<dict>", "<dict>\n" + url_types, 1)
+    plist_values = plistlib.loads(plist_text.encode("utf-8"))
+    url_types = plist_values.setdefault("CFBundleURLTypes", [])
+    if not any(reversed_client_id in entry.get("CFBundleURLSchemes", []) for entry in url_types):
+        url_types.append({"CFBundleTypeRole": "Editor", "CFBundleURLSchemes": [reversed_client_id]})
+    plist_text = plistlib.dumps(plist_values, fmt=plistlib.FMT_XML, sort_keys=False).decode("utf-8")
 ios_info.write_text(plist_text, encoding="utf-8")
 
 # Make the registered iOS identifier survive Flutter's default generated Runner project.
 pbxproj = Path(".ci_scaffold/ios/Runner.xcodeproj/project.pbxproj")
 if pbxproj.exists():
     project = pbxproj.read_text(encoding="utf-8")
+    if IOS_CONFIG.exists():
+        project = ensure_ios_firebase_resource(project)
     project, bundle_count = re.subn(
         r"(?m)(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*)([^;]+)(;)",
         lambda match: match.group(1)
@@ -224,4 +308,7 @@ else:
         podfile = podfile.replace("target 'Runner' do", "platform :ios, '13.0'\n\ntarget 'Runner' do", 1)
     elif "platform :ios, '13.0'" not in podfile:
         podfile = re.sub(r"(?m)^platform :ios,.*$", "platform :ios, '13.0'", podfile, count=1)
+podfile = ensure_modular_headers(podfile)
+if "use_frameworks!" in podfile:
+    raise RuntimeError("Static CocoaPods setup must not enable use_frameworks!")
 ios_podfile.write_text(podfile, encoding="utf-8")

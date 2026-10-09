@@ -33,6 +33,27 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Prepare stable Android test signing
+        if: github.event_name != 'pull_request'
+        env:
+          FLUTTER_TEST_KEYSTORE_BASE64: ${{ secrets.FLUTTER_TEST_KEYSTORE_BASE64 }}
+          FLUTTER_TEST_KEYSTORE_PASSWORD: ${{ secrets.FLUTTER_TEST_KEYSTORE_PASSWORD }}
+          FLUTTER_TEST_KEY_ALIAS: ${{ secrets.FLUTTER_TEST_KEY_ALIAS }}
+        run: |
+          if [ -z "$FLUTTER_TEST_KEYSTORE_BASE64" ] || [ -z "$FLUTTER_TEST_KEYSTORE_PASSWORD" ] || [ -z "$FLUTTER_TEST_KEY_ALIAS" ]; then
+            echo 'Stable Android test key unavailable; debug builds will use the runner key.'
+            exit 0
+          fi
+          key_path="$RUNNER_TEMP/omnistudio-flutter-test.p12"
+          printf '%s' "$FLUTTER_TEST_KEYSTORE_BASE64" | base64 --decode > "$key_path"
+          chmod 600 "$key_path"
+          keytool -list -v -keystore "$key_path" -storetype PKCS12 \
+            -storepass "$FLUTTER_TEST_KEYSTORE_PASSWORD" -alias "$FLUTTER_TEST_KEY_ALIAS" \
+            | grep -E 'SHA1:|SHA256:'
+          printf 'FLUTTER_TEST_KEYSTORE_PATH=%s\n' "$key_path" >> "$GITHUB_ENV"
+          printf 'FLUTTER_TEST_KEYSTORE_PASSWORD=%s\n' "$FLUTTER_TEST_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          printf 'FLUTTER_TEST_KEY_ALIAS=%s\n' "$FLUTTER_TEST_KEY_ALIAS" >> "$GITHUB_ENV"
+
       # Regenerate platform boilerplate while preserving the registered IDs, Firebase client
       # configuration, camera permission, and static MediaPipe setup.
       - name: Generate Android and iOS scaffolds
