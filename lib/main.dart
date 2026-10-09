@@ -103,7 +103,10 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             onPressed: () => Scaffold.of(context).openDrawer(),
           ),
         ),
-        title: Text(_section.label),
+        title: Text(
+          _section.label,
+          key: ValueKey('section-title-${_section.id}'),
+        ),
       ),
       drawer: Drawer(
         child: SafeArea(
@@ -115,8 +118,14 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
                   children: [
                     Icon(Icons.auto_awesome, color: Color(0xFFB6A9FF), size: 28),
                     SizedBox(width: 12),
-                    Text('OmniStudio Beta',
-                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                    Expanded(
+                      child: Text(
+                        'OmniStudio Beta',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
+                      ),
+                    ),
                   ],
                 ),
               ),

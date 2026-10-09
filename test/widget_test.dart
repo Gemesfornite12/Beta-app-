@@ -24,7 +24,7 @@ void main() {
       await tester.tap(find.byKey(ValueKey('drawer-item-${section.id}')));
       await tester.pumpAndSettle();
 
-      expect(find.text(section.label), findsOneWidget);
+      expect(find.byKey(ValueKey('section-title-${section.id}')), findsOneWidget);
       expect(find.text('Siguiente fase · aún no conectado'), findsOneWidget);
     }
   });
