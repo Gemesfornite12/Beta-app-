@@ -12,7 +12,7 @@ void main() {
   });
 
   test('maps points through front-camera mirroring and center-crop preview geometry', () {
-    final point = const FacePoint(.25, .5);
+    const point = FacePoint(.25, .5);
     expect(mapFacePoint(point, const Size(200, 100), const Size(100, 100), mirrored: false),
         const Offset(0, 50));
     expect(mapFacePoint(point, const Size(200, 100), const Size(100, 100), mirrored: true),
@@ -20,7 +20,7 @@ void main() {
   });
 
   test('accounts for 90 degree rotation before camera preview mapping', () {
-    final point = const FacePoint(.2, .3);
+    const point = FacePoint(.2, .3);
     final mapped = mapFacePoint(point, const Size(200, 100), const Size(100, 200),
         mirrored: false, rotationDegrees: 90);
     expect(mapped.dx, closeTo(70, 0.001));
