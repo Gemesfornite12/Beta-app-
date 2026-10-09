@@ -17,7 +17,7 @@ if gradle_kts.exists():
     text = gradle_kts.read_text(encoding="utf-8")
     text, app_id_count = re.subn(
         r"(?m)^([ \t]*applicationId\s*=\s*)[\"'][^\"']+[\"']",
-        lambda match: match.group(1) + \"\" + 'com.omnistudio.omnistudioFlutterPrototype' + \"\",
+        lambda match: match.group(1) + '"com.omnistudio.omnistudioFlutterPrototype"',
         text,
         count=1,
     )
@@ -40,7 +40,7 @@ if gradle_groovy.exists():
     text = gradle_groovy.read_text(encoding="utf-8")
     text, app_id_count = re.subn(
         r"(?m)^([ \t]*applicationId\s+)[\"'][^\"']+[\"']",
-        lambda match: match.group(1) + \"\" + 'com.omnistudio.omnistudioFlutterPrototype' + \"\",
+        lambda match: match.group(1) + '"com.omnistudio.omnistudioFlutterPrototype"',
         text,
         count=1,
     )
