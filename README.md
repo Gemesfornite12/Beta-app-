@@ -1,17 +1,16 @@
 # OmniStudio Flutter Prototype
 
-**Private proof-of-concept only — this is not the full OmniStudio Beta.** This is an independent Flutter test app. It does not modify or replace the existing Android project.
+**Private incremental migration prototype — this is not the full OmniStudio Beta.** This standalone Flutter test app does not modify or replace the existing Android repository or its pull request.
 
-## Current scope
+## This milestone: navigation shell
 
-- Flutter app with Android and iOS project scaffolds.
-- Live camera preview when a supported device grants camera access.
-- Three manually selectable visual overlays: Orejas, Gafas, and Corona.
-- Camera capture proof-of-concept.
-- Clear on-screen notice: overlays are fixed/manual and do not track the face.
+The Flutter app now has an Inicio page and a navigation menu for the major Beta areas:
 
-No face detector, MediaPipe Tasks, ML Kit, or identity recognition is integrated. Face-landmark detection and face-anchored filter placement are a later phase.
+- **Social/cámara — partially migrated:** retains the working camera preview/capture proof of concept and its three manually selected overlays (Orejas, Gafas, Corona). The overlays are fixed and do not track faces.
+- **Chat, Mapas, Sara IA, Documentos, Música, Descargas/ajustes — pending:** destinations exist so the shell can be exercised, but each page explicitly says “Siguiente fase · aún no conectado.” These are placeholders, not implemented functionality.
 
-## Build
+This change migrates navigation only. It does **not** connect Firebase, add production credentials, or port the full Beta feature set. The Android application ID/package identity and signing configuration are unchanged; CI builds test-signed artifacts only.
 
-Use Flutter 3.24.0. CI runs `flutter pub get`, `flutter analyze`, `flutter test`, and debug APK/App Bundle builds. The CI APK is a debug/test-signed build; no production signing key is used.
+## Build and checks
+
+Use Flutter 3.24.0. CI runs `flutter pub get`, `flutter analyze`, `flutter test`, and debug APK/App Bundle builds. Widget tests cover the menu destinations, placeholder messaging, and retained camera UI. The CI artifacts are private debug/test builds and expire after seven days.
