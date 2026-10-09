@@ -44,7 +44,7 @@ void main() {
     expect(find.textContaining('Gafas'), findsOneWidget);
     expect(find.textContaining('Corona'), findsOneWidget);
     expect(find.byKey(const ValueKey('capture-photo')), findsOneWidget);
-    expect(find.textContaining('Verifica el permiso'), findsOneWidget);
+    expect(find.textContaining('Seguimiento local · busca un rostro'), findsOneWidget);
 
     await tester.tap(find.textContaining('Corona').last);
     await tester.pump();
