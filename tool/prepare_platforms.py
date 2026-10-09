@@ -55,12 +55,16 @@ if "NSCameraUsageDescription" not in plist:
     plist = plist.replace("<dict>", "<dict>\n" + usage, 1)
 ios_plist.write_text(plist, encoding="utf-8")
 
-# MediaPipeTasksVision is distributed by Google as a static XCFramework. Keep
-# CocoaPods' framework linkage static too, avoiding an invalid dynamic-to-static
-# dependency graph in the generated Runner target.
+# MediaPipeTasksVision ships a statically linked XCFramework. Avoid making the
+# generated Runner Pods target a dynamic framework target, which CocoaPods
+# rejects when that static binary is in its transitive dependency graph.
 ios_podfile = Path(".ci_scaffold/ios/Podfile")
 if ios_podfile.exists():
     podfile = ios_podfile.read_text(encoding="utf-8")
-    podfile = re.sub(r"(?m)^\s*use_frameworks!\s*$", "  use_frameworks! :linkage => :static", podfile)
-    podfile = re.sub(r"(?m)^# platform :ios, '12\.0'$", "platform :ios, '12.0'", podfile)
+    podfile = re.sub(r"(?m)^[ \t]*use_frameworks!.*(?:\n|$)", "", podfile)
+    podfile, platform_count = re.subn(
+        r"(?m)^\s*#\s*platform\s*:ios,.*$", "platform :ios, '12.0'", podfile, count=1
+    )
+    if platform_count == 0 and "platform :ios" not in podfile:
+        podfile = podfile.replace("target 'Runner' do", "platform :ios, '12.0'\n\ntarget 'Runner' do", 1)
     ios_podfile.write_text(podfile, encoding="utf-8")
