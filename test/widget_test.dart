@@ -1,10 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/main.dart';
+import 'support/fake_auth_gateway.dart';
+
+OmniStudioPrototypeApp authenticatedWidgetApp() => OmniStudioPrototypeApp(
+      authGateway: FakeAuthGateway(
+        initialUser: const AuthIdentity(uid: 'widget-user', email: 'test@example.test'),
+      ),
+    );
 
 void main() {
   testWidgets('shows every major Beta section in the navigation menu', (tester) async {
-    await tester.pumpWidget(const OmniStudioPrototypeApp());
+    await tester.pumpWidget(authenticatedWidgetApp());
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pumpAndSettle();
 
@@ -15,7 +23,7 @@ void main() {
   });
 
   testWidgets('all unported menu destinations remain honest placeholders', (tester) async {
-    await tester.pumpWidget(const OmniStudioPrototypeApp());
+    await tester.pumpWidget(authenticatedWidgetApp());
 
     for (final section in BetaSection.values.where((item) =>
         item != BetaSection.inicio && item != BetaSection.socialCamera)) {
@@ -31,7 +39,7 @@ void main() {
 
   testWidgets('camera screen keeps capture and filter controls without claiming a device test',
       (tester) async {
-    await tester.pumpWidget(const OmniStudioPrototypeApp());
+    await tester.pumpWidget(authenticatedWidgetApp());
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('drawer-item-social-camera')));
@@ -63,7 +71,7 @@ void main() {
   });
 
   testWidgets('home cards do not pretend pending sections are connected', (tester) async {
-    await tester.pumpWidget(const OmniStudioPrototypeApp());
+    await tester.pumpWidget(authenticatedWidgetApp());
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
 

@@ -2,13 +2,22 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
-void main() => runApp(const OmniStudioPrototypeApp());
+import 'auth/auth_gateway.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  runApp(OmniStudioPrototypeApp(authGateway: FirebaseAuthGateway()));
+}
 
 class OmniStudioPrototypeApp extends StatelessWidget {
-  const OmniStudioPrototypeApp({super.key});
+  const OmniStudioPrototypeApp({super.key, required this.authGateway});
+
+  final AuthGateway authGateway;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -22,7 +31,140 @@ class OmniStudioPrototypeApp extends StatelessWidget {
           scaffoldBackgroundColor: const Color(0xFF0D0C14),
           useMaterial3: true,
         ),
-        home: const OmniStudioShell(),
+        home: AuthGate(authGateway: authGateway),
+      );
+}
+
+class AuthGate extends StatelessWidget {
+  const AuthGate({super.key, required this.authGateway});
+
+  final AuthGateway authGateway;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<AuthIdentity?>(
+        stream: authGateway.userChanges,
+        initialData: authGateway.currentUser,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Scaffold(
+              body: Center(child: Text('No se pudo comprobar la sesión. Intenta de nuevo.')),
+            );
+          }
+          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+            return const Scaffold(body: Center(child: CircularProgressIndicator()));
+          }
+          final user = snapshot.data;
+          return user == null
+              ? SignInScreen(authGateway: authGateway)
+              : OmniStudioShell(authGateway: authGateway, user: user);
+        },
+      );
+}
+
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({super.key, required this.authGateway});
+  final AuthGateway authGateway;
+
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on SignInCancelled {
+      // Canceling the provider's account picker leaves the login gate unchanged.
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudo iniciar sesión. Revisa tus datos o inténtalo de nuevo.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.auto_awesome, size: 52, color: Color(0xFFB6A9FF)),
+                  const SizedBox(height: 16),
+                  const Text('Iniciar sesión en OmniStudio', textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  const Text('Usa tu cuenta existente de OmniStudio.', textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white70)),
+                  const SizedBox(height: 24),
+                  TextField(
+                    key: const ValueKey('auth-email'),
+                    controller: _emailController,
+                    onChanged: (_) => setState(() {}),
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.username, AutofillHints.email],
+                    textInputAction: TextInputAction.next,
+                    decoration: const InputDecoration(labelText: 'Correo electrónico'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    key: const ValueKey('auth-password'),
+                    controller: _passwordController,
+                    onChanged: (_) => setState(() {}),
+                    obscureText: true,
+                    autofillHints: const [AutofillHints.password],
+                    onSubmitted: (_) => _emailController.text.trim().isEmpty || _passwordController.text.isEmpty
+                        ? null
+                        : _run(() => widget.authGateway.signInWithEmail(
+                            _emailController.text, _passwordController.text)),
+                    decoration: const InputDecoration(labelText: 'Contraseña'),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(_error!, key: const ValueKey('auth-error'),
+                        textAlign: TextAlign.center, style: const TextStyle(color: Colors.redAccent)),
+                  ],
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    key: const ValueKey('email-sign-in'),
+                    onPressed: _busy || _emailController.text.trim().isEmpty || _passwordController.text.isEmpty
+                        ? null
+                        : () => _run(() => widget.authGateway.signInWithEmail(
+                            _emailController.text, _passwordController.text)),
+                    child: _busy ? const CircularProgressIndicator() : const Text('Iniciar sesión'),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton.icon(
+                    key: const ValueKey('google-sign-in'),
+                    onPressed: _busy ? null : () => _run(widget.authGateway.signInWithGoogle),
+                    icon: const Icon(Icons.account_circle_outlined),
+                    label: const Text('Continuar con Google'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       );
 }
 
@@ -43,7 +185,11 @@ enum BetaSection {
 }
 
 class OmniStudioShell extends StatefulWidget {
-  const OmniStudioShell({super.key});
+  const OmniStudioShell({super.key, required this.authGateway, required this.user});
+
+  final AuthGateway authGateway;
+  final AuthIdentity user;
+
   @override
   State<OmniStudioShell> createState() => _OmniStudioShellState();
 }
@@ -132,6 +278,17 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
                           onTap: () => _selectSection(section),
                         ),
                     ],
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.account_circle_outlined),
+                  title: Text(widget.user.email ?? 'Cuenta autenticada', maxLines: 1,
+                      overflow: TextOverflow.ellipsis),
+                  trailing: IconButton(
+                    key: const ValueKey('sign-out'),
+                    tooltip: 'Cerrar sesión',
+                    icon: const Icon(Icons.logout),
+                    onPressed: () => widget.authGateway.signOut(),
                   ),
                 ),
                 const Padding(

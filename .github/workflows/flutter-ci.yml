@@ -33,27 +33,8 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Prepare stable Android test signing
-        env:
-          FLUTTER_TEST_KEYSTORE_BASE64: ${{ secrets.FLUTTER_TEST_KEYSTORE_BASE64 }}
-          FLUTTER_TEST_KEYSTORE_PASSWORD: ${{ secrets.FLUTTER_TEST_KEYSTORE_PASSWORD }}
-          FLUTTER_TEST_KEY_ALIAS: ${{ secrets.FLUTTER_TEST_KEY_ALIAS }}
-        run: |
-          set -euo pipefail
-          if [ -z "$FLUTTER_TEST_KEYSTORE_BASE64" ] || [ -z "$FLUTTER_TEST_KEYSTORE_PASSWORD" ] || [ -z "$FLUTTER_TEST_KEY_ALIAS" ]; then
-            echo 'Stable Android test key unavailable; using ephemeral runner debug signing.'
-            exit 0
-          fi
-          key_path="$RUNNER_TEMP/omnistudio-flutter-test.p12"
-          printf '%s' "$FLUTTER_TEST_KEYSTORE_BASE64" | base64 --decode > "$key_path"
-          chmod 600 "$key_path"
-          printf 'FLUTTER_TEST_KEYSTORE_PATH=%s\n' "$key_path" >> "$GITHUB_ENV"
-          printf 'FLUTTER_TEST_KEYSTORE_PASSWORD=%s\n' "$FLUTTER_TEST_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          printf 'FLUTTER_TEST_KEY_ALIAS=%s\n' "$FLUTTER_TEST_KEY_ALIAS" >> "$GITHUB_ENV"
-          keytool -list -v -keystore "$key_path" -storetype PKCS12 -storepass "$FLUTTER_TEST_KEYSTORE_PASSWORD" -alias "$FLUTTER_TEST_KEY_ALIAS" | grep -E 'SHA1:|SHA256:'
-
-      # Generate canonical platform boilerplate into a temporary project, then
-      # copy only Android/iOS files so lib/, test/, and pubspec.yaml stay intact.
+      # Regenerate platform boilerplate while preserving the registered IDs, Firebase client
+      # configuration, camera permission, and static MediaPipe setup.
       - name: Generate Android and iOS scaffolds
         run: |
           flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
@@ -62,6 +43,16 @@ jobs:
           cp -R .ci_scaffold/android ./android
           cp -R .ci_scaffold/ios ./ios
           rm -rf .ci_scaffold
+
+      - name: Report Android config availability
+        id: android-config
+        run: |
+          if test -f config/firebase/google-services.json; then
+            echo 'available=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            echo 'Android APK/AAB build skipped: the registered Android Firebase client config is not present.'
+          fi
 
       - name: Download the pinned official MediaPipe face landmarker model
         run: |
@@ -77,16 +68,19 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      - name: Run tests
+      - name: Run tests (mock auth only)
         run: flutter test
 
-      - name: Build debug APK
+      - name: Build signed debug APK
+        if: steps.android-config.outputs.available == 'true'
         run: flutter build apk --debug
 
-      - name: Build debug App Bundle
+      - name: Build signed debug App Bundle
+        if: steps.android-config.outputs.available == 'true'
         run: flutter build appbundle --debug
 
       - name: Upload private test APK and App Bundle
+        if: steps.android-config.outputs.available == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: omnistudio-flutter-prototype-test-builds
@@ -126,7 +120,7 @@ jobs:
       - name: Install Flutter and CocoaPods packages
         run: flutter pub get
 
-      - name: Analyze and run tests
+      - name: Analyze and run mock-only tests
         run: |
           flutter analyze
           flutter test
