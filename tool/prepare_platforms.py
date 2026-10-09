@@ -308,6 +308,19 @@ else:
         podfile = podfile.replace("target 'Runner' do", "platform :ios, '13.0'\n\ntarget 'Runner' do", 1)
     elif "platform :ios, '13.0'" not in podfile:
         podfile = re.sub(r"(?m)^platform :ios,.*$", "platform :ios, '13.0'", podfile, count=1)
+# Flutter 3.24.0's Firebase FlutterFire plugins allow Firebase iOS SDK 11.x.
+# Keep the Apple SDK at the 11.2.0 generation bundled by those plugin releases:
+# newer resolver-selected FirebaseCoreInternal 11.15.0 uses Swift `sending` and
+# access-level imports, which the CI Swift compiler rejects.
+if "pod 'Firebase/Auth'" not in podfile:
+    runner_target = "target 'Runner' do"
+    if runner_target not in podfile:
+        raise RuntimeError("Generated Podfile has no Runner target for Firebase SDK pins")
+    podfile = podfile.replace(
+        runner_target,
+        runner_target + "\n  pod 'Firebase/CoreOnly', '11.2.0'\n  pod 'Firebase/Auth', '11.2.0'",
+        1,
+    )
 podfile = ensure_modular_headers(podfile)
 if "use_frameworks!" in podfile:
     raise RuntimeError("Static CocoaPods setup must not enable use_frameworks!")
