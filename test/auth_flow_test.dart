@@ -27,6 +27,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('auth-email')), ' user@example.test ');
     await tester.enterText(find.byKey(const ValueKey('auth-password')), 'mock-password');
+    await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('email-sign-in')));
     await tester.tap(find.byKey(const ValueKey('email-sign-in')));
     await tester.pumpAndSettle();
@@ -64,6 +65,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('auth-email')), 'user@example.test');
     await tester.enterText(find.byKey(const ValueKey('auth-password')), 'bad-password');
+    await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('email-sign-in')));
     await tester.tap(find.byKey(const ValueKey('email-sign-in')));
     await tester.pumpAndSettle();

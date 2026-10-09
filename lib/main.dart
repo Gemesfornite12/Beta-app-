@@ -277,18 +277,18 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
                           selected: _section == section,
                           onTap: () => _selectSection(section),
                         ),
+                      ListTile(
+                        leading: const Icon(Icons.account_circle_outlined),
+                        title: Text(widget.user.email ?? 'Cuenta autenticada', maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                        trailing: IconButton(
+                          key: const ValueKey('sign-out'),
+                          tooltip: 'Cerrar sesión',
+                          icon: const Icon(Icons.logout),
+                          onPressed: () => widget.authGateway.signOut(),
+                        ),
+                      ),
                     ],
-                  ),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.account_circle_outlined),
-                  title: Text(widget.user.email ?? 'Cuenta autenticada', maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                  trailing: IconButton(
-                    key: const ValueKey('sign-out'),
-                    tooltip: 'Cerrar sesión',
-                    icon: const Icon(Icons.logout),
-                    onPressed: () => widget.authGateway.signOut(),
                   ),
                 ),
                 const Padding(
