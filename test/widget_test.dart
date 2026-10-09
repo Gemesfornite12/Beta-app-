@@ -29,6 +29,7 @@ void main() {
         item != BetaSection.inicio && item != BetaSection.socialCamera)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(ValueKey('drawer-item-${section.id}')));
       await tester.tap(find.byKey(ValueKey('drawer-item-${section.id}')));
       await tester.pumpAndSettle();
 

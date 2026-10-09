@@ -27,6 +27,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('auth-email')), ' user@example.test ');
     await tester.enterText(find.byKey(const ValueKey('auth-password')), 'mock-password');
+    await tester.ensureVisible(find.byKey(const ValueKey('email-sign-in')));
     await tester.tap(find.byKey(const ValueKey('email-sign-in')));
     await tester.pumpAndSettle();
 
@@ -34,6 +35,8 @@ void main() {
     expect(auth.lastEmail, 'user@example.test');
     expect(auth.lastPassword, 'mock-password');
     expect(find.text('Tu espacio OmniStudio'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    await tester.pumpAndSettle();
     expect(find.text('user@example.test'), findsOneWidget);
     await auth.dispose();
   });
@@ -43,11 +46,14 @@ void main() {
     final auth = FakeAuthGateway();
     await tester.pumpWidget(OmniStudioPrototypeApp(authGateway: auth));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('google-sign-in')));
     await tester.tap(find.byKey(const ValueKey('google-sign-in')));
     await tester.pumpAndSettle();
 
     expect(auth.googleSignInCalls, 1);
     expect(find.text('Tu espacio OmniStudio'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    await tester.pumpAndSettle();
     expect(find.text('mock@example.test'), findsOneWidget);
     await auth.dispose();
   });
@@ -58,6 +64,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('auth-email')), 'user@example.test');
     await tester.enterText(find.byKey(const ValueKey('auth-password')), 'bad-password');
+    await tester.ensureVisible(find.byKey(const ValueKey('email-sign-in')));
     await tester.tap(find.byKey(const ValueKey('email-sign-in')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('auth-error')), findsOneWidget);
@@ -71,6 +78,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('sign-out')));
     await tester.tap(find.byKey(const ValueKey('sign-out')));
     await tester.pumpAndSettle();
 
