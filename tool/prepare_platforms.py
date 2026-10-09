@@ -1,5 +1,6 @@
 """Prepare canonical Flutter Android/iOS scaffolds for this private prototype."""
 from pathlib import Path
+import re
 
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
@@ -8,20 +9,35 @@ if "android.permission.CAMERA" not in manifest:
     manifest = manifest.replace("<application", permission + "    <application", 1)
 android_manifest.write_text(manifest, encoding="utf-8")
 
-# MediaPipe Tasks requires API 24; generated Flutter scaffolds otherwise default
-# to API 21. Patch either Gradle DSL form without changing app identity/signing.
+# MediaPipe Tasks requires API 24, matching the existing Kotlin Beta app.
+# Flutter's generated DSL syntax varies slightly by template version, so replace
+# the declared minSdk setting rather than relying on one exact spelling.
 gradle_kts = Path(".ci_scaffold/android/app/build.gradle.kts")
 if gradle_kts.exists():
     text = gradle_kts.read_text(encoding="utf-8")
-    text = text.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
-    if "noCompress += \"task\"" not in text:
+    text, count = re.subn(
+        r"(?m)^([ \t]*)(?:minSdk|minSdkVersion)\s*=\s*.+$",
+        r"\1minSdk = 24",
+        text,
+        count=1,
+    )
+    if count != 1:
+        raise RuntimeError("Could not set API 24 in generated Kotlin Gradle file")
+    if 'noCompress += "task"' not in text:
         text = text.replace("android {", 'android {\n    androidResources { noCompress += "task" }', 1)
     gradle_kts.write_text(text, encoding="utf-8")
 
 gradle_groovy = Path(".ci_scaffold/android/app/build.gradle")
 if gradle_groovy.exists():
     text = gradle_groovy.read_text(encoding="utf-8")
-    text = text.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 24")
+    text, count = re.subn(
+        r"(?m)^([ \t]*)(?:minSdkVersion|minSdk)(?:\s*=\s*|\s+).+$",
+        r"\1minSdkVersion 24",
+        text,
+        count=1,
+    )
+    if count != 1:
+        raise RuntimeError("Could not set API 24 in generated Groovy Gradle file")
     if "noCompress 'task'" not in text:
         text = text.replace("android {", "android {\n    androidResources { noCompress 'task' }", 1)
     gradle_groovy.write_text(text, encoding="utf-8")
