@@ -238,10 +238,12 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
       await _tracker.start();
       if (mounted) setState(() { _starting = false; _cameraError = null; });
     } catch (_) {
-      if (mounted) setState(() {
-        _starting = false;
-        _cameraError = 'No se pudo iniciar el seguimiento/cámara. Verifica el permiso.';
-      });
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _cameraError = 'No se pudo iniciar el seguimiento/cámara. Verifica el permiso.';
+        });
+      }
     }
   }
 
@@ -285,12 +287,6 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
         PrototypeFilter.glasses => 'Gafas',
         PrototypeFilter.crown => 'Corona',
       };
-  String get _filterEmoji => switch (_filter) {
-        PrototypeFilter.ears => '🐰',
-        PrototypeFilter.glasses => '🕶️',
-        PrototypeFilter.crown => '👑',
-      };
-
   @override
   Widget build(BuildContext context) {
     final frame = _tracking;
