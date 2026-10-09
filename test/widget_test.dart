@@ -14,7 +14,7 @@ void main() {
     }
   });
 
-  testWidgets('all unported menu destinations are honest placeholders', (tester) async {
+  testWidgets('all unported menu destinations remain honest placeholders', (tester) async {
     await tester.pumpWidget(const OmniStudioPrototypeApp());
 
     for (final section in BetaSection.values.where((item) =>
@@ -29,7 +29,8 @@ void main() {
     }
   });
 
-  testWidgets('Social/cámara keeps the working camera proof-of-concept UI', (tester) async {
+  testWidgets('camera screen keeps capture and filter controls without claiming a device test',
+      (tester) async {
     await tester.pumpWidget(const OmniStudioPrototypeApp());
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pumpAndSettle();
@@ -38,18 +39,19 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
 
     expect(find.text('Social/cámara'), findsOneWidget);
-    expect(find.textContaining('no siguen el rostro'), findsOneWidget);
+    expect(find.textContaining('No identifica ni guarda rostros'), findsOneWidget);
     expect(find.textContaining('Orejas'), findsOneWidget);
     expect(find.textContaining('Gafas'), findsOneWidget);
     expect(find.textContaining('Corona'), findsOneWidget);
+    expect(find.byKey(const ValueKey('capture-photo')), findsOneWidget);
+    expect(find.textContaining('Verifica el permiso'), findsOneWidget);
 
-    await tester.tap(find.textContaining('Corona'));
+    await tester.tap(find.textContaining('Corona').last);
     await tester.pump();
     expect(find.textContaining('Corona'), findsOneWidget);
   });
 
-  testWidgets('home cards navigate without pretending pending sections are connected',
-      (tester) async {
+  testWidgets('home cards do not pretend pending sections are connected', (tester) async {
     await tester.pumpWidget(const OmniStudioPrototypeApp());
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();

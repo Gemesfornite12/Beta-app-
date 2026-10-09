@@ -1,4 +1,4 @@
-"""Patch camera permissions into the official Flutter native scaffolds in CI."""
+"""Prepare canonical Flutter Android/iOS scaffolds for this private prototype."""
 from pathlib import Path
 
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
@@ -8,16 +8,33 @@ if "android.permission.CAMERA" not in manifest:
     manifest = manifest.replace("<application", permission + "    <application", 1)
 android_manifest.write_text(manifest, encoding="utf-8")
 
+# MediaPipe Tasks requires API 24; generated Flutter scaffolds otherwise default
+# to API 21. Patch either Gradle DSL form without changing app identity/signing.
+gradle_kts = Path(".ci_scaffold/android/app/build.gradle.kts")
+if gradle_kts.exists():
+    text = gradle_kts.read_text(encoding="utf-8")
+    text = text.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
+    if "noCompress += \"task\"" not in text:
+        text = text.replace("android {", 'android {\n    androidResources { noCompress += "task" }', 1)
+    gradle_kts.write_text(text, encoding="utf-8")
+
+gradle_groovy = Path(".ci_scaffold/android/app/build.gradle")
+if gradle_groovy.exists():
+    text = gradle_groovy.read_text(encoding="utf-8")
+    text = text.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 24")
+    if "noCompress 'task'" not in text:
+        text = text.replace("android {", "android {\n    androidResources { noCompress 'task' }", 1)
+    gradle_groovy.write_text(text, encoding="utf-8")
+
+gradle_settings = Path(".ci_scaffold/android/settings.gradle")
+if gradle_settings.exists():
+    settings = gradle_settings.read_text(encoding="utf-8")
+    settings = settings.replace('version "1.7.10"', 'version "1.9.24"')
+    gradle_settings.write_text(settings, encoding="utf-8")
+
 ios_plist = Path(".ci_scaffold/ios/Runner/Info.plist")
 plist = ios_plist.read_text(encoding="utf-8")
-usage = "\t<key>NSCameraUsageDescription</key>\n\t<string>La cámara se usa para la prueba de filtros de OmniStudio.</string>\n"
+usage = "\t<key>NSCameraUsageDescription</key>\n\t<string>La cámara se habilitará en una fase futura de OmniStudio para iOS.</string>\n"
 if "NSCameraUsageDescription" not in plist:
     plist = plist.replace("<dict>", "<dict>\n" + usage, 1)
 ios_plist.write_text(plist, encoding="utf-8")
-
-# camera_android_camerax currently resolves Kotlin 1.9 metadata dependencies;
-# Flutter 3.24's generated template defaults to Kotlin 1.7.10.
-gradle_settings = Path(".ci_scaffold/android/settings.gradle")
-settings = gradle_settings.read_text(encoding="utf-8")
-settings = settings.replace('version "1.7.10"', 'version "1.9.24"')
-gradle_settings.write_text(settings, encoding="utf-8")

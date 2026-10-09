@@ -1,0 +1,2 @@
+# The workflow downloads this pinned 3.6 MB model into the Android plugin at build time.
+packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task
