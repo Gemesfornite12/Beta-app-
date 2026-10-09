@@ -33,6 +33,25 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Prepare stable Android test signing
+        env:
+          FLUTTER_TEST_KEYSTORE_BASE64: ${{ secrets.FLUTTER_TEST_KEYSTORE_BASE64 }}
+          FLUTTER_TEST_KEYSTORE_PASSWORD: ${{ secrets.FLUTTER_TEST_KEYSTORE_PASSWORD }}
+          FLUTTER_TEST_KEY_ALIAS: ${{ secrets.FLUTTER_TEST_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FLUTTER_TEST_KEYSTORE_BASE64" ] || [ -z "$FLUTTER_TEST_KEYSTORE_PASSWORD" ] || [ -z "$FLUTTER_TEST_KEY_ALIAS" ]; then
+            echo 'Stable Android test key unavailable; using ephemeral runner debug signing.'
+            exit 0
+          fi
+          key_path="$RUNNER_TEMP/omnistudio-flutter-test.p12"
+          printf '%s' "$FLUTTER_TEST_KEYSTORE_BASE64" | base64 --decode > "$key_path"
+          chmod 600 "$key_path"
+          printf 'FLUTTER_TEST_KEYSTORE_PATH=%s\n' "$key_path" >> "$GITHUB_ENV"
+          printf 'FLUTTER_TEST_KEYSTORE_PASSWORD=%s\n' "$FLUTTER_TEST_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          printf 'FLUTTER_TEST_KEY_ALIAS=%s\n' "$FLUTTER_TEST_KEY_ALIAS" >> "$GITHUB_ENV"
+          keytool -list -v -keystore "$key_path" -storetype PKCS12 -storepass "$FLUTTER_TEST_KEYSTORE_PASSWORD" -alias "$FLUTTER_TEST_KEY_ALIAS" | grep -E 'SHA1:|SHA256:'
+
       # Generate canonical platform boilerplate into a temporary project, then
       # copy only Android/iOS files so lib/, test/, and pubspec.yaml stay intact.
       - name: Generate Android and iOS scaffolds

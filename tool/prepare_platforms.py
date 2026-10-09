@@ -1,6 +1,45 @@
 """Prepare canonical Flutter Android/iOS scaffolds for this private prototype."""
 from pathlib import Path
+import os
 import re
+
+
+def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
+    """Use the private CI test key for Android debug builds when provided."""
+    if not os.environ.get("FLUTTER_TEST_KEYSTORE_PATH"):
+        return text
+    if re.search(r"(?m)^\s*signingConfigs\s*\{", text):
+        raise RuntimeError("Unexpected generated signingConfigs block; refusing duplicate signing setup")
+    match = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", text)
+    if not match:
+        raise RuntimeError("Could not find Android buildTypes for test signing")
+    indent = match.group(1)
+    inner = indent + ("    " if kotlin_dsl else "    ")
+    if kotlin_dsl:
+        block = (
+            f"{indent}signingConfigs {{\n"
+            f"{inner}getByName(\"debug\") {{\n"
+            f"{inner}    storeFile = file(System.getenv(\"FLUTTER_TEST_KEYSTORE_PATH\"))\n"
+            f"{inner}    storePassword = System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    keyAlias = System.getenv(\"FLUTTER_TEST_KEY_ALIAS\")\n"
+            f"{inner}    keyPassword = System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    storeType = \"PKCS12\"\n"
+            f"{inner}}}\n"
+            f"{indent}}}\n\n"
+        )
+    else:
+        block = (
+            f"{indent}signingConfigs {{\n"
+            f"{inner}debug {{\n"
+            f"{inner}    storeFile file(System.getenv(\"FLUTTER_TEST_KEYSTORE_PATH\"))\n"
+            f"{inner}    storePassword System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    keyAlias System.getenv(\"FLUTTER_TEST_KEY_ALIAS\")\n"
+            f"{inner}    keyPassword System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    storeType \"PKCS12\"\n"
+            f"{inner}}}\n"
+            f"{indent}}}\n\n"
+        )
+    return text[:match.start()] + block + text[match.start():]
 
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
@@ -33,6 +72,7 @@ if gradle_kts.exists():
         raise RuntimeError("Could not set API 24 in generated Kotlin Gradle file")
     if 'noCompress += "task"' not in text:
         text = text.replace("android {", 'android {\n    androidResources { noCompress += "task" }', 1)
+    text = add_stable_test_debug_signing(text, kotlin_dsl=True)
     gradle_kts.write_text(text, encoding="utf-8")
 
 gradle_groovy = Path(".ci_scaffold/android/app/build.gradle")
@@ -56,6 +96,7 @@ if gradle_groovy.exists():
         raise RuntimeError("Could not set API 24 in generated Groovy Gradle file")
     if "noCompress 'task'" not in text:
         text = text.replace("android {", "android {\n    androidResources { noCompress 'task' }", 1)
+    text = add_stable_test_debug_signing(text, kotlin_dsl=False)
     gradle_groovy.write_text(text, encoding="utf-8")
 
 gradle_settings = Path(".ci_scaffold/android/settings.gradle")
