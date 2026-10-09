@@ -59,7 +59,48 @@ ios_plist.write_text(plist, encoding="utf-8")
 # generated Runner Pods target a dynamic framework target, which CocoaPods
 # rejects when that static binary is in its transitive dependency graph.
 ios_podfile = Path(".ci_scaffold/ios/Podfile")
-if ios_podfile.exists():
+if not ios_podfile.exists():
+    # Flutter may omit this file from the temporary scaffold on some runners;
+    # provide its standard podhelper-based setup so build-time generation does
+    # not reintroduce dynamic linkage for MediaPipe's static XCFramework.
+    podfile = """platform :ios, '12.0'
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. Run flutter pub get first."
+  end
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}."
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+flutter_ios_podfile_setup
+
+target 'Runner' do
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+  end
+end
+"""
+else:
     podfile = ios_podfile.read_text(encoding="utf-8")
     podfile = re.sub(r"(?m)^[ \t]*use_frameworks!.*(?:\n|$)", "", podfile)
     podfile, platform_count = re.subn(
@@ -67,4 +108,5 @@ if ios_podfile.exists():
     )
     if platform_count == 0 and "platform :ios" not in podfile:
         podfile = podfile.replace("target 'Runner' do", "platform :ios, '12.0'\n\ntarget 'Runner' do", 1)
-    ios_podfile.write_text(podfile, encoding="utf-8")
+
+ios_podfile.write_text(podfile, encoding="utf-8")
