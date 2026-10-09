@@ -141,6 +141,13 @@ jobs:
       - name: Install Flutter and CocoaPods packages
         run: flutter pub get
 
+      - name: Verify Firebase CocoaPods resolution and Xcode toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          grep -E '^  - (FirebaseCoreInternal|FirebaseCore|FirebaseAuth) \(' ios/Podfile.lock
+          grep -qE '^  - FirebaseCoreInternal \(11\.2\.0\)' ios/Podfile.lock
+
       - name: Analyze and run mock-only tests
         run: |
           flutter analyze

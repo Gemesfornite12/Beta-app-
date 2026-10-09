@@ -309,16 +309,21 @@ else:
     elif "platform :ios, '13.0'" not in podfile:
         podfile = re.sub(r"(?m)^platform :ios,.*$", "platform :ios, '13.0'", podfile, count=1)
 # Flutter 3.24.0's Firebase FlutterFire plugins allow Firebase iOS SDK 11.x.
-# Keep the Apple SDK at the 11.2.0 generation bundled by those plugin releases:
-# newer resolver-selected FirebaseCoreInternal 11.15.0 uses Swift `sending` and
-# access-level imports, which the CI Swift compiler rejects.
-if "pod 'Firebase/Auth'" not in podfile:
-    runner_target = "target 'Runner' do"
-    if runner_target not in podfile:
-        raise RuntimeError("Generated Podfile has no Runner target for Firebase SDK pins")
+# Pin the Firebase facade and its transitive core pod to the 11.2.0 generation;
+# CocoaPods otherwise floats FirebaseCoreInternal to 11.15.0, whose `sending`
+# and access-level imports are rejected by the macos-14 Xcode 16.2 compiler.
+runner_target = "target 'Runner' do"
+if runner_target not in podfile:
+    raise RuntimeError("Generated Podfile has no Runner target for Firebase SDK pins")
+missing_firebase_pins = []
+for pod_name in ("Firebase/CoreOnly", "Firebase/Auth", "FirebaseCoreInternal"):
+    declaration = f"  pod '{pod_name}', '11.2.0'"
+    if declaration not in podfile:
+        missing_firebase_pins.append(declaration)
+if missing_firebase_pins:
     podfile = podfile.replace(
         runner_target,
-        runner_target + "\n  pod 'Firebase/CoreOnly', '11.2.0'\n  pod 'Firebase/Auth', '11.2.0'",
+        runner_target + "\n" + "\n".join(missing_firebase_pins),
         1,
     )
 podfile = ensure_modular_headers(podfile)
