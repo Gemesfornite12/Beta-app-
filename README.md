@@ -1,6 +1,6 @@
 # OmniStudio Flutter Prototype
 
-**Private incremental migration prototype — not the full OmniStudio Beta.** It remains separate from the Kotlin Android repository/PR and the production app. Firebase/backend integration, package identity changes, signing, and production publishing are out of scope.
+**Private incremental migration prototype — not the full OmniStudio Beta.** It remains separate from the Kotlin Android repository/PR and the production app. The iOS bundle identifier is fixed to `com.omnistudio.omnistudioF` to match the supplied Firebase iOS app. Android package identity and signing are still provisional; Firebase configuration/backend integration and production publishing remain out of scope.
 
 ## Milestone: local face tracking and face-anchored camera accessories
 
@@ -24,4 +24,4 @@ Flutter tests exercise normalized event parsing, camera-frame mapping through fr
 
 ## Build and checks
 
-CI uses Flutter 3.24.0, generates the Android/iOS scaffolds, downloads and verifies the pinned model, runs `flutter pub get`, `flutter analyze`, and `flutter test`, builds a debug Android APK/App Bundle, and on macOS builds an unsigned iOS debug app. Test artifacts are private and expire after seven days. No production package identity or signing configuration is changed.
+CI uses Flutter 3.24.0, generates the Android/iOS scaffolds, downloads and verifies the pinned model, runs `flutter pub get`, `flutter analyze`, and `flutter test`, builds a debug Android APK/App Bundle, and on macOS builds an unsigned iOS debug app. Test artifacts are private and expire after seven days. The generated Android package identity and signing remain provisional; the generated iOS app uses `com.omnistudio.omnistudioF`. No Firebase configuration or signing secrets are included.

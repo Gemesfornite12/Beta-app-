@@ -55,6 +55,17 @@ if "NSCameraUsageDescription" not in plist:
     plist = plist.replace("<dict>", "<dict>\n" + usage, 1)
 ios_plist.write_text(plist, encoding="utf-8")
 
+# Use the Firebase iOS app identifier provided by Cristopher. Patch only the
+# Runner app target; keep the generated RunnerTests bundle identifier separate.
+ios_project = Path(".ci_scaffold/ios/Runner.xcodeproj/project.pbxproj")
+project = ios_project.read_text(encoding="utf-8")
+template_bundle = "PRODUCT_BUNDLE_IDENTIFIER = com.omnistudio.omnistudioFlutterPrototype;"
+final_bundle = "PRODUCT_BUNDLE_IDENTIFIER = com.omnistudio.omnistudioF;"
+if template_bundle not in project:
+    raise RuntimeError("Expected generated Runner bundle identifier was not found")
+project = project.replace(template_bundle, final_bundle)
+ios_project.write_text(project, encoding="utf-8")
+
 # MediaPipeTasksVision ships a statically linked XCFramework. Avoid making the
 # generated Runner Pods target a dynamic framework target, which CocoaPods
 # rejects when that static binary is in its transitive dependency graph.
