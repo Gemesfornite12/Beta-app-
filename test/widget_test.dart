@@ -51,6 +51,17 @@ void main() {
     expect(find.textContaining('Corona'), findsOneWidget);
   });
 
+  testWidgets('camera capture path is rendered as a local image preview', (tester) async {
+    const path = '/private/cache/omnistudio_capture.jpg';
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: CapturedPhotoPreview(path: path)),
+    ));
+
+    final preview = tester.widget<Image>(find.byKey(const ValueKey('captured-photo-preview')));
+    expect((preview.image as FileImage).file.path, path);
+    expect(preview.fit, BoxFit.contain);
+  });
+
   testWidgets('home cards do not pretend pending sections are connected', (tester) async {
     await tester.pumpWidget(const OmniStudioPrototypeApp());
     await tester.tap(find.text('Chat'));

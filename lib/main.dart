@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -221,6 +222,8 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
   PrototypeFilter _filter = PrototypeFilter.glasses;
   bool _starting = true;
   String? _cameraError;
+  String? _capturedPhotoPath;
+  bool _takingPhoto = false;
 
   @override
   void initState() {
@@ -261,24 +264,48 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _subscription?.cancel();
+    final capturedPhotoPath = _capturedPhotoPath;
+    if (capturedPhotoPath != null) unawaited(_deleteCapturedPhoto(capturedPhotoPath));
     unawaited(_tracker.dispose());
     super.dispose();
   }
 
-  Future<void> _takePhoto() async {
+  Future<void> _deleteCapturedPhoto(String path) async {
     try {
-      await _tracker.capture();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Foto de prueba capturada')),
-        );
+      await File(path).delete();
+    } on FileSystemException {
+      // The platform cache may already have been cleared by the operating system.
+    }
+  }
+
+  Future<void> _takePhoto() async {
+    if (_takingPhoto) return;
+    setState(() => _takingPhoto = true);
+    try {
+      final path = await _tracker.capture();
+      if (path == null || path.isEmpty || !await File(path).exists()) {
+        throw StateError('Camera returned no readable photo path');
       }
+      if (!mounted) {
+        unawaited(_deleteCapturedPhoto(path));
+        return;
+      }
+      final previousPath = _capturedPhotoPath;
+      setState(() => _capturedPhotoPath = path);
+      if (previousPath != null && previousPath != path) {
+        unawaited(_deleteCapturedPhoto(previousPath));
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Foto lista para revisar en este dispositivo')),
+      );
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('No se pudo capturar la foto')),
         );
       }
+    } finally {
+      if (mounted) setState(() => _takingPhoto = false);
     }
   }
 
@@ -305,7 +332,9 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                     return Stack(
                       fit: StackFit.expand,
                       children: [
-                        if (_tracker.textureId != null)
+                        if (_capturedPhotoPath case final photoPath?)
+                          CapturedPhotoPreview(path: photoPath)
+                        else if (_tracker.textureId != null)
                           ColoredBox(
                             color: const Color(0xFF191724),
                             child: Texture(textureId: _tracker.textureId!),
@@ -323,7 +352,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                                     ]),
                             ),
                           ),
-                        if (points != null && frame != null)
+                        if (_capturedPhotoPath == null && points != null && frame != null)
                           _FaceAccessory(
                             filter: _filter,
                             points: points,
@@ -340,9 +369,11 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                               decoration: BoxDecoration(color: Colors.black54,
                                   borderRadius: BorderRadius.circular(20)),
-                              child: Text(points == null
-                                  ? 'Seguimiento local · busca un rostro'
-                                  : 'Filtro anclado: $_filterLabel'),
+                              child: Text(_capturedPhotoPath != null
+                                  ? 'Vista previa de la foto · local'
+                                  : points == null
+                                      ? 'Seguimiento local · busca un rostro'
+                                      : 'Filtro anclado: $_filterLabel'),
                             ),
                           ),
                         ),
@@ -354,10 +385,12 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(color: Colors.black.withOpacity(0.65),
                                 borderRadius: BorderRadius.circular(18)),
-                            child: const Text(
-                              'Seguimiento facial local en este dispositivo. No identifica ni guarda rostros.',
+                            child: Text(
+                              _capturedPhotoPath == null
+                                  ? 'Seguimiento facial local. No identifica ni guarda rostros.'
+                                  : 'Foto temporal local para revisar. No se sube ni se guarda en la galería.',
                               textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12),
+                              style: const TextStyle(fontSize: 12),
                             ),
                           ),
                         ),
@@ -388,17 +421,36 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
             padding: const EdgeInsets.only(bottom: 18),
             child: IconButton.filled(
               key: const ValueKey('capture-photo'),
-              onPressed: _tracker.textureId != null ? _takePhoto : null,
+              onPressed: _tracker.textureId != null && !_takingPhoto ? _takePhoto : null,
               iconSize: 32,
               padding: const EdgeInsets.all(18),
-              icon: const Icon(Icons.camera_alt),
-              tooltip: 'Capturar foto de prueba',
+              icon: _takingPhoto
+                  ? const SizedBox.square(dimension: 28, child: CircularProgressIndicator(strokeWidth: 3))
+                  : const Icon(Icons.camera_alt),
+              tooltip: 'Capturar foto local',
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Shows a camera capture returned as a local temporary file; it never uploads or saves it.
+class CapturedPhotoPreview extends StatelessWidget {
+  const CapturedPhotoPreview({super.key, required this.path});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) => Image.file(
+        File(path),
+        key: const ValueKey('captured-photo-preview'),
+        fit: BoxFit.contain,
+        errorBuilder: (context, error, stackTrace) => const Center(
+          child: Text('La vista previa local no está disponible'),
+        ),
+      );
 }
 
 class _FaceAccessory extends StatelessWidget {
