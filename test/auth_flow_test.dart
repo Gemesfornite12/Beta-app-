@@ -74,8 +74,6 @@ void main() {
     );
     await tester.pumpWidget(OmniStudioPrototypeApp(authGateway: auth));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
-    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const ValueKey('sign-out')));
     await tester.tap(find.byKey(const ValueKey('sign-out')));
     await tester.pumpAndSettle();
