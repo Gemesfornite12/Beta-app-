@@ -1,30 +1,27 @@
 # OmniStudio Flutter Prototype
 
-**Private incremental migration prototype — not the full OmniStudio Beta.** This standalone Flutter test app does not modify or replace the existing Kotlin Android repository, its PR, production behavior, signing, or Firebase/backend. The migration remains phase-by-phase.
+**Private incremental migration prototype — not the full OmniStudio Beta.** It remains separate from the Kotlin Android repository/PR and the production app. Firebase/backend integration, package identity changes, signing, and production publishing are out of scope.
 
-## Current milestone: local face tracking and anchored camera accessories
+## Milestone: local face tracking and face-anchored camera accessories
 
-The Social/cámara screen replaces its manually fixed sticker with a native Android camera bridge and MediaPipe Face Landmarker. The bridge owns CameraX preview, capture, and analysis in one native pipeline. Raw camera frames remain in Android memory; Flutter receives only normalized landmark coordinates and frame metadata over an EventChannel. The app does not identify a person, persist face data, or send frames to a backend.
+The Social/cámara screen uses native camera pipelines and the official MediaPipe Face Landmarker model on-device:
 
-Implemented in this prototype:
+- **Android:** CameraX preview, still capture, and MediaPipe run inside the Android plugin.
+- **iOS:** AVFoundation supplies the live preview frames and still-photo capture to a native Swift plugin. Official MediaPipe Tasks Vision runs locally in video mode on the camera queue. Flutter receives only normalized landmark coordinates and frame dimensions over the event channel; camera frames are not sent through a Dart method channel.
+- **Accessories:** Orejas, Gafas, and Corona are anchored to face landmarks and rotate/scale with the face. These are simple 2D emoji overlays, not production AR assets, occlusion, 3D effects, or face identity recognition.
+- **Privacy/lifecycle:** frames and inference remain local and are not retained or sent to a backend. Captures are written to temporary app storage. Camera, model, and texture resources are released on stop/dispose; the screen stops when backgrounded and restarts when resumed.
+- **Model packaging:** CI downloads the same version-pinned Google-hosted `face_landmarker.task` into the Android assets and iOS plugin resource bundle, verifies its SHA-256, then builds. The large model is intentionally not committed to the repository.
+- **iOS permission/registration:** the generated Runner plist has a camera-use explanation; Flutter's generated plugin registrant discovers the local plugin through its iOS platform declaration.
 
-- **Android:** front-camera CameraX preview and still-photo capture to the app cache; MediaPipe Face Landmarker runs locally in synchronous `VIDEO` mode on one analysis executor. CameraX `KEEP_ONLY_LATEST` limits queued work; the model is configured for one face.
-- **Accessories:** Orejas, Gafas, and Corona emoji overlays are anchored to facial landmarks and rotate/scale with the face. This is a 2D proof of concept, not the Beta's production AR effects, 3D assets, occlusion, or face identity features.
-- **Orientation/mirroring:** analysis frames are rotated upright natively; Flutter's tested coordinate mapper handles front-camera mirror and center-crop preview geometry. Camera and MediaPipe resources are released on stop/dispose; the screen stops on app pause and restarts on resume.
-- **Model:** CI downloads the Google-hosted MediaPipe Face Landmarker task model and verifies a pinned SHA-256 before compiling. It is not checked into this private repository.
-- **Tests:** Flutter widget tests cover the menu, pending destinations, and camera UI. Unit tests cover face-event parsing, 0/90/180/270-degree point rotation, mirroring, and center-crop mapping.
+Flutter tests exercise normalized event parsing, camera-frame mapping through front mirroring and center crop, right-angle rotations, and the existing app/camera UI. Android behavior is retained.
 
-A third-party Flutter package claiming Android and iOS support was reviewed, but no Google-maintained Flutter plugin with verified cross-platform support was found. The prototype therefore uses the official native MediaPipe Tasks Android library behind a small Dart-facing package interface, leaving room for a separate iOS-native implementation.
+## Validation and remaining limits
 
-## Explicit platform and validation gaps
-
-- **iOS face tracking/camera:** pending. The local plugin currently has Android only; no iOS native tracking implementation or claim of iOS camera support is made.
-- **Physical devices:** this phase has not yet been tested on a physical Android or iOS device. CI compilation and unit/widget tests do not establish camera behavior, visual alignment, frame rate, thermal performance, or lifecycle reliability on real hardware.
-- **Performance:** synchronous video inference is selected to avoid the prior asynchronous callback-stall pattern, but real-device latency/FPS still needs measurement. Face analysis currently converts the YUV camera image to a JPEG-backed bitmap before inference, so optimization may be needed after device testing.
-- **Overlay alignment:** camera sensor rotation and front mirroring are handled in code/tests, but actual sensor/texture transforms and crop alignment need physical-device verification. Stickers are simple emoji overlays, not production-grade accessories.
-- **Other Beta modules:** Chat, Mapas, Sara IA, Documentos, Música, and Descargas/ajustes remain explicit placeholders.
-- **Firebase/backend:** intentionally parked until Cristopher registers the Flutter app and grants configuration permission. No Firebase configuration or credentials are included.
+- The macOS CI job performs a **debug iOS build with `--no-codesign`** and uploads an unsigned `.app` archive for seven days. It contains no signing secrets and is not directly installable; installation requires an appropriately signed build.
+- CI compilation cannot validate actual camera permission prompts, frame rate, alignment, device thermals, or capture quality. **Physical-device testing on iOS and Android remains required.**
+- The prototype UI and sticker proof of concept are not the full Beta AR system. Chat, Mapas, Sara IA, Documentos, Música, and Descargas/ajustes remain explicit placeholders.
+- Firebase registration/configuration remains a later checkpoint; no Firebase configuration or credentials are included.
 
 ## Build and checks
 
-CI uses Flutter 3.24.0, generates temporary Android/iOS scaffolding, fetches the pinned MediaPipe model, then runs `flutter pub get`, `flutter analyze`, `flutter test`, and debug APK/App Bundle builds. CI outputs are private debug/test artifacts and expire after seven days. The generated Android min SDK is 24 for MediaPipe Tasks. No production package identity or signing keys are changed.
+CI uses Flutter 3.24.0, generates the Android/iOS scaffolds, downloads and verifies the pinned model, runs `flutter pub get`, `flutter analyze`, and `flutter test`, builds a debug Android APK/App Bundle, and on macOS builds an unsigned iOS debug app. Test artifacts are private and expire after seven days. No production package identity or signing configuration is changed.

@@ -50,7 +50,7 @@ if gradle_settings.exists():
 
 ios_plist = Path(".ci_scaffold/ios/Runner/Info.plist")
 plist = ios_plist.read_text(encoding="utf-8")
-usage = "\t<key>NSCameraUsageDescription</key>\n\t<string>La cámara se habilitará en una fase futura de OmniStudio para iOS.</string>\n"
+usage = "\t<key>NSCameraUsageDescription</key>\n\t<string>La cámara se usa localmente para la vista previa, captura de fotos y seguimiento facial de los filtros de OmniStudio.</string>\n"
 if "NSCameraUsageDescription" not in plist:
     plist = plist.replace("<dict>", "<dict>\n" + usage, 1)
 ios_plist.write_text(plist, encoding="utf-8")

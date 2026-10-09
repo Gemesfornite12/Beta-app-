@@ -355,7 +355,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                             decoration: BoxDecoration(color: Colors.black.withOpacity(0.65),
                                 borderRadius: BorderRadius.circular(18)),
                             child: const Text(
-                              'Seguimiento facial local en Android. No identifica ni guarda rostros.',
+                              'Seguimiento facial local en este dispositivo. No identifica ni guarda rostros.',
                               textAlign: TextAlign.center,
                               style: TextStyle(fontSize: 12),
                             ),

@@ -1,5 +1,5 @@
 name: mediapipe_face_tracker
-description: Android-first native MediaPipe Face Landmarker camera bridge for the private prototype.
+description: Native CameraX and AVFoundation MediaPipe Face Landmarker camera bridge for the private prototype.
 version: 0.1.0
 publish_to: none
 
@@ -16,4 +16,6 @@ flutter:
     platforms:
       android:
         package: com.omnistudio.mediapipe_face_tracker
+        pluginClass: MediaPipeFaceTrackerPlugin
+      ios:
         pluginClass: MediaPipeFaceTrackerPlugin

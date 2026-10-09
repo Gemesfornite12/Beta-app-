@@ -46,9 +46,11 @@ jobs:
 
       - name: Download the pinned official MediaPipe face landmarker model
         run: |
-          mkdir -p packages/mediapipe_face_tracker/android/src/main/assets
+          mkdir -p packages/mediapipe_face_tracker/android/src/main/assets packages/mediapipe_face_tracker/ios/Resources
           curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task
+          cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
           echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
+          echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | sha256sum --check
 
       - name: Install packages
         run: flutter pub get
@@ -72,5 +74,54 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-debug.apk
             build/app/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 7
+
+  ios-debug:
+    runs-on: macos-14
+    steps:
+      - name: Check out private prototype
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Generate canonical iOS scaffold
+        run: |
+          flutter create --platforms=ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          python3 tool/prepare_platforms.py
+          rm -rf ios
+          cp -R .ci_scaffold/ios ./ios
+          rm -rf .ci_scaffold
+
+      - name: Download and verify pinned MediaPipe model
+        run: |
+          mkdir -p packages/mediapipe_face_tracker/ios/Resources
+          curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+          echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | shasum -a 256 --check
+
+      - name: Install Flutter and CocoaPods packages
+        run: flutter pub get
+
+      - name: Analyze and run tests
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build unsigned iOS debug app
+        run: flutter build ios --debug --no-codesign
+
+      - name: Package unsigned debug app
+        run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app omnistudio-ios-debug-unsigned.zip
+
+      - name: Upload private unsigned iOS debug build
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnistudio-ios-debug-unsigned
+          path: omnistudio-ios-debug-unsigned.zip
           if-no-files-found: error
           retention-days: 7
