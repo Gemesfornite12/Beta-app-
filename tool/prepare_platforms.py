@@ -39,7 +39,7 @@ gradle_groovy = Path(".ci_scaffold/android/app/build.gradle")
 if gradle_groovy.exists():
     text = gradle_groovy.read_text(encoding="utf-8")
     text, app_id_count = re.subn(
-        r"(?m)^([ \t]*applicationId\s+)[\"'][^\"']+[\"']",
+        r"(?m)^([ \t]*applicationId\s*(?:=\s*)?)[\"'][^\"']+[\"'].*$",
         lambda match: match.group(1) + '"com.omnistudio.omnistudioFlutterPrototype"',
         text,
         count=1,
