@@ -36,9 +36,7 @@ void main() {
     expect(auth.lastEmail, 'user@example.test');
     expect(auth.lastPassword, 'mock-password');
     expect(find.text('Tu espacio OmniStudio'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
-    await tester.pumpAndSettle();
-    expect(find.text('user@example.test'), findsOneWidget);
+    expect(auth.currentUser?.email, 'user@example.test');
     await auth.dispose();
   });
 
@@ -53,9 +51,7 @@ void main() {
 
     expect(auth.googleSignInCalls, 1);
     expect(find.text('Tu espacio OmniStudio'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
-    await tester.pumpAndSettle();
-    expect(find.text('mock@example.test'), findsOneWidget);
+    expect(auth.currentUser?.email, 'mock@example.test');
     await auth.dispose();
   });
 

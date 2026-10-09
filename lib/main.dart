@@ -245,6 +245,14 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             ),
           ),
           title: Text(_section.label, key: ValueKey('section-title-${_section.id}')),
+          actions: [
+            IconButton(
+              key: const ValueKey('sign-out'),
+              tooltip: 'Cerrar sesión',
+              icon: const Icon(Icons.logout),
+              onPressed: () => widget.authGateway.signOut(),
+            ),
+          ],
         ),
         drawer: Drawer(
           child: SafeArea(
@@ -281,12 +289,6 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
                         leading: const Icon(Icons.account_circle_outlined),
                         title: Text(widget.user.email ?? 'Cuenta autenticada', maxLines: 1,
                             overflow: TextOverflow.ellipsis),
-                        trailing: IconButton(
-                          key: const ValueKey('sign-out'),
-                          tooltip: 'Cerrar sesión',
-                          icon: const Icon(Icons.logout),
-                          onPressed: () => widget.authGateway.signOut(),
-                        ),
                       ),
                     ],
                   ),
