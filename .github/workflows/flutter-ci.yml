@@ -141,10 +141,11 @@ jobs:
       - name: Install Flutter and CocoaPods packages
         run: flutter pub get
 
-      - name: Verify Firebase CocoaPods resolution and Xcode toolchain
+      - name: Resolve pinned Firebase CocoaPods and verify Xcode toolchain
         run: |
           xcodebuild -version
           swift --version
+          (cd ios && pod install)
           grep -E '^  - (FirebaseCoreInternal|FirebaseCore|FirebaseAuth) \(' ios/Podfile.lock
           grep -qE '^  - FirebaseCoreInternal \(11\.2\.0\)' ios/Podfile.lock
 
