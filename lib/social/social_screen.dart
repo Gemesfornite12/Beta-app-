@@ -107,10 +107,11 @@ class _SocialScreenState extends State<SocialScreen> {
         children: [
           _buildComposer(),
           const _SocialNotice(
-            text: 'Feed de social_test y publicaciones de texto. Perfil y '
-                'privacidad se leen del perfil Beta existente; no se crea '
-                'ninguna identidad. Cámara, fotos/videos, historias, reacciones, '
-                'comentarios y seguimiento siguen pendientes.',
+            text: 'Feed de social_test y publicaciones de texto. El perfil y la '
+                'privacidad se leen del perfil Beta existente; no se crea ninguna '
+                'identidad. La cámara local sigue disponible; publicar fotos/videos, '
+                'historias, reacciones, comentarios, seguimiento y gestionar el '
+                'perfil siguen pendientes.',
           ),
           Expanded(
             child: FutureBuilder<List<SocialPost>>(
