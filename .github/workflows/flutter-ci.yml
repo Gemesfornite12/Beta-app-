@@ -145,9 +145,24 @@ jobs:
         run: |
           xcodebuild -version
           swift --version
+          python3 - <<'PY'
+          from pathlib import Path
+          podfile = Path('ios/Podfile')
+          contents = podfile.read_text()
+          target = "target 'Runner' do"
+          if target not in contents:
+              raise SystemExit('Expected generated Runner CocoaPods target was not found.')
+          contents = contents.replace(
+              target,
+              target + "\n  pod 'FirebaseSharedSwift', '11.2.0'",
+              1,
+          )
+          podfile.write_text(contents)
+          PY
           (cd ios && pod install)
-          grep -E '^  - (FirebaseCoreInternal|FirebaseCore|FirebaseAuth) \(' ios/Podfile.lock
+          grep -E '^  - (FirebaseCoreInternal|FirebaseCore|FirebaseAuth|FirebaseSharedSwift) \(' ios/Podfile.lock
           grep -qE '^  - FirebaseCoreInternal \(11\.2\.0\)' ios/Podfile.lock
+          grep -qE '^  - FirebaseSharedSwift \(11\.2\.0\)' ios/Podfile.lock
 
       - name: Analyze and run mock-only tests
         run: |
