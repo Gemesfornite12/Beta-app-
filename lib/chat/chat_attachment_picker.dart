@@ -40,14 +40,20 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
     final file = await _picker.pickImage(source: ImageSource.gallery);
     if (file == null) return null;
     final mimeType = file.mimeType ?? lookupMimeType(file.name) ?? 'image/jpeg';
-    if (!mimeType.toLowerCase().startsWith('image/')) {
-      throw const FormatException('Selecciona un archivo de imagen.');
+    final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
+    if (!normalizedMime.startsWith('image/')) {
+      throw const FormatException('Selecciona una foto o un GIF.');
+    }
+    final isGif = normalizedMime == 'image/gif' ||
+        file.name.toLowerCase().endsWith('.gif');
+    if (isGif && normalizedMime != 'image/gif') {
+      throw const FormatException('El GIF seleccionado no tiene un tipo image/gif válido.');
     }
     return LocalChatAttachment(
       filePath: file.path,
       fileName: file.name,
-      mimeType: mimeType,
-      mediaType: 'image',
+      mimeType: normalizedMime,
+      mediaType: isGif ? 'gif' : 'image',
     );
   }
 

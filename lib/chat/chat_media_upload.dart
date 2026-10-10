@@ -137,12 +137,14 @@ class FirebaseChatMediaUploadGateway implements ChatMediaUploadGateway {
     if (user == null || user.uid != uid) {
       throw StateError('La sesión de Firebase cambió. Vuelve a abrir Chat.');
     }
-    if (mediaType != 'image' && mediaType != 'video') {
-      throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes y videos.');
+    if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif') {
+      throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes, videos y GIFs.');
     }
     final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
-    if ((mediaType == 'image' && !normalizedMime.startsWith('image/')) ||
-        (mediaType == 'video' && !normalizedMime.startsWith('video/'))) {
+    final imageLike = mediaType == 'image' || mediaType == 'gif';
+    if ((imageLike && !normalizedMime.startsWith('image/')) ||
+        (mediaType == 'video' && !normalizedMime.startsWith('video/')) ||
+        (mediaType == 'gif' && normalizedMime != 'image/gif')) {
       throw FormatException('El archivo seleccionado no es un $mediaType válido.');
     }
 

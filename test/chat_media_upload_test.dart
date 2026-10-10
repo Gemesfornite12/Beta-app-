@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_media_upload.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_message_schema.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
 
 void main() {
   const uid = 'firebase-user-7';
@@ -107,6 +108,88 @@ void main() {
         mediaThumbnail: '',
       ),
       throwsArgumentError,
+    );
+  });
+
+  test('reads Beta channel metadata without changing direct or group channel IDs', () {
+    final direct = ChatChannel.fromMap('direct_amy', {
+      'name': 'Amy',
+      'isDirect': true,
+      'lastMessageText': 'Última foto',
+      'lastMessageTimestamp': 900,
+      'messages': {
+        'm1': {'text': 'Última foto', 'timestamp': 900, 'mediaType': 'image'},
+      },
+      'members': [
+        {'email': 'cris@example.test'},
+        {'email': 'amy@example.test'},
+      ],
+    });
+    final group = ChatChannel.fromMap('group_school', {
+      'name': 'Equipo escolar',
+      'isGroup': true,
+      'lastMessageText': '🎭 GIF adjunto',
+      'lastMessageTimestamp': 901,
+      'messages': {
+        'm2': {'text': '🎭 GIF adjunto', 'timestamp': 901, 'mediaType': 'gif'},
+      },
+      'members': [
+        {'email': 'cris@example.test'},
+        {'email': 'ana@example.test'},
+      ],
+    });
+    expect(direct.id, 'direct_amy');
+    expect(direct.isDirect, isTrue);
+    expect(direct.lastMessage, 'Última foto');
+    expect(direct.lastMessageMediaType, 'image');
+    expect(group.id, 'group_school');
+    expect(group.isGroup, isTrue);
+    expect(group.lastMessage, '🎭 GIF adjunto');
+    expect(group.lastMessageMediaType, 'gif');
+    expect(group.includesEmail('CRIS@example.test'), isTrue);
+  });
+
+  test('accepts GIF MIME metadata and serializes a Beta-compatible animated message', () {
+    const gifPath =
+        'users/$uid/media/550e8400-e29b-41d4-a716-446655440000/550e8400-e29b-41d4-a716-446655440001.gif';
+    final permission = parseChatMediaUploadPermission(
+      response: response(path: gifPath, mimeType: 'image/gif'),
+      ownerUid: uid,
+      expectedMimeType: 'image/gif',
+      projectUrl: project,
+    );
+    expect(permission.storagePath, gifPath);
+    expect(permission.mimeType, 'image/gif');
+
+    final gif = betaChatAttachmentMessage(
+      messageId: 'msg-gif',
+      channelId: 'group-7',
+      senderName: 'Cris',
+      senderEmail: 'cris@example.test',
+      caption: '',
+      timestamp: 789,
+      mediaType: 'gif',
+      mediaUrl: 'https://cdn.example.test/animated.gif',
+      mediaThumbnail: '',
+    );
+    expect(gif['mediaType'], 'gif');
+    expect(gif['mediaUrl'], 'https://cdn.example.test/animated.gif');
+    expect(gif['mediaThumbnail'], '');
+    expect(gif['text'], '🎭 GIF adjunto');
+    final parsed = ChatMessage.fromMap('key-gif', 'group-7', gif);
+    expect(parsed.channelId, 'group-7');
+    expect(parsed.mediaType, 'gif');
+    expect(parsed.mediaUrl, 'https://cdn.example.test/animated.gif');
+    expect(parsed.mediaThumbnail, '');
+
+    expect(
+      () => parseChatMediaUploadPermission(
+        response: response(mimeType: 'image/jpeg'),
+        ownerUid: uid,
+        expectedMimeType: 'image/gif',
+        projectUrl: project,
+      ),
+      throwsFormatException,
     );
   });
 

@@ -18,6 +18,9 @@ class ChatChannel {
     this.isGroup = false,
     this.lastMessage = '',
     this.lastMessageTimestamp = 0,
+    this.lastMessageMediaType = '',
+    this.lastMessageMediaUrl,
+    this.lastMessageMediaThumbnail,
     String creatorEmail = '',
     List<Object?> members = const [],
   })  : _membershipCreatorEmail = creatorEmail,
@@ -31,6 +34,14 @@ class ChatChannel {
   final bool isGroup;
   final String lastMessage;
   final int lastMessageTimestamp;
+  final String lastMessageMediaType;
+  final String? lastMessageMediaUrl;
+  final String? lastMessageMediaThumbnail;
+  String? get lastMessagePreviewUrl => lastMessageMediaType == 'video'
+      ? lastMessageMediaThumbnail
+      : (lastMessageMediaType == 'image' || lastMessageMediaType == 'gif')
+          ? lastMessageMediaUrl
+          : null;
   final String _membershipCreatorEmail;
   final List<Object?> _membershipMembers;
 
@@ -50,21 +61,34 @@ class ChatChannel {
         _membershipCreatorEmail.trim().toLowerCase() == normalizedEmail;
   }
 
-  static ChatChannel fromData(String key, Map<Object?, Object?> map) =>
-      ChatChannel(
-        id: _string(map['id']).isEmpty ? key : _string(map['id']),
-        name: _string(map['name']),
-        description: _string(map['description']),
-        iconEmoji: _string(map['iconEmoji']).isEmpty
-            ? '💬'
-            : _string(map['iconEmoji']),
-        isDirect: map['isDirect'] == true,
-        isGroup: map['isGroup'] == true,
-        lastMessage: _string(map['lastMessage']),
-        lastMessageTimestamp: _integer(map['lastMessageTimestamp']),
-        creatorEmail: _string(map['creatorEmail']),
-        members: _asMembers(map['members']),
-      );
+  static ChatChannel fromData(String key, Map<Object?, Object?> map) {
+    final latest = _latestMessageMap(map['messages']);
+    final storedPreview = _string(map['lastMessageText']).isNotEmpty
+        ? _string(map['lastMessageText'])
+        : _string(map['lastMessage']);
+    final latestTimestamp = _integer(map['lastMessageTimestamp']);
+    return ChatChannel(
+      id: _string(map['id']).isEmpty ? key : _string(map['id']),
+      name: _string(map['name']),
+      description: _string(map['description']),
+      iconEmoji: _string(map['iconEmoji']).isEmpty
+          ? '💬'
+          : _string(map['iconEmoji']),
+      isDirect: map['isDirect'] == true,
+      isGroup: map['isGroup'] == true,
+      lastMessage: storedPreview.isNotEmpty
+          ? storedPreview
+          : _string(latest?['text']),
+      lastMessageTimestamp: latestTimestamp > 0
+          ? latestTimestamp
+          : _integer(latest?['timestamp']),
+      lastMessageMediaType: _string(latest?['mediaType']),
+      lastMessageMediaUrl: _nullableString(latest?['mediaUrl']),
+      lastMessageMediaThumbnail: _nullableString(latest?['mediaThumbnail']),
+      creatorEmail: _string(map['creatorEmail']),
+      members: _asMembers(map['members']),
+    );
+  }
 }
 
 class ChatMessage {
@@ -169,6 +193,18 @@ class FirebaseChatRepository implements ChatRepository {
     }
     return user;
   }
+
+  Future<void> _updateChannelPreview({
+    required String channelId,
+    required String text,
+    required int timestamp,
+    required String senderName,
+  }) => _realtimeDatabase.ref('chats/$channelId').update({
+        'lastMessageText': text,
+        'lastMessageTimestamp': timestamp,
+        'lastMessageSender': senderName,
+        'lastUpdated': DateTime.now().millisecondsSinceEpoch,
+      });
 
   @override
   Future<List<ChatChannel>> loadChannels(String uid) async {
@@ -313,6 +349,12 @@ class FirebaseChatRepository implements ChatRepository {
       'deliveryStatus': 'enviado',
       'sentTimestamp': timestamp,
     });
+    await _updateChannelPreview(
+      channelId: channelId,
+      text: messageText,
+      timestamp: timestamp,
+      senderName: senderName,
+    );
   }
 
   @override
@@ -326,8 +368,8 @@ class FirebaseChatRepository implements ChatRepository {
     required String? thumbnailPath,
     required String caption,
   }) async {
-    if (mediaType != 'image' && mediaType != 'video') {
-      throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes y videos.');
+    if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif') {
+      throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes, videos y GIFs.');
     }
     if (mediaType == 'video' && (thumbnailPath == null || thumbnailPath.isEmpty)) {
       throw StateError('No se pudo preparar una miniatura real del video.');
@@ -390,6 +432,12 @@ class FirebaseChatRepository implements ChatRepository {
     );
     // RTDB is the primary write. Upload completion alone is not success; await set().
     await messageRef.set(message);
+    await _updateChannelPreview(
+      channelId: channelId,
+      text: message['text'] as String,
+      timestamp: timestamp,
+      senderName: senderName,
+    );
   }
 }
 
@@ -398,3 +446,19 @@ String? _nullableString(Object? value) => value is String ? value : null;
 int _integer(Object? value) => value is num ? value.toInt() : 0;
 List<Object?> _asMembers(Object? value) =>
     value is List ? value.cast<Object?>() : const [];
+
+Map<Object?, Object?>? _latestMessageMap(Object? value) {
+  if (value is! Map) return null;
+  Map<Object?, Object?>? latest;
+  var latestTimestamp = -1;
+  for (final candidate in value.values) {
+    if (candidate is! Map) continue;
+    final message = Map<Object?, Object?>.from(candidate);
+    final timestamp = _integer(message['timestamp']);
+    if (timestamp >= latestTimestamp) {
+      latest = message;
+      latestTimestamp = timestamp;
+    }
+  }
+  return latest;
+}
