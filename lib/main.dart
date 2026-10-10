@@ -4,6 +4,9 @@ import 'dart:math' as math;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
@@ -14,8 +17,207 @@ import 'social/social_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp();
-  runApp(OmniStudioPrototypeApp(authGateway: FirebaseAuthGateway()));
+  runApp(FirebaseBootstrapApp(
+    initializeFirebase: () async {
+      // Use client options parsed from the registered Android Firebase config.
+      // iOS continues to load GoogleService-Info.plist through the native SDK.
+      await Firebase.initializeApp(
+        options: Platform.isAndroid ? AndroidFirebaseOptions.current : null,
+      );
+    },
+    authGatewayFactory: () => FirebaseAuthGateway(),
+  ));
+}
+
+/// Initializes Firebase before constructing any Firebase-backed gateways.
+/// The injectable callbacks keep widget tests isolated from Firebase and live services.
+class FirebaseBootstrapApp extends StatefulWidget {
+  const FirebaseBootstrapApp({
+    super.key,
+    required this.initializeFirebase,
+    required this.authGatewayFactory,
+    this.timeout = const Duration(seconds: 20),
+    this.chatRepository,
+    this.socialRepository,
+  });
+
+  final Future<void> Function() initializeFirebase;
+  final AuthGateway Function() authGatewayFactory;
+  final Duration timeout;
+  final ChatRepository? chatRepository;
+  final SocialRepository? socialRepository;
+
+  @override
+  State<FirebaseBootstrapApp> createState() => _FirebaseBootstrapAppState();
+}
+
+class _FirebaseBootstrapAppState extends State<FirebaseBootstrapApp> {
+  AuthGateway? _authGateway;
+  String? _diagnostic;
+  bool _loading = true;
+  int _attempt = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    final attempt = ++_attempt;
+    setState(() {
+      _loading = true;
+      _diagnostic = null;
+    });
+    try {
+      await widget.initializeFirebase().timeout(widget.timeout);
+      if (!mounted || attempt != _attempt) return;
+      // This factory must only run after Firebase.initializeApp completes successfully.
+      final gateway = widget.authGatewayFactory();
+      setState(() {
+        _authGateway = gateway;
+        _loading = false;
+      });
+    } on TimeoutException {
+      _fail(attempt, 'timeout');
+    } catch (error) {
+      _fail(attempt, _safeDiagnostic(error));
+    }
+  }
+
+  void _fail(int attempt, String diagnostic) {
+    if (!mounted || attempt != _attempt) return;
+    setState(() {
+      _diagnostic = diagnostic;
+      _loading = false;
+    });
+  }
+
+  String _safeDiagnostic(Object error) {
+    if (error is FirebaseException) {
+      return _safeToken(error.code, fallback: 'firebase_error');
+    }
+    if (error is PlatformException) {
+      final code = _safeToken(error.code, fallback: 'platform_error');
+      return 'platform_$code';
+    }
+    if (error is MissingPluginException) return 'missing_plugin';
+
+    // Never render exception messages or details; a sanitized class name is
+    // enough to distinguish bootstrap failures without exposing device data.
+    final typeName = error.runtimeType.toString();
+    if (RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$').hasMatch(typeName)) {
+      return 'initialization_error_$typeName';
+    }
+    return 'initialization_error';
+  }
+
+  String _safeToken(String value, {required String fallback}) =>
+      RegExp(r'^[A-Za-z0-9_.-]{1,64}$').hasMatch(value) ? value : fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final gateway = _authGateway;
+    return MaterialApp(
+      title: 'OmniStudio Prototype',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF5B4BDB),
+          brightness: Brightness.dark,
+        ),
+        scaffoldBackgroundColor: const Color(0xFF0D0C14),
+        useMaterial3: true,
+      ),
+      home: gateway != null
+          ? AuthGate(
+              authGateway: gateway,
+              chatRepository: widget.chatRepository,
+              socialRepository: widget.socialRepository,
+            )
+          : _loading
+              ? const _FirebaseLoadingScreen()
+              : _FirebaseStartupErrorScreen(
+                  diagnostic: _diagnostic ?? 'initialization_error',
+                  onRetry: _initialize,
+                ),
+    );
+  }
+}
+
+class _FirebaseLoadingScreen extends StatelessWidget {
+  const _FirebaseLoadingScreen();
+
+  @override
+  Widget build(BuildContext context) => const Scaffold(
+        body: Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 20),
+                Text('Iniciando OmniStudio…', textAlign: TextAlign.center),
+              ],
+            ),
+          ),
+        ),
+      );
+}
+
+class _FirebaseStartupErrorScreen extends StatelessWidget {
+  const _FirebaseStartupErrorScreen({
+    required this.diagnostic,
+    required this.onRetry,
+  });
+
+  final String diagnostic;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Icon(Icons.cloud_off, size: 48, color: Colors.orangeAccent),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'No se pudo iniciar OmniStudio',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No pudimos iniciar los servicios de la aplicación. Comprueba tu conexión e inténtalo de nuevo.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Diagnóstico: $diagnostic',
+                    key: const ValueKey('startup-diagnostic'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    key: const ValueKey('startup-retry'),
+                    onPressed: onRetry,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Reintentar'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class OmniStudioPrototypeApp extends StatelessWidget {
