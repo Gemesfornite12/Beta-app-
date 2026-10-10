@@ -34,6 +34,52 @@ def validate_android_config() -> None:
         raise RuntimeError("The provided Android Firebase config does not match the registered application ID")
 
 
+def write_android_firebase_options() -> None:
+    """Generate explicit Android FirebaseOptions from the registered client config."""
+    config = json.loads(ANDROID_CONFIG.read_text(encoding="utf-8"))
+    if config.get("project_info", {}).get("project_id") != "omnistudio-caaf5":
+        raise RuntimeError("The provided Android Firebase config does not match the registered project")
+    client = next(
+        (
+            item for item in config.get("client", [])
+            if item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+            == ANDROID_APPLICATION_ID
+        ),
+        None,
+    )
+    if client is None:
+        raise RuntimeError("The provided Android Firebase config does not match the registered application ID")
+    project = config["project_info"]
+    client_info = client["client_info"]
+    api_keys = client.get("api_key", [])
+    api_key = next((item.get("current_key") for item in api_keys if item.get("current_key")), None)
+    required = {
+        "apiKey": api_key,
+        "appId": client_info.get("mobilesdk_app_id"),
+        "messagingSenderId": project.get("project_number"),
+        "projectId": project.get("project_id"),
+    }
+    if not all(required.values()):
+        raise RuntimeError("The Android Firebase client config is missing required FirebaseOptions")
+    storage_bucket = project.get("storage_bucket")
+    options = ",\n".join(
+        f"      {key}: {json.dumps(value, ensure_ascii=False)}" for key, value in required.items()
+    )
+    if storage_bucket:
+        options += f",\n      storageBucket: {json.dumps(storage_bucket, ensure_ascii=False)}"
+    output = (
+        "// Generated from config/firebase/google-services.json by tool/prepare_platforms.py.\n"
+        "// Contains public client configuration only; never place server credentials here.\n"
+        "import 'package:firebase_core/firebase_core.dart';\n\n"
+        "class AndroidFirebaseOptions {\n"
+        "  static const current = FirebaseOptions(\n"
+        f"{options},\n"
+        "  );\n"
+        "}\n"
+    )
+    Path("lib/firebase_options.dart").write_text(output, encoding="utf-8")
+
+
 def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
     """Override debug signing with the private CI test key when supplied."""
     if not os.environ.get("FLUTTER_TEST_KEYSTORE_PATH"):
@@ -118,6 +164,13 @@ def ensure_modular_headers(podfile: str) -> str:
         return podfile[:platform_line.end()] + "\nuse_modular_headers!" + podfile[platform_line.end():]
     return "use_modular_headers!\n" + podfile
 
+
+# FlutterFire uses these explicit Android options to initialize even when the
+# generated Google Services resource lookup is unavailable at runtime. The
+# Google Services plugin remains configured for native Google Sign-In resources.
+if ANDROID_CONFIG.exists():
+    validate_android_config()
+    write_android_firebase_options()
 
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")

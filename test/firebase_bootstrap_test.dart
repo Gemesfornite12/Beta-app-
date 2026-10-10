@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/main.dart';
 
@@ -71,6 +72,49 @@ void main() {
     expect(gatewayFactoryCalls, 1);
     expect(find.text('Iniciar sesión en OmniStudio'), findsOneWidget);
     await gateway.dispose();
+  });
+
+  testWidgets('shows only the safe platform code, never the platform message',
+      (tester) async {
+    await tester.pumpWidget(FirebaseBootstrapApp(
+      initializeFirebase: () async => throw PlatformException(
+        code: 'channel-error',
+        message: 'apiKey=DO_NOT_DISPLAY',
+        details: 'private device data',
+      ),
+      authGatewayFactory: FakeAuthGateway.new,
+    ));
+    await tester.pump();
+
+    expect(find.text('Diagnóstico: platform_channel-error'), findsOneWidget);
+    expect(find.textContaining('DO_NOT_DISPLAY'), findsNothing);
+    expect(find.textContaining('private device data'), findsNothing);
+  });
+
+  testWidgets('identifies missing plugins without exposing exception text',
+      (tester) async {
+    await tester.pumpWidget(FirebaseBootstrapApp(
+      initializeFirebase: () async => throw MissingPluginException(
+        'secret detail that must not be shown',
+      ),
+      authGatewayFactory: FakeAuthGateway.new,
+    ));
+    await tester.pump();
+
+    expect(find.text('Diagnóstico: missing_plugin'), findsOneWidget);
+    expect(find.textContaining('secret detail'), findsNothing);
+  });
+
+  testWidgets('shows only the exception class for other bootstrap failures',
+      (tester) async {
+    await tester.pumpWidget(FirebaseBootstrapApp(
+      initializeFirebase: () async => throw StateError('token=DO_NOT_DISPLAY'),
+      authGatewayFactory: FakeAuthGateway.new,
+    ));
+    await tester.pump();
+
+    expect(find.text('Diagnóstico: initialization_error_StateError'), findsOneWidget);
+    expect(find.textContaining('DO_NOT_DISPLAY'), findsNothing);
   });
 
   testWidgets('shows timeout diagnostic and permits another initialization attempt',

@@ -4,6 +4,9 @@ import 'dart:math' as math;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
@@ -16,7 +19,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(FirebaseBootstrapApp(
     initializeFirebase: () async {
-      await Firebase.initializeApp();
+      // Use client options parsed from the registered Android Firebase config.
+      // iOS continues to load GoogleService-Info.plist through the native SDK.
+      await Firebase.initializeApp(
+        options: Platform.isAndroid ? AndroidFirebaseOptions.current : null,
+      );
     },
     authGatewayFactory: () => FirebaseAuthGateway(),
   ));
@@ -88,12 +95,25 @@ class _FirebaseBootstrapAppState extends State<FirebaseBootstrapApp> {
 
   String _safeDiagnostic(Object error) {
     if (error is FirebaseException) {
-      final code = error.code;
-      if (RegExp(r'^[A-Za-z0-9_.-]{1,64}$').hasMatch(code)) return code;
-      return 'firebase_error';
+      return _safeToken(error.code, fallback: 'firebase_error');
+    }
+    if (error is PlatformException) {
+      final code = _safeToken(error.code, fallback: 'platform_error');
+      return 'platform_$code';
+    }
+    if (error is MissingPluginException) return 'missing_plugin';
+
+    // Never render exception messages or details; a sanitized class name is
+    // enough to distinguish bootstrap failures without exposing device data.
+    final typeName = error.runtimeType.toString();
+    if (RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$').hasMatch(typeName)) {
+      return 'initialization_error_$typeName';
     }
     return 'initialization_error';
   }
+
+  String _safeToken(String value, {required String fallback}) =>
+      RegExp(r'^[A-Za-z0-9_.-]{1,64}$').hasMatch(value) ? value : fallback;
 
   @override
   Widget build(BuildContext context) {
