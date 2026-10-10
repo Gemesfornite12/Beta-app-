@@ -63,15 +63,46 @@ class SocialPost {
             : _text(map['mediaType']),
         mediaItems: _socialMediaItems(map['mediaItems']),
       );
+
+  /// Matches Beta's existing SocialPost.toMap() wire schema for text posts.
+  /// Empty mediaItems are intentionally omitted, as they are in Kotlin Beta.
+  Map<String, Object?> toBetaMap() => <String, Object?>{
+        'id': id,
+        'ownerUid': ownerUid,
+        'username': username,
+        'displayName': displayName,
+        'avatarUrl': avatarUrl,
+        'caption': caption,
+        'createdAt': createdAt,
+        'topics': <String, bool>{for (final topic in topics) topic: true},
+        'mediaPath': mediaPath,
+        'mediaType': mediaType,
+      };
+}
+
+/// Builds the existing Beta RTDB path map; this pure helper performs no I/O.
+Map<String, Object?> betaTextPostUpdates(
+  SocialPost post, {
+  required bool profileIsPublic,
+}) {
+  final updates = <String, Object?>{
+    'postsByUser/${post.ownerUid}/${post.id}': post.toBetaMap(),
+  };
+  if (profileIsPublic) {
+    updates['publicFeed/${post.ownerUid}_${post.id}'] = post.toBetaMap();
+  }
+  return updates;
 }
 
 abstract interface class SocialRepository {
   Future<List<SocialPost>> loadFeed(String uid);
+  Future<SocialPost> publishText(String uid, String caption);
 }
 
-/// Read-only adapter for the existing `social_test` namespace. It queries the
-/// public feed plus the signed-in user's and accepted follows' per-UID posts.
-/// Publishing, reactions, profile creation, and media access are not included.
+/// Adapter for Beta's existing `social_test` namespace. Feed reads preserve
+/// the existing access model; text publishing writes only the signed-in user's
+/// existing profile-backed post and, for public profiles, its public-feed index.
+/// It never creates a profile or identity.
 class FirebaseSocialRepository implements SocialRepository {
   FirebaseSocialRepository({
     FirebaseAuth? auth,
@@ -143,8 +174,7 @@ class FirebaseSocialRepository implements SocialRepository {
       for (final child in posts.children) {
         final post = _post(child);
         if (post == null || post.ownerUid != authorUid) continue;
-        // The current Beta reader includes private posts from accounts in the
-        // accepted-follow list as well as the signed-in user's own posts.
+        // Beta's feed includes private posts from accepted follows.
         byId['${post.ownerUid}:${post.id}'] = post;
       }
     }
@@ -154,12 +184,84 @@ class FirebaseSocialRepository implements SocialRepository {
     return feed.take(60).toList();
   }
 
+  @override
+  Future<SocialPost> publishText(String uid, String caption) async {
+    final currentUid = _requireUid(uid);
+    final cleanCaption = caption.trim().length > 2200
+        ? caption.trim().substring(0, 2200)
+        : caption.trim();
+    if (cleanCaption.isEmpty) {
+      throw ArgumentError('Escribe algo antes de publicar.');
+    }
+
+    final root = _database.ref('social_test');
+    final profileSnapshot = await root.child('profiles/$currentUid').get();
+    final profileValue = profileSnapshot.value;
+    if (profileValue is! Map) {
+      throw StateError(
+        'No existe un perfil Social para esta cuenta. No se creó ningún perfil; '
+        'crea o completa uno en Beta antes de publicar.',
+      );
+    }
+    final profile = Map<Object?, Object?>.from(profileValue);
+    if (_text(profile['uid']) != currentUid) {
+      throw StateError('El perfil Social existente no coincide con la sesión.');
+    }
+    final username = _text(profile['username']);
+    final displayName = _text(profile['displayName']);
+    if (username.trim().isEmpty || displayName.trim().isEmpty) {
+      throw StateError(
+        'El perfil Social existente no tiene nombre de usuario y nombre visible; '
+        'no se creó ni modificó ningún perfil.',
+      );
+    }
+
+    _requireUid(uid);
+    final postRef = root.child('postsByUser/$currentUid').push();
+    final postId = postRef.key;
+    if (postId == null || postId.isEmpty) {
+      throw StateError('Firebase no generó un identificador para la publicación.');
+    }
+    final post = SocialPost(
+      id: postId,
+      ownerUid: currentUid,
+      username: username,
+      displayName: displayName,
+      avatarUrl: _text(profile['avatarUrl']),
+      caption: cleanCaption,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+      topics: _extractTopics(cleanCaption),
+      mediaPath: '',
+      mediaType: 'text',
+    );
+
+    // Multi-location update keeps Beta's per-user path and public index in the
+    // same confirmed RTDB operation. Private profiles only write postsByUser.
+    await root.update(betaTextPostUpdates(
+      post,
+      profileIsPublic: profile['visibility'] == 'public',
+    ));
+    return post;
+  }
+
   SocialPost? _post(DataSnapshot snapshot) {
     final key = snapshot.key;
     final value = snapshot.value;
     if (key == null || value is! Map) return null;
     return SocialPost.fromMap(key, Map<Object?, Object?>.from(value));
   }
+}
+
+List<String> _extractTopics(String text) {
+  final topics = <String>[];
+  final matches = RegExp(r'#([\p{L}\p{N}_]{2,32})', unicode: true)
+      .allMatches(text.toLowerCase());
+  for (final match in matches) {
+    final topic = match.group(1);
+    if (topic != null && !topics.contains(topic)) topics.add(topic);
+    if (topics.length == 12) break;
+  }
+  return topics;
 }
 
 List<SocialPostMedia> _socialMediaItems(Object? value) {

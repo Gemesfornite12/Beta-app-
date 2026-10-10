@@ -20,7 +20,10 @@ class SocialScreen extends StatefulWidget {
 
 class _SocialScreenState extends State<SocialScreen> {
   late Future<List<SocialPost>> _feed;
+  final TextEditingController _composerController = TextEditingController();
   bool _showCamera = false;
+  bool _publishing = false;
+  String? _publishError;
 
   @override
   void initState() {
@@ -28,7 +31,47 @@ class _SocialScreenState extends State<SocialScreen> {
     _feed = widget.repository.loadFeed(widget.uid);
   }
 
+  @override
+  void dispose() {
+    _composerController.dispose();
+    super.dispose();
+  }
+
   void _refresh() => setState(() => _feed = widget.repository.loadFeed(widget.uid));
+
+  Future<void> _publishText() async {
+    final caption = _composerController.text.trim();
+    if (_publishing || caption.isEmpty) return;
+    setState(() {
+      _publishing = true;
+      _publishError = null;
+    });
+    try {
+      // The repository resolves only after Firebase confirms its write.
+      final published = await widget.repository.publishText(widget.uid, caption);
+      if (!mounted) return;
+      final previousFeed = _feed;
+      setState(() {
+        _composerController.clear();
+        _publishing = false;
+        _feed = previousFeed.then(
+          (posts) => [
+            published,
+            ...posts.where((post) =>
+                post.ownerUid != published.ownerUid || post.id != published.id),
+          ],
+          onError: (Object _) => <SocialPost>[published],
+        );
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _publishing = false;
+        // Keep the underlying Firebase/repository error visible for diagnosis.
+        _publishError = error.toString();
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Column(
@@ -55,19 +98,19 @@ class _SocialScreenState extends State<SocialScreen> {
             ),
           ),
           Expanded(
-            child: _showCamera
-                ? widget.cameraBuilder(context)
-                : _buildFeed(),
+            child: _showCamera ? widget.cameraBuilder(context) : _buildFeed(),
           ),
         ],
       );
 
   Widget _buildFeed() => Column(
         children: [
+          _buildComposer(),
           const _SocialNotice(
-            text: 'Primer incremento · feed de solo lectura desde social_test. '
-                'Publicar, seguir, reaccionar y abrir medios privados siguen '
-                'pendientes.',
+            text: 'Feed de social_test y publicaciones de texto. Perfil y '
+                'privacidad se leen del perfil Beta existente; no se crea '
+                'ninguna identidad. Cámara, fotos/videos, historias, reacciones, '
+                'comentarios y seguimiento siguen pendientes.',
           ),
           Expanded(
             child: FutureBuilder<List<SocialPost>>(
@@ -114,6 +157,58 @@ class _SocialScreenState extends State<SocialScreen> {
             ),
           ),
         ],
+      );
+
+  Widget _buildComposer() => Card(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const ValueKey('social-text-composer'),
+                controller: _composerController,
+                minLines: 2,
+                maxLines: 5,
+                maxLength: 2200,
+                onChanged: (_) => setState(() => _publishError = null),
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'Publicación de texto',
+                  hintText: '¿Qué quieres compartir?',
+                  alignLabelWithHint: true,
+                ),
+              ),
+              if (_publishError != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'No se pudo publicar: $_publishError',
+                  key: const ValueKey('social-publish-error'),
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(height: 8),
+              ],
+              Align(
+                alignment: Alignment.centerRight,
+                child: FilledButton.icon(
+                  key: const ValueKey('social-publish-button'),
+                  onPressed: _publishing || _composerController.text.trim().isEmpty
+                      ? null
+                      : _publishText,
+                  icon: _publishing
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.send_outlined),
+                  label: Text(_publishing ? 'Publicando…' : 'Publicar'),
+                ),
+              ),
+            ],
+          ),
+        ),
       );
 }
 

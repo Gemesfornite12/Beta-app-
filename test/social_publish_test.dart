@@ -1,0 +1,104 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:omnistudio_flutter_prototype/social/social_repository.dart';
+import 'package:omnistudio_flutter_prototype/social/social_screen.dart';
+import 'package:omnistudio_flutter_prototype/test/support/fake_content_repositories.dart';
+
+void main() {
+  test('text post serialization and paths match Beta, with public-only index', () {
+    const post = SocialPost(
+      id: 'post-1',
+      ownerUid: 'uid-7',
+      username: 'cris',
+      displayName: 'Cristopher',
+      avatarUrl: 'avatar.png',
+      caption: 'Hola #CostaRica',
+      createdAt: 1234,
+      topics: ['costarica'],
+    );
+
+    expect(post.toBetaMap(), {
+      'id': 'post-1',
+      'ownerUid': 'uid-7',
+      'username': 'cris',
+      'displayName': 'Cristopher',
+      'avatarUrl': 'avatar.png',
+      'caption': 'Hola #CostaRica',
+      'createdAt': 1234,
+      'topics': {'costarica': true},
+      'mediaPath': '',
+      'mediaType': 'text',
+    });
+    expect(
+      betaTextPostUpdates(post, profileIsPublic: false).keys.toSet(),
+      {'postsByUser/uid-7/post-1'},
+    );
+    expect(
+      betaTextPostUpdates(post, profileIsPublic: true).keys.toSet(),
+      {'postsByUser/uid-7/post-1', 'publicFeed/uid-7_post-1'},
+    );
+  });
+
+  testWidgets('publishing requires an explicit tap and Firebase confirmation',
+      (tester) async {
+    final gate = Completer<void>();
+    final repository = FakeSocialRepository(publishGate: gate.future);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SocialScreen(
+          uid: 'uid-7',
+          repository: repository,
+          cameraBuilder: (_) => const SizedBox.shrink(),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(repository.publishedTexts, isEmpty);
+    expect(find.textContaining('siguen pendientes'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('social-text-composer')), 'Hola Beta');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('social-publish-button')));
+    await tester.pump();
+
+    expect(repository.publishedTexts, [(uid: 'uid-7', caption: 'Hola Beta')]);
+    expect(find.text('Hola Beta'), findsNothing,
+        reason: 'The pending draft is not inserted into the feed optimistically.');
+    expect(find.text('Test User'), findsNothing);
+
+    gate.complete();
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Hola Beta'), findsOneWidget);
+    expect(find.text('Test User'), findsOneWidget);
+  });
+
+  testWidgets('shows the real repository error and keeps the draft',
+      (tester) async {
+    final repository = FakeSocialRepository(
+      publishError: StateError('PERMISSION_DENIED: write blocked'),
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SocialScreen(
+          uid: 'uid-7',
+          repository: repository,
+          cameraBuilder: (_) => const SizedBox.shrink(),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('social-text-composer')), 'No se publicó');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('social-publish-button')));
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('PERMISSION_DENIED: write blocked'), findsOneWidget);
+    expect(find.text('No se publicó'), findsOneWidget);
+    expect(find.text('Test User'), findsNothing);
+  });
+}
