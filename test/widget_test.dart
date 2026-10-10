@@ -165,7 +165,7 @@ void main() {
 
     expect(find.text('Publicación de prueba'), findsOneWidget);
     expect(find.textContaining('vista previa privada pendiente'), findsOneWidget);
-    expect(find.textContaining('feed de solo lectura desde social_test'), findsOneWidget);
+    expect(find.textContaining('publicaciones de texto'), findsOneWidget);
     expect(repository.loadedUids, ['widget-user']);
 
     await tester.tap(find.text('Cámara'));
@@ -187,7 +187,7 @@ void main() {
   testWidgets('home cards identify active Chat and visibly pending Social scope', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
     expect(find.text('Chat · texto y mensajes en tiempo real'), findsOneWidget);
-    expect(find.text('Feed de solo lectura · cámara local'), findsOneWidget);
+    expect(find.text('Feed y publicación de texto · cámara local'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
     expect(find.text('Chat · canales y mensajes en tiempo real. Envío de texto disponible; adjuntos, llamadas, reacciones y cambios de grupos siguen pendientes.'), findsOneWidget);

@@ -65,8 +65,8 @@ void main() {
     await tester.pump();
 
     expect(repository.publishedTexts, [(uid: 'uid-7', caption: 'Hola Beta')]);
-    expect(find.text('Hola Beta'), findsNothing,
-        reason: 'The pending draft is not inserted into the feed optimistically.');
+    expect(find.byKey(const ValueKey('social-feed-list')), findsNothing,
+        reason: 'The post is not inserted into the feed before confirmation.');
     expect(find.text('Test User'), findsNothing);
 
     gate.complete();
