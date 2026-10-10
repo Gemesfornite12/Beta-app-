@@ -184,6 +184,7 @@ if pbxproj.exists():
 ios_podfile = Path(".ci_scaffold/ios/Podfile")
 if not ios_podfile.exists():
     podfile = """platform :ios, '13.0'
+use_frameworks! :linkage => :static
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
 project 'Runner', {
@@ -222,6 +223,9 @@ end
 """
 else:
     podfile = ios_podfile.read_text(encoding="utf-8")
+    # Keep Firebase and MediaPipe as static frameworks. Static framework linkage
+    # gives the Firebase Swift pods module maps without globally modularizing
+    # headers, which conflicts with gRPC-Core's podspec/module map.
     podfile = re.sub(r"(?m)^[ \t]*use_frameworks!.*(?:\n|$)", "", podfile)
     podfile, platform_count = re.subn(
         r"(?m)^\s*#\s*platform\s*:ios,.*$", "platform :ios, '13.0'", podfile, count=1
@@ -230,4 +234,9 @@ else:
         podfile = podfile.replace("target 'Runner' do", "platform :ios, '13.0'\n\ntarget 'Runner' do", 1)
     elif "platform :ios, '13.0'" not in podfile:
         podfile = re.sub(r"(?m)^platform :ios,.*$", "platform :ios, '13.0'", podfile, count=1)
+    podfile = podfile.replace(
+        "platform :ios, '13.0'",
+        "platform :ios, '13.0'\nuse_frameworks! :linkage => :static",
+        1,
+    )
 ios_podfile.write_text(podfile, encoding="utf-8")
