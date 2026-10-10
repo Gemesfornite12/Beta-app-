@@ -195,16 +195,20 @@ class FirebaseChatRepository implements ChatRepository {
   }
 
   Future<void> _updateChannelPreview({
+    required String uid,
     required String channelId,
     required String text,
     required int timestamp,
     required String senderName,
-  }) => _realtimeDatabase.ref('chats/$channelId').update({
+  }) {
+    _requireUserForUid(uid);
+    return _realtimeDatabase.ref('chats/$channelId').update({
         'lastMessageText': text,
         'lastMessageTimestamp': timestamp,
         'lastMessageSender': senderName,
         'lastUpdated': DateTime.now().millisecondsSinceEpoch,
       });
+  }
 
   @override
   Future<List<ChatChannel>> loadChannels(String uid) async {
@@ -350,6 +354,7 @@ class FirebaseChatRepository implements ChatRepository {
       'sentTimestamp': timestamp,
     });
     await _updateChannelPreview(
+      uid: uid,
       channelId: channelId,
       text: messageText,
       timestamp: timestamp,
@@ -433,6 +438,7 @@ class FirebaseChatRepository implements ChatRepository {
     // RTDB is the primary write. Upload completion alone is not success; await set().
     await messageRef.set(message);
     await _updateChannelPreview(
+      uid: uid,
       channelId: channelId,
       text: message['text'] as String,
       timestamp: timestamp,

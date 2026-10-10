@@ -118,7 +118,12 @@ void main() {
       'lastMessageText': 'Última foto',
       'lastMessageTimestamp': 900,
       'messages': {
-        'm1': {'text': 'Última foto', 'timestamp': 900, 'mediaType': 'image'},
+        'm1': {
+          'text': 'Última foto',
+          'timestamp': 900,
+          'mediaType': 'image',
+          'mediaUrl': 'https://media.example.test/latest.jpg',
+        },
       },
       'members': [
         {'email': 'cris@example.test'},
@@ -131,7 +136,12 @@ void main() {
       'lastMessageText': '🎭 GIF adjunto',
       'lastMessageTimestamp': 901,
       'messages': {
-        'm2': {'text': '🎭 GIF adjunto', 'timestamp': 901, 'mediaType': 'gif'},
+        'm2': {
+          'text': '🎭 GIF adjunto',
+          'timestamp': 901,
+          'mediaType': 'gif',
+          'mediaUrl': 'https://media.example.test/latest.gif',
+        },
       },
       'members': [
         {'email': 'cris@example.test'},
@@ -142,11 +152,26 @@ void main() {
     expect(direct.isDirect, isTrue);
     expect(direct.lastMessage, 'Última foto');
     expect(direct.lastMessageMediaType, 'image');
+    expect(direct.lastMessagePreviewUrl, 'https://media.example.test/latest.jpg');
     expect(group.id, 'group_school');
     expect(group.isGroup, isTrue);
     expect(group.lastMessage, '🎭 GIF adjunto');
     expect(group.lastMessageMediaType, 'gif');
+    expect(group.lastMessagePreviewUrl, 'https://media.example.test/latest.gif');
     expect(group.includesEmail('CRIS@example.test'), isTrue);
+    final video = ChatChannel.fromMap('direct_video', {
+      'name': 'Leo',
+      'messages': {
+        'm3': {
+          'text': 'Clip',
+          'timestamp': 902,
+          'mediaType': 'video',
+          'mediaUrl': 'https://media.example.test/clip.mp4',
+          'mediaThumbnail': 'https://media.example.test/frame.jpg',
+        },
+      },
+    });
+    expect(video.lastMessagePreviewUrl, 'https://media.example.test/frame.jpg');
   });
 
   test('accepts GIF MIME metadata and serializes a Beta-compatible animated message', () {
