@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/social/social_repository.dart';
 import 'package:omnistudio_flutter_prototype/social/social_screen.dart';
-import 'package:omnistudio_flutter_prototype/test/support/fake_content_repositories.dart';
+import 'support/fake_content_repositories.dart';
 
 void main() {
   test('text post serialization and paths match Beta, with public-only index', () {
