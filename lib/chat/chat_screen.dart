@@ -21,7 +21,10 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   late Future<List<ChatChannel>> _channels;
   ChatChannel? _selectedChannel;
-  Future<List<ChatMessage>>? _messages;
+  Stream<List<ChatMessage>>? _messages;
+  final _messageController = TextEditingController();
+  bool _sending = false;
+  String? _sendError;
 
   @override
   void initState() {
@@ -29,21 +32,56 @@ class _ChatScreenState extends State<ChatScreen> {
     _channels = widget.repository.loadChannels(widget.uid);
   }
 
+  @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
+
   void _reload() {
     setState(() {
       if (_selectedChannel case final channel?) {
-        _messages = widget.repository.loadMessages(widget.uid, channel.id);
+        _messages = widget.repository.watchMessages(widget.uid, channel.id);
       } else {
         _channels = widget.repository.loadChannels(widget.uid);
       }
     });
   }
 
+  Future<void> _refreshMessages() async {
+    _reload();
+    await Future<void>.delayed(const Duration(milliseconds: 250));
+  }
+
   void _openChannel(ChatChannel channel) {
     setState(() {
       _selectedChannel = channel;
-      _messages = widget.repository.loadMessages(widget.uid, channel.id);
+      _messages = widget.repository.watchMessages(widget.uid, channel.id);
+      _sendError = null;
     });
+  }
+
+  Future<void> _sendMessage() async {
+    final channel = _selectedChannel;
+    final text = _messageController.text.trim();
+    if (channel == null || text.isEmpty || _sending) return;
+    setState(() {
+      _sending = true;
+      _sendError = null;
+    });
+    try {
+      await widget.repository.sendText(widget.uid, channel.id, text);
+      if (!mounted) return;
+      _messageController.clear();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Mensaje enviado y confirmado por Firebase')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _sendError = error.toString());
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   @override
@@ -53,8 +91,9 @@ class _ChatScreenState extends State<ChatScreen> {
     return Column(
       children: [
         const _ReadOnlyNotice(
-          text: 'Primer incremento · lectura de canales y mensajes. Envío, '
-              'adjuntos, llamadas y cambios de grupos siguen pendientes.',
+          text: 'Chat · canales y mensajes en tiempo real. Envío de texto '
+              'disponible; adjuntos, llamadas, reacciones y cambios de grupos '
+              'siguen pendientes.',
         ),
         Expanded(
           child: FutureBuilder<List<ChatChannel>>(
@@ -122,6 +161,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: () => setState(() {
                     _selectedChannel = null;
                     _messages = null;
+                    _sendError = null;
                   }),
                   icon: const Icon(Icons.arrow_back),
                 ),
@@ -130,45 +170,107 @@ class _ChatScreenState extends State<ChatScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
                 IconButton(
+                  key: const ValueKey('chat-refresh-messages'),
                   tooltip: 'Actualizar mensajes',
-                  onPressed: _reload,
+                  onPressed: _refreshMessages,
                   icon: const Icon(Icons.refresh),
                 ),
               ],
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Vista de solo lectura · los mensajes no se pueden enviar ni '
-                'marcar desde este prototipo.',
+            text: 'Mensajes en tiempo real · puedes enviar texto. Adjuntos, '
+                'llamadas, reacciones y gestión de grupos siguen pendientes.',
           ),
           Expanded(
-            child: FutureBuilder<List<ChatMessage>>(
-              future: _messages,
+            child: StreamBuilder<List<ChatMessage>>(
+              key: ValueKey('chat-message-stream-${channel.id}'),
+              stream: _messages,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (snapshot.hasError) return _LoadError(onRetry: _reload);
                 final messages = snapshot.data ?? const <ChatMessage>[];
-                if (messages.isEmpty) {
-                  return const _EmptyState(
-                    icon: Icons.forum_outlined,
-                    title: 'Todavía no hay mensajes',
-                    detail: 'El envío y las funciones multimedia se integrarán '
-                        'en una etapa posterior.',
-                  );
-                }
-                return ListView.builder(
-                  key: const ValueKey('chat-message-list'),
-                  reverse: false,
-                  padding: const EdgeInsets.all(16),
-                  itemCount: messages.length,
-                  itemBuilder: (context, index) => _MessageTile(
-                    message: messages[index],
-                    ownEmail: widget.email,
-                  ),
+                return RefreshIndicator(
+                  onRefresh: _refreshMessages,
+                  child: messages.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            SizedBox(height: 110),
+                            _EmptyState(
+                              icon: Icons.forum_outlined,
+                              title: 'Todavía no hay mensajes',
+                              detail: 'Los mensajes aparecerán aquí cuando se '
+                                  'envíen o lleguen al canal.',
+                            ),
+                          ],
+                        )
+                      : ListView.builder(
+                          key: const ValueKey('chat-message-list'),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(16),
+                          itemCount: messages.length,
+                          itemBuilder: (context, index) => _MessageTile(
+                            message: messages[index],
+                            ownEmail: widget.email,
+                          ),
+                        ),
                 );
               },
+            ),
+          ),
+          if (_sendError != null)
+            Container(
+              key: const ValueKey('chat-send-error'),
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Text(
+                'No se pudo enviar: $_sendError',
+                style: const TextStyle(color: Colors.redAccent),
+              ),
+            ),
+          SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('chat-message-input'),
+                      controller: _messageController,
+                      minLines: 1,
+                      maxLines: 5,
+                      textInputAction: TextInputAction.newline,
+                      onChanged: (_) {
+                        if (_sendError != null) setState(() => _sendError = null);
+                      },
+                      decoration: const InputDecoration(
+                        hintText: 'Escribe un mensaje',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    key: const ValueKey('chat-send-button'),
+                    tooltip: 'Enviar mensaje',
+                    onPressed: _sending ? null : _sendMessage,
+                    icon: _sending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.send),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

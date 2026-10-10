@@ -23,6 +23,8 @@ void main() {
 
   test('chat message parser accepts RTDB-shaped timestamps and media fields', () {
     final message = ChatMessage.fromMap('m-1', 'room-7', {
+      'firestoreId': 'beta-message-id',
+      'channelId': 'room-7',
       'senderName': 'Cris',
       'senderEmail': 'cris@example.test',
       'text': 'Hola',
@@ -32,7 +34,7 @@ void main() {
       'deliveryStatus': 'entregado',
     });
 
-    expect(message.id, 'm-1');
+    expect(message.id, 'beta-message-id');
     expect(message.channelId, 'room-7');
     expect(message.timestamp, 1234);
     expect(message.mediaType, 'video');

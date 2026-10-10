@@ -358,7 +358,7 @@ class _HomePage extends StatelessWidget {
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           const Text(
-            'Migración Flutter incremental. Chat y Social ofrecen ahora una primera lectura de datos; la cámara mantiene seguimiento facial local.',
+            'Migración Flutter incremental. Chat ya permite enviar texto y ver mensajes en tiempo real; Social sigue en lectura y la cámara mantiene seguimiento facial local.',
             style: TextStyle(color: Colors.white70, height: 1.45),
           ),
           const SizedBox(height: 20),
@@ -370,7 +370,7 @@ class _HomePage extends StatelessWidget {
                 title: Text(section.label),
                 subtitle: Text(switch (section) {
                   BetaSection.socialCamera => 'Feed de solo lectura · cámara local',
-                  BetaSection.chat => 'Conversaciones de solo lectura',
+                  BetaSection.chat => 'Chat · texto y mensajes en tiempo real',
                   _ => 'Siguiente fase · aún no conectado',
                 }),
                 trailing: const Icon(Icons.chevron_right),

@@ -121,11 +121,13 @@ class ChatMessage {
 abstract interface class ChatRepository {
   Future<List<ChatChannel>> loadChannels(String uid);
   Future<List<ChatMessage>> loadMessages(String uid, String channelId);
+  Stream<List<ChatMessage>> watchMessages(String uid, String channelId);
+  Future<void> sendText(String uid, String channelId, String text);
 }
 
-/// Read-only adapter for the current Beta schema: RTDB is primary and
-/// `chat_channels/{channelId}/messages` in Firestore is the compatibility
-/// fallback. No writes, demo identities, or profile creation are performed.
+/// RTDB is the primary chat store, matching Beta's
+/// `chats/{channelId}/messages/{messageId}` schema. Firestore remains a
+/// read-only compatibility fallback; new messages are written only to RTDB.
 class FirebaseChatRepository implements ChatRepository {
   FirebaseChatRepository({
     FirebaseAuth? auth,
@@ -143,17 +145,17 @@ class FirebaseChatRepository implements ChatRepository {
   final FirebaseDatabase _realtimeDatabase;
   final FirebaseFirestore _firestore;
 
-  String _requireEmailForUid(String uid) {
+  User _requireUserForUid(String uid) {
     final user = _auth.currentUser;
     if (user == null || user.uid != uid) {
       throw StateError('La sesión cambió; vuelve a abrir Chat.');
     }
-    return user.email?.trim() ?? '';
+    return user;
   }
 
   @override
   Future<List<ChatChannel>> loadChannels(String uid) async {
-    final email = _requireEmailForUid(uid);
+    final email = _requireUserForUid(uid).email?.trim() ?? '';
     final byId = <String, ChatChannel>{};
     try {
       final snapshot = await _realtimeDatabase.ref('chats').get();
@@ -192,14 +194,8 @@ class FirebaseChatRepository implements ChatRepository {
     return channels;
   }
 
-  @override
-  Future<List<ChatMessage>> loadMessages(String uid, String channelId) async {
-    _requireEmailForUid(uid);
-    try {
-      final snapshot = await _realtimeDatabase
-          .ref('chats/$channelId/messages')
-          .get();
-      final messages = snapshot.children
+  List<ChatMessage> _messagesFromSnapshot(DataSnapshot snapshot, String channelId) =>
+      snapshot.children
           .where((child) => child.key != null && child.value is Map)
           .map((child) => ChatMessage.fromMap(
                 child.key!,
@@ -208,10 +204,8 @@ class FirebaseChatRepository implements ChatRepository {
               ))
           .toList()
         ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      if (messages.isNotEmpty) return messages;
-    } catch (_) {
-      // Try the legacy Firestore collection when RTDB is unavailable.
-    }
+
+  Future<List<ChatMessage>> _loadLegacyMessages(String channelId) async {
     final snapshot = await _firestore
         .collection('chat_channels')
         .doc(channelId)
@@ -225,6 +219,83 @@ class FirebaseChatRepository implements ChatRepository {
               Map<Object?, Object?>.from(doc.data()),
             ))
         .toList();
+  }
+
+  @override
+  Future<List<ChatMessage>> loadMessages(String uid, String channelId) async {
+    _requireUserForUid(uid);
+    try {
+      final snapshot = await _realtimeDatabase
+          .ref('chats/$channelId/messages')
+          .get();
+      final messages = _messagesFromSnapshot(snapshot, channelId);
+      if (messages.isNotEmpty) return messages;
+    } catch (_) {
+      // Try the legacy Firestore collection when RTDB is unavailable.
+    }
+    return _loadLegacyMessages(channelId);
+  }
+
+  @override
+  Stream<List<ChatMessage>> watchMessages(String uid, String channelId) async* {
+    _requireUserForUid(uid);
+    try {
+      await for (final event
+          in _realtimeDatabase.ref('chats/$channelId/messages').onValue) {
+        _requireUserForUid(uid);
+        final messages = _messagesFromSnapshot(event.snapshot, channelId);
+        if (messages.isNotEmpty) {
+          yield messages;
+        } else {
+          // Keep legacy Firestore data readable, without listening/writing there.
+          final legacy = await _loadLegacyMessages(channelId);
+          yield legacy;
+        }
+      }
+    } catch (_) {
+      // If the RTDB stream cannot be established, retain the previous read path.
+      _requireUserForUid(uid);
+      yield await loadMessages(uid, channelId);
+    }
+  }
+
+  @override
+  Future<void> sendText(String uid, String channelId, String text) async {
+    final messageText = text.trim();
+    if (messageText.isEmpty) {
+      throw ArgumentError('Escribe un mensaje antes de enviarlo.');
+    }
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    if (email.isEmpty) {
+      throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    }
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final messageRef = _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .push();
+    final messageId = messageRef.key;
+    if (messageId == null) {
+      throw StateError('Firebase no pudo generar el identificador del mensaje.');
+    }
+    final senderName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : email.split('@').first;
+
+    // Beta's FirestoreChatService stores these fields at this exact RTDB path.
+    // Awaiting set() is the confirmation boundary; no optimistic sent state.
+    await messageRef.set({
+      'firestoreId': messageId,
+      'channelId': channelId,
+      'senderName': senderName,
+      'senderEmail': email,
+      'text': messageText,
+      'timestamp': timestamp,
+      'mediaType': '',
+      'reactions': '',
+      'deliveryStatus': 'enviado',
+      'sentTimestamp': timestamp,
+    });
   }
 }
 
