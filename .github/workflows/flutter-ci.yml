@@ -154,16 +154,14 @@ jobs:
               raise SystemExit('Expected generated Runner CocoaPods target was not found.')
           contents = contents.replace(
               target,
-              target + "\n  pod 'FirebaseSharedSwift', '11.2.0'",
+              target + "\n  pod 'FirebaseCoreInternal', '11.2.0'\n  pod 'FirebaseSharedSwift', '11.2.0'",
               1,
           )
           podfile.write_text(contents)
           PY
           (cd ios && pod install)
           grep -E '^  - (FirebaseCoreInternal|FirebaseCore|FirebaseAuth|FirebaseSharedSwift) \(' ios/Podfile.lock
-          # FirebaseCoreInternal has an independent release train; Firebase 11.2.0
-          # currently resolves this compatible helper pod at 11.15.0.
-          grep -qE '^  - FirebaseCoreInternal \([0-9]+\.[0-9]+\.[0-9]+\)' ios/Podfile.lock
+          grep -qE '^  - FirebaseCoreInternal \(11\.2\.0\)' ios/Podfile.lock
           grep -qE '^  - FirebaseSharedSwift \(11\.2\.0\)' ios/Podfile.lock
 
       - name: Analyze and run mock-only tests
