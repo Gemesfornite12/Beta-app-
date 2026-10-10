@@ -12,6 +12,8 @@ dependencies:
   cupertino_icons: 1.0.8
   firebase_core: 3.6.0
   firebase_auth: 5.3.1
+  firebase_database: 11.1.4
+  cloud_firestore: 5.4.3
   google_sign_in: 6.2.1
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker

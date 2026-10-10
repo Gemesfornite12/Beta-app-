@@ -7,6 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
+import 'chat/chat_repository.dart';
+import 'chat/chat_screen.dart';
+import 'social/social_repository.dart';
+import 'social/social_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,9 +19,16 @@ Future<void> main() async {
 }
 
 class OmniStudioPrototypeApp extends StatelessWidget {
-  const OmniStudioPrototypeApp({super.key, required this.authGateway});
+  const OmniStudioPrototypeApp({
+    super.key,
+    required this.authGateway,
+    this.chatRepository,
+    this.socialRepository,
+  });
 
   final AuthGateway authGateway;
+  final ChatRepository? chatRepository;
+  final SocialRepository? socialRepository;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -56,7 +67,12 @@ class AuthGate extends StatelessWidget {
           final user = snapshot.data;
           return user == null
               ? SignInScreen(authGateway: authGateway)
-              : OmniStudioShell(authGateway: authGateway, user: user);
+              : OmniStudioShell(
+                  authGateway: authGateway,
+                  user: user,
+                  chatRepository: chatRepository,
+                  socialRepository: socialRepository,
+                );
         },
       );
 }
@@ -170,7 +186,7 @@ class _SignInScreenState extends State<SignInScreen> {
 
 enum BetaSection {
   inicio('inicio', 'Inicio', Icons.home_outlined),
-  socialCamera('social-camera', 'Social/cámara', Icons.camera_alt_outlined),
+  socialCamera('social-camera', 'Social', Icons.dynamic_feed_outlined),
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
@@ -185,10 +201,18 @@ enum BetaSection {
 }
 
 class OmniStudioShell extends StatefulWidget {
-  const OmniStudioShell({super.key, required this.authGateway, required this.user});
+  const OmniStudioShell({
+    super.key,
+    required this.authGateway,
+    required this.user,
+    this.chatRepository,
+    this.socialRepository,
+  });
 
   final AuthGateway authGateway;
   final AuthIdentity user;
+  final ChatRepository? chatRepository;
+  final SocialRepository? socialRepository;
 
   @override
   State<OmniStudioShell> createState() => _OmniStudioShellState();
@@ -205,10 +229,15 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
 
   Widget _sectionBody() => switch (_section) {
         BetaSection.inicio => _HomePage(onOpenSection: _selectSection),
-        BetaSection.socialCamera => const CameraFilterScreen(),
-        BetaSection.chat => const _PendingPage(
-            section: BetaSection.chat,
-            description: 'Conversaciones y grupos de OmniStudio aparecerán aquí.',
+        BetaSection.socialCamera => SocialScreen(
+            uid: widget.user.uid,
+            repository: widget.socialRepository ?? FirebaseSocialRepository(),
+            cameraBuilder: (_) => const CameraFilterScreen(),
+          ),
+        BetaSection.chat => ChatScreen(
+            uid: widget.user.uid,
+            email: widget.user.email,
+            repository: widget.chatRepository ?? FirebaseChatRepository(),
           ),
         BetaSection.mapas => const _PendingPage(
             section: BetaSection.mapas,
@@ -318,7 +347,7 @@ class _HomePage extends StatelessWidget {
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           const Text(
-            'Migración Flutter incremental. La cámara ahora prueba seguimiento facial local en Android; las demás áreas se habilitarán gradualmente.',
+            'Migración Flutter incremental. Chat y Social ofrecen ahora una primera lectura de datos; la cámara mantiene seguimiento facial local.',
             style: TextStyle(color: Colors.white70, height: 1.45),
           ),
           const SizedBox(height: 20),
@@ -328,9 +357,11 @@ class _HomePage extends StatelessWidget {
               child: ListTile(
                 leading: Icon(section.icon, color: const Color(0xFFB6A9FF)),
                 title: Text(section.label),
-                subtitle: Text(section == BetaSection.socialCamera
-                    ? 'Seguimiento facial local · Android primero'
-                    : 'Siguiente fase · aún no conectado'),
+                subtitle: Text(switch (section) {
+                  BetaSection.socialCamera => 'Feed de solo lectura · cámara local',
+                  BetaSection.chat => 'Conversaciones de solo lectura',
+                  _ => 'Siguiente fase · aún no conectado',
+                }),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => onOpenSection(section),
               ),

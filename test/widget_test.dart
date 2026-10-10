@@ -1,13 +1,59 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
 import 'package:omnistudio_flutter_prototype/main.dart';
+import 'package:omnistudio_flutter_prototype/social/social_repository.dart';
 import 'support/fake_auth_gateway.dart';
+import 'support/fake_content_repositories.dart';
 
-OmniStudioPrototypeApp authenticatedWidgetApp() => OmniStudioPrototypeApp(
+final mockChatRepository = FakeChatRepository(
+  channels: const [
+    ChatChannel(
+      id: 'channel-1',
+      name: 'Equipo',
+      description: 'Canal de prueba',
+      isGroup: true,
+    ),
+  ],
+  messages: const [
+    ChatMessage(
+      id: 'message-1',
+      channelId: 'channel-1',
+      senderName: 'Ana',
+      senderEmail: 'ana@example.test',
+      text: 'Hola desde el mock',
+      timestamp: 10,
+    ),
+  ],
+);
+
+final mockSocialRepository = FakeSocialRepository(
+  posts: const [
+    SocialPost(
+      id: 'post-1',
+      ownerUid: 'author-1',
+      username: 'amiga',
+      displayName: 'Amiga',
+      caption: 'Publicación de prueba',
+      createdAt: 10,
+      mediaType: 'image',
+      mediaPath: 'social-test-media/example.jpg',
+    ),
+  ],
+);
+
+OmniStudioPrototypeApp authenticatedWidgetApp({
+  FakeChatRepository? chatRepository,
+  FakeSocialRepository? socialRepository,
+}) => OmniStudioPrototypeApp(
       authGateway: FakeAuthGateway(
         initialUser: const AuthIdentity(uid: 'widget-user', email: 'test@example.test'),
       ),
+      chatRepository: chatRepository ?? mockChatRepository,
+      socialRepository: socialRepository ?? mockSocialRepository,
     );
 
 void main() {
@@ -22,11 +68,13 @@ void main() {
     }
   });
 
-  testWidgets('all unported menu destinations remain honest placeholders', (tester) async {
+  testWidgets('unported destinations remain honestly marked as placeholders', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
 
     for (final section in BetaSection.values.where((item) =>
-        item != BetaSection.inicio && item != BetaSection.socialCamera)) {
+        item != BetaSection.inicio &&
+        item != BetaSection.socialCamera &&
+        item != BetaSection.chat)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(ValueKey('drawer-item-${section.id}')));
@@ -38,26 +86,43 @@ void main() {
     }
   });
 
-  testWidgets('camera screen keeps capture and filter controls without claiming a device test',
+  testWidgets('Chat displays authenticated account channels and read-only messages',
       (tester) async {
-    await tester.pumpWidget(authenticatedWidgetApp());
-    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    final repository = FakeChatRepository(
+      channels: mockChatRepository.channels,
+      messages: mockChatRepository.messages,
+    );
+    await tester.pumpWidget(authenticatedWidgetApp(chatRepository: repository));
+    await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('drawer-item-social-camera')));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
 
-    expect(find.text('Social/cámara'), findsOneWidget);
-    expect(find.textContaining('No identifica ni guarda rostros'), findsOneWidget);
-    expect(find.textContaining('Orejas'), findsOneWidget);
-    expect(find.textContaining('Gafas'), findsOneWidget);
-    expect(find.textContaining('Corona'), findsOneWidget);
+    expect(find.text('Equipo'), findsOneWidget);
+    expect(find.textContaining('lectura de canales y mensajes'), findsOneWidget);
+    expect(repository.loadedUids, ['widget-user']);
+
+    await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hola desde el mock'), findsOneWidget);
+    expect(find.textContaining('Vista de solo lectura'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-back-to-channels')), findsOneWidget);
+    expect(repository.loadedChannels, ['channel-1']);
+  });
+
+  testWidgets('Social shows the mock feed and labels unavailable private media',
+      (tester) async {
+    final repository = FakeSocialRepository(posts: mockSocialRepository.posts);
+    await tester.pumpWidget(authenticatedWidgetApp(socialRepository: repository));
+    await tester.tap(find.text('Social'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Publicación de prueba'), findsOneWidget);
+    expect(find.textContaining('vista previa privada pendiente'), findsOneWidget);
+    expect(find.textContaining('feed de solo lectura desde social_test'), findsOneWidget);
+    expect(repository.loadedUids, ['widget-user']);
+
+    await tester.tap(find.text('Cámara'));
+    await tester.pump();
     expect(find.byKey(const ValueKey('capture-photo')), findsOneWidget);
-    expect(find.textContaining('Seguimiento local · busca un rostro'), findsOneWidget);
-
-    await tester.tap(find.textContaining('Corona').last);
-    await tester.pump();
-    expect(find.textContaining('Corona'), findsOneWidget);
   });
 
   testWidgets('camera capture path is rendered as a local image preview', (tester) async {
@@ -71,13 +136,12 @@ void main() {
     expect(preview.fit, BoxFit.contain);
   });
 
-  testWidgets('home cards do not pretend pending sections are connected', (tester) async {
+  testWidgets('home cards identify the implemented read-only increment', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
+    expect(find.text('Conversaciones de solo lectura'), findsOneWidget);
+    expect(find.text('Feed de solo lectura · cámara local'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-
-    expect(find.text('Siguiente fase · aún no conectado'), findsOneWidget);
-    expect(find.text('Conversaciones y grupos de OmniStudio aparecerán aquí.'),
-        findsOneWidget);
+    expect(find.text('Primer incremento · lectura de canales y mensajes. Envío, adjuntos, llamadas y cambios de grupos siguen pendientes.'), findsOneWidget);
   });
 }

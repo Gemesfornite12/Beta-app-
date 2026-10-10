@@ -1,0 +1,184 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_database/firebase_database.dart';
+
+import '../chat/chat_repository.dart';
+
+class SocialPostMedia {
+  const SocialPostMedia({
+    required this.mediaPath,
+    required this.mediaType,
+    this.mimeType = '',
+  });
+
+  final String mediaPath;
+  final String mediaType;
+  final String mimeType;
+}
+
+class SocialPost {
+  const SocialPost({
+    required this.id,
+    required this.ownerUid,
+    required this.username,
+    required this.displayName,
+    required this.caption,
+    required this.createdAt,
+    this.avatarUrl = '',
+    this.topics = const [],
+    this.mediaPath = '',
+    this.mediaType = 'text',
+    this.mediaItems = const [],
+  });
+
+  final String id;
+  final String ownerUid;
+  final String username;
+  final String displayName;
+  final String avatarUrl;
+  final String caption;
+  final int createdAt;
+  final List<String> topics;
+  final String mediaPath;
+  final String mediaType;
+  final List<SocialPostMedia> mediaItems;
+
+  factory SocialPost.fromMap(String key, Map<Object?, Object?> map) => SocialPost(
+        id: _text(map['id']).isEmpty ? key : _text(map['id']),
+        ownerUid: _text(map['ownerUid']),
+        username: _text(map['username']),
+        displayName: _text(map['displayName']).isEmpty
+            ? 'Usuario'
+            : _text(map['displayName']),
+        avatarUrl: _text(map['avatarUrl']),
+        caption: _text(map['caption']),
+        createdAt: _number(map['createdAt']),
+        topics: map['topics'] is Map
+            ? (map['topics'] as Map).keys.map((key) => key.toString()).toList()
+            : map['topics'] is List
+                ? (map['topics'] as List).whereType<String>().toList()
+                : const [],
+        mediaPath: _text(map['mediaPath']),
+        mediaType: _text(map['mediaType']).isEmpty
+            ? 'text'
+            : _text(map['mediaType']),
+        mediaItems: _socialMediaItems(map['mediaItems']),
+      );
+}
+
+abstract interface class SocialRepository {
+  Future<List<SocialPost>> loadFeed(String uid);
+}
+
+/// Read-only adapter for the existing `social_test` namespace. It queries the
+/// public feed plus the signed-in user's and accepted follows' per-UID posts.
+/// Publishing, reactions, profile creation, and media access are not included.
+class FirebaseSocialRepository implements SocialRepository {
+  FirebaseSocialRepository({
+    FirebaseAuth? auth,
+    FirebaseDatabase? realtimeDatabase,
+  })  : _auth = auth ?? FirebaseAuth.instance,
+        _database = realtimeDatabase ??
+            FirebaseDatabase.instanceFor(
+              app: FirebaseAuth.instance.app,
+              databaseURL: omniRealtimeDatabaseUrl,
+            );
+
+  final FirebaseAuth _auth;
+  final FirebaseDatabase _database;
+
+  String _requireUid(String uid) {
+    final current = _auth.currentUser;
+    if (current == null || current.uid != uid) {
+      throw StateError('La sesión cambió; vuelve a abrir Social.');
+    }
+    return current.uid;
+  }
+
+  @override
+  Future<List<SocialPost>> loadFeed(String uid) async {
+    final currentUid = _requireUid(uid);
+    final root = _database.ref('social_test');
+    final byId = <String, SocialPost>{};
+
+    final publicSnapshot = await root
+        .child('publicFeed')
+        .orderByChild('createdAt')
+        .limitToLast(60)
+        .get();
+    for (final child in publicSnapshot.children) {
+      final post = _post(child);
+      if (post != null && post.ownerUid.isNotEmpty) {
+        byId['${post.ownerUid}:${post.id}'] = post;
+      }
+    }
+
+    final following = await root.child('following/$currentUid').get();
+    final authorUids = <String>{currentUid};
+    for (final relation in following.children) {
+      final status = relation.child('status').value;
+      if (status == 'accepted' && relation.key != null) {
+        authorUids.add(relation.key!);
+      }
+    }
+    try {
+      final directory = await root.child('directory').get();
+      for (final handle in directory.children) {
+        for (final profile in handle.children) {
+          final visibility = profile.child('visibility').value;
+          final profileUid = profile.child('uid').value ?? profile.key;
+          if (visibility == 'public' && profileUid is String && profileUid.isNotEmpty) {
+            authorUids.add(profileUid);
+          }
+        }
+      }
+    } catch (_) {
+      // The publicFeed index and accepted follows remain usable without it.
+    }
+    for (final authorUid in authorUids) {
+      final posts = await root
+          .child('postsByUser/$authorUid')
+          .orderByChild('createdAt')
+          .limitToLast(30)
+          .get();
+      for (final child in posts.children) {
+        final post = _post(child);
+        if (post == null || post.ownerUid != authorUid) continue;
+        // The current Beta reader includes private posts from accounts in the
+        // accepted-follow list as well as the signed-in user's own posts.
+        byId['${post.ownerUid}:${post.id}'] = post;
+      }
+    }
+
+    return byId.values.toList()
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  SocialPost? _post(DataSnapshot snapshot) {
+    final key = snapshot.key;
+    final value = snapshot.value;
+    if (key == null || value is! Map) return null;
+    return SocialPost.fromMap(key, Map<Object?, Object?>.from(value));
+  }
+}
+
+List<SocialPostMedia> _socialMediaItems(Object? value) {
+  final rawItems = value is List
+      ? value
+      : value is Map
+          ? value.values.toList()
+          : const <Object?>[];
+  return rawItems.whereType<Map>().map((item) {
+    final path = _text(item['mediaPath']);
+    if (path.isEmpty) return null;
+    return SocialPostMedia(
+      mediaPath: path,
+      mediaType: _text(item['mediaType']).isEmpty
+          ? 'image'
+          : _text(item['mediaType']),
+      mimeType: _text(item['mimeType']),
+    );
+  }).whereType<SocialPostMedia>().toList();
+}
+
+String _text(Object? value) => value is String ? value : '';
+int _number(Object? value) => value is num ? value.toInt() : 0;
