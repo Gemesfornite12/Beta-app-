@@ -74,11 +74,11 @@ for gradle_path in (
             count=1,
         )
         text = re.sub(
-            r'(?m)^(\s*namespace\s+["\']?)[^"\'\s]+(["\']?)',
+            r'(?m)^(\s*namespace\s*(?:=\s*)?["\']?)[^"\'\s]+(["\']?)',
             rf'\g<1>{ANDROID_APPLICATION_ID}\2', text, count=1,
         )
         text = re.sub(
-            r'(?m)^(\s*applicationId\s+["\']?)[^"\'\s]+(["\']?)',
+            r'(?m)^(\s*applicationId\s*(?:=\s*)?["\']?)[^"\'\s]+(["\']?)',
             rf'\g<1>{ANDROID_APPLICATION_ID}\2', text, count=1,
         )
         if "noCompress 'task'" not in text:
