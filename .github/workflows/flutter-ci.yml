@@ -92,13 +92,27 @@ jobs:
       - name: Run tests (mock auth only)
         run: flutter test
 
-      - name: Build signed debug APK
+      - name: Build universal signed debug APK
         if: steps.android-config.outputs.available == 'true'
-        run: flutter build apk --debug
+        run: |
+          flutter build apk --debug
+          cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/omnistudio-flutter-universal-debug.apk"
 
       - name: Build signed debug App Bundle
         if: steps.android-config.outputs.available == 'true'
         run: flutter build appbundle --debug
+
+      - name: Build and verify ARM64-only signed debug APK
+        if: steps.android-config.outputs.available == 'true'
+        run: |
+          flutter build apk --debug --target-platform android-arm64
+          arm64_apk=build/app/outputs/flutter-apk/omnistudio-flutter-prototype-android-arm64-debug.apk
+          cp build/app/outputs/flutter-apk/app-debug.apk "$arm64_apk"
+          cp "$RUNNER_TEMP/omnistudio-flutter-universal-debug.apk" build/app/outputs/flutter-apk/app-debug.apk
+          sdk_root="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          aapt="$(find "$sdk_root/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
+          test -n "$aapt"
+          "$aapt" dump badging "$arm64_apk" | grep -F "package: name='com.omnistudio.omnistudioFlutterPrototype'"
 
       - name: Upload private test APK and App Bundle
         if: steps.android-config.outputs.available == 'true'
@@ -108,6 +122,15 @@ jobs:
           path: |
             build/app/outputs/flutter-apk/app-debug.apk
             build/app/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload private Android ARM64-only debug APK
+        if: steps.android-config.outputs.available == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnistudio-flutter-prototype-android-arm64-debug
+          path: build/app/outputs/flutter-apk/omnistudio-flutter-prototype-android-arm64-debug.apk
           if-no-files-found: error
           retention-days: 7
 
