@@ -42,14 +42,25 @@ class OmniStudioPrototypeApp extends StatelessWidget {
           scaffoldBackgroundColor: const Color(0xFF0D0C14),
           useMaterial3: true,
         ),
-        home: AuthGate(authGateway: authGateway),
+        home: AuthGate(
+          authGateway: authGateway,
+          chatRepository: chatRepository,
+          socialRepository: socialRepository,
+        ),
       );
 }
 
 class AuthGate extends StatelessWidget {
-  const AuthGate({super.key, required this.authGateway});
+  const AuthGate({
+    super.key,
+    required this.authGateway,
+    this.chatRepository,
+    this.socialRepository,
+  });
 
   final AuthGateway authGateway;
+  final ChatRepository? chatRepository;
+  final SocialRepository? socialRepository;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<AuthIdentity?>(

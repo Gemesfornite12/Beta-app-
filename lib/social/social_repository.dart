@@ -149,8 +149,9 @@ class FirebaseSocialRepository implements SocialRepository {
       }
     }
 
-    return byId.values.toList()
+    final feed = byId.values.toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return feed.take(60).toList();
   }
 
   SocialPost? _post(DataSnapshot snapshot) {
