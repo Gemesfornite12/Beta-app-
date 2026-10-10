@@ -21,6 +21,10 @@ class SocialScreen extends StatefulWidget {
 class _SocialScreenState extends State<SocialScreen> {
   late Future<List<SocialPost>> _feed;
   final TextEditingController _composerController = TextEditingController();
+  final Map<String, bool> _likedByPost = {};
+  final Map<String, bool> _likePending = {};
+  final Map<String, String> _likeErrors = {};
+  final Set<String> _likeReadFailed = {};
   bool _showCamera = false;
   bool _publishing = false;
   String? _publishError;
@@ -28,7 +32,72 @@ class _SocialScreenState extends State<SocialScreen> {
   @override
   void initState() {
     super.initState();
-    _feed = widget.repository.loadFeed(widget.uid);
+    _feed = _loadFeedAndLikes();
+  }
+
+  String _postKey(SocialPost post) => '${post.ownerUid}:${post.id}';
+
+  Future<List<SocialPost>> _loadFeedAndLikes() async {
+    final posts = await widget.repository.loadFeed(widget.uid);
+    final states = await Future.wait(posts.map((post) async {
+      final key = _postKey(post);
+      try {
+        return (
+          key: key,
+          liked: await widget.repository.isLiked(widget.uid, post),
+          error: null as String?,
+          readFailed: false,
+        );
+      } catch (error) {
+        return (
+          key: key,
+          liked: false,
+          error: error.toString(),
+          readFailed: true,
+        );
+      }
+    }));
+    if (mounted) {
+      setState(() {
+        _likedByPost
+          ..clear()
+          ..addEntries(states.map((state) => MapEntry(state.key, state.liked)));
+        _likeErrors
+          ..clear()
+          ..addEntries(states.where((state) => state.error != null).map(
+            (state) => MapEntry(state.key, state.error!),
+          ));
+        _likeReadFailed
+          ..clear()
+          ..addAll(states.where((state) => state.readFailed).map((state) => state.key));
+      });
+    }
+    return posts;
+  }
+
+  Future<void> _toggleLike(SocialPost post) async {
+    final key = _postKey(post);
+    if (_likePending[key] == true || _likeReadFailed.contains(key)) return;
+    final next = _likedByPost[key] != true;
+    setState(() {
+      _likePending[key] = true;
+      _likeErrors.remove(key);
+    });
+    try {
+      await widget.repository.setLiked(widget.uid, post, next);
+      if (!mounted) return;
+      setState(() {
+        _likedByPost[key] = next;
+        _likePending.remove(key);
+        _likeErrors.remove(key);
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _likePending.remove(key);
+        _likeErrors[key] = error.toString();
+      });
+    }
   }
 
   @override
@@ -37,7 +106,7 @@ class _SocialScreenState extends State<SocialScreen> {
     super.dispose();
   }
 
-  void _refresh() => setState(() => _feed = widget.repository.loadFeed(widget.uid));
+  void _refresh() => setState(() => _feed = _loadFeedAndLikes());
 
   Future<void> _publishText() async {
     final caption = _composerController.text.trim();
@@ -54,6 +123,8 @@ class _SocialScreenState extends State<SocialScreen> {
       setState(() {
         _composerController.clear();
         _publishing = false;
+        _likedByPost[_postKey(published)] = false;
+        _likeErrors.remove(_postKey(published));
         _feed = previousFeed.then(
           (posts) => [
             published,
@@ -107,11 +178,10 @@ class _SocialScreenState extends State<SocialScreen> {
         children: [
           _buildComposer(),
           const _SocialNotice(
-            text: 'Feed de social_test y publicaciones de texto. El perfil y la '
-                'privacidad se leen del perfil Beta existente; no se crea ninguna '
-                'identidad. La cámara local sigue disponible; publicar fotos/videos, '
-                'historias, reacciones, comentarios, seguimiento y gestionar el '
-                'perfil siguen pendientes.',
+            text: 'Disponible: feed social_test, publicaciones de texto y Me gusta/'
+                'quitar Me gusta con la cuenta autenticada; cámara y filtros locales. '
+                'Pendiente: subir o abrir fotos/videos privados, comentarios, seguir '
+                'perfiles, administrar perfiles y privacidad, e historias.',
           ),
           Expanded(
             child: FutureBuilder<List<SocialPost>>(
@@ -151,7 +221,18 @@ class _SocialScreenState extends State<SocialScreen> {
                     key: const ValueKey('social-feed-list'),
                     padding: const EdgeInsets.all(14),
                     itemCount: posts.length,
-                    itemBuilder: (context, index) => _PostCard(post: posts[index]),
+                    itemBuilder: (context, index) {
+                      final post = posts[index];
+                      final key = _postKey(post);
+                      return _PostCard(
+                        post: post,
+                        liked: _likedByPost[key] == true,
+                        likePending: _likePending[key] == true,
+                        likeAvailable: !_likeReadFailed.contains(key),
+                        likeError: _likeErrors[key],
+                        onLike: () => _toggleLike(post),
+                      );
+                    },
                   ),
                 );
               },
@@ -214,8 +295,21 @@ class _SocialScreenState extends State<SocialScreen> {
 }
 
 class _PostCard extends StatelessWidget {
-  const _PostCard({required this.post});
+  const _PostCard({
+    required this.post,
+    required this.liked,
+    required this.likePending,
+    required this.likeAvailable,
+    required this.likeError,
+    required this.onLike,
+  });
+
   final SocialPost post;
+  final bool liked;
+  final bool likePending;
+  final bool likeAvailable;
+  final String? likeError;
+  final VoidCallback onLike;
 
   @override
   Widget build(BuildContext context) {
@@ -270,6 +364,31 @@ class _PostCard extends StatelessWidget {
               children: post.topics.map((topic) => Chip(label: Text(topic))).toList(),
             ),
           ],
+          Row(children: [
+            IconButton(
+              key: ValueKey('social-like-${post.id}'),
+              tooltip: liked ? 'Quitar Me gusta' : 'Me gusta',
+              onPressed: likePending || !likeAvailable ? null : onLike,
+              icon: likePending
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Icon(liked ? Icons.favorite : Icons.favorite_border),
+              color: liked ? const Color(0xFFE1306C) : null,
+            ),
+            Text(likePending ? 'Guardando…' : liked ? 'Te gusta' : 'Me gusta'),
+          ]),
+          if (likeError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                'No se pudo guardar la reacción: $likeError',
+                key: ValueKey('social-like-error-${post.id}'),
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
         ]),
       ),
     );

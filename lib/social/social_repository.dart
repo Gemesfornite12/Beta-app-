@@ -94,9 +94,23 @@ Map<String, Object?> betaTextPostUpdates(
   return updates;
 }
 
+/// Exact per-user like path used by Kotlin Beta under `social_test`.
+String betaLikePath(SocialPost post, String uid) =>
+    'likes/${post.ownerUid}/${post.id}/$uid';
+
+/// Exact Beta preference path/payload stored alongside a like.
+String betaLikedPostPreferencePath(SocialPost post, String uid) =>
+    'preferences/$uid/likedPosts/${post.ownerUid}_${post.id}';
+
+Map<String, Object?> betaLikedPostPreference(SocialPost post) => {
+      'topics': <String, bool>{for (final topic in post.topics) topic: true},
+    };
+
 abstract interface class SocialRepository {
   Future<List<SocialPost>> loadFeed(String uid);
   Future<SocialPost> publishText(String uid, String caption);
+  Future<bool> isLiked(String uid, SocialPost post);
+  Future<void> setLiked(String uid, SocialPost post, bool liked);
 }
 
 /// Adapter for Beta's existing `social_test` namespace. Feed reads preserve
@@ -242,6 +256,52 @@ class FirebaseSocialRepository implements SocialRepository {
       profileIsPublic: profile['visibility'] == 'public',
     ));
     return post;
+  }
+
+  @override
+  Future<bool> isLiked(String uid, SocialPost post) async {
+    final currentUid = _requireUid(uid);
+    final value = await _database
+        .ref('social_test/${betaLikePath(post, currentUid)}')
+        .get();
+    return value.value == true;
+  }
+
+  @override
+  Future<void> setLiked(String uid, SocialPost post, bool liked) async {
+    final currentUid = _requireUid(uid);
+    final root = _database.ref('social_test');
+    final likeRef = root.child(betaLikePath(post, currentUid));
+    final preferenceRef =
+        root.child(betaLikedPostPreferencePath(post, currentUid));
+
+    if (liked) {
+      await likeRef.set(true);
+      await preferenceRef.set(betaLikedPostPreference(post));
+      for (final topic in post.topics) {
+        await _adjustTopicWeight(root, currentUid, topic, 1);
+      }
+    } else {
+      await likeRef.remove();
+      await preferenceRef.remove();
+      for (final topic in post.topics) {
+        await _adjustTopicWeight(root, currentUid, topic, -1);
+      }
+    }
+  }
+
+  Future<void> _adjustTopicWeight(
+    DatabaseReference root,
+    String uid,
+    String topic,
+    int delta,
+  ) async {
+    await root.child('preferences/$uid/topics/$topic').runTransaction(
+      (currentData) {
+        final current = currentData is num ? currentData.toInt() : 0;
+        return Transaction.success((current + delta).clamp(0, 0x7fffffff));
+      },
+    );
   }
 
   SocialPost? _post(DataSnapshot snapshot) {

@@ -57,7 +57,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repository.publishedTexts, isEmpty);
-    expect(find.textContaining('siguen pendientes'), findsOneWidget);
+    expect(find.textContaining('Pendiente:'), findsOneWidget);
+    expect(find.textContaining('Me gusta/quitar Me gusta'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('social-text-composer')), 'Hola Beta');
     await tester.pump();

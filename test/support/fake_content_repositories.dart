@@ -70,15 +70,26 @@ class FakeChatRepository implements ChatRepository {
 class FakeSocialRepository implements SocialRepository {
   FakeSocialRepository({
     List<SocialPost>? posts,
+    Set<String>? initiallyLikedPostKeys,
     this.publishError,
     this.publishGate,
-  }) : posts = List<SocialPost>.of(posts ?? const []);
+    this.likeError,
+    this.likeGate,
+  })  : posts = List<SocialPost>.of(posts ?? const []),
+        likedPostKeys = Set<String>.of(initiallyLikedPostKeys ?? const {});
 
   final List<SocialPost> posts;
   final Object? publishError;
   final Future<void>? publishGate;
+  final Object? likeError;
+  final Future<void>? likeGate;
   final List<String> loadedUids = [];
   final List<({String uid, String caption})> publishedTexts = [];
+  final Set<String> likedPostKeys;
+  final List<({String uid, String ownerUid, String postId})> likedReads = [];
+  final List<({String uid, String ownerUid, String postId, bool liked})> likeWrites = [];
+
+  String _postKey(SocialPost post) => '${post.ownerUid}:${post.id}';
 
   @override
   Future<List<SocialPost>> loadFeed(String uid) async {
@@ -101,5 +112,28 @@ class FakeSocialRepository implements SocialRepository {
     );
     posts.add(post);
     return post;
+  }
+
+  @override
+  Future<bool> isLiked(String uid, SocialPost post) async {
+    likedReads.add((uid: uid, ownerUid: post.ownerUid, postId: post.id));
+    return likedPostKeys.contains(_postKey(post));
+  }
+
+  @override
+  Future<void> setLiked(String uid, SocialPost post, bool liked) async {
+    likeWrites.add((
+      uid: uid,
+      ownerUid: post.ownerUid,
+      postId: post.id,
+      liked: liked,
+    ));
+    await likeGate;
+    if (likeError != null) throw likeError!;
+    if (liked) {
+      likedPostKeys.add(_postKey(post));
+    } else {
+      likedPostKeys.remove(_postKey(post));
+    }
   }
 }

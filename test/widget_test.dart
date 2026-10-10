@@ -187,7 +187,7 @@ void main() {
   testWidgets('home cards identify active Chat and visibly pending Social scope', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
     expect(find.text('Chat · texto y mensajes en tiempo real'), findsOneWidget);
-    expect(find.text('Feed y publicación de texto · cámara local'), findsOneWidget);
+    expect(find.text('Feed, texto y Me gusta · cámara local'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
     expect(find.text('Chat · canales y mensajes en tiempo real. Envío de texto disponible; adjuntos, llamadas, reacciones y cambios de grupos siguen pendientes.'), findsOneWidget);
