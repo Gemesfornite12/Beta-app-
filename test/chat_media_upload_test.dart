@@ -5,7 +5,7 @@ import 'package:omnistudio_flutter_prototype/chat/chat_message_schema.dart';
 void main() {
   const uid = 'firebase-user-7';
   final project = Uri.parse(chatMediaSupabaseProjectUrl);
-  final storagePath =
+  const storagePath =
       'users/$uid/media/550e8400-e29b-41d4-a716-446655440000/550e8400-e29b-41d4-a716-446655440001.jpg';
 
   Map<String, Object?> response({
