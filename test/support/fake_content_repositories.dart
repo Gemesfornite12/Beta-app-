@@ -8,17 +8,31 @@ class FakeChatRepository implements ChatRepository {
     List<ChatChannel>? channels,
     List<ChatMessage>? messages,
     this.sendError,
+    this.attachmentError,
+    this.attachmentGate,
   })  : channels = channels ?? const [],
         messages = List<ChatMessage>.of(messages ?? const []);
 
   final List<ChatChannel> channels;
   final List<ChatMessage> messages;
   final Object? sendError;
+  final Object? attachmentError;
+  final Future<void>? attachmentGate;
   final _updates = StreamController<void>.broadcast(sync: true);
   final List<String> loadedUids = [];
   final List<String> loadedChannels = [];
   final List<String> watchedChannels = [];
   final List<({String uid, String channelId, String text})> sentTexts = [];
+  final List<({
+    String uid,
+    String channelId,
+    String filePath,
+    String fileName,
+    String mimeType,
+    String mediaType,
+    String? thumbnailPath,
+    String caption,
+  })> sentAttachments = [];
 
   List<ChatMessage> _forChannel(String channelId) => messages
       .where((message) => message.channelId == channelId)
@@ -64,6 +78,31 @@ class FakeChatRepository implements ChatRepository {
       text: text,
       timestamp: sentTexts.length,
     ));
+  }
+
+  @override
+  Future<void> sendAttachment({
+    required String uid,
+    required String channelId,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+    required String mediaType,
+    required String? thumbnailPath,
+    required String caption,
+  }) async {
+    sentAttachments.add((
+      uid: uid,
+      channelId: channelId,
+      filePath: filePath,
+      fileName: fileName,
+      mimeType: mimeType,
+      mediaType: mediaType,
+      thumbnailPath: thumbnailPath,
+      caption: caption,
+    ));
+    await attachmentGate;
+    if (attachmentError != null) throw attachmentError!;
   }
 }
 

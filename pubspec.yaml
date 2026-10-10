@@ -15,6 +15,10 @@ dependencies:
   firebase_database: 11.1.4
   cloud_firestore: 5.4.3
   google_sign_in: 6.2.1
+  http: 1.2.2
+  image_picker: 1.1.2
+  mime: 1.0.6
+  video_thumbnail: 0.5.3
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
 

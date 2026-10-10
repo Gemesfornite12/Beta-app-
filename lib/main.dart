@@ -358,7 +358,7 @@ class _HomePage extends StatelessWidget {
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           const Text(
-            'Migración Flutter incremental. Chat ofrece canales, mensajes en tiempo real y envío de texto. Social ofrece feed, publicaciones de texto, Me gusta y cámara/filtros locales. Adjuntos, historias, comentarios, seguimiento, llamadas y otras funciones pendientes se indican en cada sección.',
+            'Migración Flutter incremental. Chat ofrece canales, mensajes en tiempo real, texto y adjuntos de imágenes/videos. Social ofrece feed, publicaciones de texto, Me gusta y cámara/filtros locales. Notas de voz, llamadas, administración de grupos, historias, comentarios, seguimiento y otras funciones pendientes se indican en cada sección.',
             style: TextStyle(color: Colors.white70, height: 1.45),
           ),
           const SizedBox(height: 20),
@@ -370,7 +370,7 @@ class _HomePage extends StatelessWidget {
                 title: Text(section.label),
                 subtitle: Text(switch (section) {
                   BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
-                  BetaSection.chat => 'Chat · texto y mensajes en tiempo real',
+                  BetaSection.chat => 'Chat · texto, imágenes y videos en tiempo real',
                   _ => 'Siguiente fase · aún no conectado',
                 }),
                 trailing: const Icon(Icons.chevron_right),

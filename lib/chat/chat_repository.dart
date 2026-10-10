@@ -2,6 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
+import 'chat_media_upload.dart';
+import 'chat_message_schema.dart';
+
 const omniRealtimeDatabaseUrl =
     'https://omnistudio-caaf5-default-rtdb.firebaseio.com';
 
@@ -123,6 +126,16 @@ abstract interface class ChatRepository {
   Future<List<ChatMessage>> loadMessages(String uid, String channelId);
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId);
   Future<void> sendText(String uid, String channelId, String text);
+  Future<void> sendAttachment({
+    required String uid,
+    required String channelId,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+    required String mediaType,
+    required String? thumbnailPath,
+    required String caption,
+  });
 }
 
 /// RTDB is the primary chat store, matching Beta's
@@ -133,17 +146,21 @@ class FirebaseChatRepository implements ChatRepository {
     FirebaseAuth? auth,
     FirebaseDatabase? realtimeDatabase,
     FirebaseFirestore? firestore,
+    ChatMediaUploadGateway? mediaUploadGateway,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _realtimeDatabase = realtimeDatabase ??
             FirebaseDatabase.instanceFor(
               app: FirebaseAuth.instance.app,
               databaseURL: omniRealtimeDatabaseUrl,
             ),
-        _firestore = firestore ?? FirebaseFirestore.instance;
+        _firestore = firestore ?? FirebaseFirestore.instance,
+        _mediaUploadGateway = mediaUploadGateway ??
+            FirebaseChatMediaUploadGateway(auth: auth ?? FirebaseAuth.instance);
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _realtimeDatabase;
   final FirebaseFirestore _firestore;
+  final ChatMediaUploadGateway _mediaUploadGateway;
 
   User _requireUserForUid(String uid) {
     final user = _auth.currentUser;
@@ -296,6 +313,83 @@ class FirebaseChatRepository implements ChatRepository {
       'deliveryStatus': 'enviado',
       'sentTimestamp': timestamp,
     });
+  }
+
+  @override
+  Future<void> sendAttachment({
+    required String uid,
+    required String channelId,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+    required String mediaType,
+    required String? thumbnailPath,
+    required String caption,
+  }) async {
+    if (mediaType != 'image' && mediaType != 'video') {
+      throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes y videos.');
+    }
+    if (mediaType == 'video' && (thumbnailPath == null || thumbnailPath.isEmpty)) {
+      throw StateError('No se pudo preparar una miniatura real del video.');
+    }
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    if (email.isEmpty) {
+      throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    }
+
+    final uploaded = await _mediaUploadGateway.upload(
+      uid: uid,
+      filePath: filePath,
+      fileName: fileName,
+      mimeType: mimeType,
+      mediaType: mediaType,
+    );
+    var mediaThumbnail = mediaType == 'image' ? uploaded.publicUrl : null;
+    if (mediaType == 'video') {
+      final uploadedThumbnail = await _mediaUploadGateway.upload(
+        uid: uid,
+        filePath: thumbnailPath!,
+        fileName: 'video-preview.jpg',
+        mimeType: 'image/jpeg',
+        mediaType: 'image',
+      );
+      mediaThumbnail = uploadedThumbnail.publicUrl;
+    }
+
+    // Do not target a different account if sign-out/account switching occurred during upload.
+    final currentUser = _requireUserForUid(uid);
+    final currentEmail = currentUser.email?.trim() ?? '';
+    if (currentEmail.isEmpty || currentEmail.toLowerCase() != email.toLowerCase()) {
+      throw StateError('La cuenta cambió durante la subida. Vuelve a abrir Chat.');
+    }
+
+    final captionText = caption.trim();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final senderName = currentUser.displayName?.trim().isNotEmpty == true
+        ? currentUser.displayName!.trim()
+        : email.split('@').first;
+    final messageRef = _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .push();
+    final messageId = messageRef.key;
+    if (messageId == null) {
+      throw StateError('Firebase no pudo generar el identificador del mensaje.');
+    }
+
+    final message = betaChatAttachmentMessage(
+      messageId: messageId,
+      channelId: channelId,
+      senderName: senderName,
+      senderEmail: email,
+      caption: captionText,
+      timestamp: timestamp,
+      mediaType: mediaType,
+      mediaUrl: uploaded.publicUrl,
+      mediaThumbnail: mediaThumbnail ?? '',
+    );
+    // RTDB is the primary write. Upload completion alone is not success; await set().
+    await messageRef.set(message);
   }
 }
 

@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_attachment_picker.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_screen.dart';
 import 'package:omnistudio_flutter_prototype/main.dart';
 import 'package:omnistudio_flutter_prototype/social/social_repository.dart';
 import 'support/fake_auth_gateway.dart';
@@ -54,6 +58,23 @@ OmniStudioPrototypeApp authenticatedWidgetApp({
       socialRepository: socialRepository ?? mockSocialRepository,
     );
 
+class FakeChatAttachmentPicker implements ChatAttachmentPicker {
+  LocalChatAttachment? image;
+  LocalChatAttachment? video;
+  final List<LocalChatAttachment> deletedPreviews = [];
+
+  @override
+  Future<LocalChatAttachment?> pickImage() async => image;
+
+  @override
+  Future<LocalChatAttachment?> pickVideo() async => video;
+
+  @override
+  Future<void> deleteTemporaryPreview(LocalChatAttachment attachment) async {
+    deletedPreviews.add(attachment);
+  }
+}
+
 void main() {
   testWidgets('shows every major Beta section in the navigation menu', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
@@ -95,7 +116,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Equipo'), findsOneWidget);
-    expect(find.textContaining('Envío de texto disponible'), findsOneWidget);
+    expect(find.textContaining('texto, imágenes y videos'), findsOneWidget);
     expect(repository.loadedUids, ['widget-user']);
 
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
@@ -156,6 +177,111 @@ void main() {
     await repository.dispose();
   });
 
+  testWidgets('Chat uploads a selected video only on Send and confirms after the mock write',
+      (tester) async {
+    final gate = Completer<void>();
+    final repository = FakeChatRepository(
+      channels: mockChatRepository.channels,
+      attachmentGate: gate.future,
+    );
+    final picker = FakeChatAttachmentPicker()
+      ..video = const LocalChatAttachment(
+        filePath: '/mock/selected.mp4',
+        fileName: 'selected.mp4',
+        mimeType: 'video/mp4',
+        mediaType: 'video',
+        thumbnailPath: '/mock/real-frame.jpg',
+      );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatScreen(
+          uid: 'widget-user',
+          email: 'test@example.test',
+          repository: repository,
+          attachmentPicker: picker,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-attach-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pick-chat-video')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('chat-attachment-preview')), findsOneWidget);
+    final preview = tester.widget<Image>(
+      find.byKey(const ValueKey('chat-attachment-preview-image')),
+    );
+    expect((preview.image as FileImage).file.path, '/mock/real-frame.jpg');
+    expect(repository.sentAttachments, isEmpty);
+
+    await tester.enterText(find.byKey(const ValueKey('chat-message-input')), 'Clip real');
+    await tester.tap(find.byKey(const ValueKey('chat-send-button')));
+    await tester.pump();
+    expect(repository.sentAttachments, hasLength(1));
+    expect(repository.sentAttachments.single, (
+      uid: 'widget-user',
+      channelId: 'channel-1',
+      filePath: '/mock/selected.mp4',
+      fileName: 'selected.mp4',
+      mimeType: 'video/mp4',
+      mediaType: 'video',
+      thumbnailPath: '/mock/real-frame.jpg',
+      caption: 'Clip real',
+    ));
+    expect(find.text('Archivo enviado y confirmado por Firebase'), findsNothing);
+
+    gate.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Archivo enviado y confirmado por Firebase'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-attachment-preview')), findsNothing);
+    expect(picker.deletedPreviews, hasLength(1));
+    await repository.dispose();
+  });
+
+  testWidgets('Chat surfaces a mock attachment-upload/write failure without false success',
+      (tester) async {
+    final repository = FakeChatRepository(
+      channels: mockChatRepository.channels,
+      attachmentError: StateError('secure upload rejected with HTTP 413'),
+    );
+    final picker = FakeChatAttachmentPicker()
+      ..image = const LocalChatAttachment(
+        filePath: '/mock/selected.jpg',
+        fileName: 'selected.jpg',
+        mimeType: 'image/jpeg',
+        mediaType: 'image',
+      );
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatScreen(
+          uid: 'widget-user',
+          email: 'test@example.test',
+          repository: repository,
+          attachmentPicker: picker,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-attach-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('pick-chat-image')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-send-button')));
+    await tester.pumpAndSettle();
+
+    expect(repository.sentAttachments, hasLength(1));
+    expect(find.textContaining('secure upload rejected with HTTP 413'), findsOneWidget);
+    expect(find.text('Archivo enviado y confirmado por Firebase'), findsNothing);
+    expect(find.byKey(const ValueKey('chat-attachment-preview')), findsOneWidget);
+    await repository.dispose();
+  });
+
   testWidgets('Social shows the mock feed and labels unavailable private media',
       (tester) async {
     final repository = FakeSocialRepository(posts: mockSocialRepository.posts);
@@ -186,10 +312,10 @@ void main() {
 
   testWidgets('home cards identify active Chat and visibly pending Social scope', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
-    expect(find.text('Chat · texto y mensajes en tiempo real'), findsOneWidget);
+    expect(find.text('Chat · texto, imágenes y videos en tiempo real'), findsOneWidget);
     expect(find.text('Feed, texto y Me gusta · cámara local'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-    expect(find.text('Chat · canales y mensajes en tiempo real. Envío de texto disponible; adjuntos, llamadas, reacciones y cambios de grupos siguen pendientes.'), findsOneWidget);
+    expect(find.text('Chat · canales y mensajes en tiempo real. Puedes enviar texto, imágenes y videos. Notas de voz, llamadas, reacciones y cambios de grupos siguen pendientes.'), findsOneWidget);
   });
 }

@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+import 'chat_attachment_picker.dart';
 import 'chat_repository.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -8,11 +12,13 @@ class ChatScreen extends StatefulWidget {
     required this.uid,
     required this.email,
     required this.repository,
+    this.attachmentPicker,
   });
 
   final String uid;
   final String? email;
   final ChatRepository repository;
+  final ChatAttachmentPicker? attachmentPicker;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -25,15 +31,22 @@ class _ChatScreenState extends State<ChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
   String? _sendError;
+  LocalChatAttachment? _pendingAttachment;
+  late final ChatAttachmentPicker _attachmentPicker;
 
   @override
   void initState() {
     super.initState();
+    _attachmentPicker = widget.attachmentPicker ?? DeviceChatAttachmentPicker();
     _channels = widget.repository.loadChannels(widget.uid);
   }
 
   @override
   void dispose() {
+    final pending = _pendingAttachment;
+    if (pending != null && !_sending) {
+      unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
+    }
     _messageController.dispose();
     super.dispose();
   }
@@ -61,10 +74,107 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  Future<void> _selectAttachment() async {
+    final mediaType = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF242132),
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            key: const ValueKey('pick-chat-image'),
+            leading: const Icon(Icons.image_outlined),
+            title: const Text('Elegir imagen'),
+            onTap: () => Navigator.pop(context, 'image'),
+          ),
+          ListTile(
+            key: const ValueKey('pick-chat-video'),
+            leading: const Icon(Icons.video_library_outlined),
+            title: const Text('Elegir video'),
+            onTap: () => Navigator.pop(context, 'video'),
+          ),
+        ]),
+      ),
+    );
+    if (mediaType == null || !mounted) return;
+    try {
+      final selected = mediaType == 'image'
+          ? await _attachmentPicker.pickImage()
+          : await _attachmentPicker.pickVideo();
+      if (selected == null) return;
+      if (!mounted) {
+        await _attachmentPicker.deleteTemporaryPreview(selected);
+        return;
+      }
+      final previous = _pendingAttachment;
+      setState(() {
+        _pendingAttachment = selected;
+        _sendError = null;
+      });
+      if (previous != null) await _attachmentPicker.deleteTemporaryPreview(previous);
+    } catch (error) {
+      if (mounted) setState(() => _sendError = error.toString());
+    }
+  }
+
+  Future<void> _removeAttachment() async {
+    final previous = _pendingAttachment;
+    setState(() {
+      _pendingAttachment = null;
+      _sendError = null;
+    });
+    if (previous != null) await _attachmentPicker.deleteTemporaryPreview(previous);
+  }
+
+  Future<void> _sendAttachment() async {
+    final channel = _selectedChannel;
+    final attachment = _pendingAttachment;
+    if (channel == null || attachment == null || _sending) return;
+    setState(() {
+      _sending = true;
+      _sendError = null;
+    });
+    var sendConfirmed = false;
+    try {
+      await widget.repository.sendAttachment(
+        uid: widget.uid,
+        channelId: channel.id,
+        filePath: attachment.filePath,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        mediaType: attachment.mediaType,
+        thumbnailPath: attachment.thumbnailPath,
+        caption: _messageController.text,
+      );
+      sendConfirmed = true;
+      if (!mounted) return;
+      if (identical(_pendingAttachment, attachment)) {
+        setState(() {
+          _pendingAttachment = null;
+          _messageController.clear();
+        });
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Archivo enviado y confirmado por Firebase')),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _sendError = error.toString());
+    } finally {
+      if (sendConfirmed || !mounted) {
+        await _attachmentPicker.deleteTemporaryPreview(attachment);
+      }
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   Future<void> _sendMessage() async {
+    if (_sending) return;
+    if (_pendingAttachment != null) {
+      await _sendAttachment();
+      return;
+    }
     final channel = _selectedChannel;
     final text = _messageController.text.trim();
-    if (channel == null || text.isEmpty || _sending) return;
+    if (channel == null || text.isEmpty) return;
     setState(() {
       _sending = true;
       _sendError = null;
@@ -91,9 +201,9 @@ class _ChatScreenState extends State<ChatScreen> {
     return Column(
       children: [
         const _ReadOnlyNotice(
-          text: 'Chat · canales y mensajes en tiempo real. Envío de texto '
-              'disponible; adjuntos, llamadas, reacciones y cambios de grupos '
-              'siguen pendientes.',
+          text: 'Chat · canales y mensajes en tiempo real. Puedes enviar texto, '
+              'imágenes y videos. Notas de voz, llamadas, reacciones y cambios '
+              'de grupos siguen pendientes.',
         ),
         Expanded(
           child: FutureBuilder<List<ChatChannel>>(
@@ -179,8 +289,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Mensajes en tiempo real · puedes enviar texto. Adjuntos, '
-                'llamadas, reacciones y gestión de grupos siguen pendientes.',
+            text: 'Mensajes en tiempo real · puedes enviar texto, imágenes y videos. '
+                'Notas de voz, llamadas, reacciones y gestión de grupos siguen pendientes.',
           ),
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
@@ -232,13 +342,61 @@ class _ChatScreenState extends State<ChatScreen> {
                 style: const TextStyle(color: Colors.redAccent),
               ),
             ),
+          if (_pendingAttachment case final attachment?)
+            Container(
+              key: const ValueKey('chat-attachment-preview'),
+              margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF201D30),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.file(
+                    File(attachment.previewPath),
+                    key: const ValueKey('chat-attachment-preview-image'),
+                    width: 88,
+                    height: 68,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => const SizedBox(
+                      width: 88,
+                      height: 68,
+                      child: Center(child: Text('Vista previa no disponible')),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    attachment.mediaType == 'video'
+                        ? 'Video · miniatura real lista para revisar'
+                        : 'Imagen lista para revisar',
+                    key: const ValueKey('chat-attachment-preview-label'),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('remove-chat-attachment'),
+                  tooltip: 'Quitar archivo',
+                  onPressed: _sending ? null : _removeAttachment,
+                  icon: const Icon(Icons.close),
+                ),
+              ]),
+            ),
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  IconButton(
+                    key: const ValueKey('chat-attach-button'),
+                    tooltip: 'Adjuntar imagen o video',
+                    onPressed: _sending ? null : _selectAttachment,
+                    icon: const Icon(Icons.attach_file),
+                  ),
                   Expanded(
                     child: TextField(
                       key: const ValueKey('chat-message-input'),
@@ -250,7 +408,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         if (_sendError != null) setState(() => _sendError = null);
                       },
                       decoration: const InputDecoration(
-                        hintText: 'Escribe un mensaje',
+                        hintText: 'Escribe un mensaje o leyenda',
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -259,7 +417,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   const SizedBox(width: 8),
                   IconButton.filled(
                     key: const ValueKey('chat-send-button'),
-                    tooltip: 'Enviar mensaje',
+                    tooltip: _pendingAttachment == null ? 'Enviar mensaje' : 'Subir y enviar archivo',
                     onPressed: _sending ? null : _sendMessage,
                     icon: _sending
                         ? const SizedBox(
@@ -287,8 +445,7 @@ class _MessageTile extends StatelessWidget {
     final isOwn = ownEmail != null &&
         ownEmail!.trim().toLowerCase() == message.senderEmail.toLowerCase();
     final mediaLabel = switch (message.mediaType) {
-      'image' => 'Imagen adjunta · vista previa pendiente',
-      'video' => 'Video adjunto · vista previa pendiente',
+      'image' || 'video' => '',
       'gif' => 'GIF adjunto · vista previa pendiente',
       'call_voice' => 'Llamada de voz · reproducción pendiente',
       'call_video' => 'Videollamada · reproducción pendiente',
@@ -313,6 +470,15 @@ class _MessageTile extends StatelessWidget {
               const SizedBox(height: 4),
               Text(message.text),
             ],
+            if (message.mediaType == 'image' || message.mediaType == 'video') ...[
+              const SizedBox(height: 8),
+              _mediaPreview(),
+              if (message.mediaType == 'video') ...[
+                const SizedBox(height: 4),
+                const Text('Video · reproducción pendiente',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ],
+            ],
             if (mediaLabel.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(mediaLabel,
@@ -322,6 +488,50 @@ class _MessageTile extends StatelessWidget {
               const SizedBox(height: 6),
               Text(message.reactions, style: const TextStyle(fontSize: 12)),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _mediaPreview() {
+    final url = message.mediaType == 'image'
+        ? message.mediaUrl
+        : message.mediaThumbnail;
+    if (url == null || url.trim().isEmpty) {
+      return Text(
+        message.mediaType == 'video'
+            ? 'La miniatura real de este video no está disponible.'
+            : 'La vista previa de esta imagen no está disponible.',
+        style: const TextStyle(color: Colors.white70, fontSize: 12),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: 300,
+        height: 210,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: Image.network(
+                url,
+                key: ValueKey('chat-media-preview-${message.id}'),
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, progress) => progress == null
+                    ? child
+                    : const Center(child: CircularProgressIndicator()),
+                errorBuilder: (context, error, stackTrace) => const Center(
+                  child: Text('No se pudo cargar la vista previa real.'),
+                ),
+              ),
+            ),
+            if (message.mediaType == 'video')
+              const CircleAvatar(
+                backgroundColor: Colors.black54,
+                child: Icon(Icons.play_arrow, color: Colors.white),
+              ),
           ],
         ),
       ),
