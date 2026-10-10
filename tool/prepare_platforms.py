@@ -295,6 +295,12 @@ end
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
+    if ['gRPC-Core', 'gRPC-C++'].include?(target.name)
+      target.build_configurations.each do |config|
+        config.build_settings['DEFINES_MODULE'] = 'NO'
+        config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+      end
+    end
   end
 end
 """
@@ -326,6 +332,30 @@ if missing_firebase_pins:
         runner_target + "\n" + "\n".join(missing_firebase_pins),
         1,
     )
+# Firebase's Swift pods need modular headers, but global modular headers must not
+# synthesize missing gRPC-Core/gRPC-C++ module maps. Keep those two pods non-modular.
+grpc_pod_declarations = [
+    "  pod 'gRPC-Core', :modular_headers => false",
+    "  pod 'gRPC-C++', :modular_headers => false",
+]
+missing_grpc_declarations = [line for line in grpc_pod_declarations if line not in podfile]
+if missing_grpc_declarations:
+    podfile = podfile.replace(
+        runner_target,
+        runner_target + "\n" + "\n".join(missing_grpc_declarations),
+        1,
+    )
+# Apply the same gRPC module-map workaround to Flutter-generated Podfiles that
+# already contain a post_install block.
+post_install_marker = "    flutter_additional_ios_build_settings(target)"
+grpc_post_install = """    if ['gRPC-Core', 'gRPC-C++'].include?(target.name)
+      target.build_configurations.each do |config|
+        config.build_settings['DEFINES_MODULE'] = 'NO'
+        config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+      end
+    end"""
+if post_install_marker in podfile and grpc_post_install not in podfile:
+    podfile = podfile.replace(post_install_marker, post_install_marker + "\n" + grpc_post_install, 1)
 podfile = ensure_modular_headers(podfile)
 if "use_frameworks!" in podfile:
     raise RuntimeError("Static CocoaPods setup must not enable use_frameworks!")
