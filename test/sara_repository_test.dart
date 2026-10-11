@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -106,6 +107,25 @@ void main() {
       expect(history.messages, isEmpty);
     });
   });
+
+  testWidgets('Sara screen sends text through its repository', (tester) async {
+    final repository = _FakeConversationRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SaraScreen(uid: 'uid-1', repository: repository),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Conversa con Sara'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('sara-message-input')), 'Hola');
+    await tester.tap(find.byKey(const ValueKey('sara-send-button')));
+    await tester.pumpAndSettle();
+
+    expect(repository.sentMessages, ['Hola']);
+  });
 }
 
 class _FakeIdentityProvider implements SaraIdentityProvider {
@@ -140,6 +160,19 @@ class _FakeHistoryStore implements SaraHistoryStore {
       text: text,
       createdAt: DateTime.now().millisecondsSinceEpoch,
     ));
+  }
+}
+
+class _FakeConversationRepository implements SaraConversationRepository {
+  final List<String> sentMessages = [];
+
+  @override
+  Stream<List<SaraMessage>> watchHistory(String uid) =>
+      Stream.value(const <SaraMessage>[]);
+
+  @override
+  Future<void> sendMessage(String uid, String text) async {
+    sentMessages.add(text);
   }
 }
 
