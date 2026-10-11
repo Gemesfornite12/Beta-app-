@@ -40,3 +40,42 @@ Map<String, Object?> betaChatAttachmentMessage({
     'sentTimestamp': timestamp,
   };
 }
+
+
+/// Serializes a recorded voice note without changing Beta's RTDB message keys.
+/// The additional duration/waveform fields are optional presentation metadata.
+Map<String, Object?> betaChatVoiceNoteMessage({
+  required String messageId,
+  required String channelId,
+  required String senderName,
+  required String senderEmail,
+  required int timestamp,
+  required String mediaUrl,
+  required int durationMs,
+  required List<double> waveform,
+}) {
+  if (mediaUrl.trim().isEmpty || durationMs <= 0) {
+    throw ArgumentError('La nota de voz debe tener un archivo y una duración válida.');
+  }
+  if (waveform.length > 48 || waveform.any((sample) => !sample.isFinite || sample < 0 || sample > 1)) {
+    throw ArgumentError.value(waveform, 'waveform', 'La forma de onda no es válida.');
+  }
+  final seconds = (durationMs / 1000).round();
+  final label = '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  return {
+    'firestoreId': messageId,
+    'channelId': channelId,
+    'senderName': senderName,
+    'senderEmail': senderEmail,
+    'text': '🎙 Nota de voz · $label',
+    'timestamp': timestamp,
+    'mediaType': 'audio',
+    'mediaUrl': mediaUrl,
+    'mediaThumbnail': '',
+    'audioDurationMs': durationMs,
+    'audioWaveform': waveform,
+    'reactions': '',
+    'deliveryStatus': 'enviado',
+    'sentTimestamp': timestamp,
+  };
+}

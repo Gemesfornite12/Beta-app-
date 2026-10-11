@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'chat_attachment_picker.dart';
 import 'chat_repository.dart';
 import 'chat_video_player.dart';
+import 'chat_voice_note.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -86,9 +87,10 @@ class _ChatScreenState extends State<ChatScreen> {
     _autoScrollAfterSend = false;
     if (shouldScroll) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest(animate: false));
-    } else if (!_showJumpToLatest) {
-      // This runs from the StreamBuilder build; its current build will render the button.
-      _showJumpToLatest = true;
+    } else {
+      // Re-evaluate after the updated list has laid out; mutating this flag during
+      // StreamBuilder.build can expose the jump control while still at the latest item.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _updateJumpButton());
     }
   }
 
@@ -235,6 +237,41 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _sendVoiceNote(ChatVoiceRecording recording) async {
+    final channel = _selectedChannel;
+    if (channel == null || _sending) return;
+    setState(() {
+      _sending = true;
+      _sendError = null;
+      _autoScrollAfterSend = true;
+    });
+    try {
+      await widget.repository.sendVoiceNote(
+        uid: widget.uid,
+        channelId: channel.id,
+        filePath: recording.filePath,
+        mimeType: recording.mimeType,
+        durationMs: recording.durationMs,
+        waveform: recording.waveform,
+      );
+      if (!mounted) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Nota de voz enviada y confirmada por Firebase')),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _sendError = error.toString();
+          _autoScrollAfterSend = false;
+        });
+      }
+      rethrow;
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
   Future<void> _sendMessage() async {
     if (_sending) return;
     if (_pendingAttachment != null) {
@@ -276,8 +313,8 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         const _ReadOnlyNotice(
           text: 'Chat · conversaciones directas y grupos en tiempo real. Puedes '
-              'enviar texto, fotos, videos y GIFs. Notas de voz, llamadas, otras '
-              'reacciones y administración de grupos siguen pendientes.',
+              'enviar texto, fotos, videos, GIFs y notas de voz. Las llamadas '
+              'y la administración de grupos siguen pendientes.',
         ),
         Expanded(
           child: FutureBuilder<List<ChatChannel>>(
@@ -404,8 +441,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Conversación directa o grupo · puedes enviar texto, fotos, videos y GIFs. '
-                'Notas de voz, llamadas y administración de grupos siguen pendientes.',
+            text: 'Conversación directa o grupo · puedes enviar texto, fotos, videos, GIFs y notas de voz. '
+                'Las llamadas y la administración de grupos siguen pendientes.',
           ),
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
@@ -526,44 +563,59 @@ class _ChatScreenState extends State<ChatScreen> {
             top: false,
             child: Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  IconButton(
-                    key: const ValueKey('chat-attach-button'),
-                    tooltip: 'Adjuntar foto, video o GIF',
-                    onPressed: _sending ? null : _selectAttachment,
-                    icon: const Icon(Icons.attach_file),
-                  ),
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('chat-message-input'),
-                      controller: _messageController,
-                      minLines: 1,
-                      maxLines: 5,
-                      textInputAction: TextInputAction.newline,
-                      onChanged: (_) {
-                        if (_sendError != null) setState(() => _sendError = null);
-                      },
-                      decoration: const InputDecoration(
-                        hintText: 'Escribe un mensaje o leyenda',
-                        border: OutlineInputBorder(),
-                        isDense: true,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      IconButton(
+                        key: const ValueKey('chat-attach-button'),
+                        tooltip: 'Adjuntar foto, video o GIF',
+                        onPressed: _sending ? null : _selectAttachment,
+                        icon: const Icon(Icons.attach_file),
                       ),
-                    ),
+                      Expanded(
+                        child: TextField(
+                          key: const ValueKey('chat-message-input'),
+                          controller: _messageController,
+                          minLines: 1,
+                          maxLines: 5,
+                          textInputAction: TextInputAction.newline,
+                          onChanged: (_) => setState(() {
+                            if (_sendError != null) _sendError = null;
+                          }),
+                          decoration: const InputDecoration(
+                            hintText: 'Escribe un mensaje o leyenda',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (_messageController.text.trim().isNotEmpty || _pendingAttachment != null)
+                        IconButton.filled(
+                          key: const ValueKey('chat-send-button'),
+                          tooltip: _pendingAttachment == null ? 'Enviar mensaje' : 'Subir y enviar archivo',
+                          onPressed: _sending ? null : _sendMessage,
+                          icon: _sending
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.send),
+                        ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    key: const ValueKey('chat-send-button'),
-                    tooltip: _pendingAttachment == null ? 'Enviar mensaje' : 'Subir y enviar archivo',
-                    onPressed: _sending ? null : _sendMessage,
-                    icon: _sending
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: ChatVoiceNoteComposer(
+                      key: ValueKey('chat-voice-composer-${channel.id}'),
+                      enabled: _messageController.text.trim().isEmpty && _pendingAttachment == null,
+                      busy: _sending,
+                      onSend: _sendVoiceNote,
+                    ),
                   ),
                 ],
               ),
@@ -643,8 +695,6 @@ class _MessageTileState extends State<_MessageTile> {
     final mediaLabel = switch (message.mediaType) {
       'image' => '',
       'gif' => 'GIF animado',
-      'call_voice' => 'Llamada de voz · sigue pendiente',
-      'call_video' => 'Videollamada · sigue pendiente',
       _ => '',
     };
     return Align(
@@ -678,6 +728,14 @@ class _MessageTileState extends State<_MessageTile> {
                 )
               else
                 _mediaPreview(message),
+            ],
+            if (message.mediaType == 'audio' &&
+                message.mediaUrl != null && message.mediaUrl!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              ChatVoiceNotePlayer(
+                key: ValueKey('chat-voice-note-player-${message.id}'),
+                message: message,
+              ),
             ],
             if (mediaLabel.isNotEmpty) ...[
               const SizedBox(height: 8),

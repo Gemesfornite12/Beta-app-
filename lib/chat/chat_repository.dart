@@ -104,6 +104,8 @@ class ChatMessage {
     this.mediaThumbnail,
     this.deliveryStatus = 'enviado',
     this.reactions = '',
+    this.audioDurationMs = 0,
+    this.audioWaveform = const [],
   });
 
   final String id;
@@ -117,6 +119,8 @@ class ChatMessage {
   final String? mediaThumbnail;
   final String deliveryStatus;
   final String reactions;
+  final int audioDurationMs;
+  final List<double> audioWaveform;
 
   factory ChatMessage.fromMap(
     String key,
@@ -142,6 +146,8 @@ class ChatMessage {
             ? 'enviado'
             : _string(map['deliveryStatus']),
         reactions: _string(map['reactions']),
+        audioDurationMs: _integer(map['audioDurationMs']),
+        audioWaveform: _asDoubleList(map['audioWaveform']),
       );
 }
 
@@ -166,6 +172,14 @@ abstract interface class ChatRepository {
   Future<List<ChatMessage>> loadMessages(String uid, String channelId);
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId);
   Future<void> sendText(String uid, String channelId, String text);
+  Future<void> sendVoiceNote({
+    required String uid,
+    required String channelId,
+    required String filePath,
+    required String mimeType,
+    required int durationMs,
+    required List<double> waveform,
+  });
   Future<void> toggleReaction({
     required String uid,
     required String channelId,
@@ -488,6 +502,58 @@ class FirebaseChatRepository implements ChatRepository {
       senderName: senderName,
     );
   }
+
+  @override
+  Future<void> sendVoiceNote({
+    required String uid,
+    required String channelId,
+    required String filePath,
+    required String mimeType,
+    required int durationMs,
+    required List<double> waveform,
+  }) async {
+    final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
+    if (normalizedMime != 'audio/ogg' && normalizedMime != 'audio/opus' && normalizedMime != 'audio/mp4') {
+      throw FormatException('Formato de nota de voz no admitido.');
+    }
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    if (email.isEmpty) throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    final extension = normalizedMime == 'audio/mp4' ? 'm4a' : 'ogg';
+    final uploaded = await _mediaUploadGateway.upload(
+      uid: uid,
+      filePath: filePath,
+      fileName: 'voice-note.$extension',
+      mimeType: normalizedMime,
+      mediaType: 'audio',
+    );
+    final currentUser = _requireUserForUid(uid);
+    if ((currentUser.email?.trim() ?? '').toLowerCase() != email.toLowerCase()) {
+      throw StateError('La cuenta cambió durante la subida. Vuelve a abrir Chat.');
+    }
+    final senderName = currentUser.displayName?.trim().isNotEmpty == true
+        ? currentUser.displayName!.trim()
+        : email.split('@').first;
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final messageRef = _realtimeDatabase.ref('chats/$channelId/messages').push();
+    final messageId = messageRef.key;
+    if (messageId == null) throw StateError('Firebase no pudo generar el identificador del mensaje.');
+    final message = betaChatVoiceNoteMessage(
+      messageId: messageId,
+      channelId: channelId,
+      senderName: senderName,
+      senderEmail: email,
+      timestamp: timestamp,
+      mediaUrl: uploaded.publicUrl,
+      durationMs: durationMs,
+      waveform: waveform,
+    );
+    await messageRef.set(message);
+    await _updateChannelPreview(
+      uid: uid, channelId: channelId, text: message['text'] as String,
+      timestamp: timestamp, senderName: senderName,
+    );
+  }
 }
 
 String _string(Object? value) => value is String ? value : '';
@@ -495,6 +561,9 @@ String? _nullableString(Object? value) => value is String ? value : null;
 int _integer(Object? value) => value is num ? value.toInt() : 0;
 List<Object?> _asMembers(Object? value) =>
     value is List ? value.cast<Object?>() : const [];
+List<double> _asDoubleList(Object? value) => value is List
+    ? value.whereType<num>().map((sample) => sample.toDouble()).where((sample) => sample.isFinite && sample >= 0 && sample <= 1).take(48).toList()
+    : const [];
 
 Map<Object?, Object?>? _latestMessageMap(Object? value) {
   if (value is! Map) return null;

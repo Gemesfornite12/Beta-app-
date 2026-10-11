@@ -175,9 +175,13 @@ if ANDROID_CONFIG.exists():
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
-permission = '    <uses-permission android:name="android.permission.CAMERA" />\n'
-if "android.permission.CAMERA" not in manifest:
-    manifest = manifest.replace("<application", permission + "    <application", 1)
+permissions = (
+    '    <uses-permission android:name="android.permission.CAMERA" />\n'
+    '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+)
+for permission in permissions.splitlines(keepends=True):
+    if permission.strip() not in manifest:
+        manifest = manifest.replace("<application", permission + "    <application", 1)
 android_manifest.write_text(manifest, encoding="utf-8")
 
 # MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.
@@ -274,10 +278,16 @@ photo_usage = (
     "\t<key>NSPhotoLibraryUsageDescription</key>\n"
     "\t<string>La galería se usa cuando eliges una imagen o video para adjuntarlo manualmente a un chat.</string>\n"
 )
+microphone_usage = (
+    "\t<key>NSMicrophoneUsageDescription</key>\n"
+    "\t<string>El micrófono se usa únicamente para grabar las notas de voz que decides enviar en Chat.</string>\n"
+)
 if "NSCameraUsageDescription" not in plist_text:
     plist_text = plist_text.replace("<dict>", "<dict>\n" + usage, 1)
 if "NSPhotoLibraryUsageDescription" not in plist_text:
     plist_text = plist_text.replace("<dict>", "<dict>\n" + photo_usage, 1)
+if "NSMicrophoneUsageDescription" not in plist_text:
+    plist_text = plist_text.replace("<dict>", "<dict>\n" + microphone_usage, 1)
 
 if IOS_CONFIG.exists():
     plist_data = plistlib.loads(IOS_CONFIG.read_bytes())

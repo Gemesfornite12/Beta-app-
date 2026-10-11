@@ -20,6 +20,9 @@ dependencies:
   mime: 1.0.6
   video_thumbnail: 0.5.3
   video_player: 2.9.2
+  record: 5.2.0
+  just_audio: 0.9.42
+  path_provider: 2.1.4
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
 
