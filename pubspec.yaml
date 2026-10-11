@@ -23,6 +23,7 @@ dependencies:
   record: 6.0.0
   just_audio: 0.9.42
   path_provider: 2.1.4
+  share_plus: 9.0.0
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
 

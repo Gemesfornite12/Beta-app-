@@ -155,6 +155,21 @@ void main() {
     }
   });
 
+  testWidgets('Documents opens the real TXT export screen', (tester) async {
+    await tester.pumpWidget(authenticatedWidgetApp());
+    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    await tester.pumpAndSettle();
+    await scrollDrawerItemIntoView(tester, BetaSection.documentos);
+    await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('section-title-documentos')), findsOneWidget);
+    expect(find.byKey(const ValueKey('document-title')), findsOneWidget);
+    expect(find.byKey(const ValueKey('document-content')), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-document-txt')), findsOneWidget);
+    expect(find.text('Siguiente fase · aún no conectado'), findsNothing);
+  });
+
   testWidgets('unported destinations remain honestly marked as placeholders', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
 
@@ -162,7 +177,8 @@ void main() {
         item != BetaSection.inicio &&
         item != BetaSection.socialCamera &&
         item != BetaSection.memberDirectory &&
-        item != BetaSection.chat)) {
+        item != BetaSection.chat &&
+        item != BetaSection.documentos)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
       await scrollDrawerItemIntoView(tester, section);

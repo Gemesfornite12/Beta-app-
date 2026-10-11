@@ -15,6 +15,7 @@ import 'chat/chat_screen.dart';
 import 'social/member_directory.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
+import 'documents/documents_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -463,10 +464,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             section: BetaSection.sara,
             description: 'El asistente de OmniStudio todavía no está conectado en este prototipo.',
           ),
-        BetaSection.documentos => const _PendingPage(
-            section: BetaSection.documentos,
-            description: 'La creación y sincronización de documentos están pendientes.',
-          ),
+        BetaSection.documentos => DocumentsScreen(),
         BetaSection.musica => const _PendingPage(
             section: BetaSection.musica,
             description: 'El estudio y los proyectos musicales todavía no están disponibles.',
@@ -577,6 +575,7 @@ class _HomePage extends StatelessWidget {
                   BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
                   BetaSection.memberDirectory => 'Opt-in y búsqueda exacta de nombres · sin invitaciones',
                   BetaSection.chat => 'Chat · texto, fotos, videos, GIFs y reproducción en tiempo real',
+                  BetaSection.documentos => 'Crear y exportar documentos TXT',
                   _ => 'Siguiente fase · aún no conectado',
                 }),
                 trailing: const Icon(Icons.chevron_right),
