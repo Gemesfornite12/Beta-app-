@@ -16,6 +16,7 @@ import 'social/member_directory.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'documents/documents_screen.dart';
+import 'sara/sara_repository.dart' show SaraConversationRepository, SaraRepository;
 import 'sara/sara_screen.dart';
 
 Future<void> main() async {
@@ -42,6 +43,7 @@ class FirebaseBootstrapApp extends StatefulWidget {
     this.timeout = const Duration(seconds: 20),
     this.chatRepository,
     this.socialRepository,
+    this.saraRepository,
   });
 
   final Future<void> Function() initializeFirebase;
@@ -49,6 +51,7 @@ class FirebaseBootstrapApp extends StatefulWidget {
   final Duration timeout;
   final ChatRepository? chatRepository;
   final SocialRepository? socialRepository;
+  final SaraConversationRepository? saraRepository;
 
   @override
   State<FirebaseBootstrapApp> createState() => _FirebaseBootstrapAppState();
@@ -137,6 +140,7 @@ class _FirebaseBootstrapAppState extends State<FirebaseBootstrapApp> {
               authGateway: gateway,
               chatRepository: widget.chatRepository,
               socialRepository: widget.socialRepository,
+              saraRepository: widget.saraRepository,
             )
           : _loading
               ? const _FirebaseLoadingScreen()
@@ -229,11 +233,13 @@ class OmniStudioPrototypeApp extends StatelessWidget {
     required this.authGateway,
     this.chatRepository,
     this.socialRepository,
+    this.saraRepository,
   });
 
   final AuthGateway authGateway;
   final ChatRepository? chatRepository;
   final SocialRepository? socialRepository;
+  final SaraConversationRepository? saraRepository;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -251,6 +257,7 @@ class OmniStudioPrototypeApp extends StatelessWidget {
           authGateway: authGateway,
           chatRepository: chatRepository,
           socialRepository: socialRepository,
+          saraRepository: saraRepository,
         ),
       );
 }
@@ -261,11 +268,13 @@ class AuthGate extends StatelessWidget {
     required this.authGateway,
     this.chatRepository,
     this.socialRepository,
+    this.saraRepository,
   });
 
   final AuthGateway authGateway;
   final ChatRepository? chatRepository;
   final SocialRepository? socialRepository;
+  final SaraConversationRepository? saraRepository;
 
   @override
   Widget build(BuildContext context) => StreamBuilder<AuthIdentity?>(
@@ -288,6 +297,7 @@ class AuthGate extends StatelessWidget {
                   user: user,
                   chatRepository: chatRepository,
                   socialRepository: socialRepository,
+                  saraRepository: saraRepository,
                 );
         },
       );
@@ -424,12 +434,14 @@ class OmniStudioShell extends StatefulWidget {
     required this.user,
     this.chatRepository,
     this.socialRepository,
+    this.saraRepository,
   });
 
   final AuthGateway authGateway;
   final AuthIdentity user;
   final ChatRepository? chatRepository;
   final SocialRepository? socialRepository;
+  final SaraConversationRepository? saraRepository;
 
   @override
   State<OmniStudioShell> createState() => _OmniStudioShellState();
@@ -461,7 +473,10 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             section: BetaSection.mapas,
             description: 'La navegación y las rutas se integrarán en una fase posterior.',
           ),
-        BetaSection.sara => SaraScreen(uid: widget.user.uid),
+        BetaSection.sara => SaraScreen(
+            uid: widget.user.uid,
+            repository: widget.saraRepository ?? SaraRepository.firebase(),
+          ),
         BetaSection.documentos => DocumentsScreen(),
         BetaSection.musica => const _PendingPage(
             section: BetaSection.musica,

@@ -8,6 +8,7 @@ import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_screen.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_video_player.dart';
 import 'package:omnistudio_flutter_prototype/main.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_repository.dart';
 import 'package:omnistudio_flutter_prototype/social/social_repository.dart';
 import 'support/fake_auth_gateway.dart';
 import 'support/fake_content_repositories.dart';
@@ -48,6 +49,24 @@ final mockSocialRepository = FakeSocialRepository(
   ],
 );
 
+class FakeSaraConversationRepository implements SaraConversationRepository {
+  final List<String> watchedUids = [];
+  final List<String> sentUids = [];
+  final List<String> sentTexts = [];
+
+  @override
+  Stream<List<SaraMessage>> watchHistory(String uid) {
+    watchedUids.add(uid);
+    return Stream.value(const <SaraMessage>[]);
+  }
+
+  @override
+  Future<void> sendMessage(String uid, String text) async {
+    sentUids.add(uid);
+    sentTexts.add(text);
+  }
+}
+
 Future<void> scrollDrawerItemIntoView(WidgetTester tester, BetaSection section) async {
   final drawerScrollable = find.descendant(
     of: find.byType(Drawer),
@@ -63,12 +82,14 @@ Future<void> scrollDrawerItemIntoView(WidgetTester tester, BetaSection section) 
 OmniStudioPrototypeApp authenticatedWidgetApp({
   FakeChatRepository? chatRepository,
   FakeSocialRepository? socialRepository,
+  SaraConversationRepository? saraRepository,
 }) => OmniStudioPrototypeApp(
       authGateway: FakeAuthGateway(
         initialUser: const AuthIdentity(uid: 'widget-user', email: 'test@example.test'),
       ),
       chatRepository: chatRepository ?? mockChatRepository,
       socialRepository: socialRepository ?? mockSocialRepository,
+      saraRepository: saraRepository ?? FakeSaraConversationRepository(),
     );
 
 class FakeChatAttachmentPicker implements ChatAttachmentPicker {
@@ -170,6 +191,25 @@ void main() {
     expect(find.text('Siguiente fase · aún no conectado'), findsNothing);
   });
 
+  testWidgets('Sara chat uses an injected repository in widget tests', (tester) async {
+    final repository = FakeSaraConversationRepository();
+    await tester.pumpWidget(authenticatedWidgetApp(saraRepository: repository));
+    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    await tester.pumpAndSettle();
+    await scrollDrawerItemIntoView(tester, BetaSection.sara);
+    await tester.tap(find.byKey(const ValueKey('drawer-item-sara')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('section-title-sara')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sara-message-input')), findsOneWidget);
+    expect(repository.watchedUids, ['widget-user']);
+    await tester.enterText(find.byKey(const ValueKey('sara-message-input')), 'Hola Sara');
+    await tester.tap(find.byKey(const ValueKey('sara-send-button')));
+    await tester.pumpAndSettle();
+    expect(repository.sentUids, ['widget-user']);
+    expect(repository.sentTexts, ['Hola Sara']);
+  });
+
   testWidgets('unported destinations remain honestly marked as placeholders', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
 
@@ -178,6 +218,7 @@ void main() {
         item != BetaSection.socialCamera &&
         item != BetaSection.memberDirectory &&
         item != BetaSection.chat &&
+        item != BetaSection.sara &&
         item != BetaSection.documentos)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
