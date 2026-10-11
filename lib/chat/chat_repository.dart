@@ -514,7 +514,7 @@ class FirebaseChatRepository implements ChatRepository {
   }) async {
     final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
     if (normalizedMime != 'audio/ogg' && normalizedMime != 'audio/opus' && normalizedMime != 'audio/mp4') {
-      throw FormatException('Formato de nota de voz no admitido.');
+      throw const FormatException('Formato de nota de voz no admitido.');
     }
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
