@@ -96,13 +96,16 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!_messageScrollController.hasClients) return;
     final position = _messageScrollController.position;
     if (animate) {
-      _messageScrollController.animateTo(
+      unawaited(_messageScrollController.animateTo(
         position.maxScrollExtent,
         duration: const Duration(milliseconds: 240),
         curve: Curves.easeOut,
-      );
+      ).whenComplete(() {
+        if (mounted) _updateJumpButton();
+      }));
     } else {
       _messageScrollController.jumpTo(position.maxScrollExtent);
+      _updateJumpButton();
     }
   }
 
