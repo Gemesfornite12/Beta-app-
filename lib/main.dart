@@ -12,6 +12,7 @@ import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 import 'auth/auth_gateway.dart';
 import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
+import 'social/member_directory.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 
@@ -400,6 +401,7 @@ class _SignInScreenState extends State<SignInScreen> {
 enum BetaSection {
   inicio('inicio', 'Inicio', Icons.home_outlined),
   socialCamera('social-camera', 'Social', Icons.dynamic_feed_outlined),
+  memberDirectory('member-directory', 'Buscar por nombre', Icons.person_search_outlined),
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
@@ -447,6 +449,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             repository: widget.socialRepository ?? FirebaseSocialRepository(),
             cameraBuilder: (_) => const CameraFilterScreen(),
           ),
+        BetaSection.memberDirectory => const MemberDirectoryScreen(),
         BetaSection.chat => ChatScreen(
             uid: widget.user.uid,
             email: widget.user.email,
@@ -572,6 +575,7 @@ class _HomePage extends StatelessWidget {
                 title: Text(section.label),
                 subtitle: Text(switch (section) {
                   BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
+                  BetaSection.memberDirectory => 'Opt-in y búsqueda exacta de nombres · sin invitaciones',
                   BetaSection.chat => 'Chat · texto, fotos, videos, GIFs y reproducción en tiempo real',
                   _ => 'Siguiente fase · aún no conectado',
                 }),

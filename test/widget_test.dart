@@ -146,6 +146,7 @@ void main() {
     for (final section in BetaSection.values.where((item) =>
         item != BetaSection.inicio &&
         item != BetaSection.socialCamera &&
+        item != BetaSection.memberDirectory &&
         item != BetaSection.chat)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
