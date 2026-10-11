@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Build target for manual runs.
+        required: true
+        type: choice
+        options:
+          - both
+          - ios
+        default: both
 
 permissions:
   contents: read
@@ -15,6 +24,7 @@ env:
 
 jobs:
   build-and-test:
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'both'
     runs-on: ubuntu-latest
     steps:
       - name: Check out private prototype
