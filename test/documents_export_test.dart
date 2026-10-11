@@ -11,12 +11,18 @@ void main() {
   File? sharedFile;
   String? sharedTitle;
   Rect? shareOrigin;
+  String? savedFilename;
+  String? savedContent;
+  String saveDestination = 'downloads';
 
   setUp(() async {
     temporaryDirectory = await Directory.systemTemp.createTemp('omnistudio-documents-');
     sharedFile = null;
     sharedTitle = null;
     shareOrigin = null;
+    savedFilename = null;
+    savedContent = null;
+    saveDestination = 'downloads';
   });
 
   tearDown(() async {
@@ -31,6 +37,14 @@ void main() {
           sharedFile = file;
           sharedTitle = title;
           shareOrigin = origin;
+        },
+        saveAction: (filename, content) async {
+          savedFilename = filename;
+          savedContent = content;
+          return <Object?, Object?>{
+            'status': 'saved',
+            'destination': saveDestination,
+          };
         },
       );
 
@@ -49,26 +63,79 @@ void main() {
     expect(shareOrigin, origin);
   });
 
-  test('rejects an empty title before creating a file', () async {
+  test('sends sanitized UTF-8 document data to the native save action', () async {
+    final outcome = await exporter().saveToDevice(
+      title: 'Notas / viaje',
+      content: 'Hola — café ☕',
+    );
+
+    expect(savedFilename, 'Notas_-_viaje.txt');
+    expect(savedContent, 'Hola — café ☕');
+    expect(outcome.saved, isTrue);
+    expect(outcome.destination, 'downloads');
+  });
+
+  test('reports native save cancellation without claiming a file was saved', () async {
+    final service = TextDocumentExportService(
+      saveAction: (filename, content) async => <Object?, Object?>{
+        'status': 'cancelled',
+        'destination': 'selected_location',
+      },
+    );
+
+    final outcome = await service.saveToDevice(title: 'Notas', content: 'Texto');
+
+    expect(outcome.saved, isFalse);
+    expect(outcome.destination, 'selected_location');
+  });
+
+  test('rejects an empty title before sharing or saving', () async {
+    final service = exporter();
     await expectLater(
-      exporter().createAndShare(title: '   ', content: 'contenido'),
+      service.createAndShare(title: '   ', content: 'contenido'),
+      throwsArgumentError,
+    );
+    await expectLater(
+      service.saveToDevice(title: '   ', content: 'contenido'),
       throwsArgumentError,
     );
     expect(sharedFile, isNull);
+    expect(savedFilename, isNull);
     expect(temporaryDirectory.listSync(), isEmpty);
   });
 
-  testWidgets('documents screen prepares and exports the entered TXT', (tester) async {
+  testWidgets('documents screen offers direct save and keeps the share option', (tester) async {
     await tester.pumpWidget(MaterialApp(home: DocumentsScreen(exporter: exporter())));
 
     await tester.enterText(find.byKey(const ValueKey('document-title')), 'Apuntes');
     await tester.enterText(find.byKey(const ValueKey('document-content')), 'Primera línea');
-    await tester.tap(find.byKey(const ValueKey('export-document-txt')));
+    await tester.tap(find.byKey(const ValueKey('save-document-txt')));
     await tester.pumpAndSettle();
 
+    expect(savedFilename, 'Apuntes.txt');
+    expect(savedContent, 'Primera línea');
+    expect(find.text('TXT guardado en Descargas.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('export-document-txt')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('export-document-txt')));
+    await tester.pumpAndSettle();
     expect(sharedFile, isNotNull);
     expect(sharedTitle, 'Apuntes');
     expect(await sharedFile!.readAsString(), 'Primera línea');
     expect(find.textContaining('Elige un destino'), findsOneWidget);
+  });
+
+  testWidgets('Android legacy-picker outcome is not described as an automatic Downloads save',
+      (tester) async {
+    saveDestination = 'selected_location';
+    await tester.pumpWidget(MaterialApp(home: DocumentsScreen(exporter: exporter())));
+
+    await tester.tap(find.byKey(const ValueKey('save-document-txt')));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('Elige Descargas si quieres guardarlo allí.'),
+      findsOneWidget,
+    );
   });
 }

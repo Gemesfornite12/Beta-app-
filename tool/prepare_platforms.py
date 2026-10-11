@@ -255,6 +255,245 @@ if ANDROID_CONFIG.exists():
         settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
         settings.write_text(settings_text, encoding="utf-8")
 
+def install_android_text_export(main_sources: Path) -> None:
+    """Install the generated MainActivity bridge for MediaStore and SAF saves."""
+    activity = next(main_sources.rglob("MainActivity.kt"), None)
+    if activity is None:
+        raise RuntimeError("Generated Android scaffold has no Kotlin MainActivity.kt")
+    package_match = re.search(r"(?m)^package\s+([^\s]+)", activity.read_text(encoding="utf-8"))
+    if package_match is None:
+        raise RuntimeError("Generated MainActivity.kt has no package declaration")
+    activity.write_text(
+        f'''package {package_match.group(1)}
+
+import android.content.ContentValues
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {{
+    companion object {{
+        private const val DOCUMENT_EXPORT_CHANNEL = "com.omnistudio/document_export"
+        private const val CREATE_DOCUMENT_REQUEST = 7421
+    }}
+
+    private var pendingSaveResult: MethodChannel.Result? = null
+    private var pendingSaveBytes: ByteArray? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {{
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DOCUMENT_EXPORT_CHANNEL)
+            .setMethodCallHandler {{ call, result ->
+                if (call.method != "saveTextDocument") {{
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }}
+                val filename = call.argument<String>("filename")
+                val content = call.argument<String>("content")
+                if (filename.isNullOrBlank() || content == null) {{
+                    result.error("invalid_document", "A filename and text content are required.", null)
+                    return@setMethodCallHandler
+                }}
+                saveTextDocument(filename, content, result)
+            }}
+    }}
+
+    private fun saveTextDocument(filename: String, content: String, result: MethodChannel.Result) {{
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {{
+            saveToDownloads(filename, content, result)
+            return
+        }}
+        // Android 9 and older use the system document picker rather than broad
+        // storage permissions; the user can select Downloads as the destination.
+        if (pendingSaveResult != null) {{
+            result.error("save_in_progress", "Another document save is already open.", null)
+            return
+        }}
+        pendingSaveResult = result
+        pendingSaveBytes = content.toByteArray(Charsets.UTF_8)
+        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {{
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TITLE, filename)
+        }}
+        try {{
+            startActivityForResult(intent, CREATE_DOCUMENT_REQUEST)
+        }} catch (error: Exception) {{
+            pendingSaveResult = null
+            pendingSaveBytes = null
+            result.error("picker_unavailable", error.localizedMessage, null)
+        }}
+    }}
+
+    private fun saveToDownloads(filename: String, content: String, result: MethodChannel.Result) {{
+        var insertedUri: Uri? = null
+        try {{
+            val values = ContentValues().apply {{
+                put(MediaStore.MediaColumns.DISPLAY_NAME, filename)
+                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                put(
+                    MediaStore.MediaColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/OmniStudio",
+                )
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }}
+            val collection = MediaStore.Downloads.EXTERNAL_CONTENT_URI
+            insertedUri = contentResolver.insert(collection, values)
+                ?: throw IllegalStateException("MediaStore did not create the download entry")
+            contentResolver.openOutputStream(insertedUri!!, "w")?.use {{ stream ->
+                stream.write(content.toByteArray(Charsets.UTF_8))
+            }} ?: throw IllegalStateException("Could not open the new download for writing")
+            val published = ContentValues().apply {{
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }}
+            if (contentResolver.update(insertedUri!!, published, null, null) <= 0) {{
+                throw IllegalStateException("Could not publish the download entry")
+            }}
+            result.success(mapOf("status" to "saved", "destination" to "downloads"))
+        }} catch (error: Exception) {{
+            insertedUri?.let {{ contentResolver.delete(it, null, null) }}
+            result.error("download_save_failed", error.localizedMessage, null)
+        }}
+    }}
+
+    @Deprecated("Deprecated in Android, retained for the generated FlutterActivity result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {{
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != CREATE_DOCUMENT_REQUEST) return
+        val result = pendingSaveResult ?: return
+        val bytes = pendingSaveBytes
+        pendingSaveResult = null
+        pendingSaveBytes = null
+        val destination = data?.data
+        if (resultCode != RESULT_OK || destination == null || bytes == null) {{
+            result.success(mapOf("status" to "cancelled", "destination" to "selected_location"))
+            return
+        }}
+        try {{
+            contentResolver.openOutputStream(destination, "w")?.use {{ it.write(bytes) }}
+                ?: throw IllegalStateException("Could not open the selected file for writing")
+            result.success(mapOf("status" to "saved", "destination" to "selected_location"))
+        }} catch (error: Exception) {{
+            result.error("selected_location_save_failed", error.localizedMessage, null)
+        }}
+    }}
+}}
+''',
+        encoding="utf-8",
+    )
+
+
+def install_ios_text_export(app_delegate: Path) -> None:
+    """Wire an iOS Files export picker into the generated Runner AppDelegate."""
+    source = app_delegate.read_text(encoding="utf-8")
+    if "com.omnistudio/document_export" in source:
+        return
+    marker = "GeneratedPluginRegistrant.register(with: self)"
+    if marker not in source:
+        raise RuntimeError("Generated AppDelegate.swift has no plugin registration point")
+    launch_return = "return super.application(application, didFinishLaunchingWithOptions: launchOptions)"
+    if launch_return not in source:
+        raise RuntimeError("Generated AppDelegate.swift has an unsupported launch implementation")
+    source = source.replace(
+        launch_return,
+        '''let didFinishLaunching = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    if let controller = window?.rootViewController as? FlutterViewController {
+      let exporter = OmniStudioTextDocumentExporter()
+      textDocumentExporter = exporter
+      exporter.attach(to: controller)
+    }
+    return didFinishLaunching''',
+        1,
+    )
+    class_marker = "class AppDelegate: FlutterAppDelegate {"
+    if class_marker not in source:
+        raise RuntimeError("Generated AppDelegate.swift has an unsupported class declaration")
+    source = source.replace(
+        class_marker,
+        class_marker + "\n  private var textDocumentExporter: OmniStudioTextDocumentExporter?",
+        1,
+    )
+    source += '''
+
+private final class OmniStudioTextDocumentExporter: NSObject, UIDocumentPickerDelegate {
+  private weak var presenter: UIViewController?
+  private var pendingResult: FlutterResult?
+  private var temporaryExportURL: URL?
+
+  func attach(to controller: FlutterViewController) {
+    presenter = controller
+    let channel = FlutterMethodChannel(
+      name: "com.omnistudio/document_export",
+      binaryMessenger: controller.binaryMessenger
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "saveTextDocument" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let arguments = call.arguments as? [String: Any],
+            let filename = arguments["filename"] as? String,
+            let content = arguments["content"] as? String else {
+        result(FlutterError(code: "invalid_document", message: "A filename and text content are required.", details: nil))
+        return
+      }
+      self?.export(filename: filename, content: content, result: result)
+    }
+  }
+
+  private func export(filename: String, content: String, result: @escaping FlutterResult) {
+    guard pendingResult == nil else {
+      result(FlutterError(code: "save_in_progress", message: "Another document export is already open.", details: nil))
+      return
+    }
+    guard let presenter = presenter else {
+      result(FlutterError(code: "picker_unavailable", message: "The Files export picker is not available.", details: nil))
+      return
+    }
+    let url = FileManager.default.temporaryDirectory
+      .appendingPathComponent(UUID().uuidString)
+      .appendingPathComponent(filename)
+    do {
+      try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try content.write(to: url, atomically: true, encoding: .utf8)
+    } catch {
+      result(FlutterError(code: "temporary_file_failed", message: error.localizedDescription, details: nil))
+      return
+    }
+    temporaryExportURL = url
+    pendingResult = result
+    let picker = UIDocumentPickerViewController(url: url, in: .exportToService)
+    picker.delegate = self
+    picker.allowsMultipleSelection = false
+    presenter.present(picker, animated: true)
+  }
+
+  func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+    finish(status: "saved", destination: "files")
+  }
+
+  func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+    finish(status: "cancelled", destination: "files")
+  }
+
+  private func finish(status: String, destination: String) {
+    pendingResult?(["status": status, "destination": destination])
+    pendingResult = nil
+    if let url = temporaryExportURL {
+      try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
+    }
+    temporaryExportURL = nil
+  }
+}
+'''
+    app_delegate.write_text(source, encoding="utf-8")
+
+
 # Keep the local MainActivity package aligned with Android's registered application ID.
 main_sources = Path(".ci_scaffold/android/app/src/main")
 if main_sources.exists():
@@ -266,6 +505,14 @@ if main_sources.exists():
         text = source.read_text(encoding="utf-8")
         text = re.sub(r"(?m)^package\s+[^\s;]+", f"package {ANDROID_APPLICATION_ID}", text, count=1)
         source.write_text(text, encoding="utf-8")
+    install_android_text_export(main_sources)
+
+# Flutter's generated Runner delegate owns the native UIDocumentPicker used for Files exports.
+ios_app_delegate = Path(".ci_scaffold/ios/Runner/AppDelegate.swift")
+if ios_app_delegate.exists():
+    install_ios_text_export(ios_app_delegate)
+else:
+    raise RuntimeError("Generated iOS scaffold has no Runner/AppDelegate.swift")
 
 # Firebase Auth's current Apple SDK baseline is iOS 13; keep generated Runner/Pods aligned.
 ios_info = Path(".ci_scaffold/ios/Runner/Info.plist")

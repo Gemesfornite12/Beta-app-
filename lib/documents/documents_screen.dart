@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'text_document_export.dart';
 
-/// First Documents vertical slice: create a plain-text document and hand it to
-/// the platform's visible share/save UI.
+/// First Documents vertical slice: create a TXT and save it or share it.
 class DocumentsScreen extends StatefulWidget {
   DocumentsScreen({super.key, TextDocumentExportService? exporter})
       : exporter = exporter ?? TextDocumentExportService();
@@ -19,7 +19,7 @@ class DocumentsScreen extends StatefulWidget {
 class _DocumentsScreenState extends State<DocumentsScreen> {
   final _titleController = TextEditingController(text: 'Mi documento');
   final _contentController = TextEditingController();
-  bool _exporting = false;
+  String? _workingAction;
 
   @override
   void dispose() {
@@ -28,49 +28,72 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     super.dispose();
   }
 
-  Future<void> _export(BuildContext shareContext) async {
-    if (_exporting) return;
-    final renderBox = shareContext.findRenderObject() as RenderBox?;
-    final origin = renderBox == null
+  Rect? _shareOrigin(BuildContext buttonContext) {
+    final renderBox = buttonContext.findRenderObject() as RenderBox?;
+    return renderBox == null
         ? null
         : renderBox.localToGlobal(Offset.zero) & renderBox.size;
-    setState(() => _exporting = true);
+  }
+
+  Future<void> _share(BuildContext buttonContext) async {
+    if (_workingAction != null) return;
+    setState(() => _workingAction = 'share');
     try {
       await widget.exporter.createAndShare(
         title: _titleController.text,
         content: _contentController.text,
-        sharePositionOrigin: origin,
+        sharePositionOrigin: _shareOrigin(buttonContext),
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Elige un destino en el menú para compartir y guardar el archivo TXT.',
-            ),
-          ),
+          const SnackBar(content: Text('Elige un destino en el menú para compartir el TXT.')),
         );
       }
     } on ArgumentError {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Escribe un nombre para el documento.')),
-        );
-      }
+      _showMessage('Escribe un nombre para el documento.');
     } on FileSystemException {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo preparar el archivo TXT.')),
-        );
-      }
+      _showMessage('No se pudo preparar el archivo TXT.');
     } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No se pudo abrir el menú para exportar.')),
-        );
-      }
+      _showMessage('No se pudo abrir el menú para compartir.');
     } finally {
-      if (mounted) setState(() => _exporting = false);
+      if (mounted) setState(() => _workingAction = null);
     }
+  }
+
+  Future<void> _save() async {
+    if (_workingAction != null) return;
+    setState(() => _workingAction = 'save');
+    try {
+      final outcome = await widget.exporter.saveToDevice(
+        title: _titleController.text,
+        content: _contentController.text,
+      );
+      if (outcome.saved) {
+        final message = switch (outcome.destination) {
+          'downloads' => 'TXT guardado en Descargas.',
+          'files' => 'TXT exportado a la ubicación que elegiste en Archivos.',
+          'selected_location' =>
+            'TXT guardado en la ubicación seleccionada. Elige Descargas si quieres guardarlo allí.',
+          _ => 'TXT guardado en el dispositivo.',
+        };
+        _showMessage(message);
+      } else {
+        _showMessage('Guardado cancelado.');
+      }
+    } on ArgumentError {
+      _showMessage('Escribe un nombre para el documento.');
+    } on PlatformException {
+      _showMessage('No se pudo guardar el archivo TXT. Inténtalo de nuevo.');
+    } catch (_) {
+      _showMessage('No se pudo guardar el archivo TXT.');
+    } finally {
+      if (mounted) setState(() => _workingAction = null);
+    }
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
@@ -84,7 +107,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'Crea un archivo TXT y elige dónde compartirlo o guardarlo en el menú del dispositivo.',
+              'Crea un archivo TXT. Guárdalo en Descargas en Android o elige una ubicación en Archivos en iOS; también puedes compartirlo.',
               style: TextStyle(color: Colors.white70, height: 1.45),
             ),
             const SizedBox(height: 20),
@@ -111,22 +134,38 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               ),
             ),
             const SizedBox(height: 18),
+            FilledButton.icon(
+              key: const ValueKey('save-document-txt'),
+              onPressed: _workingAction != null ? null : _save,
+              icon: _workingAction == 'save'
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save_alt),
+              label: Text(
+                _workingAction == 'save' ? 'Guardando…' : 'Guardar en el dispositivo',
+              ),
+            ),
+            const SizedBox(height: 10),
             Builder(
-              builder: (buttonContext) => FilledButton.icon(
+              builder: (buttonContext) => OutlinedButton.icon(
                 key: const ValueKey('export-document-txt'),
-                onPressed: _exporting ? null : () => _export(buttonContext),
-                icon: _exporting
+                onPressed: _workingAction != null ? null : () => _share(buttonContext),
+                icon: _workingAction == 'share'
                     ? const SizedBox.square(
                         dimension: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.ios_share),
-                label: Text(_exporting ? 'Preparando…' : 'Crear y exportar TXT'),
+                label: Text(
+                  _workingAction == 'share' ? 'Compartiendo…' : 'Compartir TXT',
+                ),
               ),
             ),
             const SizedBox(height: 10),
             const Text(
-              'El archivo se prepara para compartir; la copia en una carpeta visible depende del destino que elijas.',
+              'En Android 10 o posterior se guarda en Descargas/OmniStudio. En iOS, elige la ubicación de Archivos en el selector.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white54, fontSize: 12),
             ),
@@ -134,4 +173,3 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         ),
       );
 }
-
