@@ -12,6 +12,9 @@ void main() {
   Rect? shareOrigin;
   String? savedFilename;
   String? savedContent;
+  String? screenShareTitle;
+  String? screenShareContent;
+  Rect? screenShareOrigin;
   String saveDestination = 'downloads';
 
   setUp(() async {
@@ -21,6 +24,9 @@ void main() {
     shareOrigin = null;
     savedFilename = null;
     savedContent = null;
+    screenShareTitle = null;
+    screenShareContent = null;
+    screenShareOrigin = null;
     saveDestination = 'downloads';
   });
 
@@ -105,7 +111,22 @@ void main() {
 
   testWidgets('documents screen offers direct save and keeps the share option', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: DocumentsScreen(exporter: exporter()))),
+      MaterialApp(
+        home: Scaffold(
+          body: DocumentsScreen(
+            exporter: exporter(),
+            shareAction: ({
+              required String title,
+              required String content,
+              required Rect? sharePositionOrigin,
+            }) async {
+              screenShareTitle = title;
+              screenShareContent = content;
+              screenShareOrigin = sharePositionOrigin;
+            },
+          ),
+        ),
+      ),
     );
 
     await tester.enterText(find.byKey(const ValueKey('document-title')), 'Apuntes');
@@ -119,10 +140,13 @@ void main() {
     expect(find.byKey(const ValueKey('export-document-txt')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('export-document-txt')));
-    await tester.pumpAndSettle();
-    expect(sharedFile, isNotNull);
-    expect(sharedTitle, 'Apuntes');
-    expect(await sharedFile!.readAsString(), 'Primera línea');
+    // The injected action completes synchronously; advance only through the
+    // snackbar entrance animation instead of settling platform/file I/O.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(screenShareTitle, 'Apuntes');
+    expect(screenShareContent, 'Primera línea');
+    expect(screenShareOrigin, isNotNull);
     expect(find.textContaining('Elige un destino'), findsOneWidget);
   });
 
@@ -142,3 +166,4 @@ void main() {
     );
   });
 }
+

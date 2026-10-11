@@ -5,12 +5,23 @@ import 'package:flutter/services.dart';
 
 import 'text_document_export.dart';
 
+/// Allows the share interaction to be tested without platform or file I/O.
+typedef DocumentScreenShareAction = Future<void> Function({
+  required String title,
+  required String content,
+  required Rect? sharePositionOrigin,
+});
+
 /// First Documents vertical slice: create a TXT and save it or share it.
 class DocumentsScreen extends StatefulWidget {
-  DocumentsScreen({super.key, TextDocumentExportService? exporter})
-      : exporter = exporter ?? TextDocumentExportService();
+  DocumentsScreen({
+    super.key,
+    TextDocumentExportService? exporter,
+    this.shareAction,
+  }) : exporter = exporter ?? TextDocumentExportService();
 
   final TextDocumentExportService exporter;
+  final DocumentScreenShareAction? shareAction;
 
   @override
   State<DocumentsScreen> createState() => _DocumentsScreenState();
@@ -39,11 +50,20 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
     if (_workingAction != null) return;
     setState(() => _workingAction = 'share');
     try {
-      await widget.exporter.createAndShare(
-        title: _titleController.text,
-        content: _contentController.text,
-        sharePositionOrigin: _shareOrigin(buttonContext),
-      );
+      final shareAction = widget.shareAction;
+      if (shareAction == null) {
+        await widget.exporter.createAndShare(
+          title: _titleController.text,
+          content: _contentController.text,
+          sharePositionOrigin: _shareOrigin(buttonContext),
+        );
+      } else {
+        await shareAction(
+          title: _titleController.text,
+          content: _contentController.text,
+          sharePositionOrigin: _shareOrigin(buttonContext),
+        );
+      }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Elige un destino en el menú para compartir el TXT.')),
@@ -173,3 +193,4 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         ),
       );
 }
+
