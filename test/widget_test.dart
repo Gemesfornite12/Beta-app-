@@ -557,7 +557,7 @@ void main() {
     expect(find.text('Feed, texto y Me gusta · cámara local'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-    expect(find.text('No hay conversaciones disponibles'), findsOneWidget);
+    expect(find.text('Equipo'), findsOneWidget);
   });
   testWidgets('video attachment plays and pauses through its uploaded URL', (tester) async {
     const video = ChatMessage(
