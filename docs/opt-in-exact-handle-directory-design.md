@@ -1,6 +1,6 @@
 # Proposed opt-in exact-handle directory for group invitations
 
-**Status: review design only — not implemented.** This proposal is based on the checked-in `Gemesfornite12/Beta-app-/Beta-app-/database.rules.json` source inspected for this review, plus the Flutter UID-prep notes. It does not describe verified deployed rules: the live RTDB rules and data were not queried. No UI/code, rules, or data were changed, and nothing was deployed.
+**Status: review design only — not implemented.** This proposal is based on the checked-in `database.rules.json` in `Gemesfornite12/Beta-app-`, inspected for this review, plus the Flutter UID-prep notes. It does not describe verified deployed rules: the live RTDB rules and data were not queried. No UI/code, rules, or data were changed, and nothing was deployed.
 
 ## Current boundary and risks
 
