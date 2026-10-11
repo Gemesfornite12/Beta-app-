@@ -104,7 +104,9 @@ void main() {
   });
 
   testWidgets('documents screen offers direct save and keeps the share option', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: DocumentsScreen(exporter: exporter())));
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: DocumentsScreen(exporter: exporter()))),
+    );
 
     await tester.enterText(find.byKey(const ValueKey('document-title')), 'Apuntes');
     await tester.enterText(find.byKey(const ValueKey('document-content')), 'Primera línea');
@@ -127,7 +129,9 @@ void main() {
   testWidgets('Android legacy-picker outcome is not described as an automatic Downloads save',
       (tester) async {
     saveDestination = 'selected_location';
-    await tester.pumpWidget(MaterialApp(home: DocumentsScreen(exporter: exporter())));
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: DocumentsScreen(exporter: exporter()))),
+    );
 
     await tester.tap(find.byKey(const ValueKey('save-document-txt')));
     await tester.pumpAndSettle();
