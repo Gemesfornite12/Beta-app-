@@ -4,7 +4,7 @@ publish_to: 'none'
 version: 0.1.0+1
 
 environment:
-  sdk: '>=3.3.0 <4.0.0'
+  sdk: '>=3.4.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -23,7 +23,7 @@ dependencies:
   record: 6.0.0
   just_audio: 0.9.42
   path_provider: 2.1.4
-  share_plus: 9.0.0
+  share_plus: 10.1.4
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
 

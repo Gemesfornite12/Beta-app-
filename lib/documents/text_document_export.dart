@@ -136,11 +136,19 @@ class TextDocumentExportService {
     String title,
     Rect? sharePositionOrigin,
   ) async {
-    await Share.shareXFiles(
-      [XFile(file.path, mimeType: 'text/plain', name: '${_safeFilenameStem(title)}.txt')],
-      subject: title,
-      text: title,
-      sharePositionOrigin: sharePositionOrigin,
+    await SharePlus.instance.share(
+      ShareParams(
+        files: <XFile>[
+          XFile(
+            file.path,
+            mimeType: 'text/plain',
+            name: '${_safeFilenameStem(title)}.txt',
+          ),
+        ],
+        subject: title,
+        text: title,
+        sharePositionOrigin: sharePositionOrigin,
+      ),
     );
   }
 }
