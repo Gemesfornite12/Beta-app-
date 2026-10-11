@@ -8,6 +8,51 @@ import 'chat_message_schema.dart';
 const omniRealtimeDatabaseUrl =
     'https://omnistudio-caaf5-default-rtdb.firebaseio.com';
 
+class ChatGroupMember {
+  const ChatGroupMember({
+    this.uid = '',
+    required this.email,
+    required this.name,
+    this.role = 'member',
+    this.canSendMessages = true,
+    this.canSendMedia = true,
+    this.canInviteMembers = true,
+    this.avatarUrl = '',
+  });
+
+  /// Empty for legacy or unverified member records; never infer from email.
+  final String uid;
+  final String email;
+  final String name;
+  final String role;
+  final bool canSendMessages;
+  final bool canSendMedia;
+  final bool canInviteMembers;
+  final String avatarUrl;
+
+  factory ChatGroupMember.fromMap(Map<Object?, Object?> map) => ChatGroupMember(
+        uid: _string(map['uid']),
+        email: _string(map['email']),
+        name: _string(map['name']),
+        role: _string(map['role']).isEmpty ? 'member' : _string(map['role']),
+        canSendMessages: map['canSendMessages'] != false,
+        canSendMedia: map['canSendMedia'] != false,
+        canInviteMembers: map['canInviteMembers'] != false,
+        avatarUrl: _string(map['avatarUrl']),
+      );
+
+  Map<String, Object?> toDatabaseMap() => {
+        if (uid.trim().isNotEmpty) 'uid': uid.trim(),
+        'email': email,
+        'name': name,
+        'role': role,
+        'canSendMessages': canSendMessages,
+        'canSendMedia': canSendMedia,
+        'canInviteMembers': canInviteMembers,
+        'avatarUrl': avatarUrl,
+      };
+}
+
 class ChatChannel {
   const ChatChannel({
     required this.id,
@@ -21,10 +66,10 @@ class ChatChannel {
     this.lastMessageMediaType = '',
     this.lastMessageMediaUrl,
     this.lastMessageMediaThumbnail,
-    String creatorEmail = '',
-    List<Object?> members = const [],
-  })  : _membershipCreatorEmail = creatorEmail,
-        _membershipMembers = members;
+    this.creatorEmail = '',
+    this.creatorUid = '',
+    this.members = const [],
+  });
 
   final String id;
   final String name;
@@ -42,8 +87,10 @@ class ChatChannel {
       : (lastMessageMediaType == 'image' || lastMessageMediaType == 'gif')
           ? lastMessageMediaUrl
           : null;
-  final String _membershipCreatorEmail;
-  final List<Object?> _membershipMembers;
+  final String creatorEmail;
+  /// Stable Firebase Auth UID for new channels; blank on legacy records.
+  final String creatorUid;
+  final List<ChatGroupMember> members;
 
   factory ChatChannel.fromMap(String key, Map<Object?, Object?> map) =>
       ChatChannel.fromData(key, map);
@@ -51,15 +98,24 @@ class ChatChannel {
   bool includesEmail(String email) {
     final normalizedEmail = email.trim().toLowerCase();
     if (normalizedEmail.isEmpty) return false;
-    return _membershipMembers.any((member) {
-          if (member is Map) {
-            return _string(member['email']).trim().toLowerCase() ==
-                normalizedEmail;
-          }
-          return false;
-        }) ||
-        _membershipCreatorEmail.trim().toLowerCase() == normalizedEmail;
+    return members.any((member) =>
+            member.email.trim().toLowerCase() == normalizedEmail) ||
+        creatorEmail.trim().toLowerCase() == normalizedEmail;
   }
+
+  /// Stable identity fields are persisted only when supplied by authenticated or
+  /// trusted typed input; legacy members are never assigned UIDs from email.
+  Map<String, Object?> toDatabaseMap() => {
+        'id': id,
+        'name': name,
+        'description': description,
+        'iconEmoji': iconEmoji,
+        'isDirect': isDirect,
+        'isGroup': isGroup,
+        'creatorEmail': creatorEmail,
+        if (creatorUid.trim().isNotEmpty) 'creatorUid': creatorUid.trim(),
+        'members': members.map((member) => member.toDatabaseMap()).toList(),
+      };
 
   static ChatChannel fromData(String key, Map<Object?, Object?> map) {
     final latest = _latestMessageMap(map['messages']);
@@ -67,6 +123,15 @@ class ChatChannel {
         ? _string(map['lastMessageText'])
         : _string(map['lastMessage']);
     final latestTimestamp = _integer(map['lastMessageTimestamp']);
+    final rawMembers = map['members'];
+    final members = rawMembers is List
+        ? rawMembers
+            .whereType<Map>()
+            .map((member) => ChatGroupMember.fromMap(
+                  Map<Object?, Object?>.from(member),
+                ))
+            .toList()
+        : const <ChatGroupMember>[];
     return ChatChannel(
       id: _string(map['id']).isEmpty ? key : _string(map['id']),
       name: _string(map['name']),
@@ -86,7 +151,8 @@ class ChatChannel {
       lastMessageMediaUrl: _nullableString(latest?['mediaUrl']),
       lastMessageMediaThumbnail: _nullableString(latest?['mediaThumbnail']),
       creatorEmail: _string(map['creatorEmail']),
-      members: _asMembers(map['members']),
+      creatorUid: _string(map['creatorUid']),
+      members: members,
     );
   }
 }
@@ -97,6 +163,7 @@ class ChatMessage {
     required this.channelId,
     required this.senderName,
     required this.senderEmail,
+    this.senderId = '',
     required this.text,
     required this.timestamp,
     this.mediaType = '',
@@ -112,6 +179,8 @@ class ChatMessage {
   final String channelId;
   final String senderName;
   final String senderEmail;
+  /// Empty only for legacy records written before sender UID serialization.
+  final String senderId;
   final String text;
   final int timestamp;
   final String mediaType;
@@ -137,6 +206,7 @@ class ChatMessage {
             ? 'Usuario'
             : _string(map['senderName']),
         senderEmail: _string(map['senderEmail']),
+        senderId: _string(map['senderId']),
         text: _string(map['text']),
         timestamp: _integer(map['timestamp']),
         mediaType: _string(map['mediaType']),
@@ -221,6 +291,47 @@ class FirebaseChatRepository implements ChatRepository {
   final FirebaseDatabase _realtimeDatabase;
   final FirebaseFirestore _firestore;
   final ChatMediaUploadGateway _mediaUploadGateway;
+
+  /// Writes a new RTDB group with authenticated creator identity. Member UIDs
+  /// are preserved only when explicitly provided; email is display data only.
+  Future<ChatChannel> createGroupChannel({
+    required String uid,
+    required String name,
+    String description = '',
+    String iconEmoji = '👥',
+    List<ChatGroupMember> members = const [],
+  }) async {
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    if (email.isEmpty) {
+      throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    }
+    final groupRef = _realtimeDatabase.ref('chats').push();
+    final groupId = groupRef.key;
+    if (groupId == null) {
+      throw StateError('Firebase no pudo generar el identificador del grupo.');
+    }
+    final owner = ChatGroupMember(
+      uid: user.uid,
+      email: email,
+      name: user.displayName?.trim().isNotEmpty == true
+          ? user.displayName!.trim()
+          : email.split('@').first,
+      role: 'owner',
+    );
+    final group = ChatChannel(
+      id: groupId,
+      name: name.trim(),
+      description: description,
+      iconEmoji: iconEmoji,
+      isGroup: true,
+      creatorEmail: email,
+      creatorUid: user.uid,
+      members: [owner, ...members.where((member) => member.uid != user.uid)],
+    );
+    await groupRef.set(group.toDatabaseMap());
+    return group;
+  }
 
   User _requireUserForUid(String uid) {
     final user = _auth.currentUser;
@@ -377,18 +488,15 @@ class FirebaseChatRepository implements ChatRepository {
 
     // Beta's FirestoreChatService stores these fields at this exact RTDB path.
     // Awaiting set() is the confirmation boundary; no optimistic sent state.
-    await messageRef.set({
-      'firestoreId': messageId,
-      'channelId': channelId,
-      'senderName': senderName,
-      'senderEmail': email,
-      'text': messageText,
-      'timestamp': timestamp,
-      'mediaType': '',
-      'reactions': '',
-      'deliveryStatus': 'enviado',
-      'sentTimestamp': timestamp,
-    });
+    await messageRef.set(betaChatTextMessage(
+      messageId: messageId,
+      channelId: channelId,
+      senderId: user.uid,
+      senderName: senderName,
+      senderEmail: email,
+      text: messageText,
+      timestamp: timestamp,
+    ));
     await _updateChannelPreview(
       uid: uid,
       channelId: channelId,
@@ -484,6 +592,7 @@ class FirebaseChatRepository implements ChatRepository {
     final message = betaChatAttachmentMessage(
       messageId: messageId,
       channelId: channelId,
+      senderId: currentUser.uid,
       senderName: senderName,
       senderEmail: email,
       caption: captionText,
@@ -541,6 +650,7 @@ class FirebaseChatRepository implements ChatRepository {
     final message = betaChatVoiceNoteMessage(
       messageId: messageId,
       channelId: channelId,
+      senderId: currentUser.uid,
       senderName: senderName,
       senderEmail: email,
       timestamp: timestamp,

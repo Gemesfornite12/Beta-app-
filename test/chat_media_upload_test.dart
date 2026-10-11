@@ -67,6 +67,7 @@ void main() {
     final image = betaChatAttachmentMessage(
       messageId: 'msg-image',
       channelId: 'room-1',
+      senderId: 'auth-user-1',
       senderName: 'Cris',
       senderEmail: 'cris@example.test',
       caption: '',
@@ -86,6 +87,7 @@ void main() {
     final video = betaChatAttachmentMessage(
       messageId: 'msg-video',
       channelId: 'room-1',
+      senderId: 'auth-user-1',
       senderName: 'Cris',
       senderEmail: 'cris@example.test',
       caption: 'Clip',
@@ -102,6 +104,7 @@ void main() {
       () => betaChatAttachmentMessage(
         messageId: 'msg-video',
         channelId: 'room-1',
+        senderId: 'auth-user-1',
         senderName: 'Cris',
         senderEmail: 'cris@example.test',
         caption: '',
@@ -192,6 +195,7 @@ void main() {
     final gif = betaChatAttachmentMessage(
       messageId: 'msg-gif',
       channelId: 'group-7',
+      senderId: 'auth-user-1',
       senderName: 'Cris',
       senderEmail: 'cris@example.test',
       caption: '',

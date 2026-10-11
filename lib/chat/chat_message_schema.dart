@@ -1,9 +1,37 @@
 /// Serializes a user-confirmed Chat attachment using the established Beta RTDB
 /// message field names. Binary metadata stays in the uploaded object; Flutter
 /// never writes the read-only Firestore compatibility index.
+Map<String, Object?> betaChatTextMessage({
+  required String messageId,
+  required String channelId,
+  required String senderId,
+  required String senderName,
+  required String senderEmail,
+  required String text,
+  required int timestamp,
+}) {
+  if (senderId.trim().isEmpty) {
+    throw ArgumentError.value(senderId, 'senderId', 'Se requiere el UID autenticado.');
+  }
+  return {
+    'firestoreId': messageId,
+    'channelId': channelId,
+    'senderId': senderId,
+    'senderName': senderName,
+    'senderEmail': senderEmail,
+    'text': text.trim(),
+    'timestamp': timestamp,
+    'mediaType': '',
+    'reactions': '',
+    'deliveryStatus': 'enviado',
+    'sentTimestamp': timestamp,
+  };
+}
+
 Map<String, Object?> betaChatAttachmentMessage({
   required String messageId,
   required String channelId,
+  required String senderId,
   required String senderName,
   required String senderEmail,
   required String caption,
@@ -12,6 +40,9 @@ Map<String, Object?> betaChatAttachmentMessage({
   required String mediaUrl,
   required String mediaThumbnail,
 }) {
+  if (senderId.trim().isEmpty) {
+    throw ArgumentError.value(senderId, 'senderId', 'Se requiere el UID autenticado.');
+  }
   if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif') {
     throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes, videos y GIFs.');
   }
@@ -21,6 +52,7 @@ Map<String, Object?> betaChatAttachmentMessage({
   return {
     'firestoreId': messageId,
     'channelId': channelId,
+    'senderId': senderId,
     'senderName': senderName,
     'senderEmail': senderEmail,
     'text': caption.trim().isNotEmpty
@@ -47,6 +79,7 @@ Map<String, Object?> betaChatAttachmentMessage({
 Map<String, Object?> betaChatVoiceNoteMessage({
   required String messageId,
   required String channelId,
+  required String senderId,
   required String senderName,
   required String senderEmail,
   required int timestamp,
@@ -54,6 +87,9 @@ Map<String, Object?> betaChatVoiceNoteMessage({
   required int durationMs,
   required List<double> waveform,
 }) {
+  if (senderId.trim().isEmpty) {
+    throw ArgumentError.value(senderId, 'senderId', 'Se requiere el UID autenticado.');
+  }
   if (mediaUrl.trim().isEmpty || durationMs <= 0) {
     throw ArgumentError('La nota de voz debe tener un archivo y una duración válida.');
   }
@@ -65,6 +101,7 @@ Map<String, Object?> betaChatVoiceNoteMessage({
   return {
     'firestoreId': messageId,
     'channelId': channelId,
+    'senderId': senderId,
     'senderName': senderName,
     'senderEmail': senderEmail,
     'text': '🎙 Nota de voz · $label',
