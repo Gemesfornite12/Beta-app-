@@ -45,6 +45,7 @@ void main() {
       final serialized = betaChatVoiceNoteMessage(
         messageId: 'voice-$channelId',
         channelId: channelId,
+        senderId: uid,
         senderName: 'Cris',
         senderEmail: 'cris@example.test',
         timestamp: 123,
@@ -72,6 +73,7 @@ void main() {
         betaChatVoiceNoteMessage(
           messageId: 'voice-1',
           channelId: 'direct_amy',
+          senderId: uid,
           senderName: 'Cris',
           senderEmail: 'cris@example.test',
           timestamp: 123,
