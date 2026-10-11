@@ -10,6 +10,7 @@ class FakeChatRepository implements ChatRepository {
     this.sendError,
     this.attachmentError,
     this.attachmentGate,
+    this.reactionError,
   })  : channels = channels ?? const [],
         messages = List<ChatMessage>.of(messages ?? const []);
 
@@ -18,11 +19,13 @@ class FakeChatRepository implements ChatRepository {
   final Object? sendError;
   final Object? attachmentError;
   final Future<void>? attachmentGate;
+  final Object? reactionError;
   final _updates = StreamController<void>.broadcast(sync: true);
   final List<String> loadedUids = [];
   final List<String> loadedChannels = [];
   final List<String> watchedChannels = [];
   final List<({String uid, String channelId, String text})> sentTexts = [];
+  final List<({String uid, String channelId, String messageId, String emoji})> reactionWrites = [];
   final List<({
     String uid,
     String channelId,
@@ -78,6 +81,34 @@ class FakeChatRepository implements ChatRepository {
       text: text,
       timestamp: sentTexts.length,
     ));
+  }
+
+  @override
+  Future<void> toggleReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String emoji,
+  }) async {
+    reactionWrites.add((uid: uid, channelId: channelId, messageId: messageId, emoji: emoji));
+    if (reactionError != null) throw reactionError!;
+    final index = messages.indexWhere((item) => item.id == messageId);
+    if (index < 0) throw StateError('Message not found');
+    final message = messages[index];
+    messages[index] = ChatMessage(
+      id: message.id,
+      channelId: message.channelId,
+      senderName: message.senderName,
+      senderEmail: message.senderEmail,
+      text: message.text,
+      timestamp: message.timestamp,
+      mediaType: message.mediaType,
+      mediaUrl: message.mediaUrl,
+      mediaThumbnail: message.mediaThumbnail,
+      deliveryStatus: message.deliveryStatus,
+      reactions: toggleBetaReaction(message.reactions, emoji),
+    );
+    _updates.add(null);
   }
 
   @override

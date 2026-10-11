@@ -238,4 +238,11 @@ void main() {
       );
     }
   });
+  test('toggles Beta-compatible comma-separated message reactions', () {
+    expect(toggleBetaReaction('', '👍'), '👍');
+    expect(toggleBetaReaction('👍', '😂'), '👍,😂');
+    expect(toggleBetaReaction('👍,😂', '👍'), '😂');
+    expect(() => toggleBetaReaction('', '🔥'), throwsArgumentError);
+  });
+
 }

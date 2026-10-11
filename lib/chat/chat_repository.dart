@@ -145,11 +145,33 @@ class ChatMessage {
       );
 }
 
+const allowedChatReactionEmojis = <String>{'👍', '❤️', '😂', '😮', '😢', '🙏'};
+
+/// Matches Beta's comma-separated `reactions` RTDB field and toggle behavior.
+String toggleBetaReaction(String current, String emoji) {
+  if (!allowedChatReactionEmojis.contains(emoji)) {
+    throw ArgumentError.value(emoji, 'emoji', 'Reacción no admitida.');
+  }
+  final values = current.split(',').where((value) => value.isNotEmpty).toList();
+  if (values.contains(emoji)) {
+    values.remove(emoji);
+  } else {
+    values.add(emoji);
+  }
+  return values.join(',');
+}
+
 abstract interface class ChatRepository {
   Future<List<ChatChannel>> loadChannels(String uid);
   Future<List<ChatMessage>> loadMessages(String uid, String channelId);
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId);
   Future<void> sendText(String uid, String channelId, String text);
+  Future<void> toggleReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String emoji,
+  });
   Future<void> sendAttachment({
     required String uid,
     required String channelId,
@@ -360,6 +382,27 @@ class FirebaseChatRepository implements ChatRepository {
       timestamp: timestamp,
       senderName: senderName,
     );
+  }
+
+  @override
+  Future<void> toggleReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String emoji,
+  }) async {
+    _requireUserForUid(uid);
+    if (!allowedChatReactionEmojis.contains(emoji)) {
+      throw ArgumentError.value(emoji, 'emoji', 'Reacción no admitida.');
+    }
+    final messageRef = _realtimeDatabase.ref('chats/$channelId/messages/$messageId');
+    final snapshot = await messageRef.get();
+    final raw = snapshot.value;
+    if (raw is! Map) {
+      throw StateError('El mensaje ya no está disponible.');
+    }
+    final current = raw['reactions'] is String ? raw['reactions'] as String : '';
+    await messageRef.update({'reactions': toggleBetaReaction(current, emoji)});
   }
 
   @override
