@@ -69,7 +69,7 @@ class TextDocumentExportService {
     final file = File(
       '${exportDirectory.path}${Platform.pathSeparator}${_safeFilenameStem(normalizedTitle)}.txt',
     );
-    await file.writeAsString(content, encoding: const Utf8Encoder(), flush: true);
+    await file.writeAsString(content, encoding: utf8, flush: true);
     await _shareAction(file, normalizedTitle, sharePositionOrigin);
     return file;
   }
@@ -136,19 +136,17 @@ class TextDocumentExportService {
     String title,
     Rect? sharePositionOrigin,
   ) async {
-    await SharePlus.instance.share(
-      ShareParams(
-        files: <XFile>[
-          XFile(
-            file.path,
-            mimeType: 'text/plain',
-            name: '${_safeFilenameStem(title)}.txt',
-          ),
-        ],
-        subject: title,
-        text: title,
-        sharePositionOrigin: sharePositionOrigin,
-      ),
+    await Share.shareXFiles(
+      <XFile>[
+        XFile(
+          file.path,
+          mimeType: 'text/plain',
+          name: '${_safeFilenameStem(title)}.txt',
+        ),
+      ],
+      subject: title,
+      text: title,
+      sharePositionOrigin: sharePositionOrigin,
     );
   }
 }
