@@ -48,6 +48,18 @@ final mockSocialRepository = FakeSocialRepository(
   ],
 );
 
+Future<void> scrollDrawerItemIntoView(WidgetTester tester, BetaSection section) async {
+  final drawerScrollable = find.descendant(
+    of: find.byType(Drawer),
+    matching: find.byType(Scrollable),
+  );
+  await tester.scrollUntilVisible(
+    find.byKey(ValueKey('drawer-item-${section.id}')),
+    100,
+    scrollable: drawerScrollable,
+  );
+}
+
 OmniStudioPrototypeApp authenticatedWidgetApp({
   FakeChatRepository? chatRepository,
   FakeSocialRepository? socialRepository,
@@ -135,6 +147,9 @@ void main() {
     await tester.pumpAndSettle();
 
     for (final section in BetaSection.values) {
+      // Drawer ListView lazily builds off-screen rows; scroll each row into
+      // its viewport before expecting its keyed element to exist.
+      await scrollDrawerItemIntoView(tester, section);
       expect(find.byKey(ValueKey('drawer-item-${section.id}')), findsOneWidget);
       expect(find.text(section.label), findsWidgets);
     }
@@ -150,7 +165,7 @@ void main() {
         item != BetaSection.chat)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(ValueKey('drawer-item-${section.id}')));
+      await scrollDrawerItemIntoView(tester, section);
       await tester.tap(find.byKey(ValueKey('drawer-item-${section.id}')));
       await tester.pumpAndSettle();
 
