@@ -169,13 +169,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Equipo'), findsOneWidget);
-    expect(find.textContaining('texto, fotos, videos y GIFs'), findsOneWidget);
+    expect(find.textContaining('texto, fotos, videos, GIFs y notas de voz'), findsOneWidget);
     expect(repository.loadedUids, ['widget-user']);
 
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
     expect(find.text('Hola desde el mock'), findsOneWidget);
-    expect(find.textContaining('puedes enviar texto, fotos, videos y GIFs'), findsOneWidget);
+    expect(find.textContaining('puedes enviar texto, fotos, videos, GIFs y notas de voz'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-back-to-channels')), findsOneWidget);
     expect(repository.watchedChannels, ['channel-1']);
     expect(repository.sentTexts, isEmpty);
@@ -220,6 +220,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('chat-message-input')), 'No simulado');
+    await tester.pump(); // The Send button is conditionally built for non-empty text.
     await tester.tap(find.byKey(const ValueKey('chat-send-button')));
     await tester.pumpAndSettle();
 
@@ -519,6 +520,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-jump-to-latest')));
     await tester.pumpAndSettle();
     expect(find.text('Mensaje nuevo mientras leo arriba'), findsOneWidget);
+    final messageList = tester.widget<ListView>(
+      find.byKey(const ValueKey('chat-message-list')),
+    );
+    expect(
+      messageList.controller!.position.maxScrollExtent -
+          messageList.controller!.position.pixels,
+      lessThanOrEqualTo(1),
+      reason: 'Jump-to-latest must settle at the current end after lazy layout.',
+    );
     expect(find.byKey(const ValueKey('chat-jump-to-latest')), findsNothing);
     await repository.dispose();
   });

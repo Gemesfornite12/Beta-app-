@@ -103,7 +103,15 @@ class _ChatScreenState extends State<ChatScreen> {
         duration: const Duration(milliseconds: 240),
         curve: Curves.easeOut,
       ).whenComplete(() {
-        if (mounted) _updateJumpButton();
+        if (!mounted || !_messageScrollController.hasClients) return;
+        // ListView.builder can revise maxScrollExtent while lazily laying out
+        // the newest children. Reconcile to the final extent before deciding
+        // whether the jump control should disappear.
+        final latestPosition = _messageScrollController.position;
+        if (latestPosition.pixels != latestPosition.maxScrollExtent) {
+          _messageScrollController.jumpTo(latestPosition.maxScrollExtent);
+        }
+        _updateJumpButton();
       }));
     } else {
       _messageScrollController.jumpTo(position.maxScrollExtent);
