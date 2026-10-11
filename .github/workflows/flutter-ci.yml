@@ -198,10 +198,36 @@ jobs:
       - name: Package unsigned debug app
         run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app omnistudio-ios-debug-unsigned.zip
 
+      - name: Package unsigned IPA for AltStore
+        run: |
+          mkdir -p "$RUNNER_TEMP/omnistudio-ipa/Payload"
+          ditto build/ios/iphoneos/Runner.app "$RUNNER_TEMP/omnistudio-ipa/Payload/Runner.app"
+          (
+            cd "$RUNNER_TEMP/omnistudio-ipa"
+            ditto -c -k --sequesterRsrc --keepParent Payload "$GITHUB_WORKSPACE/omnistudio-ios-altstore-unsigned.ipa"
+          )
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          path = 'omnistudio-ios-altstore-unsigned.ipa'
+          with ZipFile(path) as ipa:
+              names = ipa.namelist()
+              assert 'Payload/Runner.app/Info.plist' in names, 'IPA is missing the app Info.plist.'
+              assert any(name.startswith('Payload/Runner.app/') and name.endswith('/Runner') for name in names), 'IPA is missing the iOS app executable.'
+          print('Verified unsigned IPA has Payload/Runner.app and its executable.')
+          PY
+
       - name: Upload private unsigned iOS debug build
         uses: actions/upload-artifact@v4
         with:
           name: omnistudio-ios-debug-unsigned
           path: omnistudio-ios-debug-unsigned.zip
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload private unsigned IPA for AltStore
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnistudio-ios-altstore-unsigned-ipa
+          path: omnistudio-ios-altstore-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
