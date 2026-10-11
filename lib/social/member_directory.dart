@@ -448,10 +448,12 @@ class _MemberDirectoryScreenState extends State<MemberDirectoryScreen> {
     });
     try {
       await _service.revoke();
-      if (mounted) setState(() {
-        _optedIn = false;
-        _status = 'La búsqueda por tu nombre quedó desactivada.';
-      });
+      if (mounted) {
+        setState(() {
+          _optedIn = false;
+          _status = 'La búsqueda por tu nombre quedó desactivada.';
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _status = _message(error));
     } finally {

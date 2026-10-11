@@ -669,8 +669,6 @@ class FirebaseChatRepository implements ChatRepository {
 String _string(Object? value) => value is String ? value : '';
 String? _nullableString(Object? value) => value is String ? value : null;
 int _integer(Object? value) => value is num ? value.toInt() : 0;
-List<Object?> _asMembers(Object? value) =>
-    value is List ? value.cast<Object?>() : const [];
 List<double> _asDoubleList(Object? value) => value is List
     ? value.whereType<num>().map((sample) => sample.toDouble()).where((sample) => sample.isFinite && sample >= 0 && sample <= 1).take(48).toList()
     : const [];

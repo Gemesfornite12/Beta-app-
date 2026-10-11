@@ -1,18 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import '../lib/chat/chat_message_schema.dart';
-import '../lib/chat/chat_repository.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_message_schema.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
 
 void main() {
   group('UID-compatible chat serialization', () {
     test('new group and member payloads preserve explicit UID fields and display fields', () {
-      final group = ChatChannel(
+      const group = ChatChannel(
         id: 'group-1',
         name: 'Team',
         isGroup: true,
         creatorEmail: 'owner@example.test',
         creatorUid: 'uid-owner',
-        members: const [
+        members: [
           ChatGroupMember(
             uid: 'uid-owner',
             email: 'owner@example.test',
