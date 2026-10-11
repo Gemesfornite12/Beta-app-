@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -49,7 +48,7 @@ void main() {
       );
 
   test('writes UTF-8 TXT and hands the file to the selected platform share flow', () async {
-    final origin = const Rect.fromLTWH(1, 2, 30, 40);
+    const origin = Rect.fromLTWH(1, 2, 30, 40);
     final file = await exporter().createAndShare(
       title: 'Notas / viaje',
       content: 'Hola, Costa Rica — café ☕',
