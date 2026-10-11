@@ -347,6 +347,10 @@ void main() {
     expect(repository.sentAttachments.single.channelId, 'group-1');
     expect(repository.sentAttachments.single.mediaType, 'gif');
 
+    // Let the success SnackBar time out before tapping controls at the bottom
+    // of the next conversation; it can otherwise intercept the hit test.
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-back-to-channels')));
     await tester.pumpAndSettle();
     picker.image = const LocalChatAttachment(

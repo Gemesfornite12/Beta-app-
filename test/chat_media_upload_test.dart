@@ -14,13 +14,16 @@ void main() {
     String? signedUrl,
     String mimeType = 'image/jpeg',
     int maxUploadBytes = maxChatMediaBytes,
-  }) => {
-        'storagePath': path ?? storagePath,
-        'signedUrl': signedUrl ??
-            '/storage/v1/object/upload/sign/chat-media/$storagePath?token=mock-signed-token',
-        'mimeType': mimeType,
-        'maxUploadBytes': maxUploadBytes,
-      };
+  }) {
+    final responsePath = path ?? storagePath;
+    return {
+      'storagePath': responsePath,
+      'signedUrl': signedUrl ??
+          '/storage/v1/object/upload/sign/chat-media/$responsePath?token=mock-signed-token',
+      'mimeType': mimeType,
+      'maxUploadBytes': maxUploadBytes,
+    };
+  }
 
   test('accepts Beta chat-media signed grant scoped to the authenticated UID', () {
     final permission = parseChatMediaUploadPermission(
