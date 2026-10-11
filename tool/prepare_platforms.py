@@ -270,8 +270,14 @@ usage = (
     "\t<key>NSCameraUsageDescription</key>\n"
     "\t<string>La cámara se usa localmente para la vista previa, captura de fotos y seguimiento facial de los filtros de OmniStudio.</string>\n"
 )
+photo_usage = (
+    "\t<key>NSPhotoLibraryUsageDescription</key>\n"
+    "\t<string>La galería se usa cuando eliges una imagen o video para adjuntarlo manualmente a un chat.</string>\n"
+)
 if "NSCameraUsageDescription" not in plist_text:
     plist_text = plist_text.replace("<dict>", "<dict>\n" + usage, 1)
+if "NSPhotoLibraryUsageDescription" not in plist_text:
+    plist_text = plist_text.replace("<dict>", "<dict>\n" + photo_usage, 1)
 
 if IOS_CONFIG.exists():
     plist_data = plistlib.loads(IOS_CONFIG.read_bytes())

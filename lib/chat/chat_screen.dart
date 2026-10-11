@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+import 'chat_attachment_picker.dart';
 import 'chat_repository.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -8,11 +12,13 @@ class ChatScreen extends StatefulWidget {
     required this.uid,
     required this.email,
     required this.repository,
+    this.attachmentPicker,
   });
 
   final String uid;
   final String? email;
   final ChatRepository repository;
+  final ChatAttachmentPicker? attachmentPicker;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -25,17 +31,76 @@ class _ChatScreenState extends State<ChatScreen> {
   final _messageController = TextEditingController();
   bool _sending = false;
   String? _sendError;
+  LocalChatAttachment? _pendingAttachment;
+  late final ChatAttachmentPicker _attachmentPicker;
+  final ScrollController _messageScrollController = ScrollController();
+  String? _lastRenderedMessageId;
+  bool _hasRenderedInitialMessages = false;
+  bool _autoScrollAfterSend = false;
+  bool _showJumpToLatest = false;
 
   @override
   void initState() {
     super.initState();
+    _attachmentPicker = widget.attachmentPicker ?? DeviceChatAttachmentPicker();
     _channels = widget.repository.loadChannels(widget.uid);
+    _messageScrollController.addListener(_updateJumpButton);
   }
 
   @override
   void dispose() {
+    final pending = _pendingAttachment;
+    if (pending != null && !_sending) {
+      unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
+    }
     _messageController.dispose();
+    _messageScrollController
+      ..removeListener(_updateJumpButton)
+      ..dispose();
     super.dispose();
+  }
+
+  bool get _isNearLatest {
+    if (!_messageScrollController.hasClients) return true;
+    final position = _messageScrollController.position;
+    return position.maxScrollExtent - position.pixels <= 120;
+  }
+
+  void _updateJumpButton() {
+    if (!_hasRenderedInitialMessages || !_messageScrollController.hasClients) return;
+    final shouldShow = !_isNearLatest;
+    if (shouldShow != _showJumpToLatest && mounted) {
+      setState(() => _showJumpToLatest = shouldShow);
+    }
+  }
+
+  void _handleMessageUpdate(List<ChatMessage> messages) {
+    final latestId = messages.isEmpty ? null : messages.last.id;
+    if (latestId == _lastRenderedMessageId && _hasRenderedInitialMessages) return;
+    final shouldScroll = !_hasRenderedInitialMessages || _autoScrollAfterSend || _isNearLatest;
+    _lastRenderedMessageId = latestId;
+    _hasRenderedInitialMessages = true;
+    _autoScrollAfterSend = false;
+    if (shouldScroll) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest(animate: false));
+    } else if (!_showJumpToLatest) {
+      // This runs from the StreamBuilder build; its current build will render the button.
+      _showJumpToLatest = true;
+    }
+  }
+
+  void _scrollToLatest({bool animate = true}) {
+    if (!_messageScrollController.hasClients) return;
+    final position = _messageScrollController.position;
+    if (animate) {
+      _messageScrollController.animateTo(
+        position.maxScrollExtent,
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOut,
+      );
+    } else {
+      _messageScrollController.jumpTo(position.maxScrollExtent);
+    }
   }
 
   void _reload() {
@@ -54,31 +119,144 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _openChannel(ChatChannel channel) {
+    _lastRenderedMessageId = null;
+    _hasRenderedInitialMessages = false;
+    _autoScrollAfterSend = false;
     setState(() {
       _selectedChannel = channel;
       _messages = widget.repository.watchMessages(widget.uid, channel.id);
       _sendError = null;
+      _showJumpToLatest = false;
     });
   }
 
-  Future<void> _sendMessage() async {
+  Future<void> _selectAttachment() async {
+    final mediaType = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF242132),
+      builder: (context) => SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            key: const ValueKey('pick-chat-image'),
+            leading: const Icon(Icons.image_outlined),
+            title: const Text('Elegir foto o GIF'),
+            onTap: () => Navigator.pop(context, 'image'),
+          ),
+          ListTile(
+            key: const ValueKey('pick-chat-video'),
+            leading: const Icon(Icons.video_library_outlined),
+            title: const Text('Elegir video'),
+            onTap: () => Navigator.pop(context, 'video'),
+          ),
+        ]),
+      ),
+    );
+    if (mediaType == null || !mounted) return;
+    try {
+      final selected = mediaType == 'image'
+          ? await _attachmentPicker.pickImage()
+          : await _attachmentPicker.pickVideo();
+      if (selected == null) return;
+      if (!mounted) {
+        await _attachmentPicker.deleteTemporaryPreview(selected);
+        return;
+      }
+      final previous = _pendingAttachment;
+      setState(() {
+        _pendingAttachment = selected;
+        _sendError = null;
+      });
+      if (previous != null) await _attachmentPicker.deleteTemporaryPreview(previous);
+    } catch (error) {
+      if (mounted) setState(() => _sendError = error.toString());
+    }
+  }
+
+  Future<void> _removeAttachment() async {
+    final previous = _pendingAttachment;
+    setState(() {
+      _pendingAttachment = null;
+      _sendError = null;
+    });
+    if (previous != null) await _attachmentPicker.deleteTemporaryPreview(previous);
+  }
+
+  Future<void> _sendAttachment() async {
     final channel = _selectedChannel;
-    final text = _messageController.text.trim();
-    if (channel == null || text.isEmpty || _sending) return;
+    final attachment = _pendingAttachment;
+    if (channel == null || attachment == null || _sending) return;
     setState(() {
       _sending = true;
       _sendError = null;
+      _autoScrollAfterSend = true;
+    });
+    var sendConfirmed = false;
+    try {
+      await widget.repository.sendAttachment(
+        uid: widget.uid,
+        channelId: channel.id,
+        filePath: attachment.filePath,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        mediaType: attachment.mediaType,
+        thumbnailPath: attachment.thumbnailPath,
+        caption: _messageController.text,
+      );
+      sendConfirmed = true;
+      if (!mounted) return;
+      if (identical(_pendingAttachment, attachment)) {
+        setState(() {
+          _pendingAttachment = null;
+          _messageController.clear();
+        });
+      }
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Archivo enviado y confirmado por Firebase')),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _sendError = error.toString();
+          _autoScrollAfterSend = false;
+        });
+      }
+    } finally {
+      if (sendConfirmed || !mounted) {
+        await _attachmentPicker.deleteTemporaryPreview(attachment);
+      }
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _sendMessage() async {
+    if (_sending) return;
+    if (_pendingAttachment != null) {
+      await _sendAttachment();
+      return;
+    }
+    final channel = _selectedChannel;
+    final text = _messageController.text.trim();
+    if (channel == null || text.isEmpty) return;
+    setState(() {
+      _sending = true;
+      _sendError = null;
+      _autoScrollAfterSend = true;
     });
     try {
       await widget.repository.sendText(widget.uid, channel.id, text);
       if (!mounted) return;
       _messageController.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Mensaje enviado y confirmado por Firebase')),
       );
     } catch (error) {
       if (!mounted) return;
-      setState(() => _sendError = error.toString());
+      setState(() {
+        _sendError = error.toString();
+        _autoScrollAfterSend = false;
+      });
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -91,9 +269,9 @@ class _ChatScreenState extends State<ChatScreen> {
     return Column(
       children: [
         const _ReadOnlyNotice(
-          text: 'Chat · canales y mensajes en tiempo real. Envío de texto '
-              'disponible; adjuntos, llamadas, reacciones y cambios de grupos '
-              'siguen pendientes.',
+          text: 'Chat · conversaciones directas y grupos en tiempo real. Puedes '
+              'enviar texto, fotos, videos y GIFs. Notas de voz, llamadas, otras '
+              'reacciones y administración de grupos siguen pendientes.',
         ),
         Expanded(
           child: FutureBuilder<List<ChatChannel>>(
@@ -123,18 +301,55 @@ class _ChatScreenState extends State<ChatScreen> {
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
                     final item = channels[index];
-                    return Card(
-                      child: ListTile(
-                        key: ValueKey('chat-channel-${item.id}'),
-                        leading: CircleAvatar(child: Text(item.iconEmoji)),
-                        title: Text(item.name),
-                        subtitle: Text(item.description.isNotEmpty
+                    final previewText = item.lastMessage.isNotEmpty
+                        ? item.lastMessage
+                        : item.description.isNotEmpty
                             ? item.description
                             : item.isGroup
                                 ? 'Grupo'
                                 : item.isDirect
                                     ? 'Chat directo'
-                                    : 'Canal'),
+                                    : 'Canal';
+                    final mediaType = item.lastMessage.isNotEmpty
+                        ? item.lastMessageMediaType
+                        : '';
+                    final previewUrl = item.lastMessagePreviewUrl;
+                    return Card(
+                      child: ListTile(
+                        key: ValueKey('chat-channel-${item.id}'),
+                        leading: previewUrl != null
+                            ? ClipRRect(
+                                borderRadius: BorderRadius.circular(24),
+                                child: Image.network(
+                                  previewUrl,
+                                  key: ValueKey('chat-channel-preview-${item.id}'),
+                                  width: 48,
+                                  height: 48,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      CircleAvatar(child: Text(item.iconEmoji)),
+                                ),
+                              )
+                            : CircleAvatar(child: Text(item.iconEmoji)),
+                        title: Text(item.name),
+                        subtitle: Row(
+                          children: [
+                            if (mediaType == 'image')
+                              const Icon(Icons.image_outlined, size: 16),
+                            if (mediaType == 'video')
+                              const Icon(Icons.videocam_outlined, size: 16),
+                            if (mediaType == 'gif')
+                              const Text('GIF', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                            if (mediaType.isNotEmpty) const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                previewText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
+                        ),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => _openChannel(item),
                       ),
@@ -161,7 +376,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: () => setState(() {
                     _selectedChannel = null;
                     _messages = null;
+                    _channels = widget.repository.loadChannels(widget.uid);
                     _sendError = null;
+                    _lastRenderedMessageId = null;
+                    _hasRenderedInitialMessages = false;
+                    _showJumpToLatest = false;
                   }),
                   icon: const Icon(Icons.arrow_back),
                 ),
@@ -179,8 +398,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Mensajes en tiempo real · puedes enviar texto. Adjuntos, '
-                'llamadas, reacciones y gestión de grupos siguen pendientes.',
+            text: 'Conversación directa o grupo · puedes enviar texto, fotos, videos y GIFs. '
+                'Notas de voz, llamadas, otras reacciones y administración de grupos siguen pendientes.',
           ),
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
@@ -193,31 +412,49 @@ class _ChatScreenState extends State<ChatScreen> {
                 }
                 if (snapshot.hasError) return _LoadError(onRetry: _reload);
                 final messages = snapshot.data ?? const <ChatMessage>[];
+                _handleMessageUpdate(messages);
                 return RefreshIndicator(
                   onRefresh: _refreshMessages,
-                  child: messages.isEmpty
-                      ? ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: const [
-                            SizedBox(height: 110),
-                            _EmptyState(
-                              icon: Icons.forum_outlined,
-                              title: 'Todavía no hay mensajes',
-                              detail: 'Los mensajes aparecerán aquí cuando se '
-                                  'envíen o lleguen al canal.',
+                  child: Stack(
+                    children: [
+                      messages.isEmpty
+                          ? ListView(
+                              controller: _messageScrollController,
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              children: const [
+                                SizedBox(height: 110),
+                                _EmptyState(
+                                  icon: Icons.forum_outlined,
+                                  title: 'Todavía no hay mensajes',
+                                  detail: 'Los mensajes aparecerán aquí cuando se '
+                                      'envíen o lleguen al canal.',
+                                ),
+                              ],
+                            )
+                          : ListView.builder(
+                              key: const ValueKey('chat-message-list'),
+                              controller: _messageScrollController,
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.all(16),
+                              itemCount: messages.length,
+                              itemBuilder: (context, index) => _MessageTile(
+                                message: messages[index],
+                                ownEmail: widget.email,
+                              ),
                             ),
-                          ],
-                        )
-                      : ListView.builder(
-                          key: const ValueKey('chat-message-list'),
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(16),
-                          itemCount: messages.length,
-                          itemBuilder: (context, index) => _MessageTile(
-                            message: messages[index],
-                            ownEmail: widget.email,
+                      if (_showJumpToLatest && messages.isNotEmpty)
+                        Positioned(
+                          right: 16,
+                          bottom: 16,
+                          child: FloatingActionButton.small(
+                            key: const ValueKey('chat-jump-to-latest'),
+                            tooltip: 'Ir al mensaje más reciente',
+                            onPressed: () => _scrollToLatest(),
+                            child: const Icon(Icons.keyboard_double_arrow_down),
                           ),
                         ),
+                    ],
+                  ),
                 );
               },
             ),
@@ -232,13 +469,63 @@ class _ChatScreenState extends State<ChatScreen> {
                 style: const TextStyle(color: Colors.redAccent),
               ),
             ),
+          if (_pendingAttachment case final attachment?)
+            Container(
+              key: const ValueKey('chat-attachment-preview'),
+              margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: const Color(0xFF201D30),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.file(
+                    File(attachment.previewPath),
+                    key: const ValueKey('chat-attachment-preview-image'),
+                    width: 88,
+                    height: 68,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => const SizedBox(
+                      width: 88,
+                      height: 68,
+                      child: Center(child: Text('Vista previa no disponible')),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    attachment.mediaType == 'video'
+                        ? 'Video · miniatura real lista para revisar'
+                        : attachment.mediaType == 'gif'
+                            ? 'GIF animado listo para revisar'
+                            : 'Foto lista para revisar',
+                    key: const ValueKey('chat-attachment-preview-label'),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('remove-chat-attachment'),
+                  tooltip: 'Quitar archivo',
+                  onPressed: _sending ? null : _removeAttachment,
+                  icon: const Icon(Icons.close),
+                ),
+              ]),
+            ),
           SafeArea(
             top: false,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+              padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
+                  IconButton(
+                    key: const ValueKey('chat-attach-button'),
+                    tooltip: 'Adjuntar foto, video o GIF',
+                    onPressed: _sending ? null : _selectAttachment,
+                    icon: const Icon(Icons.attach_file),
+                  ),
                   Expanded(
                     child: TextField(
                       key: const ValueKey('chat-message-input'),
@@ -250,7 +537,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         if (_sendError != null) setState(() => _sendError = null);
                       },
                       decoration: const InputDecoration(
-                        hintText: 'Escribe un mensaje',
+                        hintText: 'Escribe un mensaje o leyenda',
                         border: OutlineInputBorder(),
                         isDense: true,
                       ),
@@ -259,7 +546,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   const SizedBox(width: 8),
                   IconButton.filled(
                     key: const ValueKey('chat-send-button'),
-                    tooltip: 'Enviar mensaje',
+                    tooltip: _pendingAttachment == null ? 'Enviar mensaje' : 'Subir y enviar archivo',
                     onPressed: _sending ? null : _sendMessage,
                     icon: _sending
                         ? const SizedBox(
@@ -287,9 +574,8 @@ class _MessageTile extends StatelessWidget {
     final isOwn = ownEmail != null &&
         ownEmail!.trim().toLowerCase() == message.senderEmail.toLowerCase();
     final mediaLabel = switch (message.mediaType) {
-      'image' => 'Imagen adjunta · vista previa pendiente',
-      'video' => 'Video adjunto · vista previa pendiente',
-      'gif' => 'GIF adjunto · vista previa pendiente',
+      'image' || 'video' => '',
+      'gif' => 'GIF animado',
       'call_voice' => 'Llamada de voz · reproducción pendiente',
       'call_video' => 'Videollamada · reproducción pendiente',
       _ => '',
@@ -313,6 +599,17 @@ class _MessageTile extends StatelessWidget {
               const SizedBox(height: 4),
               Text(message.text),
             ],
+            if (message.mediaType == 'image' ||
+                message.mediaType == 'video' ||
+                message.mediaType == 'gif') ...[
+              const SizedBox(height: 8),
+              _mediaPreview(),
+              if (message.mediaType == 'video') ...[
+                const SizedBox(height: 4),
+                const Text('Video · reproducción pendiente',
+                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+              ],
+            ],
             if (mediaLabel.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(mediaLabel,
@@ -322,6 +619,50 @@ class _MessageTile extends StatelessWidget {
               const SizedBox(height: 6),
               Text(message.reactions, style: const TextStyle(fontSize: 12)),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _mediaPreview() {
+    final url = message.mediaType == 'video'
+        ? message.mediaThumbnail
+        : message.mediaUrl;
+    if (url == null || url.trim().isEmpty) {
+      return Text(
+        message.mediaType == 'video'
+            ? 'La miniatura real de este video no está disponible.'
+            : 'La vista previa de esta imagen no está disponible.',
+        style: const TextStyle(color: Colors.white70, fontSize: 12),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: 300,
+        height: 210,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Positioned.fill(
+              child: Image.network(
+                url,
+                key: ValueKey('chat-media-preview-${message.id}'),
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, progress) => progress == null
+                    ? child
+                    : const Center(child: CircularProgressIndicator()),
+                errorBuilder: (context, error, stackTrace) => const Center(
+                  child: Text('No se pudo cargar la vista previa real.'),
+                ),
+              ),
+            ),
+            if (message.mediaType == 'video')
+              const CircleAvatar(
+                backgroundColor: Colors.black54,
+                child: Icon(Icons.play_arrow, color: Colors.white),
+              ),
           ],
         ),
       ),

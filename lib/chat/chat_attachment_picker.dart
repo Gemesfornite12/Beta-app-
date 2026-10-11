@@ -1,0 +1,113 @@
+import 'dart:io';
+
+import 'package:image_picker/image_picker.dart';
+import 'package:mime/mime.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
+
+class LocalChatAttachment {
+  const LocalChatAttachment({
+    required this.filePath,
+    required this.fileName,
+    required this.mimeType,
+    required this.mediaType,
+    this.thumbnailPath,
+  });
+
+  final String filePath;
+  final String fileName;
+  final String mimeType;
+  final String mediaType;
+  final String? thumbnailPath;
+
+  String get previewPath => thumbnailPath ?? filePath;
+}
+
+abstract interface class ChatAttachmentPicker {
+  Future<LocalChatAttachment?> pickImage();
+  Future<LocalChatAttachment?> pickVideo();
+  Future<void> deleteTemporaryPreview(LocalChatAttachment attachment);
+}
+
+/// Opens the platform gallery and creates an actual frame thumbnail for each video.
+/// It never substitutes a generic icon/image if thumbnail extraction fails.
+class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
+  DeviceChatAttachmentPicker({ImagePicker? picker}) : _picker = picker ?? ImagePicker();
+
+  final ImagePicker _picker;
+
+  @override
+  Future<LocalChatAttachment?> pickImage() async {
+    final file = await _picker.pickImage(source: ImageSource.gallery);
+    if (file == null) return null;
+    final mimeType = file.mimeType ?? lookupMimeType(file.name) ?? 'image/jpeg';
+    final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
+    if (!normalizedMime.startsWith('image/')) {
+      throw const FormatException('Selecciona una foto o un GIF.');
+    }
+    final isGif = normalizedMime == 'image/gif' ||
+        file.name.toLowerCase().endsWith('.gif');
+    if (isGif && normalizedMime != 'image/gif') {
+      throw const FormatException('El GIF seleccionado no tiene un tipo image/gif válido.');
+    }
+    return LocalChatAttachment(
+      filePath: file.path,
+      fileName: file.name,
+      mimeType: normalizedMime,
+      mediaType: isGif ? 'gif' : 'image',
+    );
+  }
+
+  @override
+  Future<LocalChatAttachment?> pickVideo() async {
+    final file = await _picker.pickVideo(source: ImageSource.gallery);
+    if (file == null) return null;
+    final mimeType = file.mimeType ?? lookupMimeType(file.name) ?? 'video/mp4';
+    if (!mimeType.toLowerCase().startsWith('video/')) {
+      throw const FormatException('Selecciona un archivo de video.');
+    }
+    final previewDirectory = Directory(
+      '${Directory.systemTemp.path}/omni_chat_video_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await previewDirectory.create(recursive: true);
+    String? generatedPath;
+    try {
+      generatedPath = await VideoThumbnail.thumbnailFile(
+        video: file.path,
+        thumbnailPath: previewDirectory.path,
+        imageFormat: ImageFormat.JPEG,
+        maxWidth: 720,
+        quality: 88,
+      ).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      if (await previewDirectory.exists()) await previewDirectory.delete(recursive: true);
+      rethrow;
+    }
+    if (generatedPath == null || generatedPath.isEmpty || !await File(generatedPath).exists()) {
+      if (await previewDirectory.exists()) await previewDirectory.delete(recursive: true);
+      throw StateError('No se pudo crear una miniatura real del video.');
+    }
+    return LocalChatAttachment(
+      filePath: file.path,
+      fileName: file.name,
+      mimeType: mimeType,
+      mediaType: 'video',
+      thumbnailPath: generatedPath,
+    );
+  }
+
+  @override
+  Future<void> deleteTemporaryPreview(LocalChatAttachment attachment) async {
+    final previewPath = attachment.thumbnailPath;
+    if (previewPath == null) return;
+    try {
+      final previewFile = File(previewPath);
+      final directory = previewFile.parent;
+      await previewFile.delete();
+      if (directory.path.contains('/omni_chat_video_') && await directory.exists()) {
+        await directory.delete(recursive: true);
+      }
+    } on FileSystemException {
+      // The OS may already have cleared the temporary file.
+    }
+  }
+}
