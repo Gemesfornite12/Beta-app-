@@ -16,6 +16,7 @@ import 'social/member_directory.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'documents/documents_screen.dart';
+import 'sara/sara_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -460,10 +461,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             section: BetaSection.mapas,
             description: 'La navegación y las rutas se integrarán en una fase posterior.',
           ),
-        BetaSection.sara => const _PendingPage(
-            section: BetaSection.sara,
-            description: 'El asistente de OmniStudio todavía no está conectado en este prototipo.',
-          ),
+        BetaSection.sara => SaraScreen(uid: widget.user.uid),
         BetaSection.documentos => DocumentsScreen(),
         BetaSection.musica => const _PendingPage(
             section: BetaSection.musica,
