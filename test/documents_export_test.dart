@@ -139,6 +139,13 @@ void main() {
     expect(find.text('TXT guardado en Descargas.'), findsOneWidget);
     expect(find.byKey(const ValueKey('export-document-txt')), findsOneWidget);
 
+    // Dismiss the save confirmation first so the share guidance is not queued
+    // behind its still-visible snackbar.
+    ScaffoldMessenger.of(tester.element(find.byType(DocumentsScreen)))
+        .hideCurrentSnackBar();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
     await tester.tap(find.byKey(const ValueKey('export-document-txt')));
     // The injected action completes synchronously; advance only through the
     // snackbar entrance animation instead of settling platform/file I/O.
