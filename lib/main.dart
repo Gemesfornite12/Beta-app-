@@ -802,7 +802,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                           bottom: 16,
                           child: Container(
                             padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(color: Colors.black.withOpacity(0.65),
+                            decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.65),
                                 borderRadius: BorderRadius.circular(18)),
                             child: Text(
                               _capturedPhotoPath == null
