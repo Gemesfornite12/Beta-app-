@@ -40,7 +40,7 @@ jobs:
   build-and-upload:
     if: ${{ inputs.upload_to_testflight == true }}
     runs-on: macos-14
-    timeout-minutes: 55
+    timeout-minutes: 50
     steps:
       - name: Check out private prototype
         uses: actions/checkout@v4
