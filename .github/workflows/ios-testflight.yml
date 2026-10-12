@@ -1,13 +1,27 @@
 name: OmniStudio iOS TestFlight (manual)
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       upload_to_testflight:
-        description: Set true only after explicit approval to build and upload to TestFlight.
+        description: Explicit confirmation to build and upload to TestFlight.
         required: true
         type: boolean
-        default: false
+    secrets:
+      IOS_DISTRIBUTION_PRIVATE_KEY_B64:
+        required: true
+      IOS_DISTRIBUTION_CERTIFICATE_B64:
+        required: true
+      IOS_PROVISIONING_PROFILE_B64:
+        required: true
+      IOS_CERTIFICATE_P12_PASSWORD:
+        required: true
+      APP_STORE_CONNECT_API_PRIVATE_KEY:
+        required: true
+      APP_STORE_CONNECT_API_KEY_ID:
+        required: true
+      APP_STORE_CONNECT_ISSUER_ID:
+        required: true
 
 permissions:
   contents: read
@@ -24,7 +38,7 @@ env:
 
 jobs:
   build-and-upload:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_to_testflight == true }}
+    if: ${{ inputs.upload_to_testflight == true }}
     runs-on: macos-14
     timeout-minutes: 60
     steps:
