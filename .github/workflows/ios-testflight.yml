@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: 3.24.0
+  FLUTTER_VERSION: 3.38.0
   APP_BUNDLE_ID: com.omnistudio.omnistudioF
   APPLE_TEAM_ID: 779469WFTW
   PROVISIONING_PROFILE_NAME: OmniStudio TestFlight App Store
@@ -39,7 +39,7 @@ env:
 jobs:
   build-and-upload:
     if: ${{ inputs.upload_to_testflight == true }}
-    runs-on: macos-14
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - name: Check out private prototype
@@ -71,8 +71,17 @@ jobs:
 
       - name: Resolve pinned Firebase CocoaPods and verify Xcode toolchain
         run: |
-          xcodebuild -version
+          xcode_version="$(xcodebuild -version | awk '/^Xcode / {print $2}')"
+          ios_sdk_version="$(xcrun --sdk iphoneos --show-sdk-version)"
           swift --version
+          echo "Using Xcode $xcode_version; iOS SDK $ios_sdk_version"
+          python3 - "$xcode_version" "$ios_sdk_version" <<'PY'
+          import sys
+          xcode_major = int(sys.argv[1].split(".", 1)[0])
+          sdk_major = int(sys.argv[2].split(".", 1)[0])
+          if xcode_major < 26 or sdk_major < 26:
+              raise SystemExit(f"Apple requires Xcode 26 and iOS 26 SDK or later; found Xcode {sys.argv[1]} and iOS SDK {sys.argv[2]}.")
+          PY
           python3 - <<'PY'
           from pathlib import Path
           podfile = Path('ios/Podfile')
