@@ -216,4 +216,4 @@ jobs:
           api-key-id: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
           api-private-key: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
           backend: AppStoreAPI
-          wait-for-processing: 'false'
+          wait-for-processing: 'true'
