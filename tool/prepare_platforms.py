@@ -389,30 +389,47 @@ class MainActivity : FlutterActivity() {{
 
 
 def install_ios_text_export(app_delegate: Path) -> None:
-    """Wire an iOS Files export picker into the generated Runner AppDelegate."""
+    """Wire Files export into old and implicit-engine Runner delegates."""
     source = app_delegate.read_text(encoding="utf-8")
     if "com.omnistudio/document_export" in source:
         return
-    marker = "GeneratedPluginRegistrant.register(with: self)"
-    if marker not in source:
-        raise RuntimeError("Generated AppDelegate.swift has no plugin registration point")
+
+    old_registration = "GeneratedPluginRegistrant.register(with: self)"
+    implicit_registration = "GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)"
     launch_return = "return super.application(application, didFinishLaunchingWithOptions: launchOptions)"
-    if launch_return not in source:
-        raise RuntimeError("Generated AppDelegate.swift has an unsupported launch implementation")
-    source = source.replace(
-        launch_return,
-        '''let didFinishLaunching = super.application(application, didFinishLaunchingWithOptions: launchOptions)
+    old_class = "class AppDelegate: FlutterAppDelegate {"
+    implicit_class = "class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {"
+
+    if old_registration in source and launch_return in source and old_class in source:
+        source = source.replace(
+            launch_return,
+            '''let didFinishLaunching = super.application(application, didFinishLaunchingWithOptions: launchOptions)
     if let controller = window?.rootViewController as? FlutterViewController {
       let exporter = OmniStudioTextDocumentExporter()
       textDocumentExporter = exporter
       exporter.attach(to: controller)
     }
     return didFinishLaunching''',
-        1,
-    )
-    class_marker = "class AppDelegate: FlutterAppDelegate {"
-    if class_marker not in source:
-        raise RuntimeError("Generated AppDelegate.swift has an unsupported class declaration")
+            1,
+        )
+        class_marker = old_class
+    elif (
+        implicit_registration in source
+        and "func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {" in source
+        and implicit_class in source
+    ):
+        source = source.replace(
+            implicit_registration,
+            implicit_registration
+            + "\n    let exporter = OmniStudioTextDocumentExporter()"
+            + "\n    textDocumentExporter = exporter"
+            + "\n    exporter.attach(to: engineBridge.applicationRegistrar.messenger())",
+            1,
+        )
+        class_marker = implicit_class
+    else:
+        raise RuntimeError("Generated AppDelegate.swift has no supported plugin-registration lifecycle")
+
     source = source.replace(
         class_marker,
         class_marker + "\n  private var textDocumentExporter: OmniStudioTextDocumentExporter?",
@@ -427,9 +444,13 @@ private final class OmniStudioTextDocumentExporter: NSObject, UIDocumentPickerDe
 
   func attach(to controller: FlutterViewController) {
     presenter = controller
+    attach(to: controller.binaryMessenger)
+  }
+
+  func attach(to messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(
       name: "com.omnistudio/document_export",
-      binaryMessenger: controller.binaryMessenger
+      binaryMessenger: messenger
     )
     channel.setMethodCallHandler { [weak self] call, result in
       guard call.method == "saveTextDocument" else {
@@ -446,12 +467,36 @@ private final class OmniStudioTextDocumentExporter: NSObject, UIDocumentPickerDe
     }
   }
 
+  private func activePresenter() -> UIViewController? {
+    let keyWindow = UIApplication.shared.connectedScenes
+      .compactMap { $0 as? UIWindowScene }
+      .flatMap { $0.windows }
+      .first { $0.isKeyWindow }
+    guard let root = keyWindow?.rootViewController else { return nil }
+    return Self.topViewController(from: root)
+  }
+
+  private static func topViewController(from controller: UIViewController) -> UIViewController {
+    if let presented = controller.presentedViewController {
+      return topViewController(from: presented)
+    }
+    if let navigation = controller as? UINavigationController,
+       let visible = navigation.visibleViewController {
+      return topViewController(from: visible)
+    }
+    if let tabBar = controller as? UITabBarController,
+       let selected = tabBar.selectedViewController {
+      return topViewController(from: selected)
+    }
+    return controller
+  }
+
   private func export(filename: String, content: String, result: @escaping FlutterResult) {
     guard pendingResult == nil else {
       result(FlutterError(code: "save_in_progress", message: "Another document export is already open.", details: nil))
       return
     }
-    guard let presenter = presenter else {
+    guard let presenter = presenter ?? activePresenter() else {
       result(FlutterError(code: "picker_unavailable", message: "The Files export picker is not available.", details: nil))
       return
     }
