@@ -31,7 +31,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: 3.38.0
+  FLUTTER_VERSION: 3.41.2
   APP_BUNDLE_ID: com.omnistudio.omnistudioF
   APPLE_TEAM_ID: 779469WFTW
   PROVISIONING_PROFILE_NAME: OmniStudio TestFlight App Store
