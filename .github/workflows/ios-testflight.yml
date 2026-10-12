@@ -149,51 +149,7 @@ jobs:
           cp "$profile_file" "$HOME/Library/MobileDevice/Provisioning Profiles/$profile_uuid.mobileprovision"
 
       - name: Configure Runner-only distribution signing
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os
-          import re
-          from pathlib import Path
-
-          path = Path('ios/Runner.xcodeproj/project.pbxproj')
-          project = path.read_text()
-          bundle_id = os.environ['APP_BUNDLE_ID']
-          values = {
-              'CODE_SIGN_STYLE': 'Manual',
-              'CODE_SIGN_IDENTITY': '"Apple Distribution"',
-              'DEVELOPMENT_TEAM': os.environ['APPLE_TEAM_ID'],
-              'PROVISIONING_PROFILE_SPECIFIER': '"' + os.environ['PROVISIONING_PROFILE_NAME'] + '"',
-          }
-          pattern = re.compile(
-              r'(?P<prefix>[A-F0-9]+ /\* (?P<config>Release|Profile) \*/ = \{\s*isa = XCBuildConfiguration;\s*buildSettings = \{)'
-              r'(?P<settings>.*?)'
-              r'(?P<suffix>\};\s*name = (?P=config);\s*\};)',
-              re.S,
-          )
-          changed = 0
-
-          def update(match):
-              global changed
-              settings = match.group('settings').rstrip()
-              if not re.search(r'(?m)^\s*PRODUCT_BUNDLE_IDENTIFIER\s*=\s*' + re.escape(bundle_id) + r';', settings):
-                  return match.group(0)
-              for key, value in values.items():
-                  setting = re.compile(r'(?m)^([ \t]*)' + re.escape(key) + r'\s*=\s*[^;]*;')
-                  replacement = lambda found: found.group(1) + key + ' = ' + value + ';'
-                  if setting.search(settings):
-                      settings = setting.sub(replacement, settings, count=1)
-                  else:
-                      settings += '\n\t\t\t\t' + key + ' = ' + value + ';'
-              changed += 1
-              return match.group('prefix') + settings.rstrip() + '\n\t\t\t' + match.group('suffix')
-
-          updated = pattern.sub(update, project)
-          if changed < 1:
-              raise SystemExit('Could not find Runner Release/Profile build settings for the registered bundle ID.')
-          path.write_text(updated)
-          print(f'Configured manual App Store signing in {changed} Runner build configurations only.')
-          PY
+        run: python3 tool/configure_ios_signing.py
 
       - name: Archive and export signed IPA
         id: archive
