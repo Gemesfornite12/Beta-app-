@@ -14,7 +14,13 @@ on:
         options:
           - both
           - ios
+          - testflight
         default: both
+      confirm_testflight_upload:
+        description: Confirm uploading the signed iOS build to TestFlight.
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -145,6 +151,7 @@ jobs:
           retention-days: 7
 
   ios-debug:
+    if: github.event_name != 'workflow_dispatch' || inputs.target != 'testflight'
     runs-on: macos-14
     steps:
       - name: Check out private prototype
@@ -241,3 +248,17 @@ jobs:
           path: omnistudio-ios-altstore-unsigned.ipa
           if-no-files-found: error
           retention-days: 7
+
+  ios-testflight:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'testflight' && inputs.confirm_testflight_upload == true
+    uses: ./.github/workflows/ios-testflight.yml
+    with:
+      upload_to_testflight: true
+    secrets:
+      IOS_DISTRIBUTION_PRIVATE_KEY_B64: ${{ secrets.IOS_DISTRIBUTION_PRIVATE_KEY_B64 }}
+      IOS_DISTRIBUTION_CERTIFICATE_B64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_B64 }}
+      IOS_PROVISIONING_PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_B64 }}
+      IOS_CERTIFICATE_P12_PASSWORD: ${{ secrets.IOS_CERTIFICATE_P12_PASSWORD }}
+      APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+      APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+      APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
