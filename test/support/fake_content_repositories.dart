@@ -26,6 +26,8 @@ class FakeChatRepository implements ChatRepository {
   final List<String> loadedUids = [];
   final List<String> loadedChannels = [];
   final List<String> watchedChannels = [];
+  final List<({String uid, String channelId, bool isTyping})> typingWrites = [];
+  final List<({String uid, String channelId})> presenceUpdates = [];
   final List<({String uid, String channelId, String text})> sentTexts = [];
   final List<({String uid, String channelId, String messageId, String emoji})> reactionWrites = [];
   final List<({
@@ -70,6 +72,24 @@ class FakeChatRepository implements ChatRepository {
     watchedChannels.add(channelId);
     yield _forChannel(channelId);
     yield* _updates.stream.map((_) => _forChannel(channelId));
+  }
+
+  @override
+  Stream<List<String>> watchTyping(String uid, String channelId) =>
+      Stream<List<String>>.value(const []);
+
+  @override
+  Future<void> setTyping(String uid, String channelId, bool isTyping) async {
+    typingWrites.add((uid: uid, channelId: channelId, isTyping: isTyping));
+  }
+
+  @override
+  Stream<List<ChatPresence>> watchPresence(String uid, String channelId) =>
+      Stream<List<ChatPresence>>.value(const []);
+
+  @override
+  Future<void> updatePresence(String uid, String channelId) async {
+    presenceUpdates.add((uid: uid, channelId: channelId));
   }
 
   @override
@@ -226,3 +246,4 @@ class FakeSocialRepository implements SocialRepository {
     }
   }
 }
+
