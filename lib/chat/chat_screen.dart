@@ -42,6 +42,11 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _hasRenderedInitialMessages = false;
   bool _autoScrollAfterSend = false;
   bool _showJumpToLatest = false;
+  Stream<List<String>>? _typingUsers;
+  Stream<List<ChatPresence>>? _presenceUsers;
+  Timer? _typingTimer;
+  String? _typingActiveChannelId;
+  String? _activityError;
 
   @override
   void initState() {
@@ -53,6 +58,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    _stopTyping();
+    _typingTimer?.cancel();
     final pending = _pendingAttachment;
     if (pending != null && !_sending) {
       unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
@@ -135,16 +142,132 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _openChannel(ChatChannel channel) {
+    _stopTyping();
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
     _autoScrollAfterSend = false;
     setState(() {
       _selectedChannel = channel;
       _messages = widget.repository.watchMessages(widget.uid, channel.id);
+      _typingUsers = widget.repository.watchTyping(widget.uid, channel.id);
+      _presenceUsers = widget.repository.watchPresence(widget.uid, channel.id);
       _sendError = null;
+      _activityError = null;
+      _showJumpToLatest = false;
+    });
+    unawaited(_publishPresence(channel.id));
+  }
+
+  void _leaveChannel() {
+    _stopTyping();
+    setState(() {
+      _selectedChannel = null;
+      _messages = null;
+      _typingUsers = null;
+      _presenceUsers = null;
+      _channels = widget.repository.loadChannels(widget.uid);
+      _sendError = null;
+      _activityError = null;
+      _lastRenderedMessageId = null;
+      _hasRenderedInitialMessages = false;
       _showJumpToLatest = false;
     });
   }
+
+  void _onMessageChanged(String value) {
+    setState(() {
+      if (_sendError != null) _sendError = null;
+    });
+    final channel = _selectedChannel;
+    if (channel == null) return;
+    _typingTimer?.cancel();
+    if (value.trim().isEmpty) {
+      _stopTyping(channelId: channel.id);
+      return;
+    }
+    if (_typingActiveChannelId != channel.id) {
+      _stopTyping();
+      _typingActiveChannelId = channel.id;
+      unawaited(_publishTyping(channel.id, true));
+    }
+    _typingTimer = Timer(const Duration(milliseconds: 3500),
+        () => _stopTyping(channelId: channel.id));
+  }
+
+  void _stopTyping({String? channelId}) {
+    _typingTimer?.cancel();
+    _typingTimer = null;
+    final activeChannelId = _typingActiveChannelId;
+    if (activeChannelId == null ||
+        (channelId != null && channelId != activeChannelId)) {
+      return;
+    }
+    _typingActiveChannelId = null;
+    unawaited(_publishTyping(activeChannelId, false));
+  }
+
+  Future<void> _publishTyping(String channelId, bool isTyping) async {
+    try {
+      await widget.repository.setTyping(widget.uid, channelId, isTyping);
+    } catch (error) {
+      if (mounted && _selectedChannel?.id == channelId) {
+        setState(() => _activityError = error.toString());
+      }
+    }
+  }
+
+  Future<void> _publishPresence(String channelId) async {
+    try {
+      await widget.repository.updatePresence(widget.uid, channelId);
+    } catch (error) {
+      if (mounted && _selectedChannel?.id == channelId) {
+        setState(() => _activityError = error.toString());
+      }
+    }
+  }
+
+  Widget _buildConversationActivity() => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_activityError != null)
+              Text(
+                'No se pudo actualizar la actividad: $_activityError',
+                key: const ValueKey('chat-activity-error'),
+                style: const TextStyle(color: Colors.orangeAccent, fontSize: 12),
+              ),
+            StreamBuilder<List<String>>(
+              stream: _typingUsers,
+              builder: (context, snapshot) {
+                final names = snapshot.data ?? const <String>[];
+                if (snapshot.hasError || names.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                return Text(
+                  '${names.join(', ')} está escribiendo…',
+                  key: const ValueKey('chat-typing-indicator'),
+                  style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 12),
+                );
+              },
+            ),
+            StreamBuilder<List<ChatPresence>>(
+              stream: _presenceUsers,
+              builder: (context, snapshot) {
+                final users = snapshot.data ?? const <ChatPresence>[];
+                if (snapshot.hasError || users.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+                return Text(
+                  'En línea: ${users.map((user) => user.name).join(', ')}',
+                  key: const ValueKey('chat-presence-indicator'),
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                );
+              },
+            ),
+          ],
+        ),
+      );
 
   Future<void> _selectAttachment() async {
     final mediaType = await showModalBottomSheet<String>(
@@ -201,6 +324,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final channel = _selectedChannel;
     final attachment = _pendingAttachment;
     if (channel == null || attachment == null || _sending) return;
+    _stopTyping(channelId: channel.id);
     setState(() {
       _sending = true;
       _sendError = null;
@@ -289,6 +413,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final channel = _selectedChannel;
     final text = _messageController.text.trim();
     if (channel == null || text.isEmpty) return;
+    _stopTyping(channelId: channel.id);
     setState(() {
       _sending = true;
       _sendError = null;
@@ -424,15 +549,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 IconButton(
                   key: const ValueKey('chat-back-to-channels'),
                   tooltip: 'Volver a conversaciones',
-                  onPressed: () => setState(() {
-                    _selectedChannel = null;
-                    _messages = null;
-                    _channels = widget.repository.loadChannels(widget.uid);
-                    _sendError = null;
-                    _lastRenderedMessageId = null;
-                    _hasRenderedInitialMessages = false;
-                    _showJumpToLatest = false;
-                  }),
+                  onPressed: _leaveChannel,
                   icon: const Icon(Icons.arrow_back),
                 ),
                 Expanded(
@@ -452,6 +569,7 @@ class _ChatScreenState extends State<ChatScreen> {
             text: 'Conversación directa o grupo · puedes enviar texto, fotos, videos, GIFs y notas de voz. '
                 'Las llamadas y la administración de grupos siguen pendientes.',
           ),
+          _buildConversationActivity(),
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
               key: ValueKey('chat-message-stream-${channel.id}'),
@@ -590,9 +708,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           minLines: 1,
                           maxLines: 5,
                           textInputAction: TextInputAction.newline,
-                          onChanged: (_) => setState(() {
-                            if (_sendError != null) _sendError = null;
-                          }),
+                          onChanged: _onMessageChanged,
                           decoration: const InputDecoration(
                             hintText: 'Escribe un mensaje o leyenda',
                             border: OutlineInputBorder(),
@@ -884,3 +1000,4 @@ class _EmptyState extends StatelessWidget {
         ),
       );
 }
+
