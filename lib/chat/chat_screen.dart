@@ -28,7 +28,7 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   late Future<List<ChatChannel>> _channels;
   ChatChannel? _selectedChannel;
   Stream<List<ChatMessage>>? _messages;
@@ -45,12 +45,14 @@ class _ChatScreenState extends State<ChatScreen> {
   Stream<List<String>>? _typingUsers;
   Stream<List<ChatPresence>>? _presenceUsers;
   Timer? _typingTimer;
+  Timer? _presenceTimer;
   String? _typingActiveChannelId;
   String? _activityError;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _attachmentPicker = widget.attachmentPicker ?? DeviceChatAttachmentPicker();
     _channels = widget.repository.loadChannels(widget.uid);
     _messageScrollController.addListener(_updateJumpButton);
@@ -58,8 +60,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stopTyping();
     _typingTimer?.cancel();
+    _presenceTimer?.cancel();
     final pending = _pendingAttachment;
     if (pending != null && !_sending) {
       unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
@@ -69,6 +73,34 @@ class _ChatScreenState extends State<ChatScreen> {
       ..removeListener(_updateJumpButton)
       ..dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      final channel = _selectedChannel;
+      if (channel != null) {
+        unawaited(_publishPresence(channel.id));
+        _startPresenceHeartbeat(channel.id);
+      }
+      return;
+    }
+
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+    _stopTyping();
+  }
+
+  void _startPresenceHeartbeat(String channelId) {
+    _presenceTimer?.cancel();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (!mounted ||
+          _selectedChannel?.id != channelId ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        return;
+      }
+      unawaited(_publishPresence(channelId));
+    });
   }
 
   bool get _isNearLatest {
@@ -156,9 +188,12 @@ class _ChatScreenState extends State<ChatScreen> {
       _showJumpToLatest = false;
     });
     unawaited(_publishPresence(channel.id));
+    _startPresenceHeartbeat(channel.id);
   }
 
   void _leaveChannel() {
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
     _stopTyping();
     setState(() {
       _selectedChannel = null;

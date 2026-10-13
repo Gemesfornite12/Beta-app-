@@ -15,7 +15,7 @@ El código Flutter de esta base ya integra autenticación, mensajes de texto y m
 ## Borrador de implementación iOS
 
 - Añadidos métodos al repositorio Flutter para leer/escribir typing y presencia con la identidad autenticada y los paths existentes.
-- Presencia se actualiza al abrir una conversación; typing se activa al escribir y se retira al enviar, salir del canal o cerrar la pantalla. Los indicadores excluyen al usuario actual y filtran presencia con más de 120 segundos.
+- Presencia se actualiza al abrir una conversación y cada 60 segundos mientras la conversación permanece en primer plano; al reanudar la app se refresca, y en segundo plano se detienen el heartbeat y typing para que la entrada caduque según el límite Android de 120 segundos. Typing se retira al dejar de escribir, enviar, salir del canal, pasar a segundo plano o cerrar la pantalla. Los indicadores excluyen al usuario actual y filtran presencia con más de 120 segundos.
 - Añadidos decodificadores testeables para claves de correo, usuarios escribiendo y presencia reciente; añadida una prueba unitaria para datos válidos, propios, repetidos, malformados y expirados.
 - Aún pendientes: estados entregado/visto y confirmaciones de lectura. Android actual marca vistos por Firestore; Flutter mantiene Firestore de solo lectura, así que falta acordar una única fuente de verdad antes de escribir recibos.
 
