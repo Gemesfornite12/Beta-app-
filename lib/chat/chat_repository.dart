@@ -221,6 +221,56 @@ class ChatMessage {
       );
 }
 
+class ChatPresence {
+  const ChatPresence({
+    required this.email,
+    required this.name,
+    required this.lastActive,
+  });
+
+  final String email;
+  final String name;
+  final int lastActive;
+}
+
+String betaSafeChatEmailKey(String email) => email.replaceAll('.', '_');
+
+List<String> decodeChatTypingNames(Object? value, {required String ownName}) {
+  if (value is! Map) return const [];
+  final own = ownName.trim().toLowerCase();
+  return value.values
+      .whereType<String>()
+      .map((name) => name.trim())
+      .where((name) => name.isNotEmpty && name.toLowerCase() != own)
+      .toSet()
+      .toList(growable: false);
+}
+
+List<ChatPresence> decodeChatPresence(
+  Object? value, {
+  required String ownEmail,
+  required int nowMs,
+  int freshnessMs = 120000,
+}) {
+  if (value is! Map) return const [];
+  final own = ownEmail.trim().toLowerCase();
+  final users = <ChatPresence>[];
+  for (final item in value.values) {
+    if (item is! Map) continue;
+    final entry = Map<Object?, Object?>.from(item);
+    final email = _string(entry['email']).trim();
+    final name = _string(entry['name']).trim();
+    final lastActive = _integer(entry['lastActive']);
+    final age = nowMs - lastActive;
+    if (email.isEmpty || name.isEmpty || lastActive <= 0 || age < 0 || age >= freshnessMs) {
+      continue;
+    }
+    if (own.isNotEmpty && email.toLowerCase() == own) continue;
+    users.add(ChatPresence(email: email, name: name, lastActive: lastActive));
+  }
+  return users;
+}
+
 const allowedChatReactionEmojis = <String>{'👍', '❤️', '😂', '😮', '😢', '🙏'};
 
 /// Matches Beta's comma-separated `reactions` RTDB field and toggle behavior.
@@ -241,6 +291,10 @@ abstract interface class ChatRepository {
   Future<List<ChatChannel>> loadChannels(String uid);
   Future<List<ChatMessage>> loadMessages(String uid, String channelId);
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId);
+  Stream<List<String>> watchTyping(String uid, String channelId);
+  Future<void> setTyping(String uid, String channelId, bool isTyping);
+  Stream<List<ChatPresence>> watchPresence(String uid, String channelId);
+  Future<void> updatePresence(String uid, String channelId);
   Future<void> sendText(String uid, String channelId, String text);
   Future<void> sendVoiceNote({
     required String uid,
@@ -461,6 +515,65 @@ class FirebaseChatRepository implements ChatRepository {
       _requireUserForUid(uid);
       yield await loadMessages(uid, channelId);
     }
+  }
+
+  @override
+  Stream<List<String>> watchTyping(String uid, String channelId) async* {
+    final user = _requireUserForUid(uid);
+    final ownName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : (user.email?.trim() ?? '');
+    await for (final event
+        in _realtimeDatabase.ref('typing/$channelId').onValue) {
+      _requireUserForUid(uid);
+      yield decodeChatTypingNames(event.snapshot.value, ownName: ownName);
+    }
+  }
+
+  @override
+  Future<void> setTyping(String uid, String channelId, bool isTyping) async {
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    final key = betaSafeChatEmailKey(email.isEmpty ? user.uid : email);
+    final ref = _realtimeDatabase.ref('typing/$channelId/$key');
+    if (!isTyping) {
+      await ref.remove();
+      return;
+    }
+    final name = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : (email.isEmpty ? user.uid : email);
+    await ref.set(name);
+  }
+
+  @override
+  Stream<List<ChatPresence>> watchPresence(String uid, String channelId) async* {
+    final user = _requireUserForUid(uid);
+    final ownEmail = user.email?.trim() ?? '';
+    await for (final event
+        in _realtimeDatabase.ref('presence/$channelId').onValue) {
+      _requireUserForUid(uid);
+      yield decodeChatPresence(
+        event.snapshot.value,
+        ownEmail: ownEmail,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
+      );
+    }
+  }
+
+  @override
+  Future<void> updatePresence(String uid, String channelId) async {
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    final key = betaSafeChatEmailKey(email.isEmpty ? user.uid : email);
+    final name = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : (email.isEmpty ? 'Usuario' : email);
+    await _realtimeDatabase.ref('presence/$channelId/$key').set({
+      'email': email,
+      'name': name,
+      'lastActive': DateTime.now().millisecondsSinceEpoch,
+    });
   }
 
   @override
@@ -688,3 +801,4 @@ Map<Object?, Object?>? _latestMessageMap(Object? value) {
   }
   return latest;
 }
+
