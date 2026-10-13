@@ -1,6 +1,6 @@
 # Fase 1 — borrador de estados y presencia en Chat
 
-**Estado:** especificación previa a implementación. Esta rama parte del build 100 (`d9baf380327e71cdd62e4c2a33320d43c5c83243`) y no modifica `main`, reglas de Firebase ni datos en vivo.
+**Estado:** borrador de código para escritura/presencia. Esta rama parte del build 100 (`d9baf380327e71cdd62e4c2a33320d43c5c83243`) y no modifica `main`, reglas de Firebase ni datos en vivo. No se ha compilado ni ejecutado en dispositivo.
 
 ## Corrección del inventario
 
@@ -12,13 +12,12 @@ El código Flutter de esta base ya integra autenticación, mensajes de texto y m
 - Presencia: `presence/{chatId}/{emailSeguro}` con `email`, `name` y `lastActive` en milisegundos. Android considera activa una presencia de menos de 120 segundos.
 - Mensajes: el modelo Kotlin reconoce `deliveryStatus`, `sentTimestamp`, `deliveredTimestamp`, `seenTimestamp` y `seenBy`. El envío Flutter ya guarda `deliveryStatus: enviado` y `sentTimestamp`.
 
-## Trabajo propuesto para iOS
+## Borrador de implementación iOS
 
-- Añadir streams y métodos al repositorio Flutter para presencia y escritura, usando solo la identidad autenticada y los paths existentes.
-- Actualizar presencia al abrir una conversación; activar escritura al introducir texto y retirarla al enviar, salir del canal o cerrar la pantalla. Evitar mostrar al usuario su propio indicador.
-- Añadir los campos de estado al modelo Flutter y mostrar el estado de los mensajes propios.
-- Marcar como vistos solo mensajes entrantes, con el UID/email autenticado y timestamps; no cambiar mensajes ajenos fuera del canal abierto.
-- Añadir pruebas con repositorios falsos para decodificación, filtros de presencia expirada, exclusión del propio usuario y transiciones de estado.
+- Añadidos métodos al repositorio Flutter para leer/escribir typing y presencia con la identidad autenticada y los paths existentes.
+- Presencia se actualiza al abrir una conversación; typing se activa al escribir y se retira al enviar, salir del canal o cerrar la pantalla. Los indicadores excluyen al usuario actual y filtran presencia con más de 120 segundos.
+- Añadidos decodificadores testeables para claves de correo, usuarios escribiendo y presencia reciente; añadida una prueba unitaria para datos válidos, propios, repetidos, malformados y expirados.
+- Aún pendientes: estados entregado/visto y confirmaciones de lectura. Android actual marca vistos por Firestore; Flutter mantiene Firestore de solo lectura, así que falta acordar una única fuente de verdad antes de escribir recibos.
 
 ## Bloqueos de seguridad y compatibilidad
 
