@@ -598,20 +598,15 @@ class FirebaseChatRepository implements ChatRepository {
     if (before.databaseSource == 'firestore') {
       return _loadLegacyOlderMessages(channelId, before);
     }
-    try {
-      final cursorKey = chatMessageCursorKey(before);
-      final snapshot = await _realtimeDatabase
-          .ref('chats/$channelId/messages')
-          .orderByChild('timestamp')
-          .endAt(before.timestamp, key: cursorKey)
-          .limitToLast(chatMessagePageSize + 2)
-          .get();
-      final messages = _messagesFromSnapshot(snapshot, channelId);
-      return _olderPage(messages, before);
-    } catch (_) {
-      // Do not mix RTDB and Firestore cursors; let the user retry this page.
-      rethrow;
-    }
+    final cursorKey = chatMessageCursorKey(before);
+    final snapshot = await _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .orderByChild('timestamp')
+        .endAt(before.timestamp, key: cursorKey)
+        .limitToLast(chatMessagePageSize + 2)
+        .get();
+    final messages = _messagesFromSnapshot(snapshot, channelId);
+    return _olderPage(messages, before);
   }
 
   @override
