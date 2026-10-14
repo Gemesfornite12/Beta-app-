@@ -46,6 +46,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   List<ChatMessage> _liveMessages = const [];
   bool _hasOlderMessages = true;
   bool _olderHistoryExhausted = false;
+  bool _olderAutoLoadArmed = true;
   bool _loadingOlderMessages = false;
   String? _olderMessagesError;
   Stream<List<String>>? _typingUsers;
@@ -61,7 +62,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _attachmentPicker = widget.attachmentPicker ?? DeviceChatAttachmentPicker();
     _channels = widget.repository.loadChannels(widget.uid);
-    _messageScrollController.addListener(_updateJumpButton);
+    _messageScrollController.addListener(_onMessageScroll);
   }
 
   @override
@@ -76,7 +77,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     _messageController.dispose();
     _messageScrollController
-      ..removeListener(_updateJumpButton)
+      ..removeListener(_onMessageScroll)
       ..dispose();
     super.dispose();
   }
@@ -123,6 +124,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _onMessageScroll() {
+    _updateJumpButton();
+    if (!_hasRenderedInitialMessages || !_messageScrollController.hasClients) return;
+    final position = _messageScrollController.position;
+    if (position.pixels > 160) {
+      _olderAutoLoadArmed = true;
+      return;
+    }
+    if (position.pixels <= 80 &&
+        _olderAutoLoadArmed &&
+        _hasOlderMessages &&
+        !_loadingOlderMessages) {
+      _olderAutoLoadArmed = false;
+      unawaited(_loadOlderMessages());
+    }
+  }
+
   void _handleMessageUpdate(List<ChatMessage> liveMessages) {
     final latestKeys = liveMessages
         .map((message) => message.databaseKey.isNotEmpty
@@ -143,7 +161,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _hasOlderMessages = liveMessages.length >= chatMessagePageSize;
     }
     final messages = _mergeMessagePages(liveMessages);
-    final latestId = messages.isEmpty ? null : messages.last.id;
+    final latest = messages.isEmpty ? null : messages.last;
+    final latestId = latest == null
+        ? null
+        : (latest.databaseKey.isNotEmpty ? latest.databaseKey : latest.id);
     if (latestId == _lastRenderedMessageId && _hasRenderedInitialMessages) return;
     final shouldScroll = !_hasRenderedInitialMessages || _autoScrollAfterSend || _isNearLatest;
     _lastRenderedMessageId = latestId;
@@ -257,6 +278,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _liveMessages = const [];
     _hasOlderMessages = true;
     _olderHistoryExhausted = false;
+    _olderAutoLoadArmed = true;
     _loadingOlderMessages = false;
     _olderMessagesError = null;
     setState(() {
@@ -290,6 +312,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _liveMessages = const [];
       _hasOlderMessages = true;
       _olderHistoryExhausted = false;
+      _olderAutoLoadArmed = true;
       _loadingOlderMessages = false;
       _olderMessagesError = null;
       _showJumpToLatest = false;
@@ -776,8 +799,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                                 }
                                 final messageIndex = index - (hasOlderHeader ? 1 : 0);
                                 final message = messages[messageIndex];
+                                final messageKey = message.databaseKey.isNotEmpty
+                                    ? message.databaseKey
+                                    : message.id;
                                 return _MessageTile(
-                                  key: ValueKey('chat-message-${message.id}'),
+                                  key: ValueKey('chat-message-$messageKey'),
                                   message: message,
                                   ownEmail: widget.email,
                                   repository: widget.repository,
