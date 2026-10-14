@@ -12,6 +12,7 @@ on:
         required: true
         type: choice
         options:
+          - tests
           - both
           - ios
           - testflight
@@ -29,6 +30,30 @@ env:
   FLUTTER_VERSION: 3.24.0
 
 jobs:
+  mock-tests:
+    if: github.event_name == 'workflow_dispatch' && inputs.target == 'tests'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out private prototype
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.41.2
+          channel: stable
+          cache: true
+
+      - name: Install packages
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Run mock-only tests
+        run: flutter test
+
   build-and-test:
     if: github.event_name != 'workflow_dispatch' || inputs.target == 'both'
     runs-on: ubuntu-latest
@@ -151,7 +176,7 @@ jobs:
           retention-days: 7
 
   ios-debug:
-    if: github.event_name != 'workflow_dispatch' || inputs.target != 'testflight'
+    if: github.event_name != 'workflow_dispatch' || inputs.target == 'both' || inputs.target == 'ios'
     runs-on: macos-14
     steps:
       - name: Check out private prototype
