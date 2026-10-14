@@ -4,7 +4,7 @@ import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
 void main() {
   group('Chat typing and presence decoding', () {
     test('uses the Beta email key convention', () {
-      expect(betaSafeChatEmailKey('cris.cook@example.com'), 'cris_cook@example.com');
+      expect(betaSafeChatEmailKey('cris.cook@example.com'), 'cris_cook@example_com');
     });
 
     test('typing names omit blanks, duplicates, and the current user', () {
