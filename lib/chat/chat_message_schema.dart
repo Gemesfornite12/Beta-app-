@@ -25,6 +25,9 @@ Map<String, Object?> betaChatTextMessage({
     'reactions': '',
     'deliveryStatus': 'enviado',
     'sentTimestamp': timestamp,
+    'deliveredTimestamp': 0,
+    'seenTimestamp': 0,
+    'seenBy': '',
   };
 }
 
@@ -70,6 +73,9 @@ Map<String, Object?> betaChatAttachmentMessage({
     'reactions': '',
     'deliveryStatus': 'enviado',
     'sentTimestamp': timestamp,
+    'deliveredTimestamp': 0,
+    'seenTimestamp': 0,
+    'seenBy': '',
   };
 }
 
@@ -114,5 +120,87 @@ Map<String, Object?> betaChatVoiceNoteMessage({
     'reactions': '',
     'deliveryStatus': 'enviado',
     'sentTimestamp': timestamp,
+    'deliveredTimestamp': 0,
+    'seenTimestamp': 0,
+    'seenBy': '',
   };
 }
+
+/// Adds a recipient to Beta's comma-separated `seenBy` field without duplicates.
+/// This only builds data; callers must still enforce authenticated membership.
+String betaMergeSeenBy(String existing, String recipientEmail) {
+  final recipient = recipientEmail.trim();
+  if (recipient.isEmpty) {
+    throw ArgumentError.value(recipientEmail, 'recipientEmail', 'Se requiere el correo del lector.');
+  }
+  final readers = <String>[];
+  for (final value in existing.split(',')) {
+    final email = value.trim();
+    if (email.isEmpty || readers.any((item) => item.toLowerCase() == email.toLowerCase())) {
+      continue;
+    }
+    readers.add(email);
+  }
+  if (!readers.any((email) => email.toLowerCase() == recipient.toLowerCase())) {
+    readers.add(recipient);
+  }
+  return readers.join(', ');
+}
+
+/// Builds an RTDB patch for delivery without downgrading a read message.
+/// It performs no network or Firebase operation.
+Map<String, Object?> betaChatDeliveredReceiptPatch({
+  required String currentStatus,
+  required int currentDeliveredTimestamp,
+  required int timestamp,
+}) {
+  if (timestamp <= 0) {
+    throw ArgumentError.value(timestamp, 'timestamp', 'La fecha debe ser positiva.');
+  }
+  final status = currentStatus.trim().toLowerCase();
+  if (status == 'visto' || status == 'enviando' || status == 'error') {
+    return const <String, Object?>{};
+  }
+  if (status == 'entregado' && currentDeliveredTimestamp > 0) {
+    return const <String, Object?>{};
+  }
+  return <String, Object?>{
+    'deliveryStatus': 'entregado',
+    'deliveredTimestamp': timestamp,
+  };
+}
+
+/// Builds an RTDB patch for a read receipt using the established Beta fields.
+/// This only builds data; it does not write to Firebase.
+Map<String, Object?> betaChatSeenReceiptPatch({
+  required String currentStatus,
+  required String currentSeenBy,
+  required int currentSeenTimestamp,
+  required String recipientEmail,
+  required int timestamp,
+}) {
+  if (timestamp <= 0) {
+    throw ArgumentError.value(timestamp, 'timestamp', 'La fecha debe ser positiva.');
+  }
+  final recipient = recipientEmail.trim();
+  if (recipient.isEmpty) {
+    throw ArgumentError.value(recipientEmail, 'recipientEmail', 'Se requiere el correo del lector.');
+  }
+  final hasRecipient = currentSeenBy
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .any((email) => email == recipient.toLowerCase());
+  final status = currentStatus.trim().toLowerCase();
+  if (status == 'enviando' || status == 'error') {
+    return const <String, Object?>{};
+  }
+  if (status == 'visto' && hasRecipient && currentSeenTimestamp > 0) {
+    return const <String, Object?>{};
+  }
+  return <String, Object?>{
+    'deliveryStatus': 'visto',
+    'seenTimestamp': timestamp,
+    'seenBy': betaMergeSeenBy(currentSeenBy, recipient),
+  };
+}
+
