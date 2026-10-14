@@ -45,6 +45,11 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Generate platform scaffold and Firebase options
+        run: |
+          flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          python3 tool/prepare_platforms.py
+
       - name: Install packages
         run: flutter pub get
 
