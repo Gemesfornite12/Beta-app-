@@ -23,10 +23,13 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   runApp(FirebaseBootstrapApp(
     initializeFirebase: () async {
-      // Use client options parsed from the registered Android Firebase config.
-      // iOS continues to load GoogleService-Info.plist through the native SDK.
+      // Initialize with the client options registered for each native platform.
       await Firebase.initializeApp(
-        options: Platform.isAndroid ? AndroidFirebaseOptions.current : null,
+        options: Platform.isAndroid
+            ? AndroidFirebaseOptions.current
+            : Platform.isIOS
+                ? IOSFirebaseOptions.current
+                : null,
       );
     },
     authGatewayFactory: () => FirebaseAuthGateway(),
