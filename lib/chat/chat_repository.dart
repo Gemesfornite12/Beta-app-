@@ -157,6 +157,8 @@ class ChatChannel {
   }
 }
 
+const int chatMessagePageSize = 50;
+
 class ChatMessage {
   const ChatMessage({
     required this.id,
@@ -164,6 +166,8 @@ class ChatMessage {
     required this.senderName,
     required this.senderEmail,
     this.senderId = '',
+    this.databaseKey = '',
+    this.databaseSource = 'rtdb',
     required this.text,
     required this.timestamp,
     this.mediaType = '',
@@ -185,6 +189,10 @@ class ChatMessage {
   final String senderEmail;
   /// Empty only for legacy records written before sender UID serialization.
   final String senderId;
+  /// Storage key used as the RTDB/Firestore pagination cursor.
+  final String databaseKey;
+  /// Internal read source; never serialized to either backend.
+  final String databaseSource;
   final String text;
   final int timestamp;
   final String mediaType;
@@ -202,11 +210,14 @@ class ChatMessage {
   factory ChatMessage.fromMap(
     String key,
     String channelId,
-    Map<Object?, Object?> map,
-  ) => ChatMessage(
+    Map<Object?, Object?> map, {
+    String databaseSource = 'rtdb',
+  }) => ChatMessage(
         id: _string(map['firestoreId']).isEmpty
             ? key
             : _string(map['firestoreId']),
+        databaseKey: key,
+        databaseSource: databaseSource,
         channelId: _string(map['channelId']).isEmpty
             ? channelId
             : _string(map['channelId']),
@@ -233,6 +244,24 @@ class ChatMessage {
         audioDurationMs: _integer(map['audioDurationMs']),
         audioWaveform: _asDoubleList(map['audioWaveform']),
       );
+}
+
+class ChatMessagePage {
+  const ChatMessagePage({required this.messages, required this.hasMore});
+
+  /// Messages in chronological order.
+  final List<ChatMessage> messages;
+  final bool hasMore;
+}
+
+String chatMessageCursorKey(ChatMessage message) =>
+    message.databaseKey.isNotEmpty ? message.databaseKey : message.id;
+
+int compareChatMessages(ChatMessage left, ChatMessage right) {
+  final byTimestamp = left.timestamp.compareTo(right.timestamp);
+  return byTimestamp != 0
+      ? byTimestamp
+      : chatMessageCursorKey(left).compareTo(chatMessageCursorKey(right));
 }
 
 class ChatPresence {
@@ -304,6 +333,11 @@ String toggleBetaReaction(String current, String emoji) {
 abstract interface class ChatRepository {
   Future<List<ChatChannel>> loadChannels(String uid);
   Future<List<ChatMessage>> loadMessages(String uid, String channelId);
+  Future<ChatMessagePage> loadOlderMessages({
+    required String uid,
+    required String channelId,
+    required ChatMessage before,
+  });
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId);
   Stream<List<String>> watchTyping(String uid, String channelId);
   Future<void> setTyping(String uid, String channelId, bool isTyping);
@@ -475,7 +509,20 @@ class FirebaseChatRepository implements ChatRepository {
                 Map<Object?, Object?>.from(child.value as Map),
               ))
           .toList()
-        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+        ..sort(compareChatMessages);
+
+  ChatMessagePage _olderPage(List<ChatMessage> candidates, ChatMessage before) {
+    final older = candidates
+        .where((message) => compareChatMessages(message, before) < 0)
+        .toList()
+      ..sort(compareChatMessages);
+    final hasMore = older.length > chatMessagePageSize;
+    final start = hasMore ? older.length - chatMessagePageSize : 0;
+    return ChatMessagePage(
+      messages: List<ChatMessage>.unmodifiable(older.sublist(start)),
+      hasMore: hasMore,
+    );
+  }
 
   Future<List<ChatMessage>> _loadLegacyMessages(String channelId) async {
     final snapshot = await _firestore
@@ -483,14 +530,45 @@ class FirebaseChatRepository implements ChatRepository {
         .doc(channelId)
         .collection('messages')
         .orderBy('timestamp')
+        .orderBy(FieldPath.documentId())
+        .limitToLast(chatMessagePageSize)
         .get();
-    return snapshot.docs
+    final messages = snapshot.docs
         .map((doc) => ChatMessage.fromMap(
               doc.id,
               channelId,
               Map<Object?, Object?>.from(doc.data()),
+              databaseSource: 'firestore',
             ))
-        .toList();
+        .toList()
+      ..sort(compareChatMessages);
+    return messages;
+  }
+
+  Future<ChatMessagePage> _loadLegacyOlderMessages(
+    String channelId,
+    ChatMessage before,
+  ) async {
+    final cursorKey = chatMessageCursorKey(before);
+    final snapshot = await _firestore
+        .collection('chat_channels')
+        .doc(channelId)
+        .collection('messages')
+        .orderBy('timestamp')
+        .orderBy(FieldPath.documentId())
+        .endBefore([before.timestamp, cursorKey])
+        .limitToLast(chatMessagePageSize + 1)
+        .get();
+    final messages = snapshot.docs
+        .map((doc) => ChatMessage.fromMap(
+              doc.id,
+              channelId,
+              Map<Object?, Object?>.from(doc.data()),
+              databaseSource: 'firestore',
+            ))
+        .toList()
+      ..sort(compareChatMessages);
+    return _olderPage(messages, before);
   }
 
   @override
@@ -499,6 +577,8 @@ class FirebaseChatRepository implements ChatRepository {
     try {
       final snapshot = await _realtimeDatabase
           .ref('chats/$channelId/messages')
+          .orderByChild('timestamp')
+          .limitToLast(chatMessagePageSize)
           .get();
       final messages = _messagesFromSnapshot(snapshot, channelId);
       if (messages.isNotEmpty) return messages;
@@ -509,19 +589,47 @@ class FirebaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<ChatMessagePage> loadOlderMessages({
+    required String uid,
+    required String channelId,
+    required ChatMessage before,
+  }) async {
+    _requireUserForUid(uid);
+    if (before.databaseSource == 'firestore') {
+      return _loadLegacyOlderMessages(channelId, before);
+    }
+    try {
+      final cursorKey = chatMessageCursorKey(before);
+      final snapshot = await _realtimeDatabase
+          .ref('chats/$channelId/messages')
+          .orderByChild('timestamp')
+          .endAt(before.timestamp, key: cursorKey)
+          .limitToLast(chatMessagePageSize + 2)
+          .get();
+      final messages = _messagesFromSnapshot(snapshot, channelId);
+      return _olderPage(messages, before);
+    } catch (_) {
+      // Do not mix RTDB and Firestore cursors; let the user retry this page.
+      rethrow;
+    }
+  }
+
+  @override
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId) async* {
     _requireUserForUid(uid);
     try {
-      await for (final event
-          in _realtimeDatabase.ref('chats/$channelId/messages').onValue) {
+      final query = _realtimeDatabase
+          .ref('chats/$channelId/messages')
+          .orderByChild('timestamp')
+          .limitToLast(chatMessagePageSize);
+      await for (final event in query.onValue) {
         _requireUserForUid(uid);
         final messages = _messagesFromSnapshot(event.snapshot, channelId);
         if (messages.isNotEmpty) {
           yield messages;
         } else {
           // Keep legacy Firestore data readable, without listening/writing there.
-          final legacy = await _loadLegacyMessages(channelId);
-          yield legacy;
+          yield await _loadLegacyMessages(channelId);
         }
       }
     } catch (_) {
