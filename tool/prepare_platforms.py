@@ -35,7 +35,7 @@ def validate_android_config() -> None:
 
 
 def write_android_firebase_options() -> None:
-    """Generate explicit Android FirebaseOptions from the registered client config."""
+    """Generate explicit FirebaseOptions for the registered Android and iOS clients."""
     config = json.loads(ANDROID_CONFIG.read_text(encoding="utf-8"))
     if config.get("project_info", {}).get("project_id") != "omnistudio-caaf5":
         raise RuntimeError("The provided Android Firebase config does not match the registered project")
@@ -68,12 +68,42 @@ def write_android_firebase_options() -> None:
     if storage_bucket:
         options += f",\n      storageBucket: {json.dumps(storage_bucket, ensure_ascii=False)}"
     output = (
-        "// Generated from config/firebase/google-services.json by tool/prepare_platforms.py.\n"
+        "// Generated from registered Firebase client configs by tool/prepare_platforms.py.\n"
         "// Contains public client configuration only; never place server credentials here.\n"
         "import 'package:firebase_core/firebase_core.dart';\n\n"
         "class AndroidFirebaseOptions {\n"
         "  static const current = FirebaseOptions(\n"
         f"{options},\n"
+        "  );\n"
+        "}\n"
+    )
+
+    if not IOS_CONFIG.exists():
+        raise RuntimeError("The registered iOS Firebase client config is missing")
+    ios_config = plistlib.loads(IOS_CONFIG.read_bytes())
+    if ios_config.get("PROJECT_ID") != "omnistudio-caaf5":
+        raise RuntimeError("The provided iOS Firebase config does not match the registered project")
+    if ios_config.get("BUNDLE_ID") != IOS_BUNDLE_ID:
+        raise RuntimeError("The provided iOS Firebase config does not match the registered bundle ID")
+    ios_required = {
+        "apiKey": ios_config.get("API_KEY"),
+        "appId": ios_config.get("GOOGLE_APP_ID"),
+        "messagingSenderId": ios_config.get("GCM_SENDER_ID"),
+        "projectId": ios_config.get("PROJECT_ID"),
+    }
+    if not all(ios_required.values()):
+        raise RuntimeError("The iOS Firebase client config is missing required FirebaseOptions")
+    ios_options = ",\n".join(
+        f"      {key}: {json.dumps(value, ensure_ascii=False)}"
+        for key, value in ios_required.items()
+    )
+    ios_storage_bucket = ios_config.get("STORAGE_BUCKET")
+    if ios_storage_bucket:
+        ios_options += f",\n      storageBucket: {json.dumps(ios_storage_bucket, ensure_ascii=False)}"
+    output += (
+        "\nclass IOSFirebaseOptions {\n"
+        "  static const current = FirebaseOptions(\n"
+        f"{ios_options},\n"
         "  );\n"
         "}\n"
     )
