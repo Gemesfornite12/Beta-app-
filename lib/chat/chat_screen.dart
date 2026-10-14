@@ -48,6 +48,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _olderHistoryExhausted = false;
   bool _olderAutoLoadArmed = true;
   bool _loadingOlderMessages = false;
+  int _channelGeneration = 0;
   String? _olderMessagesError;
   Stream<List<String>>? _typingUsers;
   Stream<List<ChatPresence>>? _presenceUsers;
@@ -190,6 +191,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _loadOlderMessages() async {
     final channel = _selectedChannel;
+    final generation = _channelGeneration;
     final messages = _mergeMessagePages(_liveMessages);
     if (channel == null || messages.isEmpty || !_hasOlderMessages || _loadingOlderMessages) {
       return;
@@ -204,6 +206,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         channelId: channel.id,
         before: messages.first,
       );
+      if (!mounted ||
+          _channelGeneration != generation ||
+          _selectedChannel?.id != channel.id) return;
       final existingKeys = messages
           .map((message) => message.databaseKey.isNotEmpty
               ? message.databaseKey
@@ -223,9 +228,17 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _olderHistoryExhausted = !page.hasMore;
       });
     } catch (error) {
-      if (mounted) setState(() => _olderMessagesError = error.toString());
+      if (mounted &&
+          _channelGeneration == generation &&
+          _selectedChannel?.id == channel.id) {
+        setState(() => _olderMessagesError = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _loadingOlderMessages = false);
+      if (mounted &&
+          _channelGeneration == generation &&
+          _selectedChannel?.id == channel.id) {
+        setState(() => _loadingOlderMessages = false);
+      }
     }
   }
 
@@ -270,6 +283,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   void _openChannel(ChatChannel channel) {
+    _channelGeneration++;
     _stopTyping();
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
@@ -295,6 +309,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   void _leaveChannel() {
+    _channelGeneration++;
     _presenceTimer?.cancel();
     _presenceTimer = null;
     _stopTyping();
