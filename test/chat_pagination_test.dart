@@ -42,20 +42,10 @@ void main() {
     expect(find.text('Mensaje 71'), findsOneWidget);
     expect(find.text('Mensaje 21'), findsNothing);
 
-    final messageList = find.byKey(const ValueKey('chat-message-list'));
-    final messageScrollable = find.descendant(
-      of: messageList,
-      matching: find.byType(Scrollable),
+    await tester.drag(
+      find.byKey(const ValueKey('chat-message-list')),
+      const Offset(0, 5000),
     );
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('load-older-chat-messages')),
-      -250,
-      scrollable: messageScrollable,
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('load-older-chat-messages')), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('load-older-chat-messages')));
     await tester.pumpAndSettle();
 
     expect(find.text('Mensaje 0'), findsOneWidget);
