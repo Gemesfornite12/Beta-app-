@@ -42,6 +42,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _hasRenderedInitialMessages = false;
   bool _autoScrollAfterSend = false;
   bool _showJumpToLatest = false;
+  List<ChatMessage> _olderMessages = const [];
+  List<ChatMessage> _liveMessages = const [];
+  bool _hasOlderMessages = true;
+  bool _olderHistoryExhausted = false;
+  bool _loadingOlderMessages = false;
+  String? _olderMessagesError;
   Stream<List<String>>? _typingUsers;
   Stream<List<ChatPresence>>? _presenceUsers;
   Timer? _typingTimer;
@@ -117,7 +123,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _handleMessageUpdate(List<ChatMessage> messages) {
+  void _handleMessageUpdate(List<ChatMessage> liveMessages) {
+    final latestKeys = liveMessages
+        .map((message) => message.databaseKey.isNotEmpty
+            ? message.databaseKey
+            : message.id)
+        .toSet();
+    final rolledOff = _liveMessages
+        .where((message) => !latestKeys.contains(
+              message.databaseKey.isNotEmpty ? message.databaseKey : message.id,
+            ))
+        .toList();
+    if (rolledOff.isNotEmpty) {
+      _olderMessages = [..._olderMessages, ...rolledOff]
+        ..sort(compareChatMessages);
+    }
+    _liveMessages = List<ChatMessage>.unmodifiable(liveMessages);
+    if (_olderMessages.isEmpty && !_olderHistoryExhausted) {
+      _hasOlderMessages = liveMessages.length >= chatMessagePageSize;
+    }
+    final messages = _mergeMessagePages(liveMessages);
     final latestId = messages.isEmpty ? null : messages.last.id;
     if (latestId == _lastRenderedMessageId && _hasRenderedInitialMessages) return;
     final shouldScroll = !_hasRenderedInitialMessages || _autoScrollAfterSend || _isNearLatest;
@@ -130,6 +155,56 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // Re-evaluate after the updated list has laid out; mutating this flag during
       // StreamBuilder.build can expose the jump control while still at the latest item.
       WidgetsBinding.instance.addPostFrameCallback((_) => _updateJumpButton());
+    }
+  }
+
+  List<ChatMessage> _mergeMessagePages(List<ChatMessage> liveMessages) {
+    final byKey = <String, ChatMessage>{};
+    for (final message in [..._olderMessages, ...liveMessages]) {
+      final key = message.databaseKey.isNotEmpty ? message.databaseKey : message.id;
+      byKey[key] = message;
+    }
+    return byKey.values.toList()..sort(compareChatMessages);
+  }
+
+  Future<void> _loadOlderMessages() async {
+    final channel = _selectedChannel;
+    final messages = _mergeMessagePages(_liveMessages);
+    if (channel == null || messages.isEmpty || !_hasOlderMessages || _loadingOlderMessages) {
+      return;
+    }
+    setState(() {
+      _loadingOlderMessages = true;
+      _olderMessagesError = null;
+    });
+    try {
+      final page = await widget.repository.loadOlderMessages(
+        uid: widget.uid,
+        channelId: channel.id,
+        before: messages.first,
+      );
+      final existingKeys = messages
+          .map((message) => message.databaseKey.isNotEmpty
+              ? message.databaseKey
+              : message.id)
+          .toSet();
+      final additions = page.messages
+          .where((message) => !existingKeys.contains(
+                message.databaseKey.isNotEmpty ? message.databaseKey : message.id,
+              ))
+          .toList()
+        ..sort(compareChatMessages);
+      if (!mounted) return;
+      setState(() {
+        _olderMessages = [...additions, ..._olderMessages]
+          ..sort(compareChatMessages);
+        _hasOlderMessages = page.hasMore;
+        _olderHistoryExhausted = !page.hasMore;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _olderMessagesError = error.toString());
+    } finally {
+      if (mounted) setState(() => _loadingOlderMessages = false);
     }
   }
 
@@ -178,6 +253,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
     _autoScrollAfterSend = false;
+    _olderMessages = const [];
+    _liveMessages = const [];
+    _hasOlderMessages = true;
+    _olderHistoryExhausted = false;
+    _loadingOlderMessages = false;
+    _olderMessagesError = null;
     setState(() {
       _selectedChannel = channel;
       _messages = widget.repository.watchMessages(widget.uid, channel.id);
@@ -205,6 +286,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _activityError = null;
       _lastRenderedMessageId = null;
       _hasRenderedInitialMessages = false;
+      _olderMessages = const [];
+      _liveMessages = const [];
+      _hasOlderMessages = true;
+      _olderHistoryExhausted = false;
+      _loadingOlderMessages = false;
+      _olderMessagesError = null;
       _showJumpToLatest = false;
     });
   }
@@ -259,6 +346,39 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         setState(() => _activityError = error.toString());
       }
     }
+  }
+
+  Widget _buildOlderMessagesHeader() {
+    if (_loadingOlderMessages) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 12),
+        child: Center(
+          child: SizedBox(
+            width: 20,
+            height: 20,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      );
+    }
+    if (_olderMessagesError != null) {
+      return Center(
+        child: TextButton(
+          key: const ValueKey('retry-older-chat-messages'),
+          onPressed: _loadOlderMessages,
+          child: const Text('No se pudieron cargar; volver a intentar'),
+        ),
+      );
+    }
+    if (!_hasOlderMessages) return const SizedBox.shrink();
+    return Center(
+      child: TextButton.icon(
+        key: const ValueKey('load-older-chat-messages'),
+        onPressed: _loadOlderMessages,
+        icon: const Icon(Icons.history),
+        label: const Text('Cargar mensajes anteriores'),
+      ),
+    );
   }
 
   Widget _buildConversationActivity() => Padding(
@@ -615,8 +735,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   return const Center(child: CircularProgressIndicator());
                 }
                 if (snapshot.hasError) return _LoadError(onRetry: _reload);
-                final messages = snapshot.data ?? const <ChatMessage>[];
-                _handleMessageUpdate(messages);
+                final liveMessages = snapshot.data ?? const <ChatMessage>[];
+                _handleMessageUpdate(liveMessages);
+                final messages = _mergeMessagePages(liveMessages);
                 return RefreshIndicator(
                   onRefresh: _refreshMessages,
                   child: Stack(
@@ -640,14 +761,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                               controller: _messageScrollController,
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.all(16),
-                              itemCount: messages.length,
-                              itemBuilder: (context, index) => _MessageTile(
-                                message: messages[index],
-                                ownEmail: widget.email,
-                                repository: widget.repository,
-                                uid: widget.uid,
-                                videoControllerFactory: widget.videoControllerFactory,
-                              ),
+                              itemCount: messages.length +
+                                  (_hasOlderMessages ||
+                                          _loadingOlderMessages ||
+                                          _olderMessagesError != null
+                                      ? 1
+                                      : 0),
+                              itemBuilder: (context, index) {
+                                final hasOlderHeader = _hasOlderMessages ||
+                                    _loadingOlderMessages ||
+                                    _olderMessagesError != null;
+                                if (hasOlderHeader && index == 0) {
+                                  return _buildOlderMessagesHeader();
+                                }
+                                final messageIndex = index - (hasOlderHeader ? 1 : 0);
+                                final message = messages[messageIndex];
+                                return _MessageTile(
+                                  key: ValueKey('chat-message-${message.id}'),
+                                  message: message,
+                                  ownEmail: widget.email,
+                                  repository: widget.repository,
+                                  uid: widget.uid,
+                                  videoControllerFactory: widget.videoControllerFactory,
+                                );
+                              },
                             ),
                       if (_showJumpToLatest && messages.isNotEmpty)
                         Positioned(
