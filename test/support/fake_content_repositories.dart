@@ -44,7 +44,16 @@ class FakeChatRepository implements ChatRepository {
 
   List<ChatMessage> _forChannel(String channelId) => messages
       .where((message) => message.channelId == channelId)
-      .toList(growable: false);
+      .toList()
+    ..sort(compareChatMessages);
+
+  List<ChatMessage> _latestForChannel(String channelId) {
+    final all = _forChannel(channelId);
+    final start = all.length > chatMessagePageSize
+        ? all.length - chatMessagePageSize
+        : 0;
+    return all.sublist(start);
+  }
 
   void publishMessage(ChatMessage message) {
     messages.add(message);
@@ -63,15 +72,34 @@ class FakeChatRepository implements ChatRepository {
   Future<List<ChatMessage>> loadMessages(String uid, String channelId) async {
     loadedUids.add(uid);
     loadedChannels.add(channelId);
-    return _forChannel(channelId);
+    return _latestForChannel(channelId);
+  }
+
+  @override
+  Future<ChatMessagePage> loadOlderMessages({
+    required String uid,
+    required String channelId,
+    required ChatMessage before,
+  }) async {
+    loadedUids.add(uid);
+    loadedChannels.add(channelId);
+    final older = _forChannel(channelId)
+        .where((message) => compareChatMessages(message, before) < 0)
+        .toList();
+    final hasMore = older.length > chatMessagePageSize;
+    final start = hasMore ? older.length - chatMessagePageSize : 0;
+    return ChatMessagePage(
+      messages: older.sublist(start),
+      hasMore: hasMore,
+    );
   }
 
   @override
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId) async* {
     loadedUids.add(uid);
     watchedChannels.add(channelId);
-    yield _forChannel(channelId);
-    yield* _updates.stream.map((_) => _forChannel(channelId));
+    yield _latestForChannel(channelId);
+    yield* _updates.stream.map((_) => _latestForChannel(channelId));
   }
 
   @override
@@ -137,6 +165,9 @@ class FakeChatRepository implements ChatRepository {
       channelId: message.channelId,
       senderName: message.senderName,
       senderEmail: message.senderEmail,
+      senderId: message.senderId,
+      databaseKey: message.databaseKey,
+      databaseSource: message.databaseSource,
       text: message.text,
       timestamp: message.timestamp,
       mediaType: message.mediaType,
