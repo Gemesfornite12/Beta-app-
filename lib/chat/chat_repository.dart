@@ -170,6 +170,10 @@ class ChatMessage {
     this.mediaUrl,
     this.mediaThumbnail,
     this.deliveryStatus = 'enviado',
+    this.sentTimestamp = 0,
+    this.deliveredTimestamp = 0,
+    this.seenTimestamp = 0,
+    this.seenBy = '',
     this.reactions = '',
     this.audioDurationMs = 0,
     this.audioWaveform = const [],
@@ -187,6 +191,10 @@ class ChatMessage {
   final String? mediaUrl;
   final String? mediaThumbnail;
   final String deliveryStatus;
+  final int sentTimestamp;
+  final int deliveredTimestamp;
+  final int seenTimestamp;
+  final String seenBy;
   final String reactions;
   final int audioDurationMs;
   final List<double> audioWaveform;
@@ -215,6 +223,12 @@ class ChatMessage {
         deliveryStatus: _string(map['deliveryStatus']).isEmpty
             ? 'enviado'
             : _string(map['deliveryStatus']),
+        sentTimestamp: _integer(map['sentTimestamp']) > 0
+            ? _integer(map['sentTimestamp'])
+            : _integer(map['timestamp']),
+        deliveredTimestamp: _integer(map['deliveredTimestamp']),
+        seenTimestamp: _integer(map['seenTimestamp']),
+        seenBy: _string(map['seenBy']),
         reactions: _string(map['reactions']),
         audioDurationMs: _integer(map['audioDurationMs']),
         audioWaveform: _asDoubleList(map['audioWaveform']),
