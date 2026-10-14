@@ -12,10 +12,12 @@ void main() {
     );
 
     await tester.pumpWidget(MaterialApp(
-      home: ChatScreen(
-        uid: 'test-user',
-        email: 'test@example.test',
-        repository: repository,
+      home: Scaffold(
+        body: ChatScreen(
+          uid: 'test-user',
+          email: 'test@example.test',
+          repository: repository,
+        ),
       ),
     ));
     await tester.pumpAndSettle();
