@@ -196,6 +196,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (channel == null || messages.isEmpty || !_hasOlderMessages || _loadingOlderMessages) {
       return;
     }
+    final wasNearOldestEdge = _messageScrollController.hasClients &&
+        _messageScrollController.position.pixels <= 160;
     setState(() {
       _loadingOlderMessages = true;
       _olderMessagesError = null;
@@ -229,6 +231,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _hasOlderMessages = page.hasMore;
         _olderHistoryExhausted = !page.hasMore;
       });
+      if (wasNearOldestEdge) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted ||
+              _channelGeneration != generation ||
+              _selectedChannel?.id != channel.id ||
+              !_messageScrollController.hasClients) {
+            return;
+          }
+          // Keep the newly prepended page in view after the list rebuilds.
+          _messageScrollController.jumpTo(0);
+        });
+      }
     } catch (error) {
       if (mounted &&
           _channelGeneration == generation &&
