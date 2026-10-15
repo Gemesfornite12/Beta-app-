@@ -208,7 +208,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       );
       if (!mounted ||
           _channelGeneration != generation ||
-          _selectedChannel?.id != channel.id) return;
+          _selectedChannel?.id != channel.id) {
+        return;
+      }
       final existingKeys = messages
           .map((message) => message.databaseKey.isNotEmpty
               ? message.databaseKey
@@ -964,6 +966,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
 class _MessageTile extends StatefulWidget {
   const _MessageTile({
+    super.key,
     required this.message,
     required this.ownEmail,
     required this.repository,
