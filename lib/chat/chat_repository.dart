@@ -530,7 +530,7 @@ class FirebaseChatRepository implements ChatRepository {
         .doc(channelId)
         .collection('messages')
         .orderBy('timestamp')
-        .orderBy(FieldPath.documentId())
+        .orderBy(FieldPath.documentId)
         .limitToLast(chatMessagePageSize)
         .get();
     final messages = snapshot.docs
@@ -555,7 +555,7 @@ class FirebaseChatRepository implements ChatRepository {
         .doc(channelId)
         .collection('messages')
         .orderBy('timestamp')
-        .orderBy(FieldPath.documentId())
+        .orderBy(FieldPath.documentId)
         .endBefore([before.timestamp, cursorKey])
         .limitToLast(chatMessagePageSize + 1)
         .get();
