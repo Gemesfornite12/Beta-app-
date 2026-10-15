@@ -42,9 +42,24 @@ void main() {
     expect(find.text('Mensaje 71'), findsOneWidget);
     expect(find.text('Mensaje 21'), findsNothing);
 
-    await tester.drag(
-      find.byKey(const ValueKey('chat-message-list')),
-      const Offset(0, 5000),
+    final messageList = find.byKey(const ValueKey('chat-message-list'));
+    for (var attempt = 0;
+        attempt < 40 && repository.olderPageRequests.isEmpty;
+        attempt += 1) {
+      await tester.drag(messageList, const Offset(0, 200));
+      await tester.pumpAndSettle();
+    }
+
+    expect(repository.olderPageRequests, hasLength(1));
+    expect(repository.olderPageRequests.single.beforeMessageId, 'message-22');
+    final messageScrollable = find.descendant(
+      of: messageList,
+      matching: find.byType(Scrollable),
+    );
+    await tester.scrollUntilVisible(
+      find.text('Mensaje 0'),
+      -200,
+      scrollable: messageScrollable,
     );
     await tester.pumpAndSettle();
 
