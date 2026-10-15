@@ -58,7 +58,7 @@ void main() {
     );
     await tester.scrollUntilVisible(
       find.text('Mensaje 0'),
-      -200,
+      200,
       scrollable: messageScrollable,
     );
     await tester.pumpAndSettle();
