@@ -133,6 +133,40 @@ jobs:
       - name: Install packages
         run: flutter pub get
 
+      - name: Patch legacy video_thumbnail Android namespace
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          pub_cache = Path(os.environ.get('PUB_CACHE', str(Path.home() / '.pub-cache')))
+          plugin = pub_cache / 'hosted' / 'pub.dev' / 'video_thumbnail-0.5.3' / 'android'
+          manifest = plugin / 'src' / 'main' / 'AndroidManifest.xml'
+          gradle_file = plugin / 'build.gradle'
+          if not manifest.is_file() or not gradle_file.is_file():
+              raise SystemExit('Expected video_thumbnail 0.5.3 Android files were not found in the pub cache.')
+
+          package = ET.parse(manifest).getroot().attrib.get('package')
+          if not package:
+              raise SystemExit('video_thumbnail Android manifest has no package to use as its namespace.')
+
+          contents = gradle_file.read_text()
+          if re.search(r'(?m)^\s*namespace\s+', contents):
+              print(f'video_thumbnail already declares namespace {package}.')
+          else:
+              block = re.search(r'(?m)^(?P<indent>[ \t]*)android\s*\{\s*$', contents)
+              if not block:
+                  raise SystemExit('Could not find the Android Gradle configuration block in video_thumbnail.')
+              newline = contents.find('\n', block.end())
+              insertion = len(contents) if newline < 0 else newline + 1
+              indent = block.group('indent') + '    '
+              contents = contents[:insertion] + f"{indent}namespace '{package}'\n" + contents[insertion:]
+              gradle_file.write_text(contents)
+              print(f'Added Android namespace {package} to video_thumbnail 0.5.3 in the CI cache.')
+          PY
+
       - name: Analyze
         run: flutter analyze
 
