@@ -265,7 +265,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }));
     } else {
       _messageScrollController.jumpTo(position.maxScrollExtent);
-      _updateJumpButton();
+      // A lazy list may refine its extent after the first jump. Reconcile on
+      // the next frame so the latest message is actually visible on open.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_messageScrollController.hasClients) {
+          return;
+        }
+        final latestPosition = _messageScrollController.position;
+        if (latestPosition.pixels != latestPosition.maxScrollExtent) {
+          _messageScrollController.jumpTo(latestPosition.maxScrollExtent);
+        }
+        _updateJumpButton();
+      });
     }
   }
 
