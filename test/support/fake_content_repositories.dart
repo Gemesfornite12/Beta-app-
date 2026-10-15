@@ -25,6 +25,7 @@ class FakeChatRepository implements ChatRepository {
   final _updates = StreamController<void>.broadcast(sync: true);
   final List<String> loadedUids = [];
   final List<String> loadedChannels = [];
+  final List<({String uid, String channelId, String beforeMessageId})> olderPageRequests = [];
   final List<String> watchedChannels = [];
   final List<({String uid, String channelId, bool isTyping})> typingWrites = [];
   final List<({String uid, String channelId})> presenceUpdates = [];
@@ -83,6 +84,11 @@ class FakeChatRepository implements ChatRepository {
   }) async {
     loadedUids.add(uid);
     loadedChannels.add(channelId);
+    olderPageRequests.add((
+      uid: uid,
+      channelId: channelId,
+      beforeMessageId: before.databaseKey.isNotEmpty ? before.databaseKey : before.id,
+    ));
     final older = _forChannel(channelId)
         .where((message) => compareChatMessages(message, before) < 0)
         .toList();
