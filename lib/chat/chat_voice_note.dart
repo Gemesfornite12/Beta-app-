@@ -470,7 +470,12 @@ class _ChatVoiceNoteComposerState extends State<ChatVoiceNoteComposer> {
         if (_paused)
           IconButton(onPressed: _togglePause, icon: const Icon(Icons.mic), tooltip: 'Continuar')
         else
-          const Icon(Icons.swipe_left, size: 20),
+          IconButton(
+            key: const ValueKey('chat-voice-finish'),
+            tooltip: 'Terminar y escuchar',
+            onPressed: _starting ? null : _finishRecording,
+            icon: const Icon(Icons.stop_circle_outlined),
+          ),
       ],
     ]),
     if (_error != null) _errorText,
@@ -499,13 +504,13 @@ class _ChatVoiceNoteComposerState extends State<ChatVoiceNoteComposer> {
         onPressed: _sending || widget.busy ? null : _discardPreview,
         icon: const Icon(Icons.delete_outline),
       ),
-      IconButton.filled(
+      FilledButton.icon(
         key: const ValueKey('chat-voice-send'),
-        tooltip: _sending || widget.busy ? 'Subiendo nota de voz' : 'Enviar nota de voz',
         onPressed: _sending || widget.busy ? null : _sendPreview,
         icon: _sending || widget.busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.send),
+        label: Text(_sending || widget.busy ? 'Enviando…' : 'Enviar'),
       ),
     ]),
     if (_error != null) _errorText,
