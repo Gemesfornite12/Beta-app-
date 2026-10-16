@@ -176,13 +176,23 @@ jobs:
       - name: Build and verify ARM64-only signed debug APK
         if: steps.android-config.outputs.available == 'true'
         run: |
-          flutter build apk --debug --target-platform android-arm64
+          flutter build apk --debug --split-per-abi --target-platform android-arm64
+          arm64_source=build/app/outputs/flutter-apk/app-arm64-v8a-debug.apk
           arm64_apk=build/app/outputs/flutter-apk/omnistudio-flutter-prototype-android-arm64-debug.apk
-          cp build/app/outputs/flutter-apk/app-debug.apk "$arm64_apk"
+          test -f "$arm64_source"
+          cp "$arm64_source" "$arm64_apk"
           sdk_root="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           aapt="$(find "$sdk_root/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
           test -n "$aapt"
           "$aapt" dump badging "$arm64_apk" | grep -F "package: name='com.omnistudio.omnistudioFlutterPrototype'"
+          python3 - "$arm64_apk" <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1]) as apk:
+              abis = {name.split('/')[1] for name in apk.namelist() if name.startswith('lib/') and name.endswith('.so') and len(name.split('/')) > 2}
+          if abis != {'arm64-v8a'}:
+              raise SystemExit(f'Expected only arm64-v8a native libraries, found: {sorted(abis)}')
+          print('Verified native ABI: arm64-v8a')
+          PY
 
       - name: Upload private Android ARM64-only debug APK
         if: steps.android-config.outputs.available == 'true'
