@@ -4,6 +4,10 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>La cámara se usa localmente para la vista previa, captura de fotos y seguimiento facial de los filtros de OmniStudio.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>El micrófono se usa únicamente para grabar las notas de voz que decides enviar en Chat.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>La galería se usa cuando eliges una imagen o video para adjuntarlo manualmente a un chat.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 </dict>
