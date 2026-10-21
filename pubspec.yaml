@@ -20,7 +20,7 @@ dependencies:
   mime: 1.0.6
   video_thumbnail: 0.5.3
   path_provider: 2.1.4
-  share_plus: 9.0.0
+  share_plus: 10.1.4
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
 
