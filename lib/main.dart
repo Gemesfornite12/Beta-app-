@@ -12,6 +12,7 @@ import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 import 'auth/auth_gateway.dart';
 import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
+import 'documents/documents_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 
@@ -460,17 +461,14 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             section: BetaSection.sara,
             description: 'El asistente de OmniStudio todavía no está conectado en este prototipo.',
           ),
-        BetaSection.documentos => const _PendingPage(
-            section: BetaSection.documentos,
-            description: 'La creación y sincronización de documentos están pendientes.',
-          ),
+        BetaSection.documentos => DocumentsScreen(),
         BetaSection.musica => const _PendingPage(
             section: BetaSection.musica,
             description: 'El estudio y los proyectos musicales todavía no están disponibles.',
           ),
         BetaSection.descargasAjustes => const _PendingPage(
             section: BetaSection.descargasAjustes,
-            description: 'Las descargas y los ajustes de la app se añadirán en próximas fases.',
+            description: 'La exportación de TXT se inicia desde Documentos y usa el menú nativo para elegir destino. No hay una carpeta de Descargas interna ni sincronización en esta fase.',
           ),
       };
 
@@ -573,6 +571,7 @@ class _HomePage extends StatelessWidget {
                 subtitle: Text(switch (section) {
                   BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
                   BetaSection.chat => 'Chat · texto, fotos, videos y GIFs en tiempo real',
+                  BetaSection.documentos => 'Crear, editar y guardar TXT localmente · exportar o compartir',
                   _ => 'Siguiente fase · aún no conectado',
                 }),
                 trailing: const Icon(Icons.chevron_right),

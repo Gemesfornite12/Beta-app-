@@ -93,7 +93,8 @@ void main() {
     for (final section in BetaSection.values.where((item) =>
         item != BetaSection.inicio &&
         item != BetaSection.socialCamera &&
-        item != BetaSection.chat)) {
+        item != BetaSection.chat &&
+        item != BetaSection.documentos)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(ValueKey('drawer-item-${section.id}')));
@@ -103,6 +104,17 @@ void main() {
       expect(find.byKey(ValueKey('section-title-${section.id}')), findsOneWidget);
       expect(find.text('Siguiente fase · aún no conectado'), findsOneWidget);
     }
+  });
+
+  testWidgets('Documents section opens the local TXT document list', (tester) async {
+    await tester.pumpWidget(authenticatedWidgetApp());
+    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('section-title-documentos')), findsOneWidget);
+    expect(find.byKey(const ValueKey('new-text-document')), findsOneWidget);
   });
 
   testWidgets('Chat watches messages and sends text only after explicit tap',
