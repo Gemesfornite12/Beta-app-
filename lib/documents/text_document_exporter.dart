@@ -57,7 +57,7 @@ class PlatformTextDocumentExporter implements TextDocumentExporter {
       '${exportDirectory.path}${Platform.pathSeparator}'
       '${_safeFilenameStem(normalizedTitle)}_$timestamp.txt',
     );
-    await file.writeAsString(content, encoding: const Utf8Encoder(), flush: true);
+    await file.writeAsString(content, encoding: utf8, flush: true);
     await _shareAction(
       file: file,
       title: normalizedTitle,
@@ -92,3 +92,4 @@ class PlatformTextDocumentExporter implements TextDocumentExporter {
     );
   }
 }
+
