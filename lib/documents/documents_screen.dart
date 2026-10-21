@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:ui' show Offset, Rect;
 
 import 'package:flutter/material.dart';
 
@@ -417,3 +416,4 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         ],
       );
 }
+
