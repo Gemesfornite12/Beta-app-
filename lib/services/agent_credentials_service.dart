@@ -101,7 +101,7 @@ class AgentCredentialService {
   void _scheduleReconnect() {
     if (_closed || _reconnectTimer?.isActive == true) return;
     _changes.add(null);
-    _reconnectAttempt = (_reconnectAttempt + 1).clamp(1, 6);
+    _reconnectAttempt = _reconnectAttempt < 6 ? _reconnectAttempt + 1 : 6;
     final seconds = 1 << (_reconnectAttempt - 1);
     _reconnectTimer = Timer(Duration(seconds: seconds > 30 ? 30 : seconds), () {
       _reconnectTimer = null;
