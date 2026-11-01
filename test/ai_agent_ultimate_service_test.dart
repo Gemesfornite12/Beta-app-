@@ -24,8 +24,9 @@ void main() {
           'answer': 'Hola',
           'conversation_id': 'conv-1',
           'web_search': 'searched',
+          'provider': 'cloudflare-workers-ai',
           'web_sources': [
-            {'title': 'Source', 'url': 'https://example.com/page'},
+            {'title': 'Source', 'url': 'https://example.com/page', 'description': 'A useful source'},
             {'url': 'javascript:alert(1)'},
             {'url': 'file:///etc/passwd'},
           ],
@@ -37,8 +38,12 @@ void main() {
     expect(response.answer, 'Hola');
     expect(response.conversationId, 'conv-1');
     expect(response.webSearchStatus, 'searched');
+    expect(response.webSearch, 'searched');
+    expect(response.provider, 'cloudflare-workers-ai');
     expect(response.webSources, hasLength(1));
     expect(response.webSources.single.url, 'https://example.com/page');
+    expect(response.webSources.single.title, 'Source');
+    expect(response.webSources.single.description, 'A useful source');
     expect((await SharedPreferences.getInstance()).getString('ai_agent_ultimate_conversation_uid-1'), 'conv-1');
     service.close();
     await auth.dispose();
@@ -99,4 +104,63 @@ void main() {
     service.close();
     await auth.dispose();
   });
+  test('parses actual structured Worker errors without assuming optional diagnostics', () async {
+    final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
+    final service = AiAgentUltimateService(
+      authGateway: auth,
+      client: MockClient((_) async => http.Response(
+        jsonEncode({'error': 'workers_ai_request_failed'}), 500)),
+    );
+    await expectLater(service.sendMessage('hello'),
+      throwsA(isA<AiAgentServiceException>()
+        .having((e) => e.statusCode, 'statusCode', 500)
+        .having((e) => e.errorCode, 'errorCode', 'workers_ai_request_failed')
+        .having((e) => e.stage, 'stage', isNull)
+        .having((e) => e.requestId, 'requestId', isNull)));
+    service.close(); await auth.dispose();
+  });
+
+  test('uses cf-ray as safe request ID fallback', () async {
+    final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
+    final service = AiAgentUltimateService(
+      authGateway: auth,
+      client: MockClient((_) async => http.Response(
+        jsonEncode({'error': 'supabase_lookup_failed', 'stage': 'history_read'}),
+        500, headers: {'cf-ray': 'ray-1234567890-ABC'})),
+    );
+    await expectLater(service.sendMessage('hello'),
+      throwsA(isA<AiAgentServiceException>()
+        .having((e) => e.errorCode, 'errorCode', 'supabase_lookup_failed')
+        .having((e) => e.stage, 'stage', 'history_read')
+        .having((e) => e.requestId, 'requestId', 'ray-1234567890-ABC')));
+    service.close(); await auth.dispose();
+  });
+
+  test('malformed and non-map error bodies never leak raw content', () async {
+    for (final body in ['provider-secret raw output', '["private provider data"]']) {
+      final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
+      final service = AiAgentUltimateService(authGateway: auth,
+        client: MockClient((_) async => http.Response(body, 502)));
+      await expectLater(service.sendMessage('hello'),
+        throwsA(isA<AiAgentServiceException>()
+          .having((e) => e.errorCode, 'errorCode', isNull)
+          .having((e) => e.message, 'message', isNot(contains('provider-secret')))
+          .having((e) => e.message, 'message', isNot(contains('private provider data')))));
+      service.close(); await auth.dispose();
+    }
+  });
+
+  test('preserves Worker web-search status values', () async {
+    for (final status in ['searched', 'empty', 'not_requested']) {
+      final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
+      final service = AiAgentUltimateService(authGateway: auth,
+        client: MockClient((_) async => http.Response(
+          jsonEncode({'answer': 'OK', 'web_search': status}), 200)));
+      final response = await service.sendMessage('hello');
+      expect(response.webSearch, status);
+      expect(response.webSearchStatus, status);
+      service.close(); await auth.dispose();
+    }
+  });
+
 }

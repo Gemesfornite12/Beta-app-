@@ -11,19 +11,54 @@ class AiAgentChatResponse {
     this.conversationId,
     this.webSearchStatus,
     this.webSources = const [],
+    this.provider,
+    this.webSearch = 'not_requested',
   });
 
   final String answer;
   final String? conversationId;
   final String? webSearchStatus;
   final List<AiAgentWebSource> webSources;
+  final String? provider;
+  /// Worker status: `searched`, `empty`, or `not_requested`.
+  final String webSearch;
+}
+
+/// Safe, structured failure returned by the AI Agent Worker. Optional fields
+/// remain null until the Worker includes them in its diagnostic response.
+class AiAgentServiceException implements Exception {
+  const AiAgentServiceException({
+    required this.message,
+    required this.statusCode,
+    this.errorCode,
+    this.stage,
+    this.requestId,
+  });
+
+  final String message;
+  final int statusCode;
+  final String? errorCode;
+  final String? stage;
+  final String? requestId;
+
+  @override
+  String toString() => message;
+}
+
+String? _safeDiagnostic(Object? value) {
+  if (value is! String) return null;
+  final trimmed = value.trim();
+  if (trimmed.isEmpty || trimmed.length > 128 ||
+      !RegExp(r'^[A-Za-z0-9_.:-]+$').hasMatch(trimmed)) return null;
+  return trimmed;
 }
 
 class AiAgentWebSource {
-  const AiAgentWebSource({required this.url, this.title});
+  const AiAgentWebSource({required this.url, this.title, this.description});
 
   final String url;
   final String? title;
+  final String? description;
 
   static AiAgentWebSource? fromJson(Object? value) {
     if (value is! Map) return null;
@@ -33,9 +68,13 @@ class AiAgentWebSource {
     if (uri == null || !uri.hasAuthority || uri.host.isEmpty ||
         !const {'http', 'https'}.contains(uri.scheme.toLowerCase())) return null;
     final title = value['title'];
+    final description = value['description'];
     return AiAgentWebSource(
       url: uri.toString(),
       title: title is String && title.trim().isNotEmpty ? title.trim() : null,
+      description: description is String && description.trim().isNotEmpty
+          ? description.trim()
+          : null,
     );
   }
 }
@@ -145,8 +184,21 @@ class AiAgentUltimateService {
       throw StateError('Firebase rechazó la sesión. Vuelve a iniciar sesión.');
     }
     if (response.statusCode != 200) {
-      throw StateError(
-        'AI Agent Ultimate no pudo responder (${response.statusCode}).',
+      final errorCode = _safeDiagnostic(data['error']);
+      final stage = _safeDiagnostic(data['stage']);
+      final requestId = _safeDiagnostic(data['request_id']) ??
+          _safeDiagnostic(response.headers['cf-ray']);
+      final details = <String>[];
+      if (errorCode != null) details.add('Código: $errorCode');
+      if (stage != null) details.add('Etapa: $stage');
+      if (requestId != null) details.add('Solicitud: $requestId');
+      final suffix = details.isEmpty ? '' : ' ${details.join(' · ')}';
+      throw AiAgentServiceException(
+        message: 'AI Agent Ultimate no pudo responder (${response.statusCode}).$suffix',
+        statusCode: response.statusCode,
+        errorCode: errorCode,
+        stage: stage,
+        requestId: requestId,
       );
     }
 
@@ -167,10 +219,19 @@ class AiAgentUltimateService {
         ? rawSources.map(AiAgentWebSource.fromJson).whereType<AiAgentWebSource>().toList()
         : <AiAgentWebSource>[];
     final status = data['web_search'];
+    final provider = data['provider'];
+    final normalizedStatus = status == 'searched' || status == 'empty' ||
+            status == 'not_requested'
+        ? status as String
+        : 'not_requested';
     return AiAgentChatResponse(
       answer: answer.trim(),
       conversationId: returnedId,
-      webSearchStatus: status is String ? status : null,
+      webSearchStatus: normalizedStatus,
+      webSearch: normalizedStatus,
+      provider: provider is String && provider.trim().isNotEmpty
+          ? provider.trim()
+          : null,
       webSources: sources,
     );
   }
