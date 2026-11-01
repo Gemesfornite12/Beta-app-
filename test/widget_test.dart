@@ -87,8 +87,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pumpAndSettle();
 
+    final drawerScrollView = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    ).first;
     for (final section in BetaSection.values) {
-      expect(find.byKey(ValueKey('drawer-item-${section.id}')), findsOneWidget);
+      final item = find.byKey(ValueKey('drawer-item-${section.id}'));
+      await tester.scrollUntilVisible(item, 240, scrollable: drawerScrollView);
+      expect(item, findsOneWidget);
       expect(find.text(section.label), findsWidgets);
     }
   });
@@ -103,8 +109,13 @@ void main() {
         item != BetaSection.sara)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(ValueKey('drawer-item-${section.id}')));
-      await tester.tap(find.byKey(ValueKey('drawer-item-${section.id}')));
+      final item = find.byKey(ValueKey('drawer-item-${section.id}'));
+      final drawerScrollView = find.descendant(
+        of: find.byType(Drawer),
+        matching: find.byType(Scrollable),
+      ).first;
+      await tester.scrollUntilVisible(item, 240, scrollable: drawerScrollView);
+      await tester.tap(item);
       await tester.pumpAndSettle();
 
       expect(find.byKey(ValueKey('section-title-${section.id}')), findsOneWidget);
