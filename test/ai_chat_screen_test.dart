@@ -24,7 +24,7 @@ void main() {
         expect(request.method, 'POST');
         expect(
           request.url.toString(),
-          AiAgentUltimateService.previewEndpoint,
+          AiAgentUltimateService.endpoint,
         );
         expect(request.headers['authorization'], 'Bearer mock-firebase-id-token');
         expect(jsonDecode(request.body), {'prompt': 'Prueba Sara desde el botón'});
