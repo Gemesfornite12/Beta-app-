@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/services/google_workspace_read_only.dart';
 import 'package:omnistudio_flutter_prototype/services/ai_agent_ultimate_service.dart';
 import 'package:omnistudio_flutter_prototype/widgets/otp_method_selector.dart';
@@ -18,7 +19,8 @@ class _AIScreenState extends State<AIScreen> {
   String? _selectedPrompt;
   String? _readyPrompt;
   final GoogleWorkspaceReadOnlyService _workspace = GoogleWorkspaceReadOnlyService();
-  final AiAgentUltimateService _aiAgent = AiAgentUltimateService();
+  final AiAgentUltimateService _aiAgent =
+      AiAgentUltimateService(authGateway: FirebaseAuthGateway());
   bool _connecting = false;
   String? _workspaceStatus;
   List<Map<String, dynamic>> _workspaceResults = const [];
