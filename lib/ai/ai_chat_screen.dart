@@ -108,6 +108,15 @@ class _AiChatScreenState extends State<AiChatScreen> {
               ],
             ),
           ),
+          const AiModeSelector(),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Ultimate usa Cloudflare Workers AI; las herramientas siguen en desarrollo y no están disponibles hasta validar la integración de backend.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11, color: Colors.white60),
+            ),
+          ),
           const Divider(height: 1),
           Expanded(
             child: ListView.builder(
@@ -183,6 +192,34 @@ class _AiChatScreenState extends State<AiChatScreen> {
             ),
           ),
         ],
+      );
+}
+
+/// Muestra los modos disponibles sin afirmar que Ultimate ya ejecuta herramientas.
+class AiModeSelector extends StatelessWidget {
+  const AiModeSelector({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        child: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              key: const ValueKey('ai-mode-sara'),
+              label: const Text('Sara'),
+              selected: true,
+              onSelected: null,
+            ),
+            const ChoiceChip(
+              key: ValueKey('ai-mode-ultimate'),
+              label: Text('Ultimate · experimental'),
+              selected: false,
+              onSelected: null,
+            ),
+          ],
+        ),
       );
 }
 
