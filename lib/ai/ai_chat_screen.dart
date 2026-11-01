@@ -19,6 +19,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _sending = false;
+  bool _webSearchEnabled = false;
 
   @override
   void initState() {
@@ -50,11 +51,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _scrollToBottom();
 
     try {
-      final answer = await _agent.sendMessage(prompt);
+      final reply = await _agent.sendMessage(prompt);
       if (!mounted) return;
       setState(() => _messages.add(_ChatMessage(
-            text: answer,
+            text: reply.answer,
             fromUser: false,
+            sources: reply.webSources,
           )));
     } catch (error) {
       if (!mounted) return;
@@ -69,6 +71,24 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _scrollToBottom();
       }
     }
+  }
+
+  Future<void> _setWebSearch(bool enabled) async {
+    await _agent.setWebSearchEnabled(enabled);
+    if (mounted) setState(() => _webSearchEnabled = enabled);
+  }
+
+  Future<void> _startNewConversation() async {
+    await _agent.startNewConversation();
+    if (!mounted) return;
+    setState(() {
+      _messages
+        ..clear()
+        ..add(const _ChatMessage(
+          text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
+          fromUser: false,
+        ));
+    });
   }
 
   void _scrollToBottom() {
@@ -109,6 +129,31 @@ class _AiChatScreenState extends State<AiChatScreen> {
             ),
           ),
           const AiModeSelector(),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TextButton.icon(
+                  key: const ValueKey('sara-new-conversation'),
+                  onPressed: _sending ? null : _startNewConversation,
+                  icon: const Icon(Icons.add_comment_outlined, size: 18),
+                  label: const Text('Nueva conversación'),
+                ),
+                const SizedBox(width: 8),
+                Row(
+                  children: [
+                    const Text('Búsqueda web'),
+                    Switch(
+                      key: const ValueKey('sara-web-search'),
+                      value: _webSearchEnabled,
+                      onChanged: _sending ? null : _setWebSearch,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
@@ -157,6 +202,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(message.text),
+                        if (message.sources.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          const Text('Fuentes', style: TextStyle(fontWeight: FontWeight.w700)),
+                          for (final source in message.sources)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: SelectableText(
+                                '${source.title ?? source.url}\n${source.url}',
+                                style: const TextStyle(
+                                  color: Colors.lightBlueAccent,
+                                  decoration: TextDecoration.underline,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                        ],
                       ],
                     ),
                   ),
@@ -224,9 +285,11 @@ class _ChatMessage {
     required this.text,
     required this.fromUser,
     this.isError = false,
+    this.sources = const [],
   });
 
   final String text;
   final bool fromUser;
   final bool isError;
+  final List<AiAgentWebSource> sources;
 }

@@ -1,36 +1,120 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../auth/auth_gateway.dart';
 
-/// Envía mensajes autenticados al Worker de producción AI Agent Ultimate.
-/// El ID token se solicita bajo demanda y no se registra ni persiste.
+class AiAgentChatResponse {
+  const AiAgentChatResponse({
+    required this.answer,
+    this.conversationId,
+    this.webSearchStatus,
+    this.webSources = const [],
+  });
+
+  final String answer;
+  final String? conversationId;
+  final String? webSearchStatus;
+  final List<AiAgentWebSource> webSources;
+}
+
+class AiAgentWebSource {
+  const AiAgentWebSource({required this.url, this.title});
+
+  final String url;
+  final String? title;
+
+  static AiAgentWebSource? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final rawUrl = value['url'];
+    if (rawUrl is! String) return null;
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || !uri.hasAuthority || uri.host.isEmpty ||
+        !const {'http', 'https'}.contains(uri.scheme.toLowerCase())) return null;
+    final title = value['title'];
+    return AiAgentWebSource(
+      url: uri.toString(),
+      title: title is String && title.trim().isNotEmpty ? title.trim() : null,
+    );
+  }
+}
+
+/// Client for the authenticated production Worker. ID tokens are only held
+/// for the duration of the request; conversation IDs are scoped by Firebase UID.
 class AiAgentUltimateService {
   AiAgentUltimateService({
     required AuthGateway authGateway,
     http.Client? client,
+    Future<SharedPreferences> Function()? preferencesProvider,
   })  : _authGateway = authGateway,
         _client = client ?? http.Client(),
-        _ownsClient = client == null;
+        _ownsClient = client == null,
+        _preferencesProvider = preferencesProvider ?? SharedPreferences.getInstance;
 
   static const String endpoint =
       'https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/chat';
+  static const String _conversationKeyPrefix = 'ai_agent_ultimate_conversation_';
 
   final AuthGateway _authGateway;
   final http.Client _client;
   final bool _ownsClient;
+  final Future<SharedPreferences> Function() _preferencesProvider;
+  String? _activeUid;
+  String? _conversationId;
+  bool _webSearchEnabled = false;
 
-  Future<String> sendMessage(String prompt) async {
+  bool get webSearchEnabled => _webSearchEnabled;
+  static const bool supportsWebSearch = true;
+  static const bool supportsConversations = true;
+
+  Future<String?> _loadConversationId(String uid) async {
+    if (_activeUid == uid) return _conversationId;
+    final preferences = await _preferencesProvider();
+    _activeUid = uid;
+    _conversationId = preferences.getString('$_conversationKeyPrefix$uid');
+    return _conversationId;
+  }
+
+  Future<void> setWebSearchEnabled(bool enabled) async {
+    _webSearchEnabled = enabled;
+  }
+
+  /// Clears only this user's locally remembered ID. The next message starts
+  /// a new server conversation without sending the old conversation ID.
+  Future<void> startNewConversation() async {
+    final uid = _authGateway.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      _activeUid = null;
+      _conversationId = null;
+      return;
+    }
+    final preferences = await _preferencesProvider();
+    await preferences.remove('$_conversationKeyPrefix$uid');
+    if (_activeUid == uid) _conversationId = null;
+  }
+
+  Future<AiAgentChatResponse> sendMessage(String prompt) async {
     final normalizedPrompt = prompt.trim();
     if (normalizedPrompt.isEmpty) {
       throw ArgumentError.value(prompt, 'prompt', 'El mensaje está vacío.');
     }
 
+    final identity = _authGateway.currentUser;
+    final uid = identity?.uid;
+    if (uid == null || uid.isEmpty) {
+      throw StateError('Inicia sesión en OmniStudio para conversar.');
+    }
     final idToken = await _authGateway.getIdToken();
     if (idToken == null || idToken.isEmpty) {
       throw StateError('Inicia sesión en OmniStudio para conversar.');
     }
+    final conversationId = await _loadConversationId(uid);
+    final body = <String, Object>{'prompt': normalizedPrompt};
+    if (conversationId != null && conversationId.isNotEmpty) {
+      body['conversation_id'] = conversationId;
+    }
+    if (_webSearchEnabled) body['web_search'] = true;
 
     final response = await _client
         .post(
@@ -40,7 +124,7 @@ class AiAgentUltimateService {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
           },
-          body: jsonEncode({'prompt': normalizedPrompt}),
+          body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 45));
 
@@ -49,11 +133,13 @@ class AiAgentUltimateService {
       final decoded = jsonDecode(response.body);
       if (decoded is Map<String, dynamic>) data = decoded;
     } on FormatException {
-      // Keep provider response details and credentials out of UI errors.
+      // Never expose provider response details or credentials.
     }
 
     if (response.statusCode == 202) {
-      return 'Esta solicitud requiere autorización. No se ejecutó ninguna acción.';
+      return const AiAgentChatResponse(
+        answer: 'Esta solicitud requiere autorización. No se ejecutó ninguna acción.',
+      );
     }
     if (response.statusCode == 401) {
       throw StateError('Firebase rechazó la sesión. Vuelve a iniciar sesión.');
@@ -65,8 +151,28 @@ class AiAgentUltimateService {
     }
 
     final answer = data['answer'];
-    if (answer is String && answer.trim().isNotEmpty) return answer.trim();
-    throw StateError('AI Agent Ultimate no devolvió una respuesta válida.');
+    if (answer is! String || answer.trim().isEmpty) {
+      throw StateError('AI Agent Ultimate no devolvió una respuesta válida.');
+    }
+    final rawId = data['conversation_id'];
+    final returnedId = rawId is String && rawId.trim().isNotEmpty ? rawId.trim() : null;
+    if (returnedId != null) {
+      final preferences = await _preferencesProvider();
+      await preferences.setString('$_conversationKeyPrefix$uid', returnedId);
+      _activeUid = uid;
+      _conversationId = returnedId;
+    }
+    final rawSources = data['web_sources'];
+    final sources = rawSources is List
+        ? rawSources.map(AiAgentWebSource.fromJson).whereType<AiAgentWebSource>().toList()
+        : <AiAgentWebSource>[];
+    final status = data['web_search'];
+    return AiAgentChatResponse(
+      answer: answer.trim(),
+      conversationId: returnedId,
+      webSearchStatus: status is String ? status : null,
+      webSources: sources,
+    );
   }
 
   void close() {
