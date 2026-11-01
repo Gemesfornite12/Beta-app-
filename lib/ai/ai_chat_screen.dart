@@ -37,6 +37,25 @@ class _AiChatScreenState extends State<AiChatScreen> {
     super.dispose();
   }
 
+  String? _toolSummary(AiAgentReply reply) {
+    if (reply.execution != 'tool_executed' || reply.toolsExecuted.isEmpty) {
+      return null;
+    }
+
+    const labels = {
+      'firebase_get_my_profile': 'tu perfil de Firebase',
+      'firebase_list_my_posts': 'tus publicaciones de Firebase',
+      'firebase_get_my_preferences': 'tus preferencias de Firebase',
+      'get_current_time': 'la hora actual',
+      'calculate': 'un cálculo',
+    };
+    final descriptions = reply.toolsExecuted
+        .map((name) => labels[name] ?? 'una herramienta permitida')
+        .toSet()
+        .join(', ');
+    return 'Consulta de solo lectura completada: $descriptions';
+  }
+
   Future<void> _send() async {
     final prompt = _controller.text.trim();
     if (prompt.isEmpty || _sending) return;
@@ -55,6 +74,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
             text: reply.answer,
             fromUser: false,
             approvalRequired: reply.approvalRequired,
+            toolSummary: _toolSummary(reply),
           )));
     } on AiAgentException catch (error) {
       if (!mounted) return;
@@ -112,7 +132,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Ultimate usa Cloudflare Workers AI; las herramientas siguen en desarrollo y no están disponibles hasta validar la integración de backend.',
+              'Sara IA utiliza tu sesión Firebase. El backend controla las consultas permitidas; no hay herramientas de escritura habilitadas en este chat. Las solicitudes sensibles se detienen para autorización.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11, color: Colors.white60),
             ),
@@ -152,7 +172,23 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           ? Border.all(color: Colors.orangeAccent.withOpacity(.7))
                           : null,
                     ),
-                    child: Text(message.text),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(message.text),
+                        if (message.toolSummary != null) ...[
+                          const SizedBox(height: 7),
+                          Text(
+                            message.toolSummary!,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.lightGreenAccent,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 );
               },
@@ -229,10 +265,12 @@ class _ChatMessage {
     required this.fromUser,
     this.isError = false,
     this.approvalRequired = false,
+    this.toolSummary,
   });
 
   final String text;
   final bool fromUser;
   final bool isError;
   final bool approvalRequired;
+  final String? toolSummary;
 }
