@@ -5,7 +5,7 @@ void main() {
   group('notificationPermissionMessage', () {
     test('describes ready state without revealing the device token', () {
       final message = notificationPermissionMessage(NotificationPermissionResult.ready);
-      expect(message, contains('no se envía ni se guarda'));
+      expect(message, contains('dispositivo registrado'));
       expect(message, isNot(contains('device-secret-value'))); // No token value can leak into the UI.
     });
 
@@ -16,3 +16,4 @@ void main() {
     });
   });
 }
+

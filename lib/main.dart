@@ -527,7 +527,14 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
               key: const ValueKey('sign-out'),
               tooltip: 'Cerrar sesión',
               icon: const Icon(Icons.logout),
-              onPressed: () => widget.authGateway.signOut(),
+              onPressed: () async {
+                try {
+                  await FcmNotifications.instance.unregisterBeforeSignOut();
+                } catch (_) {
+                  // A transient network failure must not trap the user in the session.
+                }
+                await widget.authGateway.signOut();
+              },
             ),
           ],
         ),
@@ -604,13 +611,25 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
   Future<void> _enable() async {
     setState(() { _busy = true; _status = null; });
     try {
-      final result = await FcmNotifications.instance.requestPermissionAndGetToken();
+      final result = await FcmNotifications.instance.requestPermissionAndRegister();
       if (!mounted) return;
       setState(() {
         _status = notificationPermissionMessage(result);
       });
     } catch (_) {
-      if (mounted) setState(() => _status = 'No se pudo preparar la recepción. Comprueba la configuración del dispositivo y vuelve a intentarlo.');
+      if (mounted) setState(() => _status = 'No se pudo registrar este dispositivo. Comprueba la conexión e inténtalo de nuevo.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _disable() async {
+    setState(() { _busy = true; _status = null; });
+    try {
+      await FcmNotifications.instance.disableNotifications();
+      if (mounted) setState(() => _status = 'Se desactivaron las notificaciones para este dispositivo.');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'No se pudo completar la desactivación ahora. Inténtalo de nuevo con conexión.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -622,13 +641,20 @@ class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
         children: [
           const Text('Notificaciones', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 12),
-          const Text('Activa las notificaciones cuando quieras. OmniStudio solicitará el permiso del sistema solo al tocar el botón. El token del dispositivo no se guarda ni se comparte todavía.'),
+          const Text('Si lo autorizas, el token FCM de este dispositivo se enviará a OmniStudio para asociarlo de forma segura con tu cuenta y permitir notificaciones. Puedes desactivarlas aquí cuando quieras.'),
           const SizedBox(height: 20),
           FilledButton.icon(
             key: const ValueKey('enable-notifications'),
             onPressed: _busy ? null : _enable,
             icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.notifications_active_outlined),
             label: Text(_busy ? 'Preparando…' : 'Activar notificaciones'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            key: const ValueKey('disable-notifications'),
+            onPressed: _busy ? null : _disable,
+            icon: const Icon(Icons.notifications_off_outlined),
+            label: const Text('Desactivar en este dispositivo'),
           ),
           if (_status != null) ...[
             const SizedBox(height: 16),
@@ -1035,4 +1061,5 @@ class _FilterChoice extends StatelessWidget {
         backgroundColor: const Color(0xFF242132),
       );
 }
+
 

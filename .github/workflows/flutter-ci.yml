@@ -94,18 +94,28 @@ jobs:
 
       - name: Build universal signed debug APK
         if: steps.android-config.outputs.available == 'true'
+        env:
+          # Client-side publishable config only; never inject a service-role key.
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          flutter build apk --debug
+          flutter build apk --debug --dart-define=SUPABASE_PROJECT_URL="$SUPABASE_PROJECT_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
           cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/omnistudio-flutter-universal-debug.apk"
 
       - name: Build signed debug App Bundle
         if: steps.android-config.outputs.available == 'true'
-        run: flutter build appbundle --debug
+        env:
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: flutter build appbundle --debug --dart-define=SUPABASE_PROJECT_URL="$SUPABASE_PROJECT_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
 
       - name: Build and verify ARM64-only signed debug APK
         if: steps.android-config.outputs.available == 'true'
+        env:
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          flutter build apk --debug --target-platform android-arm64
+          flutter build apk --debug --target-platform android-arm64 --dart-define=SUPABASE_PROJECT_URL="$SUPABASE_PROJECT_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
           arm64_apk=build/app/outputs/flutter-apk/omnistudio-flutter-prototype-android-arm64-debug.apk
           cp build/app/outputs/flutter-apk/app-debug.apk "$arm64_apk"
           cp "$RUNNER_TEMP/omnistudio-flutter-universal-debug.apk" build/app/outputs/flutter-apk/app-debug.apk
@@ -193,7 +203,10 @@ jobs:
           flutter test
 
       - name: Build unsigned iOS debug app
-        run: flutter build ios --debug --no-codesign
+        env:
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: flutter build ios --debug --no-codesign --dart-define=SUPABASE_PROJECT_URL="$SUPABASE_PROJECT_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
 
       - name: Package unsigned debug app
         run: ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app omnistudio-ios-debug-unsigned.zip
@@ -205,3 +218,4 @@ jobs:
           path: omnistudio-ios-debug-unsigned.zip
           if-no-files-found: error
           retention-days: 7
+
