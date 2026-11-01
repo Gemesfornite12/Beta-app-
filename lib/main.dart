@@ -10,6 +10,7 @@ import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
+import 'ai/ai_chat_screen.dart';
 import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
@@ -456,10 +457,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             section: BetaSection.mapas,
             description: 'La navegación y las rutas se integrarán en una fase posterior.',
           ),
-        BetaSection.sara => const _PendingPage(
-            section: BetaSection.sara,
-            description: 'El asistente de OmniStudio todavía no está conectado en este prototipo.',
-          ),
+        BetaSection.sara => AiChatScreen(authGateway: widget.authGateway),
         BetaSection.documentos => const _PendingPage(
             section: BetaSection.documentos,
             description: 'La creación y sincronización de documentos están pendientes.',
