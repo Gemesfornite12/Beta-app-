@@ -54,6 +54,7 @@ jobs:
       - name: Upload APK as a direct Release asset
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           APK_PATH: ${{ steps.apk.outputs.path }}
         run: |
