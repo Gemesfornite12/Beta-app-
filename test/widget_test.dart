@@ -119,7 +119,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(ValueKey('section-title-${section.id}')), findsOneWidget);
-      expect(find.text('Siguiente fase · aún no conectado'), findsOneWidget);
+      expect(find.byKey(ValueKey('pending-marker-${section.id}')), findsOneWidget);
     }
   });
 
