@@ -6,7 +6,7 @@ import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'support/fake_auth_gateway.dart';
 
 void main() {
-  testWidgets('Sara is default and Ultimate remains unavailable', (tester) async {
+  testWidgets('AI Agent Ultimate is shown as the connected mode', (tester) async {
     final auth = FakeAuthGateway(
       initialUser: const AuthIdentity(uid: 'selector-test-user'),
     );
@@ -15,17 +15,13 @@ void main() {
     ));
     await tester.pump();
 
-    final sara = tester.widget<ChoiceChip>(find.byKey(const ValueKey('ai-mode-sara')));
     final ultimate = tester.widget<ChoiceChip>(
       find.byKey(const ValueKey('ai-mode-ultimate')),
     );
-    expect(sara.selected, isTrue);
-    expect(sara.onSelected, isNull);
-    expect(ultimate.selected, isFalse);
+    expect(ultimate.selected, isTrue);
     expect(ultimate.onSelected, isNull);
-    expect(find.text('Ultimate · experimental'), findsOneWidget);
-    expect(find.textContaining('El backend controla las consultas permitidas'), findsOneWidget);
-    expect(find.textContaining('no hay herramientas de escritura'), findsOneWidget);
+    expect(find.text('AI Agent Ultimate'), findsOneWidget);
+    expect(find.text('Ultimate · experimental'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     await auth.dispose();
   });
