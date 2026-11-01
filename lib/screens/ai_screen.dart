@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:beta_app/services/google_workspace_read_only.dart';
-import 'package:beta_app/services/ai_agent_ultimate_service.dart';
-import 'package:beta_app/widgets/otp_method_selector.dart';
-import 'package:beta_app/screens/otp_browser_screen.dart';
-import 'package:beta_app/services/otp_handoff_service.dart';
+import 'package:omnistudio_flutter_prototype/services/google_workspace_read_only.dart';
+import 'package:omnistudio_flutter_prototype/services/ai_agent_ultimate_service.dart';
+import 'package:omnistudio_flutter_prototype/widgets/otp_method_selector.dart';
+import 'package:omnistudio_flutter_prototype/screens/otp_browser_screen.dart';
+import 'package:omnistudio_flutter_prototype/services/otp_handoff_service.dart';
 
 class AIScreen extends StatefulWidget {
   const AIScreen({super.key});
