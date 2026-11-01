@@ -4,9 +4,10 @@ import '../auth/auth_gateway.dart';
 import '../services/ai_agent_ultimate_service.dart';
 
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key, required this.authGateway});
+  const AiChatScreen({super.key, required this.authGateway, this.agent});
 
   final AuthGateway authGateway;
+  final AiAgentUltimateService? agent;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -22,7 +23,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
   @override
   void initState() {
     super.initState();
-    _agent = AiAgentUltimateService(authGateway: widget.authGateway);
+    _agent = widget.agent ??
+        AiAgentUltimateService(authGateway: widget.authGateway);
     _messages.add(const _ChatMessage(
       text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
       fromUser: false,
@@ -222,6 +224,7 @@ class _ChatMessage {
     required this.text,
     required this.fromUser,
     this.isError = false,
+    this.approvalRequired = false,
   });
 
   final String text;
