@@ -27,6 +27,10 @@ class FakeAuthGateway implements AuthGateway {
       });
 
   @override
+  Future<String?> getIdToken({bool forceRefresh = false}) async =>
+      _user == null ? null : 'mock-firebase-id-token';
+
+  @override
   Future<void> signInWithEmail(String email, String password) async {
     emailSignInCalls++;
     lastEmail = email.trim();
