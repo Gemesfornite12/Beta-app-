@@ -6,6 +6,7 @@ on:
     paths:
       - "lib/ai/**"
       - "lib/auth/auth_gateway.dart"
+      - "lib/firebase_options.dart"
       - "test/**"
       - "pubspec.yaml"
       - "pubspec.lock"
@@ -15,6 +16,7 @@ on:
     paths:
       - "lib/ai/**"
       - "lib/auth/auth_gateway.dart"
+      - "lib/firebase_options.dart"
       - "test/**"
       - "pubspec.yaml"
       - "pubspec.lock"
