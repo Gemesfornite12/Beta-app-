@@ -9,7 +9,7 @@ import 'package:omnistudio_flutter_prototype/services/ai_agent_ultimate_service.
 import 'support/fake_auth_gateway.dart';
 
 void main() {
-  test('sends prompt to preview Worker with the signed-in Firebase ID token', () async {
+  test('sends prompt to production Worker with the signed-in Firebase ID token', () async {
     final auth = FakeAuthGateway(
       initialUser: const AuthIdentity(uid: 'ultimate-test-user'),
     );
@@ -19,7 +19,7 @@ void main() {
       client: MockClient((request) async {
         requestSeen = true;
         expect(request.method, 'POST');
-        expect(request.url.toString(), 'https://ai-agent-ultimate-preview.gonzalez24029.workers.dev/v1/chat');
+        expect(request.url.toString(), 'https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/chat');
         expect(request.headers['authorization'], 'Bearer mock-firebase-id-token');
         expect(jsonDecode(request.body), {
           'prompt': 'Responde exactamente: AI Agent Ultimate conectado correctamente.',
