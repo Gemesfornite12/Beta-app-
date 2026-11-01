@@ -571,7 +571,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
                         ),
                       ListTile(
                         key: const ValueKey('drawer-item-notificaciones'),
-                        leading: const Icon(BetaSection.notificaciones.icon),
+                        leading: Icon(BetaSection.notificaciones.icon),
                         title: const Text('Notificaciones'),
                         selected: _section == BetaSection.notificaciones,
                         onTap: () => _selectSection(BetaSection.notificaciones),
