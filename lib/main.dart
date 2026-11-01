@@ -570,13 +570,6 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
                           onTap: () => _selectSection(section),
                         ),
                       ListTile(
-                        key: const ValueKey('drawer-item-notificaciones'),
-                        leading: Icon(BetaSection.notificaciones.icon),
-                        title: const Text('Notificaciones'),
-                        selected: _section == BetaSection.notificaciones,
-                        onTap: () => _selectSection(BetaSection.notificaciones),
-                      ),
-                      ListTile(
                         leading: const Icon(Icons.account_circle_outlined),
                         title: Text(widget.user.email ?? 'Cuenta autenticada', maxLines: 1,
                             overflow: TextOverflow.ellipsis),
