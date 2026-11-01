@@ -148,7 +148,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                           ? const Color(0xFF5142B8)
                           : const Color(0xFF211F2C),
                       borderRadius: BorderRadius.circular(16),
-                      border: message.isError || message.approvalRequired
+                      border: message.isError
                           ? Border.all(color: Colors.orangeAccent.withOpacity(.7))
                           : null,
                     ),
@@ -224,11 +224,9 @@ class _ChatMessage {
     required this.text,
     required this.fromUser,
     this.isError = false,
-    this.approvalRequired = false,
   });
 
   final String text;
   final bool fromUser;
   final bool isError;
-  final bool approvalRequired;
 }
