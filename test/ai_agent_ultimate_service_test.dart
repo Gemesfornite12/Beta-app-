@@ -114,6 +114,7 @@ void main() {
     await expectLater(service.sendMessage('hello'),
       throwsA(isA<AiAgentServiceException>()
         .having((e) => e.statusCode, 'statusCode', 500)
+        .having((e) => e.message, 'message', 'Error HTTP 500: workers_ai_request_failed')
         .having((e) => e.errorCode, 'errorCode', 'workers_ai_request_failed')
         .having((e) => e.stage, 'stage', isNull)
         .having((e) => e.requestId, 'requestId', isNull)));
@@ -150,7 +151,22 @@ void main() {
     }
   });
 
-  test('preserves Worker web-search status values', () async {
+
+  test('missing web_search defaults to not_requested without claiming no search ran', () async {
+    final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
+    final service = AiAgentUltimateService(
+      authGateway: auth,
+      client: MockClient((_) async => http.Response(
+        jsonEncode({'answer': 'OK'}), 200)),
+    );
+    final response = await service.sendMessage('hello');
+    expect(response.webSearch, 'not_requested');
+    expect(response.webSearchStatus, 'not_requested');
+    service.close();
+    await auth.dispose();
+  });
+
+  test('preserves Worker web-search status values without inferring execution', () async {
     for (final status in ['searched', 'empty', 'not_requested']) {
       final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
       final service = AiAgentUltimateService(authGateway: auth,

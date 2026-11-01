@@ -20,7 +20,8 @@ class AiAgentChatResponse {
   final String? webSearchStatus;
   final List<AiAgentWebSource> webSources;
   final String? provider;
-  /// Worker status: `searched`, `empty`, or `not_requested`.
+  /// Worker-reported status when present; `not_requested` is only the client
+  /// fallback for a missing/non-string field and does not prove no search ran.
   final String webSearch;
 }
 
@@ -179,9 +180,6 @@ class AiAgentUltimateService {
       return const AiAgentChatResponse(
         answer: 'Esta solicitud requiere autorización. No se ejecutó ninguna acción.',
       );
-    }
-    if (response.statusCode == 401) {
-      throw StateError('Firebase rechazó la sesión. Vuelve a iniciar sesión.');
     }
     if (response.statusCode != 200) {
       final errorCode = _safeDiagnostic(data['error']);
