@@ -74,10 +74,6 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
         ],
       ),
     );
-    final labelValue = label.text;
-    final websiteValue = website.text;
-    final usernameValue = username.text;
-    final passwordValue = password.text;
     label.dispose(); website.dispose(); username.dispose(); password.dispose();
     if (values == null || !mounted) return;
     setState(() => _saving = true);
