@@ -13,18 +13,37 @@ class AiAgentException implements Exception {
 }
 
 class AiAgentReply {
-  const AiAgentReply({required this.answer, this.approvalRequired = false});
+  const AiAgentReply({
+    required this.answer,
+    this.approvalRequired = false,
+    this.execution = 'model_only',
+    this.provider,
+    this.toolsExecuted = const [],
+    this.toolResult,
+  });
+
   final String answer;
   final bool approvalRequired;
+
+  /// Server-reported execution state. The client never infers that a tool ran.
+  final String execution;
+  final String? provider;
+  final List<String> toolsExecuted;
+
+  /// Kept as structured data for future typed UI; never rendered as raw JSON.
+  final Object? toolResult;
 }
 
-/// Client for the authenticated Cloudflare AI Agent endpoint.
+/// Authenticated client for AI Agent Ultimate.
 /// Firebase ID tokens are obtained just-in-time and are never persisted.
 class AiAgentRepository {
   AiAgentRepository({
     required AuthGateway authGateway,
     http.Client? client,
-    this.endpoint = 'https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/chat',
+    this.endpoint = const String.fromEnvironment(
+      'AI_AGENT_ENDPOINT',
+      defaultValue: 'https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/chat',
+    ),
   })  : _authGateway = authGateway,
         _client = client ?? http.Client();
 
@@ -74,6 +93,7 @@ class AiAgentRepository {
       return const AiAgentReply(
         answer: 'Esta solicitud requiere autorización explícita antes de continuar.',
         approvalRequired: true,
+        execution: 'not_executed',
       );
     }
     if (response.statusCode == 401) {
@@ -87,7 +107,19 @@ class AiAgentRepository {
     if (answer is! String || answer.trim().isEmpty) {
       throw const AiAgentException('Sara IA devolvió una respuesta vacía.');
     }
-    return AiAgentReply(answer: answer.trim());
+
+    final rawTools = data['tools_executed'];
+    final tools = rawTools is List
+        ? rawTools.whereType<String>().take(5).toList(growable: false)
+        : const <String>[];
+
+    return AiAgentReply(
+      answer: answer.trim(),
+      execution: data['execution'] is String ? data['execution'] as String : 'model_only',
+      provider: data['provider'] is String ? data['provider'] as String : null,
+      toolsExecuted: tools,
+      toolResult: data['tool_result'],
+    );
   }
 
   void close() => _client.close();
