@@ -20,7 +20,11 @@ void main() {
       expect(request.headers['authorization'], 'Bearer mock-firebase-id-token');
       expect(jsonDecode(request.body), {'prompt': 'Hola Sara'});
       return http.Response(
-        jsonEncode({'answer': 'Hola. Soy Sara.', 'execution': 'model_only'}),
+        jsonEncode({
+          'answer': 'Hola. Soy Sara.',
+          'execution': 'model_only',
+          'provider': 'cloudflare-workers-ai',
+        }),
         200,
         headers: {'content-type': 'application/json'},
       );
@@ -32,6 +36,42 @@ void main() {
     expect(requestSeen, isTrue);
     expect(reply.answer, 'Hola. Soy Sara.');
     expect(reply.approvalRequired, isFalse);
+    expect(reply.execution, 'model_only');
+    expect(reply.provider, 'cloudflare-workers-ai');
+    expect(reply.toolsExecuted, isEmpty);
+    repository.close();
+    await auth.dispose();
+  });
+
+  test('parses only server-reported read-only tool execution metadata', () async {
+    final auth = FakeAuthGateway(
+      initialUser: const AuthIdentity(uid: 'test-user'),
+    );
+    final repository = AiAgentRepository(
+      authGateway: auth,
+      client: MockClient((_) async => http.Response(
+            jsonEncode({
+              'answer': 'Tu perfil indica que...',
+              'execution': 'tool_executed',
+              'tools_executed': [
+                'firebase_get_my_profile',
+                123,
+                'firebase_list_my_posts',
+              ],
+              'tool_result': {'username': 'demo'},
+            }),
+            200,
+          )),
+    );
+
+    final reply = await repository.sendMessage('Muestra mi perfil');
+
+    expect(reply.execution, 'tool_executed');
+    expect(reply.toolsExecuted, [
+      'firebase_get_my_profile',
+      'firebase_list_my_posts',
+    ]);
+    expect(reply.toolResult, {'username': 'demo'});
     repository.close();
     await auth.dispose();
   });
@@ -66,6 +106,7 @@ void main() {
             jsonEncode({
               'status': 'approval_required',
               'reason': 'sensitive_action_detected',
+              'execution': 'not_executed',
             }),
             202,
           )),
@@ -74,6 +115,8 @@ void main() {
     final reply = await repository.sendMessage('Realiza una acción sensible');
 
     expect(reply.approvalRequired, isTrue);
+    expect(reply.execution, 'not_executed');
+    expect(reply.toolsExecuted, isEmpty);
     expect(reply.answer, contains('autorización explícita'));
     repository.close();
     await auth.dispose();
