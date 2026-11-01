@@ -55,7 +55,7 @@ void main() {
 
     await expectLater(
       service.sendMessage('Hola'),
-      throwsA(isA<Exception>()),
+      throwsA(isA<StateError>()),
     );
     expect(requestSeen, isFalse);
     service.close();
