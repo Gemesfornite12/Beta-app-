@@ -15,7 +15,7 @@ on:
       - "pubspec.lock"
       - ".github/workflows/main.yml"
   pull_request:
-    branches: [prueba]
+    branches: [prueba, feature/ai-agent-credentials-screen]
     paths:
       - "lib/ai/**"
       - "lib/auth/auth_gateway.dart"
