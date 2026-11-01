@@ -1,0 +1,50 @@
+name: OmniStudio AI Integration CI
+
+on:
+  push:
+    branches: [prueba]
+    paths:
+      - "lib/ai/**"
+      - "lib/auth/auth_gateway.dart"
+      - "test/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/main.yml"
+  pull_request:
+    branches: [prueba]
+    paths:
+      - "lib/ai/**"
+      - "lib/auth/auth_gateway.dart"
+      - "test/**"
+      - "pubspec.yaml"
+      - "pubspec.lock"
+      - ".github/workflows/main.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ai-integration-check:
+    name: Validate Sara AI integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out OmniStudio
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.0"
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze Flutter project
+        run: flutter analyze
+
+      - name: Run automated tests
+        run: flutter test
