@@ -24,7 +24,7 @@ class AiAgentRepository {
   AiAgentRepository({
     required AuthGateway authGateway,
     http.Client? client,
-    this.endpoint = 'https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/chat',
+    this.endpoint = 'https://ai-agent-ultimate-preview.gonzalez24029.workers.dev/v1/chat',
   })  : _authGateway = authGateway,
         _client = client ?? http.Client();
 
