@@ -119,7 +119,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Sara IA', style: TextStyle(fontWeight: FontWeight.w700)),
+                      Text('Sara · AI Agent Ultimate', style: TextStyle(fontWeight: FontWeight.w700)),
                       Text('Cloudflare Workers AI · sesión protegida',
                           style: TextStyle(fontSize: 12, color: Colors.white60)),
                     ],
@@ -231,30 +231,20 @@ class _AiChatScreenState extends State<AiChatScreen> {
       );
 }
 
-/// Muestra los modos disponibles sin afirmar que Ultimate ya ejecuta herramientas.
+/// El chat Sara usa el Worker AI Agent Ultimate ya conectado.
 class AiModeSelector extends StatelessWidget {
   const AiModeSelector({super.key});
 
   @override
   Widget build(BuildContext context) => const Padding(
         padding: EdgeInsets.fromLTRB(16, 4, 16, 4),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              key: ValueKey('ai-mode-sara'),
-              label: Text('Sara'),
-              selected: true,
-              onSelected: null,
-            ),
-            ChoiceChip(
-              key: ValueKey('ai-mode-ultimate'),
-              label: Text('Ultimate · experimental'),
-              selected: false,
-              onSelected: null,
-            ),
-          ],
+        child: Center(
+          child: ChoiceChip(
+            key: ValueKey('ai-mode-ultimate'),
+            label: Text('AI Agent Ultimate'),
+            selected: true,
+            onSelected: null,
+          ),
         ),
       );
 }
