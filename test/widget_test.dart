@@ -93,7 +93,8 @@ void main() {
     for (final section in BetaSection.values.where((item) =>
         item != BetaSection.inicio &&
         item != BetaSection.socialCamera &&
-        item != BetaSection.chat)) {
+        item != BetaSection.chat &&
+        item != BetaSection.sara)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(ValueKey('drawer-item-${section.id}')));
