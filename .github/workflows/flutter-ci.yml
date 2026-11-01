@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ios_only:
+        description: 'Run only the iOS debug job (skip Android)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -15,6 +21,7 @@ env:
 
 jobs:
   build-and-test:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.ios_only != true }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out private prototype
@@ -145,7 +152,7 @@ jobs:
           retention-days: 7
 
   ios-debug:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Check out private prototype
         uses: actions/checkout@v4
