@@ -12,6 +12,11 @@ on:
         type: boolean
         required: false
         default: false
+      android_only:
+        description: 'Run only the Android debug job (skip iOS)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -152,6 +157,7 @@ jobs:
           retention-days: 7
 
   ios-debug:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.android_only != true }}
     runs-on: macos-15
     steps:
       - name: Check out private prototype
