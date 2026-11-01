@@ -16,6 +16,7 @@ class GoogleWorkspaceReadOnlyService {
   ];
 
   final http.Client _client;
+  late final GoogleSignIn _googleSignIn = GoogleSignIn(scopes: scopes);
   String? _accessToken;
   String? _email;
 
@@ -23,12 +24,15 @@ class GoogleWorkspaceReadOnlyService {
   String? get connectedEmail => _email;
 
   Future<void> connect() async {
-    final signIn = GoogleSignIn.instance;
-    await signIn.initialize();
-    final account = await signIn.authenticate();
-    final authorization = await account.authorizationClient.authorizeScopes(scopes);
-    final token = authorization.accessToken;
-    if (token.isEmpty) throw StateError('Google no devolvió un permiso válido.');
+    final account = await _googleSignIn.signIn();
+    if (account == null) {
+      throw StateError('Se canceló la conexión con Google.');
+    }
+    final authentication = await account.authentication;
+    final token = authentication.accessToken;
+    if (token == null || token.isEmpty) {
+      throw StateError('Google no devolvió un permiso válido.');
+    }
     _accessToken = token;
     _email = account.email;
   }
@@ -36,7 +40,7 @@ class GoogleWorkspaceReadOnlyService {
   Future<void> disconnect() async {
     _accessToken = null;
     _email = null;
-    await GoogleSignIn.instance.disconnect();
+    await _googleSignIn.disconnect();
   }
 
   /// Sends the user's natural-language question and the in-memory Google OAuth
