@@ -175,9 +175,14 @@ if ANDROID_CONFIG.exists():
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
-permission = '    <uses-permission android:name="android.permission.CAMERA" />\n'
-if "android.permission.CAMERA" not in manifest:
-    manifest = manifest.replace("<application", permission + "    <application", 1)
+permissions = (
+    '    <uses-permission android:name="android.permission.CAMERA" />\n'
+    '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+)
+for permission_name in ("android.permission.CAMERA", "android.permission.POST_NOTIFICATIONS"):
+    if permission_name not in manifest:
+        permission = next(line + "\n" for line in permissions.splitlines() if permission_name in line)
+        manifest = manifest.replace("<application", permission + "    <application", 1)
 android_manifest.write_text(manifest, encoding="utf-8")
 
 # MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.
@@ -278,6 +283,11 @@ if "NSCameraUsageDescription" not in plist_text:
     plist_text = plist_text.replace("<dict>", "<dict>\n" + usage, 1)
 if "NSPhotoLibraryUsageDescription" not in plist_text:
     plist_text = plist_text.replace("<dict>", "<dict>\n" + photo_usage, 1)
+plist_values = plistlib.loads(plist_text.encode("utf-8"))
+background_modes = plist_values.setdefault("UIBackgroundModes", [])
+if "remote-notification" not in background_modes:
+    background_modes.append("remote-notification")
+plist_text = plistlib.dumps(plist_values, fmt=plistlib.FMT_XML, sort_keys=False).decode("utf-8")
 
 if IOS_CONFIG.exists():
     plist_data = plistlib.loads(IOS_CONFIG.read_bytes())
@@ -315,6 +325,28 @@ if pbxproj.exists():
     project = re.sub(
         r"(?m)(IPHONEOS_DEPLOYMENT_TARGET\s*=\s*)12\.0(\s*;)", r"\g<1>13.0\2", project
     )
+    # Add the APNs entitlement in the canonical generated project, with the
+    # environment matching the build configuration (development vs production).
+    entitlements_source = Path("ios/Runner/Runner.entitlements")
+    if entitlements_source.exists():
+        shutil.copy2(entitlements_source, ".ci_scaffold/ios/Runner/Runner.entitlements")
+        config_pattern = re.compile(
+            r"(\w+\s*/\*\s*(Debug|Profile|Release)\s*\*/\s*=\s*\{"
+            r"(?:(?!\n\s*\};).)*?buildSettings\s*=\s*\{)(.*?)(\n\s*\};"
+            r"(?:(?!\n\s*\};).)*?name\s*=\s*(Debug|Profile|Release);)", re.S
+        )
+        def add_apns_build_settings(match):
+            config_name = match.group(2)
+            env = "development" if config_name == "Debug" else "production"
+            settings = match.group(3)
+            if "CODE_SIGN_ENTITLEMENTS" not in settings:
+                settings += "\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;"
+            if "APS_ENVIRONMENT" not in settings:
+                settings += f"\n\t\t\t\tAPS_ENVIRONMENT = {env};"
+            return match.group(1) + settings + match.group(4)
+        project, config_count = config_pattern.subn(add_apns_build_settings, project)
+        if config_count < 3:
+            raise RuntimeError("Could not configure APNs entitlements for all iOS build configurations")
     pbxproj.write_text(project, encoding="utf-8")
 
 # CocoaPods must use static linkage for MediaPipe's static Tasks Vision XCFramework.

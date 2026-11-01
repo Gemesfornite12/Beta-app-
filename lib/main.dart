@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'firebase_options.dart';
+import 'notifications/fcm_notifications.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
@@ -25,6 +26,7 @@ Future<void> main() async {
       await Firebase.initializeApp(
         options: Platform.isAndroid ? AndroidFirebaseOptions.current : null,
       );
+      await FcmNotifications.instance.initialize();
     },
     authGatewayFactory: () => FirebaseAuthGateway(),
   ));
@@ -406,7 +408,8 @@ enum BetaSection {
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
   documentos('documentos', 'Documentos', Icons.description_outlined),
   musica('musica', 'Música', Icons.music_note_outlined),
-  descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined);
+  descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined),
+  notificaciones('notificaciones', 'Notificaciones', Icons.notifications_outlined);
 
   const BetaSection(this.id, this.label, this.icon);
   final String id;
@@ -435,6 +438,39 @@ class OmniStudioShell extends StatefulWidget {
 class _OmniStudioShellState extends State<OmniStudioShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   BetaSection _section = BetaSection.inicio;
+  StreamSubscription<void>? _foregroundMessageSubscription;
+  StreamSubscription<void>? _openedMessageSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    _foregroundMessageSubscription = FcmNotifications.instance.foregroundNotifications.listen((_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Recibiste una notificación.')),
+      );
+    });
+    _openedMessageSubscription = FcmNotifications.instance.openedNotifications.listen((_) {
+      _showOpenedNotificationNotice();
+    });
+    if (FcmNotifications.instance.openedFromLaunchNotification) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _showOpenedNotificationNotice());
+    }
+  }
+
+  void _showOpenedNotificationNotice() {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Abriste una notificación.')),
+    );
+  }
+
+  @override
+  void dispose() {
+    _foregroundMessageSubscription?.cancel();
+    _openedMessageSubscription?.cancel();
+    super.dispose();
+  }
 
   void _selectSection(BetaSection section) {
     setState(() => _section = section);
@@ -470,6 +506,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             section: BetaSection.descargasAjustes,
             description: 'Las descargas y los ajustes de la app se añadirán en próximas fases.',
           ),
+        BetaSection.notificaciones => const _NotificationSettingsPage(),
       };
 
   @override
@@ -526,6 +563,13 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
                           onTap: () => _selectSection(section),
                         ),
                       ListTile(
+                        key: const ValueKey('drawer-item-notificaciones'),
+                        leading: const Icon(BetaSection.notificaciones.icon),
+                        title: const Text('Notificaciones'),
+                        selected: _section == BetaSection.notificaciones,
+                        onTap: () => _selectSection(BetaSection.notificaciones),
+                      ),
+                      ListTile(
                         leading: const Icon(Icons.account_circle_outlined),
                         title: Text(widget.user.email ?? 'Cuenta autenticada', maxLines: 1,
                             overflow: TextOverflow.ellipsis),
@@ -543,6 +587,54 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
           ),
         ),
         body: _sectionBody(),
+      );
+}
+
+class _NotificationSettingsPage extends StatefulWidget {
+  const _NotificationSettingsPage();
+
+  @override
+  State<_NotificationSettingsPage> createState() => _NotificationSettingsPageState();
+}
+
+class _NotificationSettingsPageState extends State<_NotificationSettingsPage> {
+  bool _busy = false;
+  String? _status;
+
+  Future<void> _enable() async {
+    setState(() { _busy = true; _status = null; });
+    try {
+      final result = await FcmNotifications.instance.requestPermissionAndGetToken();
+      if (!mounted) return;
+      setState(() {
+        _status = notificationPermissionMessage(result);
+      });
+    } catch (_) {
+      if (mounted) setState(() => _status = 'No se pudo preparar la recepción. Comprueba la configuración del dispositivo y vuelve a intentarlo.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          const Text('Notificaciones', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+          const Text('Activa las notificaciones cuando quieras. OmniStudio solicitará el permiso del sistema solo al tocar el botón. El token del dispositivo no se guarda ni se comparte todavía.'),
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            key: const ValueKey('enable-notifications'),
+            onPressed: _busy ? null : _enable,
+            icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.notifications_active_outlined),
+            label: Text(_busy ? 'Preparando…' : 'Activar notificaciones'),
+          ),
+          if (_status != null) ...[
+            const SizedBox(height: 16),
+            Text(_status!, key: const ValueKey('notification-status')),
+          ],
+        ],
       );
 }
 
@@ -943,3 +1035,4 @@ class _FilterChoice extends StatelessWidget {
         backgroundColor: const Color(0xFF242132),
       );
 }
+
