@@ -188,13 +188,8 @@ class AiAgentUltimateService {
       final stage = _safeDiagnostic(data['stage']);
       final requestId = _safeDiagnostic(data['request_id']) ??
           _safeDiagnostic(response.headers['cf-ray']);
-      final details = <String>[];
-      if (errorCode != null) details.add('Código: $errorCode');
-      if (stage != null) details.add('Etapa: $stage');
-      if (requestId != null) details.add('Solicitud: $requestId');
-      final suffix = details.isEmpty ? '' : ' ${details.join(' · ')}';
       throw AiAgentServiceException(
-        message: 'AI Agent Ultimate no pudo responder (${response.statusCode}).$suffix',
+        message: 'Error HTTP ${response.statusCode}: ${errorCode ?? 'Error desconocido'}',
         statusCode: response.statusCode,
         errorCode: errorCode,
         stage: stage,
@@ -220,10 +215,7 @@ class AiAgentUltimateService {
         : <AiAgentWebSource>[];
     final status = data['web_search'];
     final provider = data['provider'];
-    final normalizedStatus = status == 'searched' || status == 'empty' ||
-            status == 'not_requested'
-        ? status as String
-        : 'not_requested';
+    final normalizedStatus = status is String ? status : 'not_requested';
     return AiAgentChatResponse(
       answer: answer.trim(),
       conversationId: returnedId,
