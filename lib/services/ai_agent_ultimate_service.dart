@@ -23,6 +23,8 @@ class AiAgentChatResponse {
   /// Worker-reported status when present; `not_requested` is only the client
   /// fallback for a missing/non-string field and does not prove no search ran.
   final String webSearch;
+
+  bool get usedWebSearch => webSearch == 'searched';
 }
 
 /// Safe, structured failure returned by the AI Agent Worker. Optional fields
