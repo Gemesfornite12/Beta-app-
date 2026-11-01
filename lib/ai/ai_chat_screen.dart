@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_gateway.dart';
 import 'ai_agent_repository.dart';
+import '../services/ai_agent_ultimate_service.dart';
 
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({super.key, required this.authGateway});
@@ -18,6 +19,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _sending = false;
+  bool _testingConnection = false;
 
   @override
   void initState() {
@@ -54,6 +56,27 @@ class _AiChatScreenState extends State<AiChatScreen> {
         .toSet()
         .join(', ');
     return 'Consulta de solo lectura completada: $descriptions';
+  }
+
+  Future<void> _testUltimateConnection() async {
+    if (_testingConnection) return;
+    setState(() => _testingConnection = true);
+    try {
+      final agent = AiAgentUltimateService();
+      final answer = await agent.sendMessage(
+        'Responde exactamente: AI Agent Ultimate conectado correctamente.',
+      );
+      debugPrint(answer);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(answer)));
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Falló la prueba de conexión: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _testingConnection = false);
+    }
   }
 
   Future<void> _send() async {
@@ -129,6 +152,22 @@ class _AiChatScreenState extends State<AiChatScreen> {
             ),
           ),
           const AiModeSelector(),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: OutlinedButton.icon(
+              key: const ValueKey('ai-agent-ultimate-smoke-test'),
+              onPressed: _testingConnection ? null : _testUltimateConnection,
+              icon: _testingConnection
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.wifi_tethering),
+              label: Text(_testingConnection
+                  ? 'Probando conexión…'
+                  : 'Probar conexión Ultimate'),
+            ),
+          ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
