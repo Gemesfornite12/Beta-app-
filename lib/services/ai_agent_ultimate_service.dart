@@ -134,7 +134,10 @@ class AiAgentUltimateService {
     if (_activeUid == uid) _conversationId = null;
   }
 
-  Future<AiAgentChatResponse> sendMessage(String prompt) async {
+  Future<AiAgentChatResponse> sendMessage(
+    String prompt, {
+    bool? webSearch,
+  }) async {
     final normalizedPrompt = prompt.trim();
     if (normalizedPrompt.isEmpty) {
       throw ArgumentError.value(prompt, 'prompt', 'El mensaje está vacío.');
@@ -154,7 +157,7 @@ class AiAgentUltimateService {
     if (conversationId != null && conversationId.isNotEmpty) {
       body['conversation_id'] = conversationId;
     }
-    if (_webSearchEnabled) body['web_search'] = true;
+    if (webSearch ?? _webSearchEnabled) body['web_search'] = true;
 
     final response = await _client
         .post(
