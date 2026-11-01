@@ -4,33 +4,32 @@ import 'package:http/http.dart' as http;
 
 import '../auth/auth_gateway.dart';
 
-/// Sends chat prompts to the authenticated AI Agent Ultimate preview Worker.
+/// Envía mensajes autenticados al Worker de producción AI Agent Ultimate.
+/// El ID token se solicita bajo demanda y no se registra ni persiste.
 class AiAgentUltimateService {
   AiAgentUltimateService({
     required AuthGateway authGateway,
     http.Client? client,
-    this.endpoint = previewEndpoint,
   })  : _authGateway = authGateway,
         _client = client ?? http.Client(),
         _ownsClient = client == null;
 
+  static const String endpoint =
+      'https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/chat';
+
   final AuthGateway _authGateway;
   final http.Client _client;
   final bool _ownsClient;
-  static const String previewEndpoint =
-      'https://ai-agent-ultimate-preview.gonzalez24029.workers.dev/v1/chat';
-
-  final String endpoint;
 
   Future<String> sendMessage(String prompt) async {
     final normalizedPrompt = prompt.trim();
     if (normalizedPrompt.isEmpty) {
-      throw Exception('Escribe un mensaje antes de enviarlo.');
+      throw ArgumentError.value(prompt, 'prompt', 'El mensaje está vacío.');
     }
 
-    final idToken = await _authGateway.getIdToken(forceRefresh: true);
+    final idToken = await _authGateway.getIdToken();
     if (idToken == null || idToken.isEmpty) {
-      throw Exception('Debes iniciar sesión en OmniStudio.');
+      throw StateError('Inicia sesión en OmniStudio para conversar.');
     }
 
     final response = await _client
@@ -39,32 +38,35 @@ class AiAgentUltimateService {
           headers: {
             'Authorization': 'Bearer $idToken',
             'Content-Type': 'application/json',
+            'Accept': 'application/json',
           },
           body: jsonEncode({'prompt': normalizedPrompt}),
         )
-        .timeout(const Duration(seconds: 60));
+        .timeout(const Duration(seconds: 45));
 
-    if (response.statusCode == 401) {
-      throw Exception('Firebase rechazó la autenticación.');
-    }
-    if (response.statusCode == 202) {
-      return 'Se requiere autorización para esta acción. '
-          'No se ejecutó ninguna acción.';
-    }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw Exception('Error del agente: ${response.statusCode}');
-    }
-
+    Map<String, dynamic> data = {};
     try {
-      final data = jsonDecode(response.body);
-      if (data is Map<String, dynamic> && data['answer'] is String) {
-        final answer = (data['answer'] as String).trim();
-        if (answer.isNotEmpty) return answer;
-      }
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) data = decoded;
     } on FormatException {
-      throw Exception('El agente devolvió una respuesta no válida.');
+      // Keep provider response details and credentials out of UI errors.
     }
-    return 'El agente no devolvió una respuesta.';
+
+    if (response.statusCode == 202) {
+      return 'Esta solicitud requiere autorización. No se ejecutó ninguna acción.';
+    }
+    if (response.statusCode == 401) {
+      throw StateError('Firebase rechazó la sesión. Vuelve a iniciar sesión.');
+    }
+    if (response.statusCode != 200) {
+      throw StateError(
+        'AI Agent Ultimate no pudo responder (${response.statusCode}).',
+      );
+    }
+
+    final answer = data['answer'];
+    if (answer is String && answer.trim().isNotEmpty) return answer.trim();
+    throw StateError('AI Agent Ultimate no devolvió una respuesta válida.');
   }
 
   void close() {
