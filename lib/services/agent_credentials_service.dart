@@ -32,6 +32,9 @@ class AgentCredentialService {
   final StreamController<void> _changes = StreamController<void>.broadcast();
   WebSocket? _socket;
   StreamSubscription<dynamic>? _socketSubscription;
+  Timer? _reconnectTimer;
+  bool _closed = false;
+  int _reconnectAttempt = 0;
 
   Stream<void> get changes => _changes.stream;
 
@@ -71,11 +74,17 @@ class AgentCredentialService {
   }
 
   Future<void> connectRealtime() async {
-    await disconnectRealtime();
-    final token = await _token();
-    final eventsUri = _uri('/v1/credentials/events').replace(scheme: Uri.parse(baseUrl).scheme == 'https' ? 'wss' : 'ws');
+    _closed = false;
+    await _openRealtime();
+  }
+
+  Future<void> _openRealtime() async {
+    if (_closed) return;
     try {
+      final token = await _token();
+      final eventsUri = _uri('/v1/credentials/events').replace(scheme: Uri.parse(baseUrl).scheme == 'https' ? 'wss' : 'ws');
       _socket = await WebSocket.connect(eventsUri.toString(), headers: {'authorization': 'Bearer $token'}).timeout(const Duration(seconds: 15));
+      _reconnectAttempt = 0;
       _socketSubscription = _socket!.listen((dynamic message) {
         try {
           final event = jsonDecode(message as String);
@@ -83,13 +92,27 @@ class AgentCredentialService {
         } catch (_) {
           // Ignore malformed notification frames; D1 remains the source of truth.
         }
-      }, onDone: () => _changes.add(null), onError: (_) => _changes.add(null));
+      }, onDone: _scheduleReconnect, onError: (_) => _scheduleReconnect());
     } catch (_) {
-      // The screen still works with manual refresh; reconnect on next screen entry.
+      _scheduleReconnect();
     }
   }
 
+  void _scheduleReconnect() {
+    if (_closed || _reconnectTimer?.isActive == true) return;
+    _changes.add(null);
+    _reconnectAttempt = (_reconnectAttempt + 1).clamp(1, 6);
+    final seconds = 1 << (_reconnectAttempt - 1);
+    _reconnectTimer = Timer(Duration(seconds: seconds > 30 ? 30 : seconds), () {
+      _reconnectTimer = null;
+      unawaited(_openRealtime());
+    });
+  }
+
   Future<void> disconnectRealtime() async {
+    _closed = true;
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     await _socketSubscription?.cancel();
     _socketSubscription = null;
     await _socket?.close();
