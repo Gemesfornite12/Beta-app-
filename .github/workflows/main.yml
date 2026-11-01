@@ -1,10 +1,14 @@
 name: OmniStudio AI Integration CI
+# Credentials UI changes are validated by this workflow.
 
 on:
   push:
-    branches: [prueba]
+    branches: [prueba, feature/ai-agent-credentials-screen]
     paths:
       - "lib/ai/**"
+      - "lib/screens/agent_credentials_screen.dart"
+      - "lib/services/agent_credentials_service.dart"
+      - "lib/main.dart"
       - "lib/auth/auth_gateway.dart"
       - "lib/firebase_options.dart"
       - "test/**"
@@ -12,9 +16,12 @@ on:
       - "pubspec.lock"
       - ".github/workflows/main.yml"
   pull_request:
-    branches: [prueba]
+    branches: [prueba, feature/ai-agent-credentials-screen]
     paths:
       - "lib/ai/**"
+      - "lib/screens/agent_credentials_screen.dart"
+      - "lib/services/agent_credentials_service.dart"
+      - "lib/main.dart"
       - "lib/auth/auth_gateway.dart"
       - "lib/firebase_options.dart"
       - "test/**"

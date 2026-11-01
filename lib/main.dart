@@ -16,6 +16,7 @@ import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
+import 'screens/agent_credentials_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -409,7 +410,8 @@ enum BetaSection {
   documentos('documentos', 'Documentos', Icons.description_outlined),
   musica('musica', 'Música', Icons.music_note_outlined),
   descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined),
-  notificaciones('notificaciones', 'Notificaciones', Icons.notifications_outlined);
+  notificaciones('notificaciones', 'Notificaciones', Icons.notifications_outlined),
+  credenciales('credenciales', 'Credenciales IA', Icons.key_outlined);
 
   const BetaSection(this.id, this.label, this.icon);
   final String id;
@@ -507,6 +509,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             description: 'Las descargas y los ajustes de la app se añadirán en próximas fases.',
           ),
         BetaSection.notificaciones => const _NotificationSettingsPage(),
+        BetaSection.credenciales => AgentCredentialsScreen(authGateway: widget.authGateway),
       };
 
   @override
