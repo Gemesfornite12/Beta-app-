@@ -2,7 +2,7 @@ name: Flutter CI and test APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, prueba]
   pull_request:
     branches: [main]
   workflow_dispatch:
