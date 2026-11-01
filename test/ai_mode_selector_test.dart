@@ -22,6 +22,7 @@ void main() {
     expect(ultimate.onSelected, isNull);
     expect(find.text('AI Agent Ultimate'), findsOneWidget);
     expect(find.text('Ultimate · experimental'), findsNothing);
+    expect(find.byKey(const ValueKey('ai-agent-ultimate-smoke-test')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await auth.dispose();
   });
