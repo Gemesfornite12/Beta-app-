@@ -13,6 +13,7 @@ class AuthIdentity {
 abstract interface class AuthGateway {
   AuthIdentity? get currentUser;
   Stream<AuthIdentity?> get userChanges;
+  Future<String?> getIdToken({bool forceRefresh = false});
   Future<void> signInWithEmail(String email, String password);
   Future<void> signInWithGoogle();
   Future<void> signOut();
@@ -40,6 +41,12 @@ class FirebaseAuthGateway implements AuthGateway {
 
   @override
   Stream<AuthIdentity?> get userChanges => _auth.authStateChanges().map(_identity);
+
+  /// Returns a short-lived Firebase ID token for authenticated API requests.
+  /// The token is never exposed in AuthIdentity or persisted by this gateway.
+  @override
+  Future<String?> getIdToken({bool forceRefresh = false}) async =>
+      _auth.currentUser?.getIdToken(forceRefresh);
 
   @override
   Future<void> signInWithEmail(String email, String password) async {
