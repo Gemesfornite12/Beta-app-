@@ -24,7 +24,7 @@ void main() {
     expect(ultimate.selected, isFalse);
     expect(ultimate.onSelected, isNull);
     expect(find.text('Ultimate · experimental'), findsOneWidget);
-    expect(find.textContaining('Cloudflare Workers AI'), findsOneWidget);
+    expect(find.textContaining('Ultimate usa Cloudflare Workers AI'), findsOneWidget);
     expect(find.textContaining('herramientas siguen en desarrollo'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await auth.dispose();
