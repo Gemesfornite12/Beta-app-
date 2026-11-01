@@ -65,6 +65,7 @@ class FcmDeviceRegistration implements FcmDeviceRegistrationClient {
     return Uri.parse('${rawUrl.replaceFirst(RegExp(r'/+$'), '')}/functions/v1/register-fcm-device');
   }
 
+  @override
   Future<void> setRegistration({
     required String action,
     required String firebaseIdToken,
