@@ -710,7 +710,7 @@ class _PendingPage extends StatelessWidget {
               Text(section.label, textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
               const SizedBox(height: 14),
-              const Chip(label: Text('Siguiente fase · aún no conectado')),
+              Chip(key: ValueKey('pending-marker-${section.id}'), label: const Text('Siguiente fase · aún no conectado')),
               const SizedBox(height: 12),
               Text(description, textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white70, height: 1.5)),
