@@ -1,0 +1,57 @@
+name: Publish existing Android APK to Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_run_id:
+        description: 'Successful Android Actions run containing the ARM64 APK artifact'
+        required: true
+        type: string
+        default: '41358856115'
+      release_tag:
+        description: 'Existing prerelease tag to receive the direct APK asset'
+        required: true
+        type: string
+        default: 'android-debug-2026-11-01'
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  publish-existing-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the existing ARM64 Actions artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: omnistudio-flutter-prototype-android-arm64-debug
+          path: downloaded-artifact
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Extract and verify APK
+        id: apk
+        run: |
+          set -euo pipefail
+          mkdir -p extracted
+          zip_file=$(find downloaded-artifact -type f -name '*.zip' -print -quit)
+          test -n "$zip_file"
+          unzip -q "$zip_file" -d extracted
+          apk=$(find extracted -type f -name '*.apk' -print -quit)
+          test -n "$apk"
+          unzip -t "$apk" >/dev/null
+          echo "path=$apk" >> "$GITHUB_OUTPUT"
+          echo "size=$(stat -c %s "$apk")" >> "$GITHUB_OUTPUT"
+          sha256sum "$apk"
+
+      - name: Upload APK as a direct Release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          APK_PATH: ${{ steps.apk.outputs.path }}
+        run: |
+          set -euo pipefail
+          gh release upload "$RELEASE_TAG" "$APK_PATH#omnistudio-android-arm64-debug.apk" --clobber
+          gh release view "$RELEASE_TAG" --json url,assets
