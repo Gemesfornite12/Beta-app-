@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../auth/auth_gateway.dart';
-import 'ai_agent_repository.dart';
 import '../services/ai_agent_ultimate_service.dart';
 
 class AiChatScreen extends StatefulWidget {
@@ -14,17 +13,16 @@ class AiChatScreen extends StatefulWidget {
 }
 
 class _AiChatScreenState extends State<AiChatScreen> {
-  late final AiAgentRepository _repository;
+  late final AiAgentUltimateService _agent;
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
   bool _sending = false;
-  bool _testingConnection = false;
 
   @override
   void initState() {
     super.initState();
-    _repository = AiAgentRepository(authGateway: widget.authGateway);
+    _agent = AiAgentUltimateService(authGateway: widget.authGateway);
     _messages.add(const _ChatMessage(
       text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
       fromUser: false,
@@ -35,48 +33,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
-    _repository.close();
     super.dispose();
-  }
-
-  String? _toolSummary(AiAgentReply reply) {
-    if (reply.execution != 'tool_executed' || reply.toolsExecuted.isEmpty) {
-      return null;
-    }
-
-    const labels = {
-      'firebase_get_my_profile': 'tu perfil de Firebase',
-      'firebase_list_my_posts': 'tus publicaciones de Firebase',
-      'firebase_get_my_preferences': 'tus preferencias de Firebase',
-      'get_current_time': 'la hora actual',
-      'calculate': 'un cálculo',
-    };
-    final descriptions = reply.toolsExecuted
-        .map((name) => labels[name] ?? 'una herramienta permitida')
-        .toSet()
-        .join(', ');
-    return 'Consulta de solo lectura completada: $descriptions';
-  }
-
-  Future<void> _testUltimateConnection() async {
-    if (_testingConnection) return;
-    setState(() => _testingConnection = true);
-    try {
-      final agent = AiAgentUltimateService();
-      final answer = await agent.sendMessage(
-        'Responde exactamente: AI Agent Ultimate conectado correctamente.',
-      );
-      debugPrint(answer);
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(answer)));
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Falló la prueba de conexión: $error')),
-      );
-    } finally {
-      if (mounted) setState(() => _testingConnection = false);
-    }
   }
 
   Future<void> _send() async {
@@ -91,18 +48,16 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _scrollToBottom();
 
     try {
-      final reply = await _repository.sendMessage(prompt);
+      final answer = await _agent.sendMessage(prompt);
       if (!mounted) return;
       setState(() => _messages.add(_ChatMessage(
-            text: reply.answer,
+            text: answer,
             fromUser: false,
-            approvalRequired: reply.approvalRequired,
-            toolSummary: _toolSummary(reply),
           )));
-    } on AiAgentException catch (error) {
+    } catch (error) {
       if (!mounted) return;
       setState(() => _messages.add(_ChatMessage(
-            text: error.message,
+            text: error.toString(),
             fromUser: false,
             isError: true,
           )));
@@ -152,26 +107,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
             ),
           ),
           const AiModeSelector(),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: OutlinedButton.icon(
-              key: const ValueKey('ai-agent-ultimate-smoke-test'),
-              onPressed: _testingConnection ? null : _testUltimateConnection,
-              icon: _testingConnection
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.wifi_tethering),
-              label: Text(_testingConnection
-                  ? 'Probando conexión…'
-                  : 'Probar conexión Ultimate'),
-            ),
-          ),
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Sara IA utiliza tu sesión Firebase. El backend controla las consultas permitidas; no hay herramientas de escritura habilitadas en este chat. Las solicitudes sensibles se detienen para autorización.',
+              'Cada mensaje se envía a AI Agent Ultimate con tu sesión Firebase.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11, color: Colors.white60),
             ),
@@ -216,16 +155,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(message.text),
-                        if (message.toolSummary != null) ...[
-                          const SizedBox(height: 7),
-                          Text(
-                            message.toolSummary!,
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.lightGreenAccent,
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -293,13 +222,10 @@ class _ChatMessage {
     required this.text,
     required this.fromUser,
     this.isError = false,
-    this.approvalRequired = false,
-    this.toolSummary,
   });
 
   final String text;
   final bool fromUser;
   final bool isError;
   final bool approvalRequired;
-  final String? toolSummary;
 }
