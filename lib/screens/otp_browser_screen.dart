@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 
-import 'package:beta_app/services/otp_handoff_service.dart';
-import 'package:beta_app/services/otp_navigation_policy.dart';
+import 'package:omnistudio_flutter_prototype/services/otp_handoff_service.dart';
+import 'package:omnistudio_flutter_prototype/services/otp_navigation_policy.dart';
 
 class OtpBrowserScreen extends StatefulWidget {
   const OtpBrowserScreen({
