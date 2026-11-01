@@ -200,19 +200,19 @@ class AiModeSelector extends StatelessWidget {
   const AiModeSelector({super.key});
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+  Widget build(BuildContext context) => const Padding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 4),
         child: Wrap(
           alignment: WrapAlignment.center,
           spacing: 8,
           children: [
             ChoiceChip(
-              key: const ValueKey('ai-mode-sara'),
-              label: const Text('Sara'),
+              key: ValueKey('ai-mode-sara'),
+              label: Text('Sara'),
               selected: true,
               onSelected: null,
             ),
-            const ChoiceChip(
+            ChoiceChip(
               key: ValueKey('ai-mode-ultimate'),
               label: Text('Ultimate · experimental'),
               selected: false,
