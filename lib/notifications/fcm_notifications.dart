@@ -236,7 +236,7 @@ class FcmNotifications {
 enum NotificationPermissionResult { ready, denied, waitingForApns, unavailable }
 
 @pragma('vm:entry-point')
-Future<void> firebaseMessagingBackgroundHandler(RemoteMessage _message) async {
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // Background isolates need a Firebase app instance. No message payload is logged.
   if (Firebase.apps.isEmpty) {
     await Firebase.initializeApp(
