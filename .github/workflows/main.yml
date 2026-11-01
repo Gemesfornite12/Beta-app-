@@ -1,4 +1,5 @@
 name: OmniStudio AI Integration CI
+# Credentials UI changes are validated by this workflow.
 
 on:
   push:
