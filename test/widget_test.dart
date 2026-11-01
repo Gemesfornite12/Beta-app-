@@ -76,6 +76,12 @@ class FakeChatAttachmentPicker implements ChatAttachmentPicker {
 }
 
 void main() {
+  testWidgets('Home shows Sara IA connected to AI Agent Ultimate', (tester) async {
+    await tester.pumpWidget(authenticatedWidgetApp());
+    expect(find.text('Conectado a AI Agent Ultimate'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('shows every major Beta section in the navigation menu', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
