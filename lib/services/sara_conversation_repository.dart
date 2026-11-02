@@ -20,7 +20,6 @@ class SaraConversation {
 }
 
 /// Sara history is stored in Realtime Database under the authenticated UID.
-class SaraConversationRepository {
 const saraRealtimeDatabaseUrl =
     'https://omnistudio-caaf5-default-rtdb.firebaseio.com';
 
