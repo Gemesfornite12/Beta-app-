@@ -57,7 +57,7 @@ class _SaraChatPanelState extends State<SaraChatPanel> {
     if (_conversationId != null) return;
     final repository = _repository;
     if (repository == null) throw StateError('Inicia sesión para guardar tus conversaciones.');
-    final title = firstMessage.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    final title = firstMessage.trim().replaceAll(RegExp(r'\s+'), ' ');
     final id = await repository.createConversation(
       title: title.length > 48 ? title.substring(0, 48) : title,
     );
