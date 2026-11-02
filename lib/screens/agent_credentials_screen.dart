@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -88,6 +89,109 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
     }
   }
 
+  Future<void> _executeApi(AgentCredential credential) async {
+    final url = TextEditingController(text: credential.origin + '/');
+    final body = TextEditingController();
+    String method = 'GET';
+    String authScheme = 'bearer';
+    final request = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text('Preparar solicitud: \${credential.label}'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text('Solo se permite el mismo dominio guardado: \${credential.origin}', style: const TextStyle(fontSize: 12)),
+              const SizedBox(height: 12),
+              TextField(controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'URL HTTPS de la API')),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                value: method,
+                decoration: const InputDecoration(labelText: 'Método HTTP'),
+                items: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                onChanged: (v) => setDialogState(() => method = v ?? 'GET'),
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                value: authScheme,
+                decoration: const InputDecoration(labelText: 'Autenticación'),
+                items: const [
+                  DropdownMenuItem(value: 'bearer', child: Text('Bearer token (campo contraseña)')),
+                  DropdownMenuItem(value: 'basic', child: Text('HTTP Basic (usuario y contraseña)')),
+                ],
+                onChanged: (v) => setDialogState(() => authScheme = v ?? 'bearer'),
+              ),
+              const SizedBox(height: 8),
+              TextField(controller: body, minLines: 2, maxLines: 5, decoration: const InputDecoration(labelText: 'Cuerpo JSON (opcional)')),
+              const SizedBox(height: 8),
+              const Text('La credencial se añade en el servidor. Nunca se muestra ni se envía al modelo de IA.', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+            FilledButton(onPressed: () {
+              final parsed = Uri.tryParse(url.text.trim());
+              if (parsed == null || parsed.scheme != 'https' || parsed.host.isEmpty || parsed.userInfo.isNotEmpty || parsed.hasPort || parsed.origin != credential.origin) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('La URL debe usar HTTPS y el mismo dominio de la credencial.')));
+                return;
+              }
+              if (body.text.trim().isNotEmpty && !['POST', 'PUT', 'PATCH'].contains(method)) {
+                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('El cuerpo solo se permite con POST, PUT o PATCH.')));
+                return;
+              }
+              Navigator.pop(dialogContext, {'url': url.text.trim(), 'method': method, 'auth_scheme': authScheme, 'body': body.text.trim()});
+            }, child: const Text('Continuar')),
+          ],
+        ),
+      ),
+    );
+    url.dispose();
+    body.dispose();
+    if (request == null || !mounted) return;
+
+    final changesData = request['method'] != 'GET';
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Autorizar ejecución'),
+        content: SelectableText(
+          'Se enviará una solicitud autenticada con la credencial "\${credential.label}".\\n\\nMétodo: \${request['method']}\\nURL: \${request['url']}\\nAutenticación: \${request['auth_scheme']}\\n\\n\${changesData ? 'ATENCIÓN: esta solicitud puede modificar o eliminar datos en el servicio.' : 'Esta solicitud consulta datos del servicio.'}\\n\\n¿Autorizas esta solicitud?',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Autorizar y ejecutar')),
+        ],
+      ),
+    );
+    if (approved != true || !mounted) return;
+
+    setState(() => _saving = true);
+    try {
+      final result = await _service.executeApi(
+        credentialId: credential.id,
+        url: request['url'] as String,
+        method: request['method'] as String,
+        authScheme: request['auth_scheme'] as String,
+        confirmed: true,
+        body: (request['body'] as String).isEmpty ? null : request['body'] as String,
+        headers: (request['body'] as String).isEmpty ? const {} : const {'content-type': 'application/json', 'accept': 'application/json'},
+      );
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Resultado de la API'),
+          content: SingleChildScrollView(child: SelectableText(const JsonEncoder.withIndent('  ').convert(result))),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cerrar'))],
+        ),
+      );
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error is HttpException ? error.message : 'No se pudo ejecutar la solicitud.')));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Future<void> _deleteCredential(AgentCredential credential) async {
     final confirmed = await showDialog<bool>(context: context, builder: (dialogContext) => AlertDialog(
       title: const Text('Eliminar credencial'),
@@ -128,7 +232,10 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
         leading: const Icon(Icons.key_outlined),
         title: Text(item.label),
         subtitle: Text(item.origin),
-        trailing: IconButton(tooltip: 'Eliminar credencial', icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () => _deleteCredential(item)),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          IconButton(tooltip: 'Usar en API', icon: const Icon(Icons.play_circle_outline), onPressed: _saving ? null : () => _executeApi(item)),
+          IconButton(tooltip: 'Eliminar credencial', icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () => _deleteCredential(item)),
+        ]),
       )),
       const SizedBox(height: 8),
       TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('Actualizar lista')),
