@@ -58,6 +58,7 @@ def write_android_firebase_options() -> None:
         "appId": client_info.get("mobilesdk_app_id"),
         "messagingSenderId": project.get("project_number"),
         "projectId": project.get("project_id"),
+        "databaseURL": project.get("firebase_url"),
     }
     if not all(required.values()):
         raise RuntimeError("The Android Firebase client config is missing required FirebaseOptions")
