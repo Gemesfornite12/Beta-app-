@@ -20,7 +20,23 @@ class SaraConversation {
 
 /// Sara history uses the existing owner-only /sara_chat_history/$uid rules.
 /// Every record is append-only and carries the fields required by those rules.
-class SaraConversationRepository {
+abstract interface class SaraConversationStore {
+  Stream<List<SaraConversation>> watchConversations();
+  Stream<List<Map<String, dynamic>>> watchMessages(String conversationId);
+  Future<String> createConversation({String title = 'Nueva conversación'});
+  Future<String?> getWorkerConversationId(String conversationId);
+  Future<void> setWorkerConversationId(String conversationId, String workerId);
+  Future<void> renameConversation(String conversationId, String title);
+  Future<void> addMessage({
+    required String conversationId,
+    required String role,
+    required String text,
+    List<Map<String, dynamic>> sources = const [],
+  });
+  Future<void> deleteConversation(String conversationId);
+}
+
+class SaraConversationRepository implements SaraConversationStore {
   SaraConversationRepository({
     FirebaseDatabase? database,
     required String uid,
