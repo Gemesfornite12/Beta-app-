@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_gateway.dart';
 import '../services/ai_agent_ultimate_service.dart';
+import '../services/sara_conversation_repository.dart';
 
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({super.key, required this.authGateway, this.agent});
@@ -15,56 +16,114 @@ class AiChatScreen extends StatefulWidget {
 
 class _AiChatScreenState extends State<AiChatScreen> {
   late final AiAgentUltimateService _agent;
+  late final SaraConversationRepository _history;
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
+  String? _activeConversationId;
+  bool _historyReady = false;
   bool _sending = false;
   bool _webSearchEnabled = false;
+  String? _historyError;
 
   @override
   void initState() {
     super.initState();
-    _agent = widget.agent ??
-        AiAgentUltimateService(authGateway: widget.authGateway);
+    _agent = widget.agent ?? AiAgentUltimateService(authGateway: widget.authGateway);
+    final uid = widget.authGateway.currentUser?.uid;
+    if (uid == null || uid.isEmpty) {
+      _historyError = 'Inicia sesión para usar el historial.';
+      _historyReady = true;
+    } else {
+      _history = SaraConversationRepository(uid: uid);
+      _initializeHistory();
+    }
     _messages.add(const _ChatMessage(
       text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
       fromUser: false,
     ));
   }
 
+  Future<void> _initializeHistory() async {
+    try {
+      final id = await _history.createConversation();
+      if (!mounted) return;
+      setState(() {
+        _activeConversationId = id;
+        _historyReady = true;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _historyReady = true;
+        _historyError = 'No se pudo conectar con el historial de Firebase.';
+      });
+    }
+  }
+
   @override
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
+    _agent.close();
     super.dispose();
   }
 
   Future<void> _send() async {
     final prompt = _controller.text.trim();
-    if (prompt.isEmpty || _sending) return;
+    final conversationId = _activeConversationId;
+    if (prompt.isEmpty || _sending || !_historyReady || conversationId == null) return;
 
     setState(() {
       _messages.add(_ChatMessage(text: prompt, fromUser: true));
       _controller.clear();
       _sending = true;
+      _historyError = null;
     });
     _scrollToBottom();
 
     try {
-      final reply = await _agent.sendMessage(prompt);
+      await _history.addMessage(
+        conversationId: conversationId,
+        role: 'user',
+        text: prompt,
+      );
+      final workerId = await _history.getWorkerConversationId(conversationId);
+      final reply = await _agent.sendMessage(
+        prompt,
+        conversationId: workerId,
+        useStoredConversation: false,
+      );
+      if (reply.conversationId != null && reply.conversationId!.isNotEmpty) {
+        await _history.setWorkerConversationId(conversationId, reply.conversationId!);
+      }
+      await _history.addMessage(
+        conversationId: conversationId,
+        role: 'assistant',
+        text: reply.answer,
+        sources: [
+          for (final source in reply.webSources)
+            {'title': source.title ?? '', 'url': source.url},
+        ],
+      );
       if (!mounted) return;
       setState(() => _messages.add(_ChatMessage(
-            text: reply.answer,
-            fromUser: false,
-            sources: reply.webSources,
-          )));
+        text: reply.answer,
+        fromUser: false,
+        sources: reply.webSources,
+      )));
     } catch (error) {
       if (!mounted) return;
-      setState(() => _messages.add(_ChatMessage(
-            text: error.toString(),
-            fromUser: false,
-            isError: true,
-          )));
+      setState(() {
+        _historyError = error is AiAgentServiceException
+            ? error.message
+            : 'No se pudo completar o guardar el mensaje. Comprueba tu conexión e inténtalo de nuevo.';
+        _messages.add(_ChatMessage(
+          text: _historyError!,
+          fromUser: false,
+          isError: true,
+        ));
+      });
     } finally {
       if (mounted) {
         setState(() => _sending = false);
@@ -79,16 +138,132 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   Future<void> _startNewConversation() async {
-    await _agent.startNewConversation();
-    if (!mounted) return;
-    setState(() {
-      _messages
-        ..clear()
-        ..add(const _ChatMessage(
-          text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
-          fromUser: false,
-        ));
-    });
+    if (_sending) return;
+    try {
+      final id = await _history.createConversation();
+      if (!mounted) return;
+      setState(() {
+        _activeConversationId = id;
+        _messages
+          ..clear()
+          ..add(const _ChatMessage(
+            text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
+            fromUser: false,
+          ));
+        _historyError = null;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _historyError = 'No se pudo crear una conversación en Firebase.');
+    }
+  }
+
+  Future<void> _openHistory() async {
+    if (!_historyReady || !mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .72,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text('Historial de Sara', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    ),
+                    IconButton(
+                      tooltip: 'Cerrar',
+                      onPressed: () => Navigator.pop(sheetContext),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: StreamBuilder<List<SaraConversation>>(
+                  stream: _history.watchConversations(),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Center(child: Text('No se pudo cargar el historial de Firebase.'));
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final conversations = snapshot.data!;
+                    if (conversations.isEmpty) {
+                      return const Center(child: Text('Todavía no hay conversaciones guardadas.'));
+                    }
+                    return ListView.builder(
+                      itemCount: conversations.length,
+                      itemBuilder: (context, index) {
+                        final conversation = conversations[index];
+                        return ListTile(
+                          leading: const CircleAvatar(child: Icon(Icons.chat_bubble_outline)),
+                          title: Text(conversation.title),
+                          subtitle: Text(
+                            conversation.preview.isEmpty ? 'Conversación' : conversation.preview,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () async {
+                            Navigator.pop(sheetContext);
+                            await _loadConversation(conversation);
+                          },
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _loadConversation(SaraConversation conversation) async {
+    try {
+      final rows = await _history.watchMessages(conversation.id).first;
+      if (!mounted) return;
+      setState(() {
+        _activeConversationId = conversation.id;
+        _messages
+          ..clear()
+          ..add(const _ChatMessage(
+            text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
+            fromUser: false,
+          ));
+        for (final row in rows) {
+          final rawSources = row['sources'];
+          final sources = rawSources is List
+              ? rawSources.map((item) {
+                  if (item is! Map) return null;
+                  final url = item['url'];
+                  if (url is! String) return null;
+                  return AiAgentWebSource(
+                    url: url,
+                    title: item['title'] is String ? item['title'] as String : null,
+                  );
+                }).whereType<AiAgentWebSource>().toList()
+              : <AiAgentWebSource>[];
+          _messages.add(_ChatMessage(
+            text: row['text'] as String? ?? '',
+            fromUser: row['role'] == 'user',
+            sources: sources,
+          ));
+        }
+        _historyError = null;
+      });
+      _scrollToBottom();
+    } catch (_) {
+      if (mounted) setState(() => _historyError = 'No se pudo abrir esta conversación.');
+    }
   }
 
   void _scrollToBottom() {
@@ -130,18 +305,26 @@ class _AiChatScreenState extends State<AiChatScreen> {
           ),
           const AiModeSelector(),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 4,
               children: [
                 TextButton.icon(
+                  key: const ValueKey('sara-history'),
+                  onPressed: _historyReady ? _openHistory : null,
+                  icon: const Icon(Icons.history, size: 18),
+                  label: const Text('Historial'),
+                ),
+                TextButton.icon(
                   key: const ValueKey('sara-new-conversation'),
-                  onPressed: _sending ? null : _startNewConversation,
+                  onPressed: _sending || !_historyReady ? null : _startNewConversation,
                   icon: const Icon(Icons.add_comment_outlined, size: 18),
                   label: const Text('Nueva conversación'),
                 ),
-                const SizedBox(width: 8),
                 Row(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text('Búsqueda web'),
                     Switch(
@@ -162,6 +345,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
               style: TextStyle(fontSize: 11, color: Colors.white60),
             ),
           ),
+          if (_historyError != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Text(_historyError!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 11)),
+            ),
           const Divider(height: 1),
           Expanded(
             child: ListView.builder(
@@ -209,7 +397,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: SelectableText(
-                                '${source.title ?? source.url}\n${source.url}',
+                                '${source.title ?? source.url}\\n${source.url}',
                                 style: const TextStyle(
                                   color: Colors.lightBlueAccent,
                                   decoration: TextDecoration.underline,
@@ -237,7 +425,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       controller: _controller,
                       minLines: 1,
                       maxLines: 5,
-                      enabled: !_sending,
+                      enabled: !_sending && _historyReady && _activeConversationId != null,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
                       decoration: const InputDecoration(
@@ -250,7 +438,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   const SizedBox(width: 8),
                   IconButton.filled(
                     key: const ValueKey('sara-send'),
-                    onPressed: _sending ? null : _send,
+                    onPressed: _sending || !_historyReady || _activeConversationId == null ? null : _send,
                     icon: const Icon(Icons.send),
                     tooltip: 'Enviar mensaje',
                   ),
