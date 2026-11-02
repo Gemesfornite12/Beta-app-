@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:omnistudio_flutter_prototype/ai/ai_chat_screen.dart';
 import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/services/ai_agent_ultimate_service.dart';
+import 'package:omnistudio_flutter_prototype/services/agent_credentials_service.dart';
 
 import 'support/fake_auth_gateway.dart';
 
@@ -59,4 +60,61 @@ void main() {
     agent.close();
     await auth.dispose();
   });
+
+  testWidgets('Sara creates a review-only API plan from a credential intent', (tester) async {
+    final auth = FakeAuthGateway(
+      initialUser: const AuthIdentity(uid: 'sara-api-planner-user'),
+    );
+    final credentialService = AgentCredentialService(
+      authGateway: auth,
+      client: MockClient((request) async {
+        expect(request.url.path, '/v1/credentials');
+        expect(request.headers['authorization'], 'Bearer mock-firebase-id-token');
+        return http.Response(jsonEncode({
+          'credentials': [{
+            'id': 'cred-1',
+            'label': 'Mi cuenta de prueba',
+            'origin': 'https://api.example.com',
+            'created_at': '2026-11-01T00:00:00.000Z',
+          }],
+        }), 200);
+      }),
+    );
+    var aiWasCalled = false;
+    final agent = AiAgentUltimateService(
+      authGateway: auth,
+      client: MockClient((_) async {
+        aiWasCalled = true;
+        return http.Response(jsonEncode({'answer': 'unexpected'}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: AiChatScreen(
+        authGateway: auth,
+        agent: agent,
+        credentialService: credentialService,
+      )),
+    ));
+    await tester.enterText(find.byKey(const ValueKey('sara-prompt')), 'Sara, consulta mis datos');
+    await tester.tap(find.byKey(const ValueKey('sara-send')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Preparar plan de API para Sara'), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-api-url')),
+      'https://api.example.com/v1/me',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-api-create-plan')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Plan de API preparado para revisión'), findsOneWidget);
+    expect(find.textContaining('No ejecuté la solicitud'), findsOneWidget);
+    expect(aiWasCalled, isFalse);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    agent.close();
+    await auth.dispose();
+  });
+
 }
