@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 
 import '../auth/auth_gateway.dart';
@@ -118,7 +120,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) {
-          final selected = credentials.where((item) => item.id == selectedId).firstOrNull;
+          final selectedItems = credentials.where((item) => item.id == selectedId).toList();
+          final selected = selectedItems.isEmpty ? null : selectedItems.first;
           return AlertDialog(
             title: const Text('Preparar plan de API para Sara'),
             content: SingleChildScrollView(
@@ -136,8 +139,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   onChanged: (value) {
                     setDialogState(() {
                       selectedId = value;
-                      final next = credentials.where((item) => item.id == value).firstOrNull;
-                      if (next != null) urlController.text = '${next.origin}/';
+                      final nextItems = credentials.where((item) => item.id == value).toList();
+                      if (nextItems.isNotEmpty) urlController.text = '${nextItems.first.origin}/';
                     });
                   },
                 ),
@@ -182,7 +185,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
               TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
               FilledButton(
                 onPressed: () {
-                  final credential = credentials.where((item) => item.id == selectedId).firstOrNull;
+                  final selectedItems = credentials.where((item) => item.id == selectedId).toList();
+                  final credential = selectedItems.isEmpty ? null : selectedItems.first;
                   final uri = Uri.tryParse(urlController.text.trim());
                   if (credential == null || uri == null || uri.scheme != 'https' ||
                       uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasPort ||
@@ -201,10 +205,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   }
                   if (body.isNotEmpty) {
                     try {
-                      final decoded = Uri.decodeComponent(body);
-                      if (decoded.isEmpty) throw const FormatException();
-                    } catch (_) {
-                      // JSON syntax is validated by the API server; preserve the exact text.
+                      jsonDecode(body);
+                    } on FormatException {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                        content: Text('El cuerpo debe ser JSON válido.'),
+                      ));
+                      return;
                     }
                   }
                   Navigator.pop(dialogContext, {
