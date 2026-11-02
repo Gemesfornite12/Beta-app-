@@ -100,6 +100,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
       return 'No encontré credenciales guardadas en tu bóveda. Primero agrega una credencial desde AI Agent Ultimate Credentials. No se realizó ninguna conexión externa.';
     }
 
+    if (!mounted) return 'La pantalla de Sara ya no está disponible.';
+
     final normalizedPrompt = prompt.toLowerCase();
     final matches = credentials.where((credential) =>
       normalizedPrompt.contains(credential.label.toLowerCase()) ||
