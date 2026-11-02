@@ -100,6 +100,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(body: AiChatScreen(authGateway: auth, agent: agent, historyStore: _FakeSaraHistory())),
     ));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('sara-new-conversation')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-web-search')), findsOneWidget);
     await tester.enterText(
