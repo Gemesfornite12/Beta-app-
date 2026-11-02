@@ -401,7 +401,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: SelectableText(
-                                '${source.title ?? source.url}\\n${source.url}',
+                                '${source.title ?? source.url}\n${source.url}',
                                 style: const TextStyle(
                                   color: Colors.lightBlueAccent,
                                   decoration: TextDecoration.underline,
