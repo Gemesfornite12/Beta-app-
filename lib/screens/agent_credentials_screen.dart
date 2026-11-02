@@ -90,7 +90,7 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
   }
 
   Future<void> _executeApi(AgentCredential credential) async {
-    final url = TextEditingController(text: credential.origin + '/');
+    final url = TextEditingController(text: '${credential.origin}/');
     final body = TextEditingController();
     String method = 'GET';
     String authScheme = 'bearer';
@@ -98,10 +98,10 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title: Text('Preparar solicitud: \${credential.label}'),
+          title: Text('Preparar solicitud: ${credential.label}'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('Solo se permite el mismo dominio guardado: \${credential.origin}', style: const TextStyle(fontSize: 12)),
+              Text('Solo se permite el mismo dominio guardado: ${credential.origin}', style: const TextStyle(fontSize: 12)),
               const SizedBox(height: 12),
               TextField(controller: url, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'URL HTTPS de la API')),
               const SizedBox(height: 8),
@@ -155,7 +155,7 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
       builder: (dialogContext) => AlertDialog(
         title: const Text('Autorizar ejecución'),
         content: SelectableText(
-          'Se enviará una solicitud autenticada con la credencial "\${credential.label}".\\n\\nMétodo: \${request['method']}\\nURL: \${request['url']}\\nAutenticación: \${request['auth_scheme']}\\n\\n\${changesData ? 'ATENCIÓN: esta solicitud puede modificar o eliminar datos en el servicio.' : 'Esta solicitud consulta datos del servicio.'}\\n\\n¿Autorizas esta solicitud?',
+          'Se enviará una solicitud autenticada con la credencial "${credential.label}".\n\nMétodo: ${request['method']}\nURL: ${request['url']}\nAutenticación: ${request['auth_scheme']}\n\n${changesData ? 'ATENCIÓN: esta solicitud puede modificar o eliminar datos en el servicio.' : 'Esta solicitud consulta datos del servicio.'}\n\n¿Autorizas esta solicitud?',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
