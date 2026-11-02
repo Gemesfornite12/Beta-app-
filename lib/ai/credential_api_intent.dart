@@ -115,6 +115,7 @@ class CredentialApiIntent {
       .replaceAll('ç', 'c')
       .replaceAll('ã', 'a')
       .replaceAll('õ', 'o')
+      .replaceAll('ñ', 'n')
       .replaceAll('ä', 'a')
       .replaceAll('ö', 'o')
       .replaceAll('ß', 'ss');
