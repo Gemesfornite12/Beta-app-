@@ -98,7 +98,9 @@ void main() {
     ));
     await tester.enterText(find.byKey(const ValueKey('sara-prompt')), 'Sara, consulta mis datos');
     await tester.tap(find.byKey(const ValueKey('sara-send')));
-    await tester.pumpAndSettle();
+    // The indeterminate send spinner remains behind the modal while the plan is reviewed.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Preparar plan de API para Sara'), findsOneWidget);
     await tester.enterText(
