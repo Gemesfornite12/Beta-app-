@@ -66,6 +66,43 @@ class AgentCredentialService {
     if (response.statusCode < 200 || response.statusCode >= 300) throw const HttpException('No se pudo guardar la credencial. Verifica los datos.');
   }
 
+  Future<Map<String, dynamic>> executeApi({
+    required String credentialId,
+    required String url,
+    required String method,
+    required String authScheme,
+    required bool confirmed,
+    Map<String, String> headers = const {},
+    String? body,
+  }) async {
+    final token = await _token();
+    final payload = <String, dynamic>{
+      'url': url,
+      'method': method,
+      'auth_scheme': authScheme,
+      'headers': headers,
+      'confirmed': confirmed,
+      if (body != null && body.isNotEmpty) 'body': body,
+    };
+    final response = await _client.post(
+      _uri('/v1/credentials/$credentialId/api'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 45));
+    if (response.statusCode == 401) throw const HttpException('Tu sesión no fue aceptada.');
+    if (response.statusCode == 403) throw const HttpException('La solicitud no fue autorizada o el dominio no coincide con la credencial.');
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw const HttpException('No se pudo ejecutar la solicitud API. Revisa el dominio, método y permisos.');
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) throw const HttpException('La respuesta del servicio no es válida.');
+    return decoded;
+  }
+
   Future<void> delete(String id) async {
     final token = await _token();
     final response = await _client.delete(_uri('/v1/credentials/$id'), headers: {'authorization': 'Bearer $token'}).timeout(const Duration(seconds: 20));
