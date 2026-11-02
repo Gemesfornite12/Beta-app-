@@ -218,7 +218,7 @@ class SaraConversationRepository {
   }
 
   static String _normalizeTitle(String value) =>
-      _truncate(value.trim().replaceAll(RegExp(r'\\s+'), ' '), 80);
+      _truncate(value.trim().replaceAll(RegExp(r'\s+'), ' '), 80);
 
   static String _truncate(String value, int max) =>
       value.length > max ? value.substring(0, max) : value;
