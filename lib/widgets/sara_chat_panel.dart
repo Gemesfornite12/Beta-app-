@@ -254,7 +254,7 @@ class _SaraChatPanelState extends State<SaraChatPanel> {
                 Text('Sara', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
                 Text('Tu asistente de IA', style: TextStyle(fontSize: 12)),
               ])),
-              IconButton(tooltip: 'Historial', onPressed: _busy ? null : _showHistory, icon: const Icon(Icons.history)),
+              TextButton.icon(tooltip: 'Historial', onPressed: _busy ? null : _showHistory, icon: const Icon(Icons.history), label: const Text('Historial')),
               IconButton(tooltip: 'Nueva conversación', onPressed: _busy ? null : _newConversation, icon: const Icon(Icons.add_comment_outlined)),
             ]),
             const SizedBox(height: 10),
