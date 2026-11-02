@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 const saraRealtimeDatabaseUrl =
@@ -25,6 +26,7 @@ class SaraConversationRepository {
     required String uid,
   })  : _database = database ??
             FirebaseDatabase.instanceFor(
+              app: Firebase.app(),
               databaseURL: saraRealtimeDatabaseUrl,
             ),
         _uid = uid;
