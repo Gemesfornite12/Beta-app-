@@ -52,7 +52,7 @@ void main() {
         await tester.enterText(find.widgetWithText(TextFormField, 'Sitio web HTTPS'), 'https://example.test');
         await tester.enterText(find.widgetWithText(TextFormField, 'Usuario o correo'), 'user@example.test');
         await tester.enterText(find.widgetWithText(TextFormField, 'Contraseña'), 'fake-only-password');
-        expect(tester.widget<TextFormField>(find.widgetWithText(TextFormField, 'Contraseña')).obscureText, isTrue);
+        expect(tester.widget<TextField>(find.descendant(of: find.widgetWithText(TextFormField, 'Contraseña'), matching: find.byType(TextField))).obscureText, isTrue);
 
         await tester.tap(find.text('Guardar'));
         // The route result completes before the reverse transition finishes.
