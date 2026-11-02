@@ -21,26 +21,18 @@ class SaraConversation {
 /// Sara history uses the existing owner-only /sara_chat_history/$uid rules.
 /// Every record is append-only and carries the fields required by those rules.
 abstract interface class SaraConversationStore {
-  @override
   Stream<List<SaraConversation>> watchConversations();
-  @override
   Stream<List<Map<String, dynamic>>> watchMessages(String conversationId);
-  @override
   Future<String> createConversation({String title = 'Nueva conversación'});
-  @override
   Future<String?> getWorkerConversationId(String conversationId);
-  @override
   Future<void> setWorkerConversationId(String conversationId, String workerId);
-  @override
   Future<void> renameConversation(String conversationId, String title);
-  @override
   Future<void> addMessage({
     required String conversationId,
     required String role,
     required String text,
     List<Map<String, dynamic>> sources = const [],
   });
-  @override
   Future<void> deleteConversation(String conversationId);
 }
 
@@ -61,6 +53,7 @@ class SaraConversationRepository implements SaraConversationStore {
   DatabaseReference get _entries =>
       _database.ref('sara_chat_history').child(_uid);
 
+  @override
   Stream<List<SaraConversation>> watchConversations() =>
       _entries.onValue.map((event) {
         final grouped = <String, List<_SaraHistoryEntry>>{};
@@ -98,6 +91,7 @@ class SaraConversationRepository implements SaraConversationStore {
         return conversations;
       });
 
+  @override
   Stream<List<Map<String, dynamic>>> watchMessages(String conversationId) =>
       _entries.onValue.map((event) {
         final messages = <Map<String, dynamic>>[];
@@ -124,6 +118,7 @@ class SaraConversationRepository implements SaraConversationStore {
         return messages;
       });
 
+  @override
   Future<String> createConversation({
     String title = 'Nueva conversación',
   }) async {
@@ -141,6 +136,7 @@ class SaraConversationRepository implements SaraConversationStore {
     return id;
   }
 
+  @override
   Future<String?> getWorkerConversationId(String conversationId) async {
     final snapshot = await _entries.get();
     final events = snapshot.children
@@ -154,6 +150,7 @@ class SaraConversationRepository implements SaraConversationStore {
     return events.isEmpty ? null : events.last.workerConversationId;
   }
 
+  @override
   Future<void> setWorkerConversationId(
     String conversationId,
     String workerId,
@@ -167,6 +164,7 @@ class SaraConversationRepository implements SaraConversationStore {
     );
   }
 
+  @override
   Future<void> renameConversation(
     String conversationId,
     String title,
@@ -184,6 +182,7 @@ class SaraConversationRepository implements SaraConversationStore {
     );
   }
 
+  @override
   Future<void> addMessage({
     required String conversationId,
     required String role,
@@ -206,6 +205,7 @@ class SaraConversationRepository implements SaraConversationStore {
     );
   }
 
+  @override
   Future<void> deleteConversation(String conversationId) async {
     final snapshot = await _entries.get();
     for (final child in snapshot.children) {
