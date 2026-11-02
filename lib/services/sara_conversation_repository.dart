@@ -1,116 +1,274 @@
 import 'package:firebase_database/firebase_database.dart';
 
+const saraRealtimeDatabaseUrl =
+    'https://omnistudio-caaf5-default-rtdb.firebaseio.com';
+
 class SaraConversation {
-  const SaraConversation({required this.id, required this.title, required this.updatedAt, this.preview = ''});
+  const SaraConversation({
+    required this.id,
+    required this.title,
+    required this.updatedAt,
+    this.preview = '',
+  });
+
   final String id;
   final String title;
   final DateTime updatedAt;
   final String preview;
-
-  factory SaraConversation.fromSnapshot(DataSnapshot snapshot) {
-    final data = _asStringMap(snapshot.value);
-    final rawTitle = data['title'];
-    return SaraConversation(
-      id: snapshot.key ?? '',
-      title: rawTitle is String && rawTitle.trim().isNotEmpty ? rawTitle.trim() : 'Nueva conversación',
-      updatedAt: DateTime.fromMillisecondsSinceEpoch(_asInt(data['updatedAt'])),
-      preview: data['preview'] is String ? data['preview'] as String : '',
-    );
-  }
 }
 
-/// Sara history is stored in Realtime Database under the authenticated UID.
-const saraRealtimeDatabaseUrl =
-    'https://omnistudio-caaf5-default-rtdb.firebaseio.com';
-
+/// Sara history uses the existing owner-only /sara_chat_history/$uid rules.
+/// Every record is append-only and carries the fields required by those rules.
 class SaraConversationRepository {
-  SaraConversationRepository({FirebaseDatabase? database, required String uid})
-      : _database = database ??
-            FirebaseDatabase.instanceFor(databaseURL: saraRealtimeDatabaseUrl),
+  SaraConversationRepository({
+    FirebaseDatabase? database,
+    required String uid,
+  })  : _database = database ??
+            FirebaseDatabase.instanceFor(
+              databaseURL: saraRealtimeDatabaseUrl,
+            ),
         _uid = uid;
+
   final FirebaseDatabase _database;
   final String _uid;
-  DatabaseReference get _conversations => _database.ref('sara_conversations').child(_uid);
 
-  Stream<List<SaraConversation>> watchConversations() => _conversations.onValue.map((event) {
-    final value = event.snapshot.value;
-    if (value is! Map) return <SaraConversation>[];
-    final items = <SaraConversation>[];
-    for (final entry in value.entries) {
-      if (entry.value is Map) {
-        items.add(SaraConversation.fromSnapshot(event.snapshot.child(entry.key.toString())));
-      }
-    }
-    items.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    return items;
-  });
+  DatabaseReference get _entries =>
+      _database.ref('sara_chat_history').child(_uid);
+
+  Stream<List<SaraConversation>> watchConversations() =>
+      _entries.onValue.map((event) {
+        final grouped = <String, List<_SaraHistoryEntry>>{};
+        for (final child in event.snapshot.children) {
+          final entry = _SaraHistoryEntry.fromSnapshot(child);
+          if (entry.conversationId.isEmpty) continue;
+          grouped.putIfAbsent(entry.conversationId, () => []).add(entry);
+        }
+
+        final conversations = <SaraConversation>[];
+        for (final group in grouped.entries) {
+          final entries = group.value
+            ..sort((a, b) {
+              final byTime = a.createdAt.compareTo(b.createdAt);
+              return byTime != 0 ? byTime : a.id.compareTo(b.id);
+            });
+          final messages =
+              entries.where((entry) => entry.kind == 'message').toList();
+          final titleEvents =
+              entries.where((entry) => entry.kind == 'title' ||
+                  entry.kind == 'conversation').toList();
+          final title = titleEvents.isEmpty
+              ? 'Nueva conversación'
+              : titleEvents.last.title;
+          final latest = entries.isEmpty ? 0 : entries.last.createdAt;
+          final preview = messages.isEmpty ? '' : messages.last.text;
+          conversations.add(SaraConversation(
+            id: group.key,
+            title: title.isEmpty ? 'Nueva conversación' : title,
+            updatedAt: DateTime.fromMillisecondsSinceEpoch(latest),
+            preview: preview,
+          ));
+        }
+        conversations.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+        return conversations;
+      });
 
   Stream<List<Map<String, dynamic>>> watchMessages(String conversationId) =>
-      _conversations.child(conversationId).child('messages').onValue.map((event) {
-    final value = event.snapshot.value;
-    if (value is! Map) return <Map<String, dynamic>>[];
-    final messages = <Map<String, dynamic>>[];
-    for (final entry in value.entries) {
-      if (entry.value is! Map) continue;
-      final data = _asStringMap(entry.value);
-      messages.add({'id': entry.key.toString(), 'role': data['role'] is String ? data['role'] : 'assistant',
-        'text': data['text'] is String ? data['text'] : '', 'sources': data['sources'] is List ? data['sources'] : const [],
-        'createdAt': data['createdAt']});
-    }
-    messages.sort((a, b) => _asInt(a['createdAt']).compareTo(_asInt(b['createdAt'])));
-    return messages;
-  });
+      _entries.onValue.map((event) {
+        final messages = <Map<String, dynamic>>[];
+        for (final child in event.snapshot.children) {
+          final entry = _SaraHistoryEntry.fromSnapshot(child);
+          if (entry.conversationId != conversationId ||
+              entry.kind != 'message') {
+            continue;
+          }
+          messages.add({
+            'id': entry.id,
+            'role': entry.role,
+            'text': entry.text,
+            'sources': entry.sources,
+            'createdAt': entry.createdAt,
+          });
+        }
+        messages.sort((a, b) {
+          final byTime = _asInt(a['createdAt']).compareTo(_asInt(b['createdAt']));
+          return byTime != 0
+              ? byTime
+              : (a['id'] as String).compareTo(b['id'] as String);
+        });
+        return messages;
+      });
 
-  Future<String> createConversation({String title = 'Nueva conversación'}) async {
-    final reference = _conversations.push();
-    final id = reference.key;
-    if (id == null) throw StateError('No se pudo crear el identificador del chat.');
-    await reference.set({'title': _normalizeTitle(title), 'preview': '',
-      'createdAt': ServerValue.timestamp, 'updatedAt': ServerValue.timestamp});
+  Future<String> createConversation({
+    String title = 'Nueva conversación',
+  }) async {
+    final id = _entries.push().key;
+    if (id == null) {
+      throw StateError('No se pudo crear el identificador del chat.');
+    }
+    await _writeEvent(
+      conversationId: id,
+      kind: 'conversation',
+      role: 'user',
+      text: '',
+      title: _normalizeTitle(title),
+    );
     return id;
   }
 
   Future<String?> getWorkerConversationId(String conversationId) async {
-    final snapshot = await _conversations.child(conversationId).child('workerConversationId').get();
-    final value = snapshot.value;
-    return value is String && value.trim().isNotEmpty ? value.trim() : null;
+    final snapshot = await _entries.get();
+    final events = snapshot.children
+        .map(_SaraHistoryEntry.fromSnapshot)
+        .where((entry) =>
+            entry.conversationId == conversationId &&
+            entry.kind == 'worker' &&
+            entry.workerConversationId.isNotEmpty)
+        .toList()
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    return events.isEmpty ? null : events.last.workerConversationId;
   }
 
-  Future<void> setWorkerConversationId(String conversationId, String workerId) async =>
-      _conversations.child(conversationId).update({'workerConversationId': workerId});
+  Future<void> setWorkerConversationId(
+    String conversationId,
+    String workerId,
+  ) async {
+    await _writeEvent(
+      conversationId: conversationId,
+      kind: 'worker',
+      role: 'assistant',
+      text: '',
+      workerConversationId: workerId,
+    );
+  }
 
-  Future<void> renameConversation(String conversationId, String title) async {
+  Future<void> renameConversation(
+    String conversationId,
+    String title,
+  ) async {
     final normalized = _normalizeTitle(title);
-    if (normalized.isEmpty) throw ArgumentError('El título no puede estar vacío.');
-    await _conversations.child(conversationId).update({'title': normalized, 'updatedAt': ServerValue.timestamp});
+    if (normalized.isEmpty) {
+      throw ArgumentError('El título no puede estar vacío.');
+    }
+    await _writeEvent(
+      conversationId: conversationId,
+      kind: 'title',
+      role: 'assistant',
+      text: '',
+      title: normalized,
+    );
   }
 
-  Future<void> addMessage({required String conversationId, required String role, required String text,
-    List<Map<String, dynamic>> sources = const []}) async {
-    if (role != 'user' && role != 'assistant') throw ArgumentError.value(role, 'role');
-    final message = _conversations.child(conversationId).child('messages').push();
-    final messageId = message.key;
-    if (messageId == null) throw StateError('No se pudo crear el mensaje.');
-    final safeSources = sources.take(5).map((source) => {
-      if (source['title'] is String) 'title': _truncate(source['title'] as String, 300),
-      if (source['url'] is String) 'url': source['url'],
-    }).toList();
-    final now = ServerValue.timestamp;
-    await _database.ref().update({
-      'sara_conversations/' + _uid + '/' + conversationId + '/messages/' + messageId: {
-        'role': role, 'text': _truncate(text, 30000), 'sources': safeSources, 'createdAt': now},
-      'sara_conversations/' + _uid + '/' + conversationId + '/preview': _truncate(text, 180),
-      'sara_conversations/' + _uid + '/' + conversationId + '/updatedAt': now,
+  Future<void> addMessage({
+    required String conversationId,
+    required String role,
+    required String text,
+    List<Map<String, dynamic>> sources = const [],
+  }) async {
+    if (role != 'user' && role != 'assistant') {
+      throw ArgumentError.value(role, 'role');
+    }
+    await _writeEvent(
+      conversationId: conversationId,
+      kind: 'message',
+      role: role,
+      text: _truncate(text, 4000),
+      sources: sources.take(5).map((source) => {
+        if (source['title'] is String)
+          'title': _truncate(source['title'] as String, 300),
+        if (source['url'] is String) 'url': source['url'],
+      }).toList(),
+    );
+  }
+
+  Future<void> deleteConversation(String conversationId) async {
+    final snapshot = await _entries.get();
+    for (final child in snapshot.children) {
+      final entry = _SaraHistoryEntry.fromSnapshot(child);
+      if (entry.conversationId == conversationId) {
+        await _entries.child(entry.id).remove();
+      }
+    }
+  }
+
+  Future<void> _writeEvent({
+    required String conversationId,
+    required String kind,
+    required String role,
+    required String text,
+    String title = '',
+    String workerConversationId = '',
+    List<Map<String, dynamic>> sources = const [],
+  }) async {
+    final reference = _entries.push();
+    if (reference.key == null) {
+      throw StateError('No se pudo crear el registro del historial.');
+    }
+    await reference.set({
+      'uid': _uid,
+      'role': role,
+      'text': text,
+      'createdAt': ServerValue.timestamp,
+      'conversationId': conversationId,
+      'kind': kind,
+      if (title.isNotEmpty) 'title': title,
+      if (workerConversationId.isNotEmpty)
+        'workerConversationId': workerConversationId,
+      if (sources.isNotEmpty) 'sources': sources,
     });
   }
 
-  Future<void> deleteConversation(String conversationId) async => _conversations.child(conversationId).remove();
-  static String _normalizeTitle(String value) => _truncate(value.trim().replaceAll(RegExp(r'\s+'), ' '), 80);
-  static String _truncate(String value, int max) => value.length > max ? value.substring(0, max) : value;
+  static String _normalizeTitle(String value) =>
+      _truncate(value.trim().replaceAll(RegExp(r'\\s+'), ' '), 80);
+
+  static String _truncate(String value, int max) =>
+      value.length > max ? value.substring(0, max) : value;
+}
+
+class _SaraHistoryEntry {
+  const _SaraHistoryEntry({
+    required this.id,
+    required this.conversationId,
+    required this.kind,
+    required this.role,
+    required this.text,
+    required this.createdAt,
+    required this.title,
+    required this.workerConversationId,
+    required this.sources,
+  });
+
+  final String id;
+  final String conversationId;
+  final String kind;
+  final String role;
+  final String text;
+  final int createdAt;
+  final String title;
+  final String workerConversationId;
+  final List<dynamic> sources;
+
+  factory _SaraHistoryEntry.fromSnapshot(DataSnapshot snapshot) {
+    final data = _asStringMap(snapshot.value);
+    return _SaraHistoryEntry(
+      id: snapshot.key ?? '',
+      conversationId: _asString(data['conversationId']),
+      kind: _asString(data['kind']),
+      role: _asString(data['role']),
+      text: _asString(data['text']),
+      createdAt: _asInt(data['createdAt']),
+      title: _asString(data['title']),
+      workerConversationId: _asString(data['workerConversationId']),
+      sources: data['sources'] is List ? data['sources'] as List : const [],
+    );
+  }
 }
 
 Map<String, dynamic> _asStringMap(Object? value) {
   if (value is! Map) return <String, dynamic>{};
   return value.map((key, value) => MapEntry(key.toString(), value));
 }
-int _asInt(Object? value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+
+String _asString(Object? value) => value is String ? value : '';
+
+int _asInt(Object? value) =>
+    value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
