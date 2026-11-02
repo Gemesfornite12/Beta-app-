@@ -8,10 +8,11 @@ import '../services/agent_credentials_service.dart';
 import 'credential_api_intent.dart';
 
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key, required this.authGateway, this.agent});
+  const AiChatScreen({super.key, required this.authGateway, this.agent, this.credentialService});
 
   final AuthGateway authGateway;
   final AiAgentUltimateService? agent;
+  final AgentCredentialService? credentialService;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -31,7 +32,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     super.initState();
     _agent = widget.agent ??
         AiAgentUltimateService(authGateway: widget.authGateway);
-    _credentialService = AgentCredentialService(authGateway: widget.authGateway);
+    _credentialService = widget.credentialService ?? AgentCredentialService(authGateway: widget.authGateway);
     _messages.add(const _ChatMessage(
       text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
       fromUser: false,
@@ -129,6 +130,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 const Text('Sara solo puede usar metadatos de tus credenciales. Selecciona la cuenta y define el endpoint exacto; la contraseña nunca se muestra.'),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  key: const ValueKey('sara-api-credential'),
                   value: selectedId,
                   isExpanded: true,
                   decoration: const InputDecoration(labelText: 'Credencial guardada'),
@@ -148,6 +150,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 TextField(
                   controller: urlController,
                   keyboardType: TextInputType.url,
+                  key: const ValueKey('sara-api-url'),
                   decoration: const InputDecoration(labelText: 'URL HTTPS exacta del endpoint'),
                 ),
                 const SizedBox(height: 8),
@@ -184,6 +187,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
             actions: [
               TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
               FilledButton(
+                key: const ValueKey('sara-api-create-plan'),
                 onPressed: () {
                   final selectedItems = credentials.where((item) => item.id == selectedId).toList();
                   final credential = selectedItems.isEmpty ? null : selectedItems.first;
