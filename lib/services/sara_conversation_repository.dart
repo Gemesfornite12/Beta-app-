@@ -21,18 +21,26 @@ class SaraConversation {
 /// Sara history uses the existing owner-only /sara_chat_history/$uid rules.
 /// Every record is append-only and carries the fields required by those rules.
 abstract interface class SaraConversationStore {
+  @override
   Stream<List<SaraConversation>> watchConversations();
+  @override
   Stream<List<Map<String, dynamic>>> watchMessages(String conversationId);
+  @override
   Future<String> createConversation({String title = 'Nueva conversación'});
+  @override
   Future<String?> getWorkerConversationId(String conversationId);
+  @override
   Future<void> setWorkerConversationId(String conversationId, String workerId);
+  @override
   Future<void> renameConversation(String conversationId, String title);
+  @override
   Future<void> addMessage({
     required String conversationId,
     required String role,
     required String text,
     List<Map<String, dynamic>> sources = const [],
   });
+  @override
   Future<void> deleteConversation(String conversationId);
 }
 
