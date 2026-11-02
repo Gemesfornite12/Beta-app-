@@ -139,6 +139,7 @@ class AiAgentUltimateService {
   Future<AiAgentChatResponse> sendMessage(
     String prompt, {
     bool? webSearch,
+    String? conversationId,
   }) async {
     final normalizedPrompt = prompt.trim();
     if (normalizedPrompt.isEmpty) {
@@ -154,10 +155,12 @@ class AiAgentUltimateService {
     if (idToken == null || idToken.isEmpty) {
       throw StateError('Inicia sesión en OmniStudio para conversar.');
     }
-    final conversationId = await _loadConversationId(uid);
+    final activeConversationId = conversationId?.trim().isNotEmpty == true
+        ? conversationId!.trim()
+        : await _loadConversationId(uid);
     final body = <String, Object>{'prompt': normalizedPrompt};
-    if (conversationId != null && conversationId.isNotEmpty) {
-      body['conversation_id'] = conversationId;
+    if (activeConversationId != null && activeConversationId.isNotEmpty) {
+      body['conversation_id'] = activeConversationId;
     }
     if (webSearch ?? _webSearchEnabled) body['web_search'] = true;
 
@@ -206,7 +209,7 @@ class AiAgentUltimateService {
     }
     final rawId = data['conversation_id'];
     final returnedId = rawId is String && rawId.trim().isNotEmpty ? rawId.trim() : null;
-    if (returnedId != null) {
+    if (returnedId != null && (conversationId == null || conversationId.trim().isEmpty)) {
       final preferences = await _preferencesProvider();
       await preferences.setString('$_conversationKeyPrefix$uid', returnedId);
       _activeUid = uid;
