@@ -36,10 +36,15 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p extracted
-          zip_file=$(find downloaded-artifact -type f -name '*.zip' -print -quit)
-          test -n "$zip_file"
-          unzip -q "$zip_file" -d extracted
-          apk=$(find extracted -type f -name '*.apk' -print -quit)
+          # actions/download-artifact already unpacks the Actions artifact ZIP.
+          # Prefer the APK directly; handle a nested ZIP only if one is present.
+          apk=$(find downloaded-artifact -type f -name '*.apk' -print -quit)
+          if [ -z "$apk" ]; then
+            zip_file=$(find downloaded-artifact -type f -name '*.zip' -print -quit)
+            test -n "$zip_file"
+            unzip -q "$zip_file" -d extracted
+            apk=$(find extracted -type f -name '*.apk' -print -quit)
+          fi
           test -n "$apk"
           unzip -t "$apk" >/dev/null
           echo "path=$apk" >> "$GITHUB_OUTPUT"
@@ -49,6 +54,7 @@ jobs:
       - name: Upload APK as a direct Release asset
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag }}
           APK_PATH: ${{ steps.apk.outputs.path }}
         run: |
