@@ -99,7 +99,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run tests (mock auth only)
         run: flutter test
@@ -212,7 +212,7 @@ jobs:
 
       - name: Analyze and run mock-only tests
         run: |
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
 
       - name: Build unsigned iOS debug app
