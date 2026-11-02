@@ -1,8 +1,11 @@
-"sara_conversations": {
-  "$uid": {
-    ".read": "auth != null && auth.uid == $uid",
-    "$conversationId": {
-      ".write": "auth != null && auth.uid == $uid"
-    }
-  }
-}
+# Sara conversation history and existing Realtime Database rules
+
+Sara stores conversation records under:
+
+`sara_chat_history/{uid}/{entryId}`
+
+This reuses the existing owner-only rules in the main Beta app. No Firebase rules are changed or deployed by this feature.
+
+Each record includes the required fields `uid`, `role`, `text`, and numeric `createdAt`. The text is limited to 4,000 characters. Additional fields (`conversationId`, `kind`, `title`, `workerConversationId`, and `sources`) let the app group append-only records into conversations without updating existing records.
+
+The registered Firebase client configuration is loaded from `config/firebase/google-services.json`. The platform preparation script generates Android Firebase options, including the Realtime Database URL, from that file.
