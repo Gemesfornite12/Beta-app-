@@ -1,150 +1,111 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_database/firebase_database.dart';
 
 class SaraConversation {
-  const SaraConversation({
-    required this.id,
-    required this.title,
-    required this.updatedAt,
-    this.preview = '',
-  });
-
+  const SaraConversation({required this.id, required this.title, required this.updatedAt, this.preview = ''});
   final String id;
   final String title;
   final DateTime updatedAt;
   final String preview;
 
-  factory SaraConversation.fromDocument(
-    QueryDocumentSnapshot<Map<String, dynamic>> document,
-  ) {
-    final data = document.data();
-    final timestamp = data['updatedAt'];
+  factory SaraConversation.fromSnapshot(DataSnapshot snapshot) {
+    final data = _asStringMap(snapshot.value);
+    final rawTitle = data['title'];
     return SaraConversation(
-      id: document.id,
-      title: data['title'] is String && (data['title'] as String).trim().isNotEmpty
-          ? (data['title'] as String).trim()
-          : 'Nueva conversación',
-      updatedAt: timestamp is Timestamp ? timestamp.toDate() : DateTime.fromMillisecondsSinceEpoch(0),
+      id: snapshot.key ?? '',
+      title: rawTitle is String && rawTitle.trim().isNotEmpty ? rawTitle.trim() : 'Nueva conversación',
+      updatedAt: DateTime.fromMillisecondsSinceEpoch(_asInt(data['updatedAt'])),
       preview: data['preview'] is String ? data['preview'] as String : '',
     );
   }
 }
 
-/// Firestore data is always scoped beneath users/{Firebase UID}; callers cannot
-/// provide another user's path. Security rules must enforce the same UID check.
+/// Sara history is stored in Realtime Database under the authenticated UID.
 class SaraConversationRepository {
-  SaraConversationRepository({
-    FirebaseFirestore? firestore,
-    required String uid,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _uid = uid;
-
-  final FirebaseFirestore _firestore;
+  SaraConversationRepository({FirebaseDatabase? database, required String uid})
+      : _database = database ?? FirebaseDatabase.instance, _uid = uid;
+  final FirebaseDatabase _database;
   final String _uid;
+  DatabaseReference get _conversations => _database.ref('sara_conversations').child(_uid);
 
-  CollectionReference<Map<String, dynamic>> get _conversations =>
-      _firestore.collection('users').doc(_uid).collection('sara_conversations');
-
-  Stream<List<SaraConversation>> watchConversations() => _conversations
-      .orderBy('updatedAt', descending: true)
-      .snapshots()
-      .map((snapshot) => snapshot.docs.map(SaraConversation.fromDocument).toList());
+  Stream<List<SaraConversation>> watchConversations() => _conversations.onValue.map((event) {
+    final value = event.snapshot.value;
+    if (value is! Map) return <SaraConversation>[];
+    final items = <SaraConversation>[];
+    for (final entry in value.entries) {
+      if (entry.value is Map) {
+        items.add(SaraConversation.fromSnapshot(event.snapshot.child(entry.key.toString())));
+      }
+    }
+    items.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+    return items;
+  });
 
   Stream<List<Map<String, dynamic>>> watchMessages(String conversationId) =>
-      _conversations
-          .doc(conversationId)
-          .collection('messages')
-          .orderBy('createdAt')
-          .snapshots()
-          .map((snapshot) => snapshot.docs.map((doc) {
-                final data = doc.data();
-                return <String, dynamic>{
-                  'id': doc.id,
-                  'role': data['role'] is String ? data['role'] : 'assistant',
-                  'text': data['text'] is String ? data['text'] : '',
-                  'sources': data['sources'] is List ? data['sources'] : const [],
-                  'createdAt': data['createdAt'],
-                };
-              }).toList());
+      _conversations.child(conversationId).child('messages').onValue.map((event) {
+    final value = event.snapshot.value;
+    if (value is! Map) return <Map<String, dynamic>>[];
+    final messages = <Map<String, dynamic>>[];
+    for (final entry in value.entries) {
+      if (entry.value is! Map) continue;
+      final data = _asStringMap(entry.value);
+      messages.add({'id': entry.key.toString(), 'role': data['role'] is String ? data['role'] : 'assistant',
+        'text': data['text'] is String ? data['text'] : '', 'sources': data['sources'] is List ? data['sources'] : const [],
+        'createdAt': data['createdAt']});
+    }
+    messages.sort((a, b) => _asInt(a['createdAt']).compareTo(_asInt(b['createdAt'])));
+    return messages;
+  });
 
   Future<String> createConversation({String title = 'Nueva conversación'}) async {
-    final now = FieldValue.serverTimestamp();
-    final document = await _conversations.add({
-      'title': _normalizeTitle(title),
-      'preview': '',
-      'createdAt': now,
-      'updatedAt': now,
-    });
-    return document.id;
+    final reference = _conversations.push();
+    final id = reference.key;
+    if (id == null) throw StateError('No se pudo crear el identificador del chat.');
+    await reference.set({'title': _normalizeTitle(title), 'preview': '',
+      'createdAt': ServerValue.timestamp, 'updatedAt': ServerValue.timestamp});
+    return id;
   }
 
   Future<String?> getWorkerConversationId(String conversationId) async {
-    final snapshot = await _conversations.doc(conversationId).get();
-    final value = snapshot.data()?['workerConversationId'];
+    final snapshot = await _conversations.child(conversationId).child('workerConversationId').get();
+    final value = snapshot.value;
     return value is String && value.trim().isNotEmpty ? value.trim() : null;
   }
 
-  Future<void> setWorkerConversationId(String conversationId, String workerId) async {
-    await _conversations.doc(conversationId).update({
-      'workerConversationId': workerId,
-    });
-  }
+  Future<void> setWorkerConversationId(String conversationId, String workerId) async =>
+      _conversations.child(conversationId).update({'workerConversationId': workerId});
 
   Future<void> renameConversation(String conversationId, String title) async {
     final normalized = _normalizeTitle(title);
     if (normalized.isEmpty) throw ArgumentError('El título no puede estar vacío.');
-    await _conversations.doc(conversationId).update({
-      'title': normalized,
-      'updatedAt': FieldValue.serverTimestamp(),
+    await _conversations.child(conversationId).update({'title': normalized, 'updatedAt': ServerValue.timestamp});
+  }
+
+  Future<void> addMessage({required String conversationId, required String role, required String text,
+    List<Map<String, dynamic>> sources = const []}) async {
+    if (role != 'user' && role != 'assistant') throw ArgumentError.value(role, 'role');
+    final message = _conversations.child(conversationId).child('messages').push();
+    final messageId = message.key;
+    if (messageId == null) throw StateError('No se pudo crear el mensaje.');
+    final safeSources = sources.take(5).map((source) => {
+      if (source['title'] is String) 'title': _truncate(source['title'] as String, 300),
+      if (source['url'] is String) 'url': source['url'],
+    }).toList();
+    final now = ServerValue.timestamp;
+    await _database.ref().update({
+      'sara_conversations/' + _uid + '/' + conversationId + '/messages/' + messageId: {
+        'role': role, 'text': _truncate(text, 30000), 'sources': safeSources, 'createdAt': now},
+      'sara_conversations/' + _uid + '/' + conversationId + '/preview': _truncate(text, 180),
+      'sara_conversations/' + _uid + '/' + conversationId + '/updatedAt': now,
     });
   }
 
-  Future<void> addMessage({
-    required String conversationId,
-    required String role,
-    required String text,
-    List<Map<String, dynamic>> sources = const [],
-  }) async {
-    if (role != 'user' && role != 'assistant') {
-      throw ArgumentError.value(role, 'role');
-    }
-    final conversation = _conversations.doc(conversationId);
-    final batch = _firestore.batch();
-    final message = conversation.collection('messages').doc();
-    batch.set(message, {
-      'role': role,
-      'text': text,
-      'sources': sources.take(5).map((source) => {
-        if (source['title'] is String) 'title': (source['title'] as String).substring(0, (source['title'] as String).length > 300 ? 300 : (source['title'] as String).length),
-        if (source['url'] is String) 'url': source['url'],
-      }).toList(),
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-    batch.update(conversation, {
-      'preview': text.length > 180 ? text.substring(0, 180) : text,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-    await batch.commit();
-  }
-
-  Future<void> deleteConversation(String conversationId) async {
-    final conversation = _conversations.doc(conversationId);
-    // Firestore does not cascade-delete subcollections. Delete messages in
-    // bounded batches before deleting the parent document.
-    while (true) {
-      final page = await conversation.collection('messages').limit(400).get();
-      if (page.docs.isEmpty) break;
-      final batch = _firestore.batch();
-      for (final message in page.docs) {
-        batch.delete(message.reference);
-      }
-      await batch.commit();
-      if (page.docs.length < 400) break;
-    }
-    await conversation.delete();
-  }
-
-  static String _normalizeTitle(String value) {
-    final normalized = value.trim().replaceAll(RegExp(r'\s+'), ' ');
-    return normalized.length > 80 ? normalized.substring(0, 80) : normalized;
-  }
+  Future<void> deleteConversation(String conversationId) async => _conversations.child(conversationId).remove();
+  static String _normalizeTitle(String value) => _truncate(value.trim().replaceAll(RegExp(r'\s+'), ' '), 80);
+  static String _truncate(String value, int max) => value.length > max ? value.substring(0, max) : value;
 }
+
+Map<String, dynamic> _asStringMap(Object? value) {
+  if (value is! Map) return <String, dynamic>{};
+  return value.map((key, value) => MapEntry(key.toString(), value));
+}
+int _asInt(Object? value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
