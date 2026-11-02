@@ -28,6 +28,9 @@ jobs:
   build-and-test:
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.ios_only != true }}
     runs-on: ubuntu-latest
+    env:
+      FLUTTER_TEST_KEYSTORE_PASSWORD: ${{ secrets.FLUTTER_TEST_KEYSTORE_PASSWORD }}
+      FLUTTER_TEST_KEY_ALIAS: ${{ secrets.FLUTTER_TEST_KEY_ALIAS }}
     steps:
       - name: Check out private prototype
         uses: actions/checkout@v4
@@ -48,8 +51,20 @@ jobs:
       # Regenerate platform boilerplate while preserving the registered IDs, Firebase client
       # configuration, camera permission, and static MediaPipe setup.
       - name: Generate Android and iOS scaffolds
+        env:
+          FLUTTER_TEST_KEYSTORE_BASE64: ${{ secrets.FLUTTER_TEST_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
+          if [ -z "$FLUTTER_TEST_KEYSTORE_BASE64" ]; then
+            echo "Missing FLUTTER_TEST_KEYSTORE_BASE64 repository secret."
+            exit 1
+          fi
+          keystore_path="$RUNNER_TEMP/flutter-test-signing.p12"
+          printf '%s' "$FLUTTER_TEST_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          test -s "$keystore_path"
+          echo "FLUTTER_TEST_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
           flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          export FLUTTER_TEST_KEYSTORE_PATH="$keystore_path"
           python3 tool/prepare_platforms.py
           rm -rf android ios
           cp -R .ci_scaffold/android ./android
@@ -83,7 +98,7 @@ jobs:
       - name: Run tests (mock auth only)
         run: flutter test
 
-      - name: Build universal debug APK (runner debug key)
+      - name: Build universal debug APK (private CI test keystore)
         if: steps.android-config.outputs.available == 'true'
         env:
           # Client-side publishable config only; never inject a service-role key.
@@ -93,14 +108,14 @@ jobs:
           flutter build apk --debug --dart-define=SUPABASE_PROJECT_URL="$SUPABASE_PROJECT_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
           cp build/app/outputs/flutter-apk/app-debug.apk "$RUNNER_TEMP/omnistudio-flutter-universal-debug.apk"
 
-      - name: Build debug App Bundle (runner debug key)
+      - name: Build debug App Bundle (private CI test keystore)
         if: steps.android-config.outputs.available == 'true'
         env:
           SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: flutter build appbundle --debug --dart-define=SUPABASE_PROJECT_URL="$SUPABASE_PROJECT_URL" --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
 
-      - name: Build and verify ARM64-only debug APK (runner debug key)
+      - name: Build and verify ARM64-only debug APK (private CI test keystore)
         if: steps.android-config.outputs.available == 'true'
         env:
           SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
