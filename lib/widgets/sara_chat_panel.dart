@@ -92,6 +92,7 @@ class _SaraChatPanelState extends State<SaraChatPanel> {
           prompt,
           webSearch: _webSearch,
           conversationId: workerId,
+          useStoredConversation: false,
         );
         if (response.conversationId != null) {
           await repository.setWorkerConversationId(id, response.conversationId!);
