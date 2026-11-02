@@ -66,3 +66,29 @@ Flutter integration therefore does not claim that Supabase device queries work.
   approval flow before any future execution support is added.
 - A successful Flutter build or test does not prove that the Worker is deployed
   or that Firebase/Supabase connectivity is configured.
+
+
+## Sara credential API planner (review-only)
+
+The chat now recognizes a conservative set of explicit phrases such as
+"consulta mis datos", "utiliza mi API", and "entra a mi cuenta". For these
+requests, the app loads only the signed-in user's credential metadata
+(credential ID, label, and HTTPS origin), lets the user select a saved
+credential, and asks for the exact endpoint, HTTP method, authentication
+scheme, and optional JSON body.
+
+The planner then displays a request summary. It does **not** send the request
+to the API, decrypt credentials, or pass any secret to the model. Other chat
+messages continue through the normal AI Agent Ultimate chat endpoint.
+
+### Why execution is disabled in Sara chat
+
+Credential API execution must remain disabled in this chat flow until the
+Worker has a production-grade egress control that prevents DNS rebinding and
+private/reserved IP destinations, and that control has been tested. A
+short-lived approval token protects against request substitution and replay,
+but does not by itself make arbitrary outbound destinations safe.
+
+The separate manual executor screen is not replaced by this review-only
+planner. No autonomous API execution, website browser automation, deployment,
+or APK/device validation is claimed.
