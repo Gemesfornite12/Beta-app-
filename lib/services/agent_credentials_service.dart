@@ -66,12 +66,11 @@ class AgentCredentialService {
     if (response.statusCode < 200 || response.statusCode >= 300) throw const HttpException('No se pudo guardar la credencial. Verifica los datos.');
   }
 
-  Future<Map<String, dynamic>> executeApi({
+  Future<String> prepareApi({
     required String credentialId,
     required String url,
     required String method,
     required String authScheme,
-    required bool confirmed,
     Map<String, String> headers = const {},
     String? body,
   }) async {
@@ -81,7 +80,43 @@ class AgentCredentialService {
       'method': method,
       'auth_scheme': authScheme,
       'headers': headers,
-      'confirmed': confirmed,
+      if (body != null && body.isNotEmpty) 'body': body,
+    };
+    final response = await _client.post(
+      _uri('/v1/credentials/$credentialId/api/prepare'),
+      headers: {
+        'authorization': 'Bearer $token',
+        'content-type': 'application/json',
+        'cache-control': 'no-store',
+      },
+      body: jsonEncode(payload),
+    ).timeout(const Duration(seconds: 20));
+    if (response.statusCode == 401) throw const HttpException('Tu sesión no fue aceptada.');
+    if (response.statusCode == 403) throw const HttpException('La solicitud no coincide con la credencial guardada.');
+    if (response.statusCode != 201) throw const HttpException('No se pudo preparar la autorización de la API.');
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic> || decoded['approval_id'] is! String) {
+      throw const HttpException('El servidor no devolvió una autorización válida.');
+    }
+    return decoded['approval_id'] as String;
+  }
+
+  Future<Map<String, dynamic>> executeApi({
+    required String credentialId,
+    required String url,
+    required String method,
+    required String authScheme,
+    required String approvalId,
+    Map<String, String> headers = const {},
+    String? body,
+  }) async {
+    final token = await _token();
+    final payload = <String, dynamic>{
+      'url': url,
+      'method': method,
+      'auth_scheme': authScheme,
+      'headers': headers,
+      'approval_id': approvalId,
       if (body != null && body.isNotEmpty) 'body': body,
     };
     final response = await _client.post(
