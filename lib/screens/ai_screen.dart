@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/services/google_workspace_read_only.dart';
-import 'package:omnistudio_flutter_prototype/services/ai_agent_ultimate_service.dart';
 import 'package:omnistudio_flutter_prototype/widgets/sara_chat_panel.dart';
 import 'package:omnistudio_flutter_prototype/widgets/otp_method_selector.dart';
 import 'package:omnistudio_flutter_prototype/screens/otp_browser_screen.dart';
@@ -20,16 +19,10 @@ class _AIScreenState extends State<AIScreen> {
   String? _selectedPrompt;
   String? _readyPrompt;
   final GoogleWorkspaceReadOnlyService _workspace = GoogleWorkspaceReadOnlyService();
-  final AiAgentUltimateService _aiAgent =
-      AiAgentUltimateService(authGateway: FirebaseAuthGateway());
   bool _connecting = false;
   String? _workspaceStatus;
   List<Map<String, dynamic>> _workspaceResults = const [];
   final TextEditingController _workspaceQuery = TextEditingController();
-  final TextEditingController _saraChatInput = TextEditingController();
-  final List<Map<String, dynamic>> _saraGeneralChat = [];
-  bool _useWorkspaceContext = false;
-  bool _useWebSearch = false;
   OtpVerificationMethod? _selectedOtpMethod;
 
   static const _templates = <_PromptTemplate>[
@@ -54,8 +47,6 @@ class _AIScreenState extends State<AIScreen> {
   void dispose() {
     _controller.dispose();
     _workspaceQuery.dispose();
-    _saraChatInput.dispose();
-    _aiAgent.close();
     super.dispose();
   }
 
@@ -102,56 +93,6 @@ class _AIScreenState extends State<AIScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() => _workspaceStatus = 'No se pudo consultar $service. Vuelve a conectar y prueba de nuevo.');
-    } finally {
-      if (mounted) setState(() => _connecting = false);
-    }
-  }
-
-  Future<void> _sendSaraMessage() async {
-    final text = _saraChatInput.text.trim();
-    if (text.isEmpty || _connecting) return;
-    if (_useWorkspaceContext && !_workspace.isConnected) {
-      setState(() => _saraGeneralChat.add({'role': 'assistant', 'text': 'Conecta Google Workspace primero para hacer preguntas sobre tus datos. Puedes conversar normalmente con Sara desactivando el contexto de Google.'}));
-      return;
-    }
-    setState(() {
-      _saraGeneralChat.add({'role': 'user', 'text': text});
-      _saraChatInput.clear();
-      _connecting = true;
-    });
-    try {
-      // Normal chat messages go to the AI Agent Ultimate production Worker.
-      // Google Workspace mode remains a separate, read-only integration.
-      if (_useWorkspaceContext) {
-        final answer = await _workspace.askSara(text);
-        if (!mounted) return;
-        setState(() => _saraGeneralChat.add({'role': 'assistant', 'text': answer}));
-      } else {
-        final response = await _aiAgent.sendMessage(
-          text,
-          webSearch: _useWebSearch,
-        );
-        if (!mounted) return;
-        setState(() => _saraGeneralChat.add({
-          'role': 'assistant',
-          'text': response.answer,
-          'sources': response.webSources
-              .map((source) => {'title': source.title, 'url': source.url})
-              .toList(),
-          'webSearchUsed': response.usedWebSearch,
-        }));
-      }
-    } catch (error) {
-      if (!mounted) return;
-      final message = error.toString();
-      final friendly = message.contains('Inicia sesión')
-          ? 'Inicia sesión en OmniStudio y vuelve a preguntar.'
-          : message.contains('requiere autorización')
-              ? 'Esta solicitud requiere autorización. No se ejecutó ninguna acción.'
-              : message.contains('búsqueda web no está configurada')
-                  ? 'La búsqueda web no está disponible en este momento.'
-                  : 'No pude conectar con Sara. Revisa tu conexión e inténtalo de nuevo.';
-      setState(() => _saraGeneralChat.add({'role': 'assistant', 'text': friendly}));
     } finally {
       if (mounted) setState(() => _connecting = false);
     }
