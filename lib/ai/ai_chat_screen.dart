@@ -60,7 +60,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _scrollToBottom();
 
     try {
-      if (CredentialApiIntent.matches(prompt)) {
+      if (CredentialApiIntent.matchesPasswordAccess(prompt)) {
+        if (!mounted) return;
+        setState(() => _messages.add(const _ChatMessage(
+          text: 'Entendí que quieres iniciar sesión usando una contraseña guardada. No enviaré esa contraseña a la IA ni la mostraré en el chat. La automatización segura de inicio de sesión web todavía no está disponible, así que no accedí a tu cuenta ni ejecuté ninguna acción.',
+          fromUser: false,
+        )));
+      } else if (CredentialApiIntent.matches(prompt)) {
         final planMessage = await _prepareCredentialApiPlan(prompt);
         if (!mounted) return;
         setState(() => _messages.add(_ChatMessage(text: planMessage, fromUser: false)));
@@ -237,6 +243,9 @@ class _AiChatScreenState extends State<AiChatScreen> {
         },
       ),
     );
+    // showDialog completes when pop starts; wait for the reverse transition so
+    // TextField widgets no longer reference these controllers before disposal.
+    await Future<void>.delayed(const Duration(milliseconds: 250));
     urlController.dispose();
     bodyController.dispose();
     if (plan == null) return 'Cancelé la preparación del plan. No se ejecutó ninguna operación.';
