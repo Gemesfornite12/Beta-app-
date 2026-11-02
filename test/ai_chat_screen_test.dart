@@ -108,7 +108,9 @@ void main() {
       'https://api.example.com/v1/me',
     );
     await tester.tap(find.byKey(const ValueKey('sara-api-create-plan')));
-    await tester.pumpAndSettle();
+    // Do not use pumpAndSettle: the indeterminate send spinner continues behind the dialog.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.textContaining('Plan de API preparado para revisión'), findsOneWidget);
     expect(find.textContaining('No ejecuté la solicitud'), findsOneWidget);
@@ -118,5 +120,4 @@ void main() {
     agent.close();
     await auth.dispose();
   });
-
 }
