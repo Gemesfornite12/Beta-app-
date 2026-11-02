@@ -5,10 +5,11 @@ import '../services/ai_agent_ultimate_service.dart';
 import '../services/sara_conversation_repository.dart';
 
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key, required this.authGateway, this.agent});
+  const AiChatScreen({super.key, required this.authGateway, this.agent, this.historyStore});
 
   final AuthGateway authGateway;
   final AiAgentUltimateService? agent;
+  final SaraConversationStore? historyStore;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -16,7 +17,7 @@ class AiChatScreen extends StatefulWidget {
 
 class _AiChatScreenState extends State<AiChatScreen> {
   late final AiAgentUltimateService _agent;
-  late final SaraConversationRepository _history;
+  late final SaraConversationStore _history;
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
@@ -31,7 +32,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
     super.initState();
     _agent = widget.agent ?? AiAgentUltimateService(authGateway: widget.authGateway);
     final uid = widget.authGateway.currentUser?.uid;
-    if (uid == null || uid.isEmpty) {
+    if (widget.historyStore != null) {
+      _history = widget.historyStore!;
+      _initializeHistory();
+    } else if (uid == null || uid.isEmpty) {
       _historyError = 'Inicia sesión para usar el historial.';
       _historyReady = false;
     } else {
