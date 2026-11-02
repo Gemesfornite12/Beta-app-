@@ -21,8 +21,14 @@ class SaraConversation {
 
 /// Sara history is stored in Realtime Database under the authenticated UID.
 class SaraConversationRepository {
+const saraRealtimeDatabaseUrl =
+    'https://omnistudio-caaf5-default-rtdb.firebaseio.com';
+
+class SaraConversationRepository {
   SaraConversationRepository({FirebaseDatabase? database, required String uid})
-      : _database = database ?? FirebaseDatabase.instance, _uid = uid;
+      : _database = database ??
+            FirebaseDatabase.instanceFor(databaseURL: saraRealtimeDatabaseUrl),
+        _uid = uid;
   final FirebaseDatabase _database;
   final String _uid;
   DatabaseReference get _conversations => _database.ref('sara_conversations').child(_uid);
