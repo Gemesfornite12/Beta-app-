@@ -167,14 +167,26 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
 
     setState(() => _saving = true);
     try {
+      final requestBody = (request['body'] as String).isEmpty ? null : request['body'] as String;
+      final requestHeaders = requestBody == null
+          ? const <String, String>{}
+          : const {'content-type': 'application/json', 'accept': 'application/json'};
+      final approvalId = await _service.prepareApi(
+        credentialId: credential.id,
+        url: request['url'] as String,
+        method: request['method'] as String,
+        authScheme: request['auth_scheme'] as String,
+        body: requestBody,
+        headers: requestHeaders,
+      );
       final result = await _service.executeApi(
         credentialId: credential.id,
         url: request['url'] as String,
         method: request['method'] as String,
         authScheme: request['auth_scheme'] as String,
-        confirmed: true,
-        body: (request['body'] as String).isEmpty ? null : request['body'] as String,
-        headers: (request['body'] as String).isEmpty ? const {} : const {'content-type': 'application/json', 'accept': 'application/json'},
+        approvalId: approvalId,
+        body: requestBody,
+        headers: requestHeaders,
       );
       if (!mounted) return;
       await showDialog<void>(
