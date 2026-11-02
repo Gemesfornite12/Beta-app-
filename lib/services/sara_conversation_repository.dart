@@ -144,7 +144,7 @@ class SaraConversationRepository {
   }
 
   static String _normalizeTitle(String value) {
-    final normalized = value.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    final normalized = value.trim().replaceAll(RegExp(r'\s+'), ' ');
     return normalized.length > 80 ? normalized.substring(0, 80) : normalized;
   }
 }
