@@ -7,8 +7,10 @@ import '../auth/auth_gateway.dart';
 import '../services/agent_credentials_service.dart';
 
 class AgentCredentialsScreen extends StatefulWidget {
-  const AgentCredentialsScreen({super.key, required this.authGateway});
+  const AgentCredentialsScreen({super.key, required this.authGateway, this.service, this.connectRealtime = true});
   final AuthGateway authGateway;
+  final AgentCredentialService? service;
+  final bool connectRealtime;
 
   @override
   State<AgentCredentialsScreen> createState() => _AgentCredentialsScreenState();
@@ -25,13 +27,13 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
   @override
   void initState() {
     super.initState();
-    _service = AgentCredentialService(authGateway: widget.authGateway);
+    _service = widget.service ?? AgentCredentialService(authGateway: widget.authGateway);
     _changes = _service.changes.listen((_) => _load());
     _start();
   }
 
   Future<void> _start() async {
-    await _service.connectRealtime();
+    if (widget.connectRealtime) await _service.connectRealtime();
     await _load();
   }
 
@@ -48,33 +50,10 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
   }
 
   Future<void> _addCredential() async {
-    final label = TextEditingController();
-    final website = TextEditingController(text: 'https://');
-    final username = TextEditingController();
-    final password = TextEditingController();
-    final formKey = GlobalKey<FormState>();
     final values = await showDialog<List<String>>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Agregar credencial'),
-        content: Form(
-          key: formKey,
-          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextFormField(controller: label, decoration: const InputDecoration(labelText: 'Nombre'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe un nombre' : null),
-            TextFormField(controller: website, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Sitio web HTTPS'), validator: (v) { final u = Uri.tryParse(v ?? ''); return u == null || u.scheme != 'https' || u.host.isEmpty || u.userInfo.isNotEmpty || u.hasPort ? 'Usa una dirección HTTPS válida' : null; }),
-            TextFormField(controller: username, decoration: const InputDecoration(labelText: 'Usuario o correo'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el usuario' : null),
-            TextFormField(controller: password, obscureText: true, enableSuggestions: false, autocorrect: false, decoration: const InputDecoration(labelText: 'Contraseña'), validator: (v) => v == null || v.isEmpty ? 'Escribe la contraseña' : null),
-            const SizedBox(height: 8),
-            const Text('La contraseña se cifra en el servidor y no se muestra en la lista.', style: TextStyle(fontSize: 12, color: Colors.white70)),
-          ])),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
-          FilledButton(onPressed: () { if (formKey.currentState!.validate()) Navigator.pop(dialogContext, [label.text, website.text, username.text, password.text]); }, child: const Text('Guardar')),
-        ],
-      ),
+      builder: (_) => const _AddCredentialDialog(),
     );
-    label.dispose(); website.dispose(); username.dispose(); password.dispose();
     if (values == null || !mounted) return;
     setState(() => _saving = true);
     try {
@@ -107,7 +86,7 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
   @override
   void dispose() {
     _changes?.cancel();
-    unawaited(_service.close());
+    if (widget.service == null) unawaited(_service.close());
     super.dispose();
   }
 
@@ -133,5 +112,53 @@ class _AgentCredentialsScreenState extends State<AgentCredentialsScreen> {
       const SizedBox(height: 8),
       TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('Actualizar lista')),
     ]),
+  );
+}
+
+
+
+/// Dialog-owned form state stays alive until Flutter disposes the route subtree,
+/// including the reverse transition after Navigator.pop completes its result.
+class _AddCredentialDialog extends StatefulWidget {
+  const _AddCredentialDialog();
+
+  @override
+  State<_AddCredentialDialog> createState() => _AddCredentialDialogState();
+}
+
+class _AddCredentialDialogState extends State<_AddCredentialDialog> {
+  final _label = TextEditingController();
+  final _website = TextEditingController(text: 'https://');
+  final _username = TextEditingController();
+  final _password = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _label.dispose();
+    _website.dispose();
+    _username.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Agregar credencial'),
+    content: Form(
+      key: _formKey,
+      child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+        TextFormField(controller: _label, decoration: const InputDecoration(labelText: 'Nombre'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe un nombre' : null),
+        TextFormField(controller: _website, keyboardType: TextInputType.url, decoration: const InputDecoration(labelText: 'Sitio web HTTPS'), validator: (v) { final u = Uri.tryParse(v ?? ''); return u == null || u.scheme != 'https' || u.host.isEmpty || u.userInfo.isNotEmpty || u.hasPort ? 'Usa una dirección HTTPS válida' : null; }),
+        TextFormField(controller: _username, decoration: const InputDecoration(labelText: 'Usuario o correo'), validator: (v) => v == null || v.trim().isEmpty ? 'Escribe el usuario' : null),
+        TextFormField(controller: _password, obscureText: true, enableSuggestions: false, autocorrect: false, decoration: const InputDecoration(labelText: 'Contraseña'), validator: (v) => v == null || v.isEmpty ? 'Escribe la contraseña' : null),
+        const SizedBox(height: 8),
+        const Text('La contraseña se cifra en el servidor y no se muestra en la lista.', style: TextStyle(fontSize: 12, color: Colors.white70)),
+      ])),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
+      FilledButton(onPressed: () { if (_formKey.currentState!.validate()) Navigator.pop(context, [_label.text, _website.text, _username.text, _password.text]); }, child: const Text('Guardar')),
+    ],
   );
 }
