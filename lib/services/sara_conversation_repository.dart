@@ -77,6 +77,18 @@ class SaraConversationRepository {
     return document.id;
   }
 
+  Future<String?> getWorkerConversationId(String conversationId) async {
+    final snapshot = await _conversations.doc(conversationId).get();
+    final value = snapshot.data()?['workerConversationId'];
+    return value is String && value.trim().isNotEmpty ? value.trim() : null;
+  }
+
+  Future<void> setWorkerConversationId(String conversationId, String workerId) async {
+    await _conversations.doc(conversationId).update({
+      'workerConversationId': workerId,
+    });
+  }
+
   Future<void> renameConversation(String conversationId, String title) async {
     final normalized = _normalizeTitle(title);
     if (normalized.isEmpty) throw ArgumentError('El título no puede estar vacío.');
@@ -102,7 +114,7 @@ class SaraConversationRepository {
       'role': role,
       'text': text,
       'sources': sources.take(5).map((source) => {
-        if (source['title'] is String) 'title': (source['title'] as String).substring(0, (source['title'] as String).length.clamp(0, 300)),
+        if (source['title'] is String) 'title': (source['title'] as String).substring(0, (source['title'] as String).length > 300 ? 300 : (source['title'] as String).length),
         if (source['url'] is String) 'url': source['url'],
       }).toList(),
       'createdAt': FieldValue.serverTimestamp(),
