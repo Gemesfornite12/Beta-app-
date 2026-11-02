@@ -46,7 +46,9 @@ class _SaraChatPanelState extends State<SaraChatPanel> {
   }
 
   Future<void> _newConversation() async {
-    if (_busy || _repository == null) return;
+    if (_busy || _repository == null) {
+      return;
+    }
     setState(() {
       _conversationId = null;
       _webSearch = false;
