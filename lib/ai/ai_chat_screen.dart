@@ -33,7 +33,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     final uid = widget.authGateway.currentUser?.uid;
     if (uid == null || uid.isEmpty) {
       _historyError = 'Inicia sesión para usar el historial.';
-      _historyReady = true;
+      _historyReady = false;
     } else {
       _history = SaraConversationRepository(uid: uid);
       _initializeHistory();
@@ -65,7 +65,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
-    _agent.close();
+    if (widget.agent == null) _agent.close();
     super.dispose();
   }
 
