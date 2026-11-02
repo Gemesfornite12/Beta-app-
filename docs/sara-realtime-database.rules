@@ -1,11 +1,7 @@
-// Add this block inside the existing Realtime Database "rules" object.
-// Do not replace the rest of the application's rules.
 "sara_conversations": {
   "$uid": {
-    // A signed-in user can only read their own Sara history.
     ".read": "auth != null && auth.uid == $uid",
     "$conversationId": {
-      // Conversation metadata and all nested messages belong to that UID.
       ".write": "auth != null && auth.uid == $uid"
     }
   }
