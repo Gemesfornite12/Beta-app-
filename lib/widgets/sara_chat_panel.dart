@@ -109,9 +109,11 @@ class _SaraChatPanelState extends State<SaraChatPanel> {
         );
       }
     } catch (error) {
-      if (mounted) _showMessage(error.toString().contains('Inicia sesión')
-          ? 'Inicia sesión en OmniStudio para usar el historial de Sara.'
-          : 'No se pudo completar el mensaje. Comprueba tu conexión e inténtalo de nuevo.');
+      if (mounted) {
+        _showMessage(error.toString().contains('Inicia sesión')
+            ? 'Inicia sesión en OmniStudio para usar el historial de Sara.'
+            : 'No se pudo completar el mensaje. Comprueba tu conexión e inténtalo de nuevo.');
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
