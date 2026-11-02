@@ -2,9 +2,9 @@ name: Flutter CI and test APK
 
 on:
   push:
-    branches: [main, prueba]
+    branches: [main, prueba, feature/sara-firestore-history]
   pull_request:
-    branches: [main]
+    branches: [main, prueba]
   workflow_dispatch:
     inputs:
       ios_only:
