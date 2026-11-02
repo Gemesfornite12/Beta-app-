@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../auth/auth_gateway.dart';
 import '../services/ai_agent_ultimate_service.dart';
+import '../services/agent_credentials_service.dart';
+import 'credential_api_intent.dart';
 
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({super.key, required this.authGateway, this.agent});
@@ -15,6 +17,7 @@ class AiChatScreen extends StatefulWidget {
 
 class _AiChatScreenState extends State<AiChatScreen> {
   late final AiAgentUltimateService _agent;
+  late final AgentCredentialService _credentialService;
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
@@ -26,6 +29,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     super.initState();
     _agent = widget.agent ??
         AiAgentUltimateService(authGateway: widget.authGateway);
+    _credentialService = AgentCredentialService(authGateway: widget.authGateway);
     _messages.add(const _ChatMessage(
       text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
       fromUser: false,
@@ -36,6 +40,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void dispose() {
     _controller.dispose();
     _scrollController.dispose();
+    _credentialService.close();
     super.dispose();
   }
 
@@ -51,13 +56,19 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _scrollToBottom();
 
     try {
-      final reply = await _agent.sendMessage(prompt);
-      if (!mounted) return;
-      setState(() => _messages.add(_ChatMessage(
-            text: reply.answer,
-            fromUser: false,
-            sources: reply.webSources,
-          )));
+      if (CredentialApiIntent.matches(prompt)) {
+        final planMessage = await _prepareCredentialApiPlan(prompt);
+        if (!mounted) return;
+        setState(() => _messages.add(_ChatMessage(text: planMessage, fromUser: false)));
+      } else {
+        final reply = await _agent.sendMessage(prompt);
+        if (!mounted) return;
+        setState(() => _messages.add(_ChatMessage(
+              text: reply.answer,
+              fromUser: false,
+              sources: reply.webSources,
+            )));
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => _messages.add(_ChatMessage(
@@ -71,6 +82,161 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _scrollToBottom();
       }
     }
+  }
+
+  Future<String> _prepareCredentialApiPlan(String prompt) async {
+    List<AgentCredential> credentials;
+    try {
+      credentials = await _credentialService.list();
+    } catch (_) {
+      return 'No pude consultar tu bóveda de credenciales. Verifica que hayas iniciado sesión e inténtalo de nuevo. No se envió ninguna solicitud a una API externa.';
+    }
+
+    if (credentials.isEmpty) {
+      return 'No encontré credenciales guardadas en tu bóveda. Primero agrega una credencial desde AI Agent Ultimate Credentials. No se realizó ninguna conexión externa.';
+    }
+
+    final normalizedPrompt = prompt.toLowerCase();
+    final matches = credentials.where((credential) =>
+      normalizedPrompt.contains(credential.label.toLowerCase()) ||
+      normalizedPrompt.contains(credential.origin.toLowerCase())
+    ).toList();
+    final initialCredential = matches.length == 1
+        ? matches.single
+        : credentials.length == 1
+            ? credentials.single
+            : null;
+    final urlController = TextEditingController(
+      text: '${initialCredential?.origin ?? credentials.first.origin}/',
+    );
+    final bodyController = TextEditingController();
+    String? selectedId = initialCredential?.id;
+    String method = 'GET';
+    String authScheme = 'bearer';
+
+    final plan = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final selected = credentials.where((item) => item.id == selectedId).firstOrNull;
+          return AlertDialog(
+            title: const Text('Preparar plan de API para Sara'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Sara solo puede usar metadatos de tus credenciales. Selecciona la cuenta y define el endpoint exacto; la contraseña nunca se muestra.'),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: selectedId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Credencial guardada'),
+                  items: credentials.map((item) => DropdownMenuItem(
+                    value: item.id,
+                    child: Text('${item.label} · ${item.origin}', overflow: TextOverflow.ellipsis),
+                  )).toList(),
+                  onChanged: (value) {
+                    setDialogState(() {
+                      selectedId = value;
+                      final next = credentials.where((item) => item.id == value).firstOrNull;
+                      if (next != null) urlController.text = '${next.origin}/';
+                    });
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: urlController,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(labelText: 'URL HTTPS exacta del endpoint'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: method,
+                  decoration: const InputDecoration(labelText: 'Operación HTTP'),
+                  items: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
+                      .map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+                  onChanged: (value) => setDialogState(() => method = value ?? 'GET'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: authScheme,
+                  decoration: const InputDecoration(labelText: 'Tipo de autenticación'),
+                  items: const [
+                    DropdownMenuItem(value: 'bearer', child: Text('Bearer token')),
+                    DropdownMenuItem(value: 'basic', child: Text('HTTP Basic')),
+                  ],
+                  onChanged: (value) => setDialogState(() => authScheme = value ?? 'bearer'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: bodyController,
+                  minLines: 2,
+                  maxLines: 4,
+                  decoration: const InputDecoration(labelText: 'Cuerpo JSON (solo POST/PUT/PATCH)'),
+                ),
+                if (selected != null) ...[
+                  const SizedBox(height: 8),
+                  Text('Dominio permitido: ${selected.origin}', style: const TextStyle(fontSize: 12)),
+                ],
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+              FilledButton(
+                onPressed: () {
+                  final credential = credentials.where((item) => item.id == selectedId).firstOrNull;
+                  final uri = Uri.tryParse(urlController.text.trim());
+                  if (credential == null || uri == null || uri.scheme != 'https' ||
+                      uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasPort ||
+                      uri.origin != credential.origin || uri.path == '/') {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('Selecciona una credencial y escribe un endpoint HTTPS exacto del mismo dominio.'),
+                    ));
+                    return;
+                  }
+                  final body = bodyController.text.trim();
+                  if (body.isNotEmpty && !['POST', 'PUT', 'PATCH'].contains(method)) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                      content: Text('El cuerpo JSON solo se permite con POST, PUT o PATCH.'),
+                    ));
+                    return;
+                  }
+                  if (body.isNotEmpty) {
+                    try {
+                      final decoded = Uri.decodeComponent(body);
+                      if (decoded.isEmpty) throw const FormatException();
+                    } catch (_) {
+                      // JSON syntax is validated by the API server; preserve the exact text.
+                    }
+                  }
+                  Navigator.pop(dialogContext, {
+                    'credential_id': credential.id,
+                    'credential_label': credential.label,
+                    'origin': credential.origin,
+                    'url': uri.toString(),
+                    'method': method,
+                    'auth_scheme': authScheme,
+                    'body': body,
+                  });
+                },
+                child: const Text('Crear plan para revisar'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    urlController.dispose();
+    bodyController.dispose();
+    if (plan == null) return 'Cancelé la preparación del plan. No se ejecutó ninguna operación.';
+
+    final body = plan['body']!;
+    return 'Plan de API preparado para revisión:\n'
+        '• Credencial: ${plan['credential_label']}\n'
+        '• Dominio: ${plan['origin']}\n'
+        '• Operación: ${plan['method']}\n'
+        '• Endpoint: ${plan['url']}\n'
+        '• Autenticación: ${plan['auth_scheme']}\n'
+        '${body.isEmpty ? '• Cuerpo: ninguno' : '• Cuerpo JSON: incluido'}\n\n'
+        'No ejecuté la solicitud ni envié tu credencial. La ejecución desde el chat sigue bloqueada hasta completar la protección de salida del Worker contra DNS rebinding y direcciones IP privadas, y verificarla en pruebas de seguridad.';
   }
 
   Future<void> _setWebSearch(bool enabled) async {
