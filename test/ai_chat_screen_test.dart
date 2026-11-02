@@ -120,4 +120,38 @@ void main() {
     agent.close();
     await auth.dispose();
   });
+
+  testWidgets('Sara never sends password-login intent to the AI model', (tester) async {
+    final auth = FakeAuthGateway(
+      initialUser: const AuthIdentity(uid: 'sara-password-intent-user'),
+    );
+    var aiWasCalled = false;
+    final agent = AiAgentUltimateService(
+      authGateway: auth,
+      client: MockClient((_) async {
+        aiWasCalled = true;
+        return http.Response(jsonEncode({'answer': 'unexpected'}), 200);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: AiChatScreen(authGateway: auth, agent: agent)),
+    ));
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-prompt')),
+      'Entra con mi contraseña',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-send')));
+    await tester.pumpAndSettle();
+
+    expect(aiWasCalled, isFalse);
+    expect(
+      find.textContaining('La automatización segura de inicio de sesión web todavía no está disponible'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    agent.close();
+    await auth.dispose();
+  });
 }
