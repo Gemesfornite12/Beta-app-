@@ -140,6 +140,7 @@ class AiAgentUltimateService {
     String prompt, {
     bool? webSearch,
     String? conversationId,
+    bool useStoredConversation = true,
   }) async {
     final normalizedPrompt = prompt.trim();
     if (normalizedPrompt.isEmpty) {
@@ -157,7 +158,9 @@ class AiAgentUltimateService {
     }
     final activeConversationId = conversationId?.trim().isNotEmpty == true
         ? conversationId!.trim()
-        : await _loadConversationId(uid);
+        : useStoredConversation
+            ? await _loadConversationId(uid)
+            : null;
     final body = <String, Object>{'prompt': normalizedPrompt};
     if (activeConversationId != null && activeConversationId.isNotEmpty) {
       body['conversation_id'] = activeConversationId;
@@ -209,7 +212,8 @@ class AiAgentUltimateService {
     }
     final rawId = data['conversation_id'];
     final returnedId = rawId is String && rawId.trim().isNotEmpty ? rawId.trim() : null;
-    if (returnedId != null && (conversationId == null || conversationId.trim().isEmpty)) {
+    if (returnedId != null && useStoredConversation &&
+        (conversationId == null || conversationId.trim().isEmpty)) {
       final preferences = await _preferencesProvider();
       await preferences.setString('$_conversationKeyPrefix$uid', returnedId);
       _activeUid = uid;
