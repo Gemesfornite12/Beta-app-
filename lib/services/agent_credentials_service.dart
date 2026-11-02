@@ -66,6 +66,8 @@ class AgentCredentialService {
     if (response.statusCode < 200 || response.statusCode >= 300) throw const HttpException('No se pudo guardar la credencial. Verifica los datos.');
   }
 
+  /// Requests a short-lived, request-bound approval token after the UI has
+  /// displayed the exact API operation and the user has confirmed it.
   Future<String> prepareApi({
     required String credentialId,
     required String url,
