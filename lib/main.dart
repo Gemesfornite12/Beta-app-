@@ -689,6 +689,7 @@ class _HomePage extends StatelessWidget {
                   BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
                   BetaSection.chat => 'Chat · texto, fotos, videos y GIFs en tiempo real',
                   BetaSection.sara => 'Conectado a AI Agent Ultimate',
+                  BetaSection.aiPruebas => 'Conectado a Sara Staging · historial independiente',
                   _ => 'Siguiente fase · aún no conectado',
                 }),
                 trailing: const Icon(Icons.chevron_right),
