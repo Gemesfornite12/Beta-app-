@@ -77,14 +77,21 @@ class SaraTaskStep {
       stepNumber: number.toInt(),
       agentName: agent,
       status: status,
-      input: json['input'] is String ? json['input'] as String : null,
-      output: json['output'] is String ? json['output'] as String : null,
+      input: _displayTaskValue(json['input']),
+      output: _displayTaskValue(json['output']),
     );
   }
 }
 
 DateTime? _parseDate(Object? value) =>
     value is String ? DateTime.tryParse(value) : null;
+
+// The API may return step input/output as strings, objects, lists, or numbers.
+String? _displayTaskValue(Object? value) {
+  if (value == null) return null;
+  if (value is String) return value;
+  return const JsonEncoder.withIndent('  ').convert(value);
+}
 
 class SaraTaskService {
   SaraTaskService({
