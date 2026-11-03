@@ -89,6 +89,54 @@ void main() {
     await auth.dispose();
   });
 
+  test('staging endpoint and local conversation key stay isolated from production', () async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('ai_agent_ultimate_conversation_uid-1', 'production-conversation');
+    await prefs.setString('ai_agent_sara_staging_conversation_uid-1', 'staging-conversation');
+    final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
+    final service = AiAgentUltimateService(
+      authGateway: auth,
+      endpoint: 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/chat',
+      conversationKeyPrefix: 'ai_agent_sara_staging_conversation_',
+      client: MockClient((request) async {
+        expect(
+          request.url.host,
+          'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
+        );
+        expect(
+          (jsonDecode(request.body) as Map<String, dynamic>)['conversation_id'],
+          'staging-conversation',
+        );
+        return http.Response(jsonEncode({
+          'answer': 'Staging OK',
+          'conversation_id': 'staging-next',
+        }), 200);
+      }),
+    );
+
+    await service.sendMessage('Prueba staging');
+    expect(
+      prefs.getString('ai_agent_sara_staging_conversation_uid-1'),
+      'staging-next',
+    );
+    expect(
+      prefs.getString('ai_agent_ultimate_conversation_uid-1'),
+      'production-conversation',
+    );
+
+    await service.startNewConversation();
+    expect(
+      prefs.getString('ai_agent_sara_staging_conversation_uid-1'),
+      isNull,
+    );
+    expect(
+      prefs.getString('ai_agent_ultimate_conversation_uid-1'),
+      'production-conversation',
+    );
+    service.close();
+    await auth.dispose();
+  });
+
   test('requires an authenticated Firebase session', () async {
     final auth = FakeAuthGateway();
     var requestSeen = false;
