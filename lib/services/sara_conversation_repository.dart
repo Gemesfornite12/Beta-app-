@@ -40,6 +40,7 @@ class SaraConversationRepository implements SaraConversationStore {
   SaraConversationRepository({
     FirebaseDatabase? database,
     required String uid,
+    this.conversationIdPrefix = '',
   })  : _database = database ??
             FirebaseDatabase.instanceFor(
               app: Firebase.app(),
@@ -49,6 +50,7 @@ class SaraConversationRepository implements SaraConversationStore {
 
   final FirebaseDatabase _database;
   final String _uid;
+  final String conversationIdPrefix;
 
   DatabaseReference get _entries =>
       _database.ref('sara_chat_history').child(_uid);
@@ -59,7 +61,8 @@ class SaraConversationRepository implements SaraConversationStore {
         final grouped = <String, List<_SaraHistoryEntry>>{};
         for (final child in event.snapshot.children) {
           final entry = _SaraHistoryEntry.fromSnapshot(child);
-          if (entry.conversationId.isEmpty) continue;
+          if (entry.conversationId.isEmpty ||
+              !entry.conversationId.startsWith(conversationIdPrefix)) continue;
           grouped.putIfAbsent(entry.conversationId, () => []).add(entry);
         }
 
@@ -98,6 +101,7 @@ class SaraConversationRepository implements SaraConversationStore {
         for (final child in event.snapshot.children) {
           final entry = _SaraHistoryEntry.fromSnapshot(child);
           if (entry.conversationId != conversationId ||
+              !entry.conversationId.startsWith(conversationIdPrefix) ||
               entry.kind != 'message') {
             continue;
           }
@@ -122,10 +126,11 @@ class SaraConversationRepository implements SaraConversationStore {
   Future<String> createConversation({
     String title = 'Nueva conversación',
   }) async {
-    final id = _entries.push().key;
-    if (id == null) {
+    final rawId = _entries.push().key;
+    if (rawId == null) {
       throw StateError('No se pudo crear el identificador del chat.');
     }
+    final id = '$conversationIdPrefix$rawId';
     await _writeEvent(
       conversationId: id,
       kind: 'conversation',
@@ -143,6 +148,7 @@ class SaraConversationRepository implements SaraConversationStore {
         .map(_SaraHistoryEntry.fromSnapshot)
         .where((entry) =>
             entry.conversationId == conversationId &&
+            entry.conversationId.startsWith(conversationIdPrefix) &&
             entry.kind == 'worker' &&
             entry.workerConversationId.isNotEmpty)
         .toList()
@@ -210,7 +216,8 @@ class SaraConversationRepository implements SaraConversationStore {
     final snapshot = await _entries.get();
     for (final child in snapshot.children) {
       final entry = _SaraHistoryEntry.fromSnapshot(child);
-      if (entry.conversationId == conversationId) {
+      if (entry.conversationId == conversationId &&
+          entry.conversationId.startsWith(conversationIdPrefix)) {
         await _entries.child(entry.id).remove();
       }
     }
