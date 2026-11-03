@@ -117,7 +117,12 @@ void main() {
         of: find.byType(Drawer),
         matching: find.byType(Scrollable),
       ).first;
-      await tester.scrollUntilVisible(item, 240, scrollable: drawerScrollView);
+      await tester.scrollUntilVisible(
+        item,
+        240,
+        scrollable: drawerScrollView,
+        alignment: 0.5,
+      );
       await tester.tap(item);
       await tester.pumpAndSettle();
 
