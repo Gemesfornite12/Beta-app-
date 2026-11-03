@@ -6,12 +6,16 @@ import '../services/sara_conversation_repository.dart';
 import '../services/sara_task_service.dart';
 
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key, required this.authGateway, this.agent, this.historyStore, this.taskService});
+  const AiChatScreen({super.key, required this.authGateway, this.agent, this.historyStore, this.taskService,
+    this.assistantName = 'Sara IA',
+    this.connectionDescription = 'Cada mensaje se envía a AI Agent Ultimate con tu sesión Firebase.'});
 
   final AuthGateway authGateway;
   final AiAgentUltimateService? agent;
   final SaraConversationStore? historyStore;
   final SaraTaskService? taskService;
+  final String assistantName;
+  final String connectionDescription;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -51,7 +55,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       _initializeHistory();
     }
     _messages.add(const _ChatMessage(
-      text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
+      text: 'Hola, soy ${widget.assistantName}. ¿En qué puedo ayudarte?',
       fromUser: false,
     ));
   }
@@ -305,7 +309,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _messages
           ..clear()
           ..add(const _ChatMessage(
-            text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
+            text: 'Hola, soy ${widget.assistantName}. ¿En qué puedo ayudarte?',
             fromUser: false,
           ));
         _historyError = null;
@@ -451,7 +455,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           _messages
             ..clear()
             ..add(const _ChatMessage(
-              text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
+              text: 'Hola, soy ${widget.assistantName}. ¿En qué puedo ayudarte?',
               fromUser: false,
             ));
           _historyError = null;
@@ -476,7 +480,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _messages
           ..clear()
           ..add(const _ChatMessage(
-            text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
+            text: 'Hola, soy ${widget.assistantName}. ¿En qué puedo ayudarte?',
             fromUser: false,
           ));
         for (final row in rows) {
@@ -541,7 +545,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Sara · AI Agent Ultimate', style: TextStyle(fontWeight: FontWeight.w700)),
+                      Text(widget.assistantName, style: TextStyle(fontWeight: FontWeight.w700)),
                       Text('Cloudflare Workers AI · sesión protegida',
                           style: TextStyle(fontSize: 12, color: Colors.white60)),
                     ],
@@ -593,7 +597,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Cada mensaje se envía a AI Agent Ultimate con tu sesión Firebase.',
+              widget.connectionDescription,
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11, color: Colors.white60),
             ),
@@ -683,7 +687,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
                       decoration: const InputDecoration(
-                        hintText: 'Escribe a Sara IA…',
+                        hintText: 'Escribe a ${widget.assistantName}…',
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
