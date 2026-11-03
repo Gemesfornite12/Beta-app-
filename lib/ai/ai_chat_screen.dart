@@ -555,7 +555,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 TextButton.icon(
                   key: const ValueKey('sara-create-task'),
                   onPressed: _taskBusy || !_historyReady ? null : _createSaraTask,
-                  icon: const Icon(Icons.assignment_add, size: 18),
+                  icon: const Icon(Icons.assignment_outlined, size: 18),
                   label: const Text('Crear tarea'),
                 ),
                 TextButton.icon(
