@@ -16,6 +16,7 @@ import 'support/fake_auth_gateway.dart';
 class _FakeSaraHistory implements SaraConversationStore {
   int _nextId = 0;
   final Map<String, List<Map<String, dynamic>>> _messages = {};
+  final Map<String, String> titles = {};
 
   @override
   Stream<List<SaraConversation>> watchConversations() => Stream.value([
@@ -46,7 +47,9 @@ class _FakeSaraHistory implements SaraConversationStore {
   Future<void> setWorkerConversationId(String conversationId, String workerId) async {}
 
   @override
-  Future<void> renameConversation(String conversationId, String title) async {}
+  Future<void> renameConversation(String conversationId, String title) async {
+    titles[conversationId] = title;
+  }
 
   @override
   Future<void> addMessage({
@@ -111,6 +114,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requestSeen, isTrue);
+    expect(
+      (tester.widget<AiChatScreen>(find.byType(AiChatScreen)).historyStore as _FakeSaraHistory)
+          .titles.values,
+      contains('Prueba Sara desde el botón'),
+    );
     expect(find.text('Respuesta del agente de prueba'), findsOneWidget);
     expect(find.text('Fuente segura\nhttps://example.com'), findsOneWidget);
     expect(find.text('No segura\njavascript:alert(1)'), findsNothing);
