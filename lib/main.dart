@@ -12,6 +12,7 @@ import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
 import 'ai/ai_chat_screen.dart';
+import 'ai/ai_test_chat_screen.dart';
 import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
@@ -407,6 +408,7 @@ enum BetaSection {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
+  aiPruebas('ai-pruebas', 'AI Pruebas', Icons.science_outlined),
   documentos('documentos', 'Documentos', Icons.description_outlined),
   musica('musica', 'Música', Icons.music_note_outlined),
   descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined),
@@ -496,6 +498,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             description: 'La navegación y las rutas se integrarán en una fase posterior.',
           ),
         BetaSection.sara => AiChatScreen(authGateway: widget.authGateway),
+        BetaSection.aiPruebas => AiTestChatScreen(authGateway: widget.authGateway),
         BetaSection.documentos => const _PendingPage(
             section: BetaSection.documentos,
             description: 'La creación y sincronización de documentos están pendientes.',
