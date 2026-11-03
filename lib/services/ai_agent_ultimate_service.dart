@@ -111,17 +111,30 @@ class AiAgentUltimateService {
   final Future<SharedPreferences> Function() _preferencesProvider;
   String? _activeUid;
   String? _conversationId;
+  String? _activeStorageKey;
   bool _webSearchEnabled = false;
 
   bool get webSearchEnabled => _webSearchEnabled;
   static const bool supportsWebSearch = true;
   static const bool supportsConversations = true;
 
-  Future<String?> _loadConversationId(String uid) async {
-    if (_activeUid == uid) return _conversationId;
+  String _conversationStorageKey(String uid, String? conversationStorageId) {
+    final scope = conversationStorageId?.trim();
+    return '$_conversationKeyPrefix$uid${scope == null || scope.isEmpty ? '' : '_$scope'}';
+  }
+
+  Future<String?> _loadConversationId(
+    String uid, {
+    String? conversationStorageId,
+  }) async {
+    final storageKey = _conversationStorageKey(uid, conversationStorageId);
+    if (_activeUid == uid && _activeStorageKey == storageKey) {
+      return _conversationId;
+    }
     final preferences = await _preferencesProvider();
     _activeUid = uid;
-    _conversationId = preferences.getString('$_conversationKeyPrefix$uid');
+    _activeStorageKey = storageKey;
+    _conversationId = preferences.getString(storageKey);
     return _conversationId;
   }
 
@@ -131,16 +144,20 @@ class AiAgentUltimateService {
 
   /// Clears only this user's locally remembered ID. The next message starts
   /// a new server conversation without sending the old conversation ID.
-  Future<void> startNewConversation() async {
+  Future<void> startNewConversation({String? conversationStorageId}) async {
     final uid = _authGateway.currentUser?.uid;
     if (uid == null || uid.isEmpty) {
       _activeUid = null;
       _conversationId = null;
+      _activeStorageKey = null;
       return;
     }
+    final storageKey = _conversationStorageKey(uid, conversationStorageId);
     final preferences = await _preferencesProvider();
-    await preferences.remove('$_conversationKeyPrefix$uid');
-    if (_activeUid == uid) _conversationId = null;
+    await preferences.remove(storageKey);
+    if (_activeUid == uid && _activeStorageKey == storageKey) {
+      _conversationId = null;
+    }
   }
 
   Future<AiAgentChatResponse> sendMessage(
@@ -148,6 +165,7 @@ class AiAgentUltimateService {
     bool? webSearch,
     String? conversationId,
     bool useStoredConversation = true,
+    String? conversationStorageId,
   }) async {
     final normalizedPrompt = prompt.trim();
     if (normalizedPrompt.isEmpty) {
@@ -166,7 +184,10 @@ class AiAgentUltimateService {
     final activeConversationId = conversationId?.trim().isNotEmpty == true
         ? conversationId!.trim()
         : useStoredConversation
-            ? await _loadConversationId(uid)
+            ? await _loadConversationId(
+                uid,
+                conversationStorageId: conversationStorageId,
+              )
             : null;
     final body = <String, Object>{'prompt': normalizedPrompt};
     if (activeConversationId != null && activeConversationId.isNotEmpty) {
@@ -219,11 +240,12 @@ class AiAgentUltimateService {
     }
     final rawId = data['conversation_id'];
     final returnedId = rawId is String && rawId.trim().isNotEmpty ? rawId.trim() : null;
-    if (returnedId != null && useStoredConversation &&
-        (conversationId == null || conversationId.trim().isEmpty)) {
+    if (returnedId != null && useStoredConversation) {
+      final storageKey = _conversationStorageKey(uid, conversationStorageId);
       final preferences = await _preferencesProvider();
-      await preferences.setString('$_conversationKeyPrefix$uid', returnedId);
+      await preferences.setString(storageKey, returnedId);
       _activeUid = uid;
+      _activeStorageKey = storageKey;
       _conversationId = returnedId;
     }
     final rawSources = data['web_sources'];
