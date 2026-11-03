@@ -89,14 +89,21 @@ class AiAgentUltimateService {
     required AuthGateway authGateway,
     http.Client? client,
     Future<SharedPreferences> Function()? preferencesProvider,
+    String? endpoint,
+    String? conversationKeyPrefix,
   })  : _authGateway = authGateway,
         _client = client ?? http.Client(),
         _ownsClient = client == null,
-        _preferencesProvider = preferencesProvider ?? SharedPreferences.getInstance;
+        _preferencesProvider = preferencesProvider ?? SharedPreferences.getInstance,
+        _endpoint = endpoint ?? AiAgentUltimateService.endpoint,
+        _conversationKeyPrefix = conversationKeyPrefix ?? _defaultConversationKeyPrefix;
 
   static const String endpoint =
       'https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/chat';
-  static const String _conversationKeyPrefix = 'ai_agent_ultimate_conversation_';
+  static const String _defaultConversationKeyPrefix = 'ai_agent_ultimate_conversation_';
+
+  final String _endpoint;
+  final String _conversationKeyPrefix;
 
   final AuthGateway _authGateway;
   final http.Client _client;
@@ -169,7 +176,7 @@ class AiAgentUltimateService {
 
     final response = await _client
         .post(
-          Uri.parse(endpoint),
+          Uri.parse(_endpoint),
           headers: {
             'Authorization': 'Bearer $idToken',
             'Content-Type': 'application/json',
