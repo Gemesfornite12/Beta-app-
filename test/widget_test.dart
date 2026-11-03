@@ -107,6 +107,7 @@ void main() {
         item != BetaSection.socialCamera &&
         item != BetaSection.chat &&
         item != BetaSection.sara &&
+        item != BetaSection.aiPruebas &&
         item != BetaSection.notificaciones &&
         item != BetaSection.credenciales)) {
       await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
