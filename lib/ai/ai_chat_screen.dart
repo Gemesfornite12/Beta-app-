@@ -222,10 +222,20 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: IconButton(
-                            tooltip: 'Renombrar conversación',
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: () => _renameConversation(conversation),
+                          trailing: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Renombrar conversación',
+                                icon: const Icon(Icons.edit_outlined),
+                                onPressed: () => _renameConversation(conversation),
+                              ),
+                              IconButton(
+                                tooltip: 'Eliminar conversación',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed: () => _deleteConversation(conversation),
+                              ),
+                            ],
                           ),
                           onTap: () async {
                             Navigator.pop(sheetContext);
@@ -281,6 +291,55 @@ class _AiChatScreenState extends State<AiChatScreen> {
     } catch (_) {
       if (mounted) {
         setState(() => _historyError = 'No se pudo renombrar la conversación.');
+      }
+    }
+  }
+
+  Future<void> _deleteConversation(SaraConversation conversation) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Eliminar conversación'),
+        content: Text(
+          '¿Quieres eliminar "${conversation.title}" y todos sus mensajes? Esta acción no se puede deshacer.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Eliminar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+
+    try {
+      await _history.deleteConversation(conversation.id);
+      if (!mounted) return;
+      if (_activeConversationId == conversation.id) {
+        final newId = await _history.createConversation();
+        if (!mounted) return;
+        setState(() {
+          _activeConversationId = newId;
+          _hasSentFirstMessage = false;
+          _messages
+            ..clear()
+            ..add(const _ChatMessage(
+              text: 'Hola, soy Sara IA. ¿En qué puedo ayudarte?',
+              fromUser: false,
+            ));
+          _historyError = null;
+        });
+      } else {
+        setState(() => _historyError = null);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _historyError = 'No se pudo eliminar la conversación.');
       }
     }
   }
