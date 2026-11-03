@@ -17,6 +17,7 @@ class _FakeSaraHistory implements SaraConversationStore {
   int _nextId = 0;
   final Map<String, List<Map<String, dynamic>>> _messages = {};
   final Map<String, String> titles = {};
+  final Set<String> deletedConversationIds = {};
 
   @override
   Stream<List<SaraConversation>> watchConversations() => Stream.value([
@@ -69,6 +70,7 @@ class _FakeSaraHistory implements SaraConversationStore {
 
   @override
   Future<void> deleteConversation(String conversationId) async {
+    deletedConversationIds.add(conversationId);
     _messages.remove(conversationId);
   }
 }
@@ -112,6 +114,47 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(history.titles['test-conversation'], 'Mi conversación editada');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    agent.close();
+    await auth.dispose();
+  });
+
+  testWidgets('conversation history asks before deleting a conversation',
+      (tester) async {
+    final auth = FakeAuthGateway(
+      initialUser: const AuthIdentity(uid: 'sara-delete-test-user'),
+    );
+    final history = _FakeSaraHistory();
+    final agent = AiAgentUltimateService(
+      authGateway: auth,
+      client: MockClient((_) async => http.Response(
+            jsonEncode({'answer': 'Respuesta de prueba'}),
+            200,
+          )),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AiChatScreen(
+          authGateway: auth,
+          agent: agent,
+          historyStore: history,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('sara-history')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Eliminar conversación'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('¿Quieres eliminar "Prueba" y todos sus mensajes? Esta acción no se puede deshacer.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Eliminar'));
+    await tester.pumpAndSettle();
+
+    expect(history.deletedConversationIds, contains('test-conversation'));
 
     await tester.pumpWidget(const SizedBox.shrink());
     agent.close();
