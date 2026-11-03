@@ -54,7 +54,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       _history = SaraConversationRepository(uid: uid);
       _initializeHistory();
     }
-    _messages.add(const _ChatMessage(
+    _messages.add(_ChatMessage(
       text: 'Hola, soy ${widget.assistantName}. ¿En qué puedo ayudarte?',
       fromUser: false,
     ));
@@ -308,7 +308,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _hasSentFirstMessage = false;
         _messages
           ..clear()
-          ..add(const _ChatMessage(
+          ..add(_ChatMessage(
             text: 'Hola, soy ${widget.assistantName}. ¿En qué puedo ayudarte?',
             fromUser: false,
           ));
@@ -454,7 +454,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           _hasSentFirstMessage = false;
           _messages
             ..clear()
-            ..add(const _ChatMessage(
+            ..add(_ChatMessage(
               text: 'Hola, soy ${widget.assistantName}. ¿En qué puedo ayudarte?',
               fromUser: false,
             ));
@@ -479,7 +479,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _hasSentFirstMessage = rows.any((row) => row['role'] == 'user');
         _messages
           ..clear()
-          ..add(const _ChatMessage(
+          ..add(_ChatMessage(
             text: 'Hola, soy ${widget.assistantName}. ¿En qué puedo ayudarte?',
             fromUser: false,
           ));
@@ -532,8 +532,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
   @override
   Widget build(BuildContext context) => Column(
         children: [
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
             child: Row(
               children: [
                 CircleAvatar(
@@ -594,8 +594,8 @@ class _AiChatScreenState extends State<AiChatScreen> {
               ],
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
               widget.connectionDescription,
               textAlign: TextAlign.center,
@@ -686,7 +686,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                       enabled: !_sending && _historyReady && _activeConversationId != null,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         hintText: 'Escribe a ${widget.assistantName}…',
                         border: OutlineInputBorder(),
                         contentPadding: EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -779,7 +779,7 @@ class AiModeSelector extends StatelessWidget {
 }
 
 class _ChatMessage {
-  const _ChatMessage({
+  _ChatMessage({
     required this.text,
     required this.fromUser,
     this.isError = false,
