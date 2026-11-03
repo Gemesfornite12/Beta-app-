@@ -77,6 +77,8 @@ class _FakeSaraHistory implements SaraConversationStore {
 
 
 
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
