@@ -2,7 +2,7 @@ name: Flutter CI and test APK
 
 on:
   push:
-    branches: [main, prueba, feature/sara-firestore-history]
+    branches: [main, prueba, feature/sara-firestore-history, feature/ai-staging-test-module]
   pull_request:
     branches: [main, prueba]
   workflow_dispatch:
