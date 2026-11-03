@@ -222,7 +222,11 @@ class _AiChatScreenState extends State<AiChatScreen> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: const Icon(Icons.chevron_right),
+                          trailing: IconButton(
+                            tooltip: 'Renombrar conversación',
+                            icon: const Icon(Icons.edit_outlined),
+                            onPressed: () => _renameConversation(conversation),
+                          ),
                           onTap: () async {
                             Navigator.pop(sheetContext);
                             await _loadConversation(conversation);
@@ -238,6 +242,47 @@ class _AiChatScreenState extends State<AiChatScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _renameConversation(SaraConversation conversation) async {
+    final controller = TextEditingController(text: conversation.title);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Renombrar conversación'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 80,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            labelText: 'Nombre de la conversación',
+            border: OutlineInputBorder(),
+          ),
+          onSubmitted: (value) => Navigator.pop(dialogContext, value.trim()),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (title == null || title.isEmpty || title == conversation.title) return;
+    try {
+      await _history.renameConversation(conversation.id, title);
+      if (mounted) setState(() => _historyError = null);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _historyError = 'No se pudo renombrar la conversación.');
+      }
+    }
   }
 
   Future<void> _loadConversation(SaraConversation conversation) async {
