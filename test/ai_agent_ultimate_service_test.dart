@@ -137,6 +137,61 @@ void main() {
     await auth.dispose();
   });
 
+  test('staging worker conversation IDs are isolated per Firebase chat', () async {
+    final prefs = await SharedPreferences.getInstance();
+    final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
+    final bodies = <Map<String, dynamic>>[];
+    var responseNumber = 0;
+    final service = AiAgentUltimateService(
+      authGateway: auth,
+      endpoint: 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/chat',
+      conversationKeyPrefix: 'ai_agent_sara_staging_conversation_',
+      client: MockClient((request) async {
+        bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        responseNumber++;
+        return http.Response(jsonEncode({
+          'answer': 'OK',
+          'conversation_id': 'worker-conversation-$responseNumber',
+        }), 200);
+      }),
+    );
+
+    await service.sendMessage(
+      'Primer mensaje',
+      useStoredConversation: true,
+      conversationStorageId: 'ai_test_chat_one',
+    );
+    await service.sendMessage(
+      'Segundo mensaje',
+      useStoredConversation: true,
+      conversationStorageId: 'ai_test_chat_one',
+    );
+    await service.sendMessage(
+      'Otra conversación',
+      useStoredConversation: true,
+      conversationStorageId: 'ai_test_chat_two',
+    );
+
+    expect(bodies[0].containsKey('conversation_id'), isFalse);
+    expect(bodies[1]['conversation_id'], 'worker-conversation-1');
+    expect(bodies[2].containsKey('conversation_id'), isFalse);
+    expect(
+      prefs.getString('ai_agent_sara_staging_conversation_uid-1_ai_test_chat_one'),
+      'worker-conversation-2',
+    );
+    expect(
+      prefs.getString('ai_agent_sara_staging_conversation_uid-1_ai_test_chat_two'),
+      'worker-conversation-3',
+    );
+    expect(
+      prefs.getString('ai_agent_sara_staging_conversation_uid-1'),
+      isNull,
+    );
+
+    service.close();
+    await auth.dispose();
+  });
+
   test('requires an authenticated Firebase session', () async {
     final auth = FakeAuthGateway();
     var requestSeen = false;
