@@ -9,6 +9,7 @@ import 'package:omnistudio_flutter_prototype/ai/ai_chat_screen.dart';
 import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/services/ai_agent_ultimate_service.dart';
 import 'package:omnistudio_flutter_prototype/services/sara_conversation_repository.dart';
+import 'package:omnistudio_flutter_prototype/services/sara_task_service.dart';
 
 import 'support/fake_auth_gateway.dart';
 
@@ -73,6 +74,60 @@ class _FakeSaraHistory implements SaraConversationStore {
     deletedConversationIds.add(conversationId);
     _messages.remove(conversationId);
   }
+
+  testWidgets('Sara can create an authenticated task from the chat screen',
+      (tester) async {
+    final auth = FakeAuthGateway(
+      initialUser: const AuthIdentity(uid: 'sara-task-widget-user'),
+    );
+    final history = _FakeSaraHistory();
+    var createRequestSeen = false;
+    final tasks = SaraTaskService(
+      authGateway: auth,
+      client: MockClient((request) async {
+        expect(request.headers['authorization'], 'Bearer mock-firebase-id-token');
+        if (request.method == 'POST' && request.url.path == '/v1/tasks') {
+          createRequestSeen = true;
+          expect(jsonDecode(request.body), {'prompt': 'Investiga opciones de aprendizaje'});
+          return http.Response(jsonEncode({
+            'task_id': '123e4567-e89b-42d3-a456-426614174000',
+            'status': 'queued',
+          }), 202);
+        }
+        return http.Response('{}', 404);
+      }),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AiChatScreen(
+          authGateway: auth,
+          agent: AiAgentUltimateService(
+            authGateway: auth,
+            client: MockClient((_) async => http.Response('{}', 200)),
+          ),
+          historyStore: history,
+          taskService: tasks,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('sara-create-task')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Investiga opciones de aprendizaje');
+    await tester.tap(find.widgetWithText(FilledButton, 'Crear tarea'));
+    await tester.pumpAndSettle();
+
+    expect(createRequestSeen, isTrue);
+    expect(find.text('Tarea de Sara'), findsOneWidget);
+    expect(find.text('Estado: queued'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    tasks.close();
+    await auth.dispose();
+  });
+
 }
 
 void main() {
