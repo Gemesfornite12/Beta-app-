@@ -63,6 +63,7 @@ class _AiTestChatScreenState extends State<AiTestChatScreen> {
         historyStore: _history,
         taskService: _tasks,
         assistantName: 'AI Pruebas · Sara Staging',
+        useConversationScopedWorkerFallback: true,
         connectionDescription:
             'Entorno de pruebas independiente. Las solicitudes se envían al Worker Sara Staging y el historial usa conversaciones separadas.',
       );
