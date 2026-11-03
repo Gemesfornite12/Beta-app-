@@ -23,6 +23,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   final List<_ChatMessage> _messages = [];
   String? _activeConversationId;
   bool _historyReady = false;
+  bool _hasSentFirstMessage = false;
   bool _sending = false;
   bool _webSearchEnabled = false;
   String? _historyError;
@@ -92,6 +93,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
         role: 'user',
         text: prompt,
       );
+      if (!_hasSentFirstMessage) {
+        await _history.renameConversation(
+          conversationId,
+          _conversationTitleFromPrompt(prompt),
+        );
+        _hasSentFirstMessage = true;
+      }
       final workerId = await _history.getWorkerConversationId(conversationId);
       final reply = await _agent.sendMessage(
         prompt,
@@ -148,6 +156,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (!mounted) return;
       setState(() {
         _activeConversationId = id;
+        _hasSentFirstMessage = false;
         _messages
           ..clear()
           ..add(const _ChatMessage(
@@ -237,6 +246,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (!mounted) return;
       setState(() {
         _activeConversationId = conversation.id;
+        _hasSentFirstMessage = rows.any((row) => row['role'] == 'user');
         _messages
           ..clear()
           ..add(const _ChatMessage(
@@ -268,6 +278,13 @@ class _AiChatScreenState extends State<AiChatScreen> {
     } catch (_) {
       if (mounted) setState(() => _historyError = 'No se pudo abrir esta conversación.');
     }
+  }
+
+  String _conversationTitleFromPrompt(String prompt) {
+    final normalized = prompt.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    if (normalized.isEmpty) return 'Nueva conversación';
+    if (normalized.length <= 42) return normalized;
+    return '${normalized.substring(0, 39).trimRight()}…';
   }
 
   void _scrollToBottom() {
