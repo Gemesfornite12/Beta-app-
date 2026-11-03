@@ -121,7 +121,6 @@ void main() {
         item,
         240,
         scrollable: drawerScrollView,
-        alignment: 0.5,
       );
       await tester.tap(item);
       await tester.pumpAndSettle();
