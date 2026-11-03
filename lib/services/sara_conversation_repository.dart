@@ -55,6 +55,10 @@ class SaraConversationRepository implements SaraConversationStore {
   DatabaseReference get _entries =>
       _database.ref('sara_chat_history').child(_uid);
 
+  bool _ownsConversationId(String id) => conversationIdPrefix.isEmpty
+      ? !id.startsWith('ai_test_')
+      : id.startsWith(conversationIdPrefix);
+
   @override
   Stream<List<SaraConversation>> watchConversations() =>
       _entries.onValue.map((event) {
@@ -62,7 +66,7 @@ class SaraConversationRepository implements SaraConversationStore {
         for (final child in event.snapshot.children) {
           final entry = _SaraHistoryEntry.fromSnapshot(child);
           if (entry.conversationId.isEmpty ||
-              !entry.conversationId.startsWith(conversationIdPrefix)) continue;
+              !_ownsConversationId(entry.conversationId)) continue;
           grouped.putIfAbsent(entry.conversationId, () => []).add(entry);
         }
 
@@ -101,7 +105,7 @@ class SaraConversationRepository implements SaraConversationStore {
         for (final child in event.snapshot.children) {
           final entry = _SaraHistoryEntry.fromSnapshot(child);
           if (entry.conversationId != conversationId ||
-              !entry.conversationId.startsWith(conversationIdPrefix) ||
+              !_ownsConversationId(entry.conversationId) ||
               entry.kind != 'message') {
             continue;
           }
@@ -143,6 +147,9 @@ class SaraConversationRepository implements SaraConversationStore {
 
   @override
   Future<String?> getWorkerConversationId(String conversationId) async {
+    if (!_ownsConversationId(conversationId)) {
+      throw ArgumentError.value(conversationId, 'conversationId');
+    }
     final snapshot = await _entries.get();
     final events = snapshot.children
         .map(_SaraHistoryEntry.fromSnapshot)
@@ -213,6 +220,9 @@ class SaraConversationRepository implements SaraConversationStore {
 
   @override
   Future<void> deleteConversation(String conversationId) async {
+    if (!_ownsConversationId(conversationId)) {
+      throw ArgumentError.value(conversationId, 'conversationId');
+    }
     final snapshot = await _entries.get();
     for (final child in snapshot.children) {
       final entry = _SaraHistoryEntry.fromSnapshot(child);
@@ -232,6 +242,9 @@ class SaraConversationRepository implements SaraConversationStore {
     String workerConversationId = '',
     List<Map<String, dynamic>> sources = const [],
   }) async {
+    if (!_ownsConversationId(conversationId)) {
+      throw ArgumentError.value(conversationId, 'conversationId');
+    }
     final reference = _entries.push();
     if (reference.key == null) {
       throw StateError('No se pudo crear el registro del historial.');
