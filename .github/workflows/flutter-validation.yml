@@ -1,5 +1,7 @@
 name: Flutter validation
 
+# Keep AI Pruebas staging branch covered by the same validation checks.
+
 on:
   push:
     branches:
