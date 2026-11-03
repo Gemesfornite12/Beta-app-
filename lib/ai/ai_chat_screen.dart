@@ -154,13 +154,14 @@ class _AiChatScreenState extends State<AiChatScreen> {
 
 
   Future<void> _createSaraTask() async {
-    final controller = TextEditingController();
+    var taskPrompt = '';
     final prompt = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Crear tarea con Sara'),
         content: TextField(
-          controller: controller, autofocus: true, minLines: 2, maxLines: 5,
+          autofocus: true, minLines: 2, maxLines: 5,
+          onChanged: (value) => taskPrompt = value,
           maxLength: 20000,
           decoration: const InputDecoration(
             hintText: 'Describe lo que Sara debe investigar o analizar…',
@@ -170,13 +171,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
           FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            onPressed: () => Navigator.pop(dialogContext, taskPrompt.trim()),
             child: const Text('Crear tarea'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (prompt == null || prompt.trim().isEmpty || !mounted) return;
     setState(() { _taskBusy = true; _historyError = null; });
     try {
@@ -184,8 +184,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (!mounted) return;
       setState(() { _activeTask = task; _taskSteps = const []; });
     } catch (error) {
-      if (mounted) setState(() => _historyError = error is SaraTaskServiceException
-          ? error.message : 'No se pudo crear la tarea. Comprueba tu sesión y conexión.');
+      if (mounted) {
+        setState(() => _historyError = error is SaraTaskServiceException
+            ? error.message : 'No se pudo crear la tarea. Comprueba tu sesión y conexión.');
+      }
     } finally {
       if (mounted) setState(() => _taskBusy = false);
     }
@@ -201,8 +203,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (!mounted) return;
       setState(() { _activeTask = updated; _taskSteps = steps; });
     } catch (error) {
-      if (mounted) setState(() => _historyError = error is SaraTaskServiceException
-          ? error.message : 'No se pudo actualizar el progreso de la tarea.');
+      if (mounted) {
+        setState(() => _historyError = error is SaraTaskServiceException
+            ? error.message : 'No se pudo actualizar el progreso de la tarea.');
+      }
     } finally {
       if (mounted) setState(() => _taskBusy = false);
     }
@@ -217,8 +221,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
       if (!mounted) return;
       setState(() { _activeTask = updated; _historyError = null; });
     } catch (error) {
-      if (mounted) setState(() => _historyError = error is SaraTaskServiceException
-          ? error.message : 'No se pudo registrar la decisión.');
+      if (mounted) {
+        setState(() => _historyError = error is SaraTaskServiceException
+            ? error.message : 'No se pudo registrar la decisión.');
+      }
     } finally {
       if (mounted) setState(() => _taskBusy = false);
     }
