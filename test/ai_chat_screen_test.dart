@@ -76,6 +76,48 @@ class _FakeSaraHistory implements SaraConversationStore {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('conversation history can rename a conversation', (tester) async {
+    final auth = FakeAuthGateway(
+      initialUser: const AuthIdentity(uid: 'sara-rename-test-user'),
+    );
+    final history = _FakeSaraHistory();
+    final agent = AiAgentUltimateService(
+      authGateway: auth,
+      client: MockClient((_) async => http.Response(
+            jsonEncode({'answer': 'Respuesta de prueba'}),
+            200,
+          )),
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: AiChatScreen(
+          authGateway: auth,
+          agent: agent,
+          historyStore: history,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('sara-history')));
+    await tester.pumpAndSettle();
+    expect(find.text('Historial de Sara'), findsOneWidget);
+    await tester.tap(find.byTooltip('Renombrar conversación'));
+    await tester.pumpAndSettle();
+
+    final field = find.widgetWithText(TextField, 'Nombre de la conversación');
+    await tester.enterText(field, 'Mi conversación editada');
+    await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
+    await tester.pumpAndSettle();
+
+    expect(history.titles['test-conversation'], 'Mi conversación editada');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    agent.close();
+    await auth.dispose();
+  });
+
   testWidgets('send renders structured response sources and controls are available',
       (tester) async {
     final auth = FakeAuthGateway(
