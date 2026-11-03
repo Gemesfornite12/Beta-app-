@@ -3,13 +3,15 @@ import 'package:flutter/material.dart';
 import '../auth/auth_gateway.dart';
 import '../services/ai_agent_ultimate_service.dart';
 import '../services/sara_conversation_repository.dart';
+import '../services/sara_task_service.dart';
 
 class AiChatScreen extends StatefulWidget {
-  const AiChatScreen({super.key, required this.authGateway, this.agent, this.historyStore});
+  const AiChatScreen({super.key, required this.authGateway, this.agent, this.historyStore, this.taskService});
 
   final AuthGateway authGateway;
   final AiAgentUltimateService? agent;
   final SaraConversationStore? historyStore;
+  final SaraTaskService? taskService;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -18,6 +20,10 @@ class AiChatScreen extends StatefulWidget {
 class _AiChatScreenState extends State<AiChatScreen> {
   late final AiAgentUltimateService _agent;
   late final SaraConversationStore _history;
+  late final SaraTaskService _tasks;
+  SaraTask? _activeTask;
+  List<SaraTaskStep> _taskSteps = const [];
+  bool _taskBusy = false;
   final TextEditingController _controller = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final List<_ChatMessage> _messages = [];
@@ -32,6 +38,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   void initState() {
     super.initState();
     _agent = widget.agent ?? AiAgentUltimateService(authGateway: widget.authGateway);
+    _tasks = widget.taskService ?? SaraTaskService(authGateway: widget.authGateway);
     final uid = widget.authGateway.currentUser?.uid;
     if (widget.historyStore != null) {
       _history = widget.historyStore!;
@@ -71,6 +78,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
     _controller.dispose();
     _scrollController.dispose();
     if (widget.agent == null) _agent.close();
+    if (widget.taskService == null) _tasks.close();
     super.dispose();
   }
 
@@ -142,6 +150,139 @@ class _AiChatScreenState extends State<AiChatScreen> {
         _scrollToBottom();
       }
     }
+  }
+
+
+  Future<void> _createSaraTask() async {
+    final controller = TextEditingController();
+    final prompt = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Crear tarea con Sara'),
+        content: TextField(
+          controller: controller, autofocus: true, minLines: 2, maxLines: 5,
+          maxLength: 20000,
+          decoration: const InputDecoration(
+            hintText: 'Describe lo que Sara debe investigar o analizar…',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Crear tarea'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (prompt == null || prompt.trim().isEmpty || !mounted) return;
+    setState(() { _taskBusy = true; _historyError = null; });
+    try {
+      final task = await _tasks.createTask(prompt);
+      if (!mounted) return;
+      setState(() { _activeTask = task; _taskSteps = const []; });
+      if (!task.needsApproval) await _refreshSaraTask();
+    } catch (error) {
+      if (mounted) setState(() => _historyError = error is SaraTaskServiceException
+          ? error.message : 'No se pudo crear la tarea. Comprueba tu sesión y conexión.');
+    } finally {
+      if (mounted) setState(() => _taskBusy = false);
+    }
+  }
+
+  Future<void> _refreshSaraTask() async {
+    final task = _activeTask;
+    if (task == null || _taskBusy) return;
+    setState(() => _taskBusy = true);
+    try {
+      final updated = await _tasks.getTask(task.id);
+      final steps = await _tasks.getSteps(task.id);
+      if (!mounted) return;
+      setState(() { _activeTask = updated; _taskSteps = steps; });
+    } catch (error) {
+      if (mounted) setState(() => _historyError = error is SaraTaskServiceException
+          ? error.message : 'No se pudo actualizar el progreso de la tarea.');
+    } finally {
+      if (mounted) setState(() => _taskBusy = false);
+    }
+  }
+
+  Future<void> _decideSaraTask(bool approve) async {
+    final task = _activeTask;
+    if (task == null || !task.needsApproval || _taskBusy) return;
+    setState(() => _taskBusy = true);
+    try {
+      final updated = await _tasks.decide(task.id, approve: approve);
+      if (!mounted) return;
+      setState(() { _activeTask = updated; _historyError = null; });
+      if (approve) await _refreshSaraTask();
+    } catch (error) {
+      if (mounted) setState(() => _historyError = error is SaraTaskServiceException
+          ? error.message : 'No se pudo registrar la decisión.');
+    } finally {
+      if (mounted) setState(() => _taskBusy = false);
+    }
+  }
+
+  Widget _buildTaskPanel() {
+    final task = _activeTask;
+    if (task == null) return const SizedBox.shrink();
+    return Card(
+      margin: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.assignment_outlined),
+            const SizedBox(width: 8),
+            const Expanded(child: Text('Tarea de Sara', style: TextStyle(fontWeight: FontWeight.bold))),
+            IconButton(
+              tooltip: 'Actualizar progreso',
+              onPressed: _taskBusy ? null : _refreshSaraTask,
+              icon: const Icon(Icons.refresh),
+            ),
+            IconButton(
+              tooltip: 'Ocultar tarea',
+              onPressed: _taskBusy ? null : () => setState(() {
+                _activeTask = null; _taskSteps = const [];
+              }),
+              icon: const Icon(Icons.close),
+            ),
+          ]),
+          Text('Estado: ${task.status}'),
+          if (task.needsApproval) ...[
+            const SizedBox(height: 6),
+            const Text('Esta tarea requiere tu autorización antes de continuar.'),
+            Wrap(spacing: 8, children: [
+              OutlinedButton(
+                onPressed: _taskBusy ? null : () => _decideSaraTask(false),
+                child: const Text('Rechazar'),
+              ),
+              FilledButton(
+                onPressed: _taskBusy ? null : () => _decideSaraTask(true),
+                child: const Text('Aprobar'),
+              ),
+            ]),
+          ],
+          if (_taskBusy) const LinearProgressIndicator(),
+          if (_taskSteps.isNotEmpty) ...[
+            const Divider(),
+            const Text('Progreso', style: TextStyle(fontWeight: FontWeight.w600)),
+            for (final step in _taskSteps)
+              ListTile(
+                dense: true, contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.circle_outlined, size: 18),
+                title: Text('${step.stepNumber}. ${step.agentName}'),
+                subtitle: Text(step.status),
+              ),
+          ],
+          if (task.result != null) SelectableText('Resultado: ${task.result}'),
+          if (task.errorCode != null) Text('Código de error: ${task.errorCode}'),
+        ]),
+      ),
+    );
   }
 
   Future<void> _setWebSearch(bool enabled) async {
@@ -414,6 +555,12 @@ class _AiChatScreenState extends State<AiChatScreen> {
               spacing: 4,
               children: [
                 TextButton.icon(
+                  key: const ValueKey('sara-create-task'),
+                  onPressed: _taskBusy || !_historyReady ? null : _createSaraTask,
+                  icon: const Icon(Icons.assignment_add, size: 18),
+                  label: const Text('Crear tarea'),
+                ),
+                TextButton.icon(
                   key: const ValueKey('sara-history'),
                   onPressed: _historyReady ? _openHistory : null,
                   icon: const Icon(Icons.history, size: 18),
@@ -452,6 +599,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               child: Text(_historyError!, style: const TextStyle(color: Colors.orangeAccent, fontSize: 11)),
             ),
+          _buildTaskPanel(),
           const Divider(height: 1),
           Expanded(
             child: ListView.builder(
