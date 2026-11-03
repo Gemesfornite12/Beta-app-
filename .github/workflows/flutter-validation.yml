@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/sara-firestore-history
+      - feature/ai-staging-test-module
   pull_request:
     branches:
       - prueba
