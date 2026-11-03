@@ -281,7 +281,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
   }
 
   String _conversationTitleFromPrompt(String prompt) {
-    final normalized = prompt.trim().replaceAll(RegExp(r'\\s+'), ' ');
+    final normalized = prompt.trim().replaceAll(RegExp(r'\s+'), ' ');
     if (normalized.isEmpty) return 'Nueva conversación';
     if (normalized.length <= 42) return normalized;
     return '${normalized.substring(0, 39).trimRight()}…';
