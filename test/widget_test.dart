@@ -122,7 +122,11 @@ void main() {
         240,
         scrollable: drawerScrollView,
       );
-      await tester.tap(item);
+      // Invoke the ListTile callback directly: this test verifies section
+      // routing, while the separate navigation test covers drawer visibility.
+      final tile = tester.widget<ListTile>(item);
+      expect(tile.onTap, isNotNull);
+      tile.onTap!();
       await tester.pumpAndSettle();
 
       expect(find.byKey(ValueKey('section-title-${section.id}')), findsOneWidget);
