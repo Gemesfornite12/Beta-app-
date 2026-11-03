@@ -8,7 +8,8 @@ import '../services/sara_task_service.dart';
 class AiChatScreen extends StatefulWidget {
   const AiChatScreen({super.key, required this.authGateway, this.agent, this.historyStore, this.taskService,
     this.assistantName = 'Sara IA',
-    this.connectionDescription = 'Cada mensaje se envía a AI Agent Ultimate con tu sesión Firebase.'});
+    this.connectionDescription = 'Cada mensaje se envía a AI Agent Ultimate con tu sesión Firebase.',
+    this.useConversationScopedWorkerFallback = false});
 
   final AuthGateway authGateway;
   final AiAgentUltimateService? agent;
@@ -16,6 +17,7 @@ class AiChatScreen extends StatefulWidget {
   final SaraTaskService? taskService;
   final String assistantName;
   final String connectionDescription;
+  final bool useConversationScopedWorkerFallback;
 
   @override
   State<AiChatScreen> createState() => _AiChatScreenState();
@@ -116,7 +118,10 @@ class _AiChatScreenState extends State<AiChatScreen> {
       final reply = await _agent.sendMessage(
         prompt,
         conversationId: workerId,
-        useStoredConversation: false,
+        useStoredConversation: widget.useConversationScopedWorkerFallback,
+        conversationStorageId: widget.useConversationScopedWorkerFallback
+            ? conversationId
+            : null,
       );
       if (reply.conversationId != null && reply.conversationId!.isNotEmpty) {
         await _history.setWorkerConversationId(conversationId, reply.conversationId!);
