@@ -183,7 +183,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
       final task = await _tasks.createTask(prompt);
       if (!mounted) return;
       setState(() { _activeTask = task; _taskSteps = const []; });
-      if (!task.needsApproval) await _refreshSaraTask();
     } catch (error) {
       if (mounted) setState(() => _historyError = error is SaraTaskServiceException
           ? error.message : 'No se pudo crear la tarea. Comprueba tu sesión y conexión.');
@@ -217,7 +216,6 @@ class _AiChatScreenState extends State<AiChatScreen> {
       final updated = await _tasks.decide(task.id, approve: approve);
       if (!mounted) return;
       setState(() { _activeTask = updated; _historyError = null; });
-      if (approve) await _refreshSaraTask();
     } catch (error) {
       if (mounted) setState(() => _historyError = error is SaraTaskServiceException
           ? error.message : 'No se pudo registrar la decisión.');
