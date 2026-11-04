@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -17,6 +18,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   final _promptController = TextEditingController();
   final _client = http.Client();
   Timer? _refreshTimer;
+  StreamSubscription<String>? _tokenRefreshSubscription;
   List<Map<String, dynamic>> _tasks = [];
   bool _loading = true;
   bool _submitting = false;
@@ -27,6 +29,8 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _loadTasks();
+    _registerPushNotifications();
+    _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(_registerDeviceToken);
     _refreshTimer = Timer.periodic(const Duration(seconds: 12), (_) {
       if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         _loadTasks(silent: true);
@@ -43,6 +47,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
+    _tokenRefreshSubscription?.cancel();
     _promptController.dispose();
     _client.close();
     super.dispose();
@@ -64,9 +69,11 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       'authorization': 'Bearer $token',
       if (body != null) 'content-type': 'application/json',
     };
-    final response = method == 'POST'
-        ? await _client.post(uri, headers: headers, body: jsonEncode(body))
-        : await _client.get(uri, headers: headers);
+    final response = switch (method) {
+      'POST' => await _client.post(uri, headers: headers, body: jsonEncode(body)),
+      'DELETE' => await _client.delete(uri, headers: headers, body: jsonEncode(body)),
+      _ => await _client.get(uri, headers: headers),
+    };
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) throw StateError('Respuesta inválida del servidor.');
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -74,6 +81,32 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       throw StateError('Sara respondió: $code (${response.statusCode}).');
     }
     return decoded;
+  }
+
+  Future<void> _registerPushNotifications() async {
+    try {
+      final settings = await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      if (settings.authorizationStatus == AuthorizationStatus.denied) return;
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token != null && token.isNotEmpty) await _registerDeviceToken(token);
+    } catch (_) {
+      // Push setup is optional until Firebase/APNs credentials are configured.
+    }
+  }
+
+  Future<void> _registerDeviceToken(String token) async {
+    try {
+      await _request('/v1/devices/register', method: 'POST', body: {
+        'token': token,
+        'platform': Theme.of(context).platform == TargetPlatform.iOS ? 'ios' : 'android',
+      });
+    } catch (_) {
+      // The next app launch/token refresh retries registration.
+    }
   }
 
   Future<void> _loadTasks({bool silent = false}) async {
@@ -209,6 +242,58 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                       const SizedBox(width: 8),
                       Text(_statusLabel(status), style: TextStyle(color: _statusColor(status), fontSize: 12)),
                     ]),
+                    FutureBuilder<Map<String, dynamic>>(
+                      future: id.isEmpty ? null : _request('/v1/tasks/$id/steps'),
+                      builder: (context, snapshot) {
+                        final rawSteps = snapshot.data?['steps'];
+                        if (rawSteps is! List || rawSteps.isEmpty) return const SizedBox.shrink();
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Progreso del proceso', style: TextStyle(fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 6),
+                              ...rawSteps.whereType<Map>().map((step) {
+                                final name = step['agent_name']?.toString() ?? 'Paso';
+                                final stepStatus = step['status']?.toString() ?? 'pending';
+                                final label = switch (stepStatus) {
+                                  'running' => 'En ejecución',
+                                  'completed' => 'Completado',
+                                  'failed' => 'Falló',
+                                  'waiting_approval' => 'Esperando confirmación',
+                                  'skipped' => 'Omitido',
+                                  _ => 'Pendiente',
+                                };
+                                final color = switch (stepStatus) {
+                                  'completed' => Colors.greenAccent,
+                                  'failed' => Colors.redAccent,
+                                  'running' => Colors.lightBlueAccent,
+                                  'waiting_approval' => Colors.orangeAccent,
+                                  _ => Colors.white60,
+                                };
+                                return Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 3),
+                                  child: Row(children: [
+                                    Icon(
+                                      stepStatus == 'completed' ? Icons.check_circle
+                                          : stepStatus == 'failed' ? Icons.error
+                                          : stepStatus == 'running' ? Icons.sync
+                                          : Icons.radio_button_unchecked,
+                                      size: 16,
+                                      color: color,
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(child: Text(name, style: const TextStyle(fontSize: 12))),
+                                    Text(label, style: TextStyle(fontSize: 11, color: color)),
+                                  ]),
+                                );
+                              }),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
                     if (answer != null && answer.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Text(answer, maxLines: 8, overflow: TextOverflow.ellipsis),
