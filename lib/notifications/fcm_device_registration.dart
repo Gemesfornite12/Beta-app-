@@ -43,7 +43,7 @@ class FcmDeviceRegistration implements FcmDeviceRegistrationClient {
     if (rawUrl.isEmpty ||
         uri == null ||
         uri.scheme != 'https' ||
-        uri.host.isEmpty ||
+        uri.host.toLowerCase() != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
         uri.hasQuery ||
         uri.hasFragment ||
         uri.userInfo.isNotEmpty ||
