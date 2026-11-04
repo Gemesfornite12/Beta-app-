@@ -314,14 +314,14 @@ if pbxproj.exists():
         raise RuntimeError("Could not set the registered iOS bundle ID in the generated Xcode project")
     # Build a universal iOS app for both iPhone and iPad.
     project, device_family_count = re.subn(
-        r'(?m)(TARGETED_DEVICE_FAMILY\\s*=\\s*)[^;]+;',
-        r'\\g<1>"1,2";',
+        r'(?m)(TARGETED_DEVICE_FAMILY\s*=\s*)[^;]+;',
+        r'\g<1>"1,2";',
         project,
     )
     if device_family_count == 0:
         raise RuntimeError("Could not enable both iPhone and iPad in the generated Xcode project")
     project = re.sub(
-        r"(?m)(IPHONEOS_DEPLOYMENT_TARGET\\s*=\\s*)12\\.0(\\s*;)", r"\\g<1>13.0\\2", project
+        r"(?m)(IPHONEOS_DEPLOYMENT_TARGET\s*=\s*)12\.0(\s*;)", r"\g<1>13.0\2", project
     )
     pbxproj.write_text(project, encoding="utf-8")
 
