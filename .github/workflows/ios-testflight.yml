@@ -25,12 +25,12 @@ jobs:
 
       - name: Validate required GitHub secrets
         env:
-          CERT: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
-          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
-          CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD || secrets.IOS_CERTIFICATE_PASSWORD }}
-          ASC_ID: ${{ secrets.ASC_KEY_ID }}
-          ASC_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          CERT: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_B64 }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_B64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_P12_PASSWORD }}
+          ASC_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          ASC_ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
           test -n "$CERT" || { echo "::error::Missing IOS_CERTIFICATE_P12_BASE64"; exit 1; }
@@ -63,9 +63,9 @@ jobs:
 
       - name: Install Apple Distribution certificate and App Store profile
         env:
-          CERT_B64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
-          CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD || secrets.IOS_CERTIFICATE_PASSWORD }}
-          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          CERT_B64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_B64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_P12_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_B64 }}
         run: |
           set -euo pipefail
           KEYCHAIN="$RUNNER_TEMP/ios-signing.keychain-db"
@@ -182,8 +182,8 @@ jobs:
       - name: Prepare App Store Connect API key
         if: ${{ inputs.upload_to_testflight }}
         env:
-          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
         run: |
           set -euo pipefail
           KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
@@ -195,8 +195,8 @@ jobs:
       - name: Upload IPA to TestFlight
         if: ${{ inputs.upload_to_testflight }}
         env:
-          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
         run: |
           set -euo pipefail
           xcrun altool --upload-app --type ios --file "$IPA_PATH" \
