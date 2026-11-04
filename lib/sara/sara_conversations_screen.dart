@@ -9,10 +9,10 @@ class SaraConversationsScreen extends StatefulWidget {
   const SaraConversationsScreen({super.key});
 
   @override
-  State<SaraConversationsScreen> createState() => _SaraConversationsScreenState();
+  State<SaraConversationsScreen> createState() => SaraConversationsScreenState();
 }
 
-class _SaraConversationsScreenState extends State<SaraConversationsScreen> {
+class SaraConversationsScreenState extends State<SaraConversationsScreen> {
   static final Uri _baseUri = Uri.parse(
     'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
   );
@@ -26,6 +26,9 @@ class _SaraConversationsScreenState extends State<SaraConversationsScreen> {
   bool _loading = true;
   bool _sending = false;
   String? _error;
+
+  /// Opens the saved conversation history from the parent Sara workspace.
+  void openHistory() => _showHistorySheet();
 
   @override
   void initState() {
