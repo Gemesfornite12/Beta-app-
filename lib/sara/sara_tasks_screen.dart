@@ -129,7 +129,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       final tasks = raw is List
           ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
           : <Map<String, dynamic>>[];
-      if (mounted) setState(() { _tasks = tasks; _loading = false; _error = null; });
+      if (mounted) { setState(() { _tasks = tasks; _loading = false; _error = null; }); }
     } catch (error) {
       if (mounted) setState(() {
         _loading = false;
