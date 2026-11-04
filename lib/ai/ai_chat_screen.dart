@@ -157,7 +157,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
             child: Text(
-              'Cada mensaje se envía a AI Agent Ultimate con tu sesión Firebase.',
+              'Sara activa la búsqueda web cuando pides buscar en Internet o consultar información actual. También puedes activar Búsqueda web manualmente.',
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 11, color: Colors.white60),
             ),
