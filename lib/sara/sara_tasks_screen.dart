@@ -19,6 +19,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   final _client = http.Client();
   Timer? _refreshTimer;
   StreamSubscription<String>? _tokenRefreshSubscription;
+  StreamSubscription<RemoteMessage>? _messageSubscription;
   List<Map<String, dynamic>> _tasks = [];
   bool _loading = true;
   bool _submitting = false;
@@ -31,6 +32,13 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     _loadTasks();
     _registerPushNotifications();
     _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(_registerDeviceToken);
+    _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
+      if (!mounted) return;
+      final title = message.notification?.title ?? 'Actualización de Sara';
+      final body = message.notification?.body ?? 'Una tarea cambió de estado.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title: $body')));
+      _loadTasks(silent: true);
+    });
     _refreshTimer = Timer.periodic(const Duration(seconds: 12), (_) {
       if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         _loadTasks(silent: true);
@@ -48,6 +56,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
     _tokenRefreshSubscription?.cancel();
+    _messageSubscription?.cancel();
     _promptController.dispose();
     _client.close();
     super.dispose();
@@ -85,6 +94,9 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   Future<void> _registerPushNotifications() async {
     try {
+      await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+        alert: true, badge: true, sound: true,
+      );
       final settings = await FirebaseMessaging.instance.requestPermission(
         alert: true,
         badge: true,
