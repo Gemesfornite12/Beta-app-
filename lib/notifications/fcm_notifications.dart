@@ -56,8 +56,7 @@ class FcmNotifications {
   StreamSubscription<String>? _tokenSubscription;
   bool _initialized = false;
   FcmDeviceRegistrationClient _registrationClient = FcmDeviceRegistration(
-    projectUrl: supabaseProjectUrl,
-    publishableKey: supabasePublishableKey,
+    workerBaseUrl: saraStagingWorkerUrl,
   );
   FcmConsentStore _consentStore = const SharedPreferencesFcmConsentStore();
   CurrentFirebaseIdentity _identityProvider = _currentFirebaseIdentity;
