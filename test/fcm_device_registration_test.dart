@@ -6,7 +6,7 @@ import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/notifications/fcm_device_registration.dart';
 
 const _worker = saraStagingWorkerUrl;
-const _token = 'fcm-device-token-' + 'x' * 120;
+final _token = 'fcm-device-token-${List.filled(120, 'x').join()}';
 
 void main() {
   test('registers Android token using Sara staging Worker and Firebase bearer', () async {
