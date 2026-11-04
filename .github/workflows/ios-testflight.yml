@@ -52,7 +52,9 @@ jobs:
       - name: Generate canonical iOS scaffold
         run: |
           set -euo pipefail
-          flutter create --platforms=ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          # prepare_platforms.py configures both native platform scaffolds, even
+          # though this workflow only packages the iOS project.
+          flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
           python3 tool/prepare_platforms.py
           rm -rf ios
           cp -R .ci_scaffold/ios ./ios
@@ -127,7 +129,7 @@ jobs:
           if target not in contents:
               raise SystemExit('Generated Runner CocoaPods target was not found.')
           if "pod 'FirebaseSharedSwift', '11.2.0'" not in contents:
-              contents = contents.replace(target, target + "\n  pod 'FirebaseSharedSwift', '11.2.0'", 1)
+              contents = contents.replace(target, target + "\\n  pod 'FirebaseSharedSwift', '11.2.0'", 1)
           podfile.write_text(contents)
           PY
           (cd ios && pod install)
