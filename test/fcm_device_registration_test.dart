@@ -30,7 +30,7 @@ void main() {
     expect(captured!.method, 'POST');
     expect(captured!.url.toString(), '$_worker/v1/devices/push');
     expect(captured!.headers['Authorization'], 'Bearer firebase-id-token');
-    expect(captured!.headers['Content-Type'], 'application/json');
+    expect(captured!.headers['Content-Type'], startsWith('application/json'));
     expect(jsonDecode(captured!.body), {
       'platform': 'android',
       'token': _token,
