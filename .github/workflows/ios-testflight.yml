@@ -66,16 +66,34 @@ jobs:
       - name: Install Apple Distribution certificate and App Store profile
         env:
           CERT_B64: ${{ secrets.IOS_DISTRIBUTION_CERTIFICATE_B64 }}
+          PRIVATE_KEY_B64: ${{ secrets.IOS_DISTRIBUTION_PRIVATE_KEY_B64 }}
           CERT_PASSWORD: ${{ secrets.IOS_CERTIFICATE_P12_PASSWORD }}
           PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_B64 }}
         run: |
           set -euo pipefail
           KEYCHAIN="$RUNNER_TEMP/ios-signing.keychain-db"
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
-          printf '%s' "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
+          printf '%s' "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/distribution-input"
           printf '%s' "$PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
-          test -s "$RUNNER_TEMP/distribution.p12"
+          test -s "$RUNNER_TEMP/distribution-input"
           test -s "$RUNNER_TEMP/profile.mobileprovision"
+
+          # Accept either a ready-to-import PKCS#12 file or a certificate plus
+          # its separately stored private key (both base64-encoded GitHub secrets).
+          if openssl pkcs12 -in "$RUNNER_TEMP/distribution-input" -passin "pass:$CERT_PASSWORD" -noout >/dev/null 2>&1; then
+            cp "$RUNNER_TEMP/distribution-input" "$RUNNER_TEMP/distribution.p12"
+          else
+            test -n "$PRIVATE_KEY_B64" || { echo "::error::Certificate secret is not a valid .p12 and IOS_DISTRIBUTION_PRIVATE_KEY_B64 is missing"; exit 1; }
+            printf '%s' "$PRIVATE_KEY_B64" | base64 --decode > "$RUNNER_TEMP/distribution-private-key"
+            if ! openssl x509 -inform DER -in "$RUNNER_TEMP/distribution-input" -out "$RUNNER_TEMP/distribution-cert.pem" 2>/dev/null; then
+              openssl x509 -in "$RUNNER_TEMP/distribution-input" -out "$RUNNER_TEMP/distribution-cert.pem"
+            fi
+            openssl pkey -in "$RUNNER_TEMP/distribution-private-key" -out "$RUNNER_TEMP/distribution-key.pem"
+            openssl pkcs12 -export -inkey "$RUNNER_TEMP/distribution-key.pem" \
+              -in "$RUNNER_TEMP/distribution-cert.pem" \
+              -out "$RUNNER_TEMP/distribution.p12" -passout "pass:$CERT_PASSWORD"
+          fi
+
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -210,4 +228,4 @@ jobs:
         if: always()
         run: |
           security delete-keychain "$RUNNER_TEMP/ios-signing.keychain-db" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/distribution.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP"/AuthKey_*.p8
+          rm -f "$RUNNER_TEMP"/distribution* "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP"/AuthKey_*.p8
