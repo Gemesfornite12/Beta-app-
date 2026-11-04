@@ -1,0 +1,243 @@
+import 'dart:async';
+import 'dart:convert';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+/// Sara tasks execute in Cloudflare, independently of this mobile process.
+/// Reopening the screen reloads the signed-in user's server-side task history.
+class SaraTasksScreen extends StatefulWidget {
+  const SaraTasksScreen({super.key});
+  @override
+  State<SaraTasksScreen> createState() => _SaraTasksScreenState();
+}
+
+class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingObserver {
+  static final Uri _baseUri = Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev');
+  final _promptController = TextEditingController();
+  final _client = http.Client();
+  Timer? _refreshTimer;
+  List<Map<String, dynamic>> _tasks = [];
+  bool _loading = true;
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadTasks();
+    _refreshTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _loadTasks(silent: true);
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadTasks(silent: true);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
+    _promptController.dispose();
+    _client.close();
+    super.dispose();
+  }
+
+  Future<String> _token() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw StateError('Inicia sesión para usar Sara.');
+    final token = await user.getIdToken();
+    if (token == null || token.isEmpty) throw StateError('No se pudo validar tu sesión.');
+    return token;
+  }
+
+  Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
+    final token = await _token();
+    final uri = _baseUri.resolve(path);
+    final headers = <String, String>{
+      'accept': 'application/json',
+      'authorization': 'Bearer $token',
+      if (body != null) 'content-type': 'application/json',
+    };
+    final response = method == 'POST'
+        ? await _client.post(uri, headers: headers, body: jsonEncode(body))
+        : await _client.get(uri, headers: headers);
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) throw StateError('Respuesta inválida del servidor.');
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
+      throw StateError('Sara respondió: $code (${response.statusCode}).');
+    }
+    return decoded;
+  }
+
+  Future<void> _loadTasks({bool silent = false}) async {
+    if (!silent && mounted) setState(() { _loading = true; _error = null; });
+    try {
+      final data = await _request('/v1/tasks');
+      final raw = data['tasks'];
+      final tasks = raw is List
+          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+          : <Map<String, dynamic>>[];
+      if (mounted) setState(() { _tasks = tasks; _loading = false; _error = null; });
+    } catch (error) {
+      if (mounted) setState(() {
+        _loading = false;
+        if (!silent || _tasks.isEmpty) _error = error.toString().replaceFirst('Bad state: ', '');
+      });
+    }
+  }
+
+  Future<void> _createTask() async {
+    final prompt = _promptController.text.trim();
+    if (prompt.isEmpty || _submitting) return;
+    setState(() { _submitting = true; _error = null; });
+    try {
+      await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
+      _promptController.clear();
+      await _loadTasks(silent: true);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sara recibió la tarea. Seguirá ejecutándose en la nube.')),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
+  }
+
+  Future<void> _decide(String taskId, String decision) async {
+    try {
+      await _request('/v1/tasks/$taskId/decision', method: 'POST', body: {'decision': decision});
+      await _loadTasks(silent: true);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  Color _statusColor(String status) => switch (status) {
+    'completed' => Colors.greenAccent,
+    'failed' || 'cancelled' => Colors.redAccent,
+    'running' => Colors.lightBlueAccent,
+    'waiting_approval' => Colors.orangeAccent,
+    _ => Colors.white70,
+  };
+
+  String _statusLabel(String status) => switch (status) {
+    'queued' => 'En cola',
+    'running' => 'En ejecución',
+    'waiting_approval' => 'Necesita aprobación',
+    'completed' => 'Completada',
+    'failed' => 'Falló',
+    'cancelled' => 'Cancelada',
+    _ => status,
+  };
+
+  @override
+  Widget build(BuildContext context) => SafeArea(child: Column(children: [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Row(children: [
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Sara · Tareas autónomas', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+          SizedBox(height: 4),
+          Text('Las tareas aceptadas continúan en Cloudflare aunque cierres la aplicación.',
+              style: TextStyle(color: Colors.white70, fontSize: 12)),
+        ])),
+        IconButton(tooltip: 'Actualizar tareas', onPressed: () => _loadTasks(), icon: const Icon(Icons.refresh)),
+      ]),
+    ),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TextField(
+          key: const ValueKey('sara-task-prompt'),
+          controller: _promptController,
+          minLines: 2,
+          maxLines: 5,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(
+            hintText: 'Ejemplo: Investiga las noticias de tecnología y prepara un informe.',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          key: const ValueKey('sara-submit-task'),
+          onPressed: _submitting ? null : _createTask,
+          icon: _submitting
+              ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.play_arrow),
+          label: Text(_submitting ? 'Enviando…' : 'Enviar tarea a Sara'),
+        ),
+      ]),
+    ),
+    if (_error != null) Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+    ),
+    const Divider(height: 1),
+    Expanded(child: _loading
+      ? const Center(child: CircularProgressIndicator())
+      : _tasks.isEmpty
+        ? const Center(child: Text('Todavía no tienes tareas.'))
+        : RefreshIndicator(
+            onRefresh: _loadTasks,
+            child: ListView.separated(
+              key: const ValueKey('sara-task-list'),
+              padding: const EdgeInsets.all(12),
+              itemCount: _tasks.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final task = _tasks[index];
+                final id = task['id']?.toString() ?? '';
+                final status = task['status']?.toString() ?? 'unknown';
+                final prompt = task['prompt']?.toString() ?? 'Tarea de Sara';
+                final result = task['result'];
+                final answer = result is Map ? result['answer']?.toString() : null;
+                return Card(child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      Expanded(child: Text(prompt, maxLines: 3, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w600))),
+                      const SizedBox(width: 8),
+                      Text(_statusLabel(status), style: TextStyle(color: _statusColor(status), fontSize: 12)),
+                    ]),
+                    if (answer != null && answer.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Text(answer, maxLines: 8, overflow: TextOverflow.ellipsis),
+                    ],
+                    if (status == 'waiting_approval') ...[
+                      const SizedBox(height: 10),
+                      Row(children: [
+                        Expanded(child: OutlinedButton(
+                          onPressed: id.isEmpty ? null : () => _decide(id, 'reject'),
+                          child: const Text('Rechazar'),
+                        )),
+                        const SizedBox(width: 8),
+                        Expanded(child: FilledButton(
+                          onPressed: id.isEmpty ? null : () => _decide(id, 'approve'),
+                          child: const Text('Aprobar'),
+                        )),
+                      ]),
+                    ],
+                    if (task['error_code'] is String && (task['error_code'] as String).isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text('Código: ${task['error_code']}',
+                            style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
+                      ),
+                  ]),
+                ));
+              },
+            ),
+          ),
+    ),
+  ]));
+}
