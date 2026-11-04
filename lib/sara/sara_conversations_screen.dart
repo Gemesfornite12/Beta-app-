@@ -159,11 +159,12 @@ class _SaraConversationsScreenState extends State<SaraConversationsScreen> {
         if (_conversationId != null) 'conversation_id': _conversationId,
       });
       if (data['status'] == 'approval_required') {
+        await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
         if (mounted) {
           setState(() {
             _messages = [..._messages, {
               'role': 'assistant',
-              'content': 'Esta solicitud necesita autorización. Puedes gestionarla en la sección Tareas.',
+              'content': 'La solicitud requiere tu aprobación. Ya está en Tareas para que puedas aprobarla o rechazarla.',
             }];
           });
         }
@@ -277,8 +278,108 @@ class _SaraConversationsScreenState extends State<SaraConversationsScreen> {
     }
   }
 
+  Future<void> _showHistorySheet() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+          child: Column(children: [
+            ListTile(
+              title: const Text('Historial de Sara AI'),
+              trailing: IconButton(icon: const Icon(Icons.add), onPressed: () { _newConversation(); Navigator.pop(sheetContext); }),
+            ),
+            const Divider(height: 1),
+            Expanded(child: _conversations.isEmpty
+              ? const Center(child: Text('Todavía no hay conversaciones guardadas.'))
+              : ListView.builder(
+                  itemCount: _conversations.length,
+                  itemBuilder: (context, index) {
+                    final item = _conversations[index];
+                    return ListTile(
+                      leading: const Icon(Icons.chat_bubble_outline),
+                      title: Text((item['title'] as String?)?.trim().isNotEmpty == true ? item['title'] as String : 'Conversación'),
+                      onTap: () { Navigator.pop(sheetContext); _openConversation(item); },
+                      trailing: PopupMenuButton<String>(
+                        onSelected: (value) {
+                          Navigator.pop(sheetContext);
+                          if (value == 'rename') _renameConversation(item);
+                          if (value == 'delete') _deleteConversation(item);
+                        },
+                        itemBuilder: (_) => const [
+                          PopupMenuItem(value: 'rename', child: Text('Renombrar')),
+                          PopupMenuItem(value: 'delete', child: Text('Eliminar')),
+                        ],
+                      ),
+                    );
+                  },
+                )),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompact() => Column(children: [
+    Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: Row(children: [
+        OutlinedButton.icon(onPressed: _showHistorySheet, icon: const Icon(Icons.history), label: const Text('Historial')),
+        const SizedBox(width: 8),
+        Expanded(child: Text(_conversationTitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600))),
+        IconButton(tooltip: 'Nueva conversación', onPressed: _newConversation, icon: const Icon(Icons.add)),
+        IconButton(tooltip: 'Actualizar historial', onPressed: () => _loadConversations(), icon: const Icon(Icons.refresh)),
+      ]),
+    ),
+    if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12))),
+    Expanded(child: _loading
+      ? const Center(child: CircularProgressIndicator())
+      : _messages.isEmpty
+        ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Hola, soy Sara AI. ¿En qué puedo ayudarte?', textAlign: TextAlign.center)))
+        : ListView.builder(
+            controller: _scroll,
+            padding: const EdgeInsets.all(12),
+            itemCount: _messages.length,
+            itemBuilder: (context, index) {
+              final message = _messages[index];
+              final isUser = message['role'] == 'user';
+              return Align(
+                alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
+                child: Container(
+                  constraints: const BoxConstraints(maxWidth: 520),
+                  margin: const EdgeInsets.symmetric(vertical: 5),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: isUser ? const Color(0xFF5142A8) : const Color(0xFF242130), borderRadius: BorderRadius.circular(14)),
+                  child: SelectableText(message['content'] as String? ?? ''),
+                ),
+              );
+            },
+          )),
+    SafeArea(top: false, child: Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+      child: Row(children: [
+        Expanded(child: TextField(
+          controller: _prompt, minLines: 1, maxLines: 4,
+          textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
+          decoration: const InputDecoration(hintText: 'Escribe a Sara…', border: OutlineInputBorder(), isDense: true),
+        )),
+        const SizedBox(width: 8),
+        IconButton.filled(onPressed: _sending ? null : _send, icon: _sending
+          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.send)),
+      ]),
+    )),
+  ]);
+
   @override
-  Widget build(BuildContext context) => Row(
+  Widget build(BuildContext context) {
+    if (MediaQuery.sizeOf(context).width < 600) return _buildCompact();
+    return _buildWide();
+  }
+
+  Widget _buildWide() => Row(
     children: [
       SizedBox(
         width: 148,
