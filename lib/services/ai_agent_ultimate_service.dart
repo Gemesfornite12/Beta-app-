@@ -122,6 +122,24 @@ class AiAgentUltimateService {
     _webSearchEnabled = enabled;
   }
 
+  /// Detects explicit requests for current information or online research.
+  /// Ordinary questions remain on the normal chat path.
+  static bool shouldRequestWebSearch(String prompt) {
+    final normalized = prompt.toLowerCase();
+    return RegExp(
+      r'\\b(busca|buscar|búscame|investiga|consulta|revisa|encuentra)\\b.*\\b(internet|web|online|hoy|actual|actuales|reciente|recientes|noticias|fuentes|enlaces)\\b',
+    ).hasMatch(normalized) ||
+        RegExp(
+          r'\\b(en|por)\\s+(internet|la web|la red)\\b',
+        ).hasMatch(normalized) ||
+        RegExp(
+          r'\\b(últimas noticias|noticias de hoy|noticias actuales|precio actual|tipo de cambio actual|clima actual|qué pasó hoy)\\b',
+        ).hasMatch(normalized) ||
+        RegExp(
+          r'\\b(search|google|browse|look up)\\b.*\\b(web|internet|online|today|latest|current)\\b',
+        ).hasMatch(normalized);
+  }
+
   /// Clears only this user's locally remembered ID. The next message starts
   /// a new server conversation without sending the old conversation ID.
   Future<void> startNewConversation() async {
@@ -159,7 +177,9 @@ class AiAgentUltimateService {
     if (conversationId != null && conversationId.isNotEmpty) {
       body['conversation_id'] = conversationId;
     }
-    if (webSearch ?? _webSearchEnabled) body['web_search'] = true;
+    final shouldSearchWeb = webSearch ??
+        (_webSearchEnabled || shouldRequestWebSearch(normalizedPrompt));
+    if (shouldSearchWeb) body['web_search'] = true;
 
     final response = await _client
         .post(
