@@ -33,13 +33,13 @@ jobs:
           ASC_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          test -n "$CERT" || { echo "::error::Missing IOS_CERTIFICATE_P12_BASE64"; exit 1; }
-          test -n "$PROFILE" || { echo "::error::Missing IOS_PROVISIONING_PROFILE_BASE64"; exit 1; }
+          test -n "$CERT" || { echo "::error::Missing IOS_DISTRIBUTION_CERTIFICATE_B64"; exit 1; }
+          test -n "$PROFILE" || { echo "::error::Missing IOS_PROVISIONING_PROFILE_B64"; exit 1; }
           test -n "$CERT_PASSWORD" || { echo "::error::Missing iOS certificate password"; exit 1; }
           if [ "${{ inputs.upload_to_testflight }}" = "true" ]; then
-            test -n "$ASC_ID" || { echo "::error::Missing ASC_KEY_ID"; exit 1; }
-            test -n "$ASC_ISSUER" || { echo "::error::Missing ASC_ISSUER_ID"; exit 1; }
-            test -n "$ASC_KEY" || { echo "::error::Missing ASC_PRIVATE_KEY"; exit 1; }
+            test -n "$ASC_ID" || { echo "::error::Missing APP_STORE_CONNECT_API_KEY_ID"; exit 1; }
+            test -n "$ASC_ISSUER" || { echo "::error::Missing APP_STORE_CONNECT_ISSUER_ID"; exit 1; }
+            test -n "$ASC_KEY" || { echo "::error::Missing APP_STORE_CONNECT_API_PRIVATE_KEY"; exit 1; }
           fi
 
       - name: Set up Flutter
