@@ -124,10 +124,10 @@ jobs:
           escaped_profile = json.dumps(profile_name)
           pattern = re.compile(r"(PRODUCT_BUNDLE_IDENTIFIER = " + re.escape(bundle_id) + r";)")
           def add_signing(match):
-              return (match.group(1) + "\\n\\t\\t\\t\\tCODE_SIGN_STYLE = Manual;" +
-                      "\\n\\t\\t\\t\\tDEVELOPMENT_TEAM = " + team_id + ";" +
-                      '\\n\\t\\t\\t\\tCODE_SIGN_IDENTITY = "Apple Distribution";' +
-                      "\\n\\t\\t\\t\\tPROVISIONING_PROFILE_SPECIFIER = " + escaped_profile + ";")
+              return (match.group(1) + "\n\t\t\t\tCODE_SIGN_STYLE = Manual;" +
+                      "\n\t\t\t\tDEVELOPMENT_TEAM = " + team_id + ";" +
+                      '\n\t\t\t\tCODE_SIGN_IDENTITY = "Apple Distribution";' +
+                      "\n\t\t\t\tPROVISIONING_PROFILE_SPECIFIER = " + escaped_profile + ";")
           text, count = pattern.subn(add_signing, text)
           if count < 3:
               raise SystemExit(f"Expected at least three Runner app build configurations; found {count}")
@@ -147,7 +147,7 @@ jobs:
           if target not in contents:
               raise SystemExit('Generated Runner CocoaPods target was not found.')
           if "pod 'FirebaseSharedSwift', '11.2.0'" not in contents:
-              contents = contents.replace(target, target + "\\n  pod 'FirebaseSharedSwift', '11.2.0'", 1)
+              contents = contents.replace(target, target + "\n  pod 'FirebaseSharedSwift', '11.2.0'", 1)
           podfile.write_text(contents)
           PY
           (cd ios && pod install)
