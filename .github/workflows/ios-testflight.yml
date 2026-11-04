@@ -1,54 +1,192 @@
 name: iOS TestFlight (manual)
+
 on:
   workflow_dispatch:
     inputs:
       upload_to_testflight:
-        description: Upload signed IPA to TestFlight
+        description: "Upload the signed IPA to App Store Connect TestFlight"
         type: boolean
         required: true
         default: false
+
 permissions:
   contents: read
+
+env:
+  FLUTTER_VERSION: "3.24.0"
+  IOS_BUNDLE_ID: "com.omnistudio.omnistudioF"
+
 jobs:
   ios-testflight:
     runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: "3.24.0"
-          channel: stable
-      - name: Check signing secrets
+
+      - name: Validate required GitHub secrets
         env:
           CERT: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
           PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD || secrets.IOS_CERTIFICATE_PASSWORD }}
           ASC_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
         run: |
-          test -n "$CERT" || { echo "::error::Missing iOS certificate secret"; exit 1; }
-          test -n "$PROFILE" || { echo "::error::Missing iOS provisioning profile secret"; exit 1; }
+          set -euo pipefail
+          test -n "$CERT" || { echo "::error::Missing IOS_CERTIFICATE_P12_BASE64"; exit 1; }
+          test -n "$PROFILE" || { echo "::error::Missing IOS_PROVISIONING_PROFILE_BASE64"; exit 1; }
+          test -n "$CERT_PASSWORD" || { echo "::error::Missing iOS certificate password"; exit 1; }
           if [ "${{ inputs.upload_to_testflight }}" = "true" ]; then
-            test -n "$ASC_ID" && test -n "$ASC_ISSUER" && test -n "$ASC_KEY"
+            test -n "$ASC_ID" || { echo "::error::Missing ASC_KEY_ID"; exit 1; }
+            test -n "$ASC_ISSUER" || { echo "::error::Missing ASC_ISSUER_ID"; exit 1; }
+            test -n "$ASC_KEY" || { echo "::error::Missing ASC_PRIVATE_KEY"; exit 1; }
           fi
-      - name: Generate iOS project
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+
+      - name: Generate canonical iOS scaffold
         run: |
+          set -euo pipefail
           flutter create --platforms=ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
           python3 tool/prepare_platforms.py
           rm -rf ios
           cp -R .ci_scaffold/ios ./ios
           rm -rf .ci_scaffold
-      - name: Install dependencies
+          test -f ios/Runner/GoogleService-Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' ios/Runner/GoogleService-Info.plist | grep -Fx "$IOS_BUNDLE_ID"
+          /usr/libexec/PlistBuddy -c 'Print :PROJECT_ID' ios/Runner/GoogleService-Info.plist | grep -Fx 'omnistudio-caaf5'
+
+      - name: Install Apple Distribution certificate and App Store profile
+        env:
+          CERT_B64: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_P12_PASSWORD || secrets.IOS_CERTIFICATE_PASSWORD }}
+          PROFILE_B64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
         run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/ios-signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
+          printf '%s' "$CERT_B64" | base64 --decode > "$RUNNER_TEMP/distribution.p12"
+          printf '%s' "$PROFILE_B64" | base64 --decode > "$RUNNER_TEMP/profile.mobileprovision"
+          test -s "$RUNNER_TEMP/distribution.p12"
+          test -s "$RUNNER_TEMP/profile.mobileprovision"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/distribution.p12" -P "$CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          security cms -D -i "$RUNNER_TEMP/profile.mobileprovision" > "$RUNNER_TEMP/profile.plist"
+          PROFILE_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profile.plist")
+          PROFILE_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profile.plist")
+          TEAM_ID=$(/usr/libexec/PlistBuddy -c 'Print :TeamIdentifier:0' "$RUNNER_TEMP/profile.plist")
+          APP_ID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$RUNNER_TEMP/profile.plist")
+          APS_ENV=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:aps-environment' "$RUNNER_TEMP/profile.plist")
+          case "$APP_ID" in *."$IOS_BUNDLE_ID") ;; *) echo "::error::Provisioning profile does not match $IOS_BUNDLE_ID"; exit 1;; esac
+          [ "$APS_ENV" = "production" ] || { echo "::error::TestFlight profile must include aps-environment=production"; exit 1; }
+          cp "$RUNNER_TEMP/profile.mobileprovision" "$HOME/Library/MobileDevice/Provisioning Profiles/$PROFILE_UUID.mobileprovision"
+          {
+            echo "IOS_TEAM_ID=$TEAM_ID"
+            echo "IOS_PROFILE_NAME=$PROFILE_NAME"
+          } >> "$GITHUB_ENV"
+          echo "Apple signing profile validated for the app identifier and APNs production."
+
+      - name: Install Flutter and CocoaPods dependencies
+        run: |
+          set -euo pipefail
           flutter pub get
+          python3 - <<'PY'
+          from pathlib import Path
+          podfile = Path('ios/Podfile')
+          contents = podfile.read_text()
+          target = "target 'Runner' do"
+          if target not in contents:
+              raise SystemExit('Generated Runner CocoaPods target was not found.')
+          if "pod 'FirebaseSharedSwift', '11.2.0'" not in contents:
+              contents = contents.replace(target, target + "\n  pod 'FirebaseSharedSwift', '11.2.0'", 1)
+          podfile.write_text(contents)
+          PY
           (cd ios && pod install)
-      - name: Validate, build, sign and export
+          xcodebuild -version
+
+      - name: Analyze and test
         run: |
           flutter analyze --no-fatal-infos
           flutter test
-          echo "Signing/export step will run after the signing profile and certificate are validated."
+
+      - name: Create manual App Store export options
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>export</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>teamID</key><string>$IOS_TEAM_ID</string>
+            <key>provisioningProfiles</key><dict>
+              <key>$IOS_BUNDLE_ID</key><string>$IOS_PROFILE_NAME</string>
+            </dict>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          EOF
+
+      - name: Build and export signed IPA
+        env:
+          SUPABASE_PROJECT_URL: ${{ secrets.SUPABASE_PROJECT_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          set -euo pipefail
+          flutter build ipa --release \
+            --export-options-plist="$RUNNER_TEMP/ExportOptions.plist" \
+            --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define=SUPABASE_PROJECT_URL="$SUPABASE_PROJECT_URL" \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY="$SUPABASE_PUBLISHABLE_KEY"
+          IPA_PATH="$(find build/ios/ipa -maxdepth 1 -name '*.ipa' -print -quit)"
+          test -n "$IPA_PATH" && test -s "$IPA_PATH"
+          echo "IPA_PATH=$IPA_PATH" >> "$GITHUB_ENV"
+
+      - name: Upload signed IPA as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnistudio-ios-testflight-ipa
+          path: build/ios/ipa/*.ipa
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Prepare App Store Connect API key
+        if: ${{ inputs.upload_to_testflight }}
+        env:
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          set -euo pipefail
+          KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s' "$ASC_PRIVATE_KEY" > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          openssl pkey -in "$KEY_PATH" -noout
+          echo "ASC_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
+
       - name: Upload IPA to TestFlight
         if: ${{ inputs.upload_to_testflight }}
+        env:
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
         run: |
-          echo "::error::Upload is intentionally gated until the signed IPA export is configured and verified."
-          exit 1
+          set -euo pipefail
+          xcrun altool --upload-app --type ios --file "$IPA_PATH" \
+            --apiKey "$ASC_KEY_ID" \
+            --apiIssuer "$ASC_ISSUER_ID" \
+            --apiKeyFile "$ASC_KEY_PATH"
+
+      - name: Clean signing files
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/ios-signing.keychain-db" 2>/dev/null || true
+          rm -f "$RUNNER_TEMP/distribution.p12" "$RUNNER_TEMP/profile.mobileprovision" "$RUNNER_TEMP/profile.plist" "$RUNNER_TEMP"/AuthKey_*.p8
