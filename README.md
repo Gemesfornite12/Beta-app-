@@ -20,3 +20,25 @@ Firebase client config files are kept under `config/firebase/` and are client-si
 CI runs Flutter 3.24.0, regenerates platform scaffolds, downloads/verifies the pinned MediaPipe model, and runs `flutter pub get`, `flutter analyze`, and mock-only `flutter test`; those tests do not initialize Firebase, upload files, or call live services. The macOS job builds and uploads an unsigned/no-codesign iOS debug app archive for seven days. Android debug APK/AAB creation and artifact upload are conditional on the registered Android Firebase config being present; otherwise those steps are explicitly skipped. Debug builds are test builds only, not production-signed releases. For a local build that uses media uploads, provide the existing stable public Supabase publishable key at build time with `--dart-define=SUPABASE_PUBLISHABLE_KEY=...`; do not provide a service-role key. The project URL and Firebase/app identifiers stay fixed.
 
 Google sign-in requests only the `email` scope; it does not request extra Google API access. Firebase Authentication's Google provider must be enabled in the project. Android also depends on the registered Android app's Google Services client config and matching signing certificate fingerprints. Real Google account-picker behavior, Firebase account access, and camera behavior still require physical-device testing. Chat and Social are partial increments, not Beta parity. Maps, Sara, Documents, Music, and Downloads/settings remain unported placeholders.
+
+
+## Sara staging push notifications
+
+This branch connects Flutter device registration directly to the isolated Sara staging
+Worker at `https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev`.
+It does not use the Supabase `register-fcm-device` Edge Function for push registration.
+
+- After the signed-in user explicitly grants OS notification permission, Flutter sends
+  the FCM token to `POST /v1/devices/push` with the Firebase ID token and platform.
+- On opt-out or sign-out, the app sends `DELETE /v1/devices/push` for that same token.
+- The Worker derives the owner UID from the verified Firebase ID token; the app never
+  submits a UID for device ownership.
+- Token refresh re-registers only for a UID that previously consented.
+- The FCM service does not persist device tokens locally or log notification payloads.
+- This is staging-only. Do not replace the endpoint with production in this test branch.
+
+The Worker must be configured separately with the Firebase service-account email and
+private key as Cloudflare secrets, and the staging Supabase migration
+`202611030001_push_devices.sql` must be applied to the staging project. iOS also
+requires the APNs key configured in Firebase. No real-device delivery is claimed until
+those steps and Android/iOS device tests are completed.
