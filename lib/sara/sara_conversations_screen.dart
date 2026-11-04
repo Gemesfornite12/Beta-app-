@@ -159,6 +159,8 @@ class _SaraConversationsScreenState extends State<SaraConversationsScreen> {
         if (_conversationId != null) 'conversation_id': _conversationId,
       });
       if (data['status'] == 'approval_required') {
+        final conversationId = data['conversation_id'];
+        if (conversationId is String) _conversationId = conversationId;
         await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
         if (mounted) {
           setState(() {
@@ -168,6 +170,7 @@ class _SaraConversationsScreenState extends State<SaraConversationsScreen> {
             }];
           });
         }
+        await _loadConversations();
       } else {
         final answer = data['answer'];
         final id = data['conversation_id'];
