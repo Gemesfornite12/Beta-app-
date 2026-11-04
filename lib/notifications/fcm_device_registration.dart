@@ -3,13 +3,11 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-/// Client-only configuration. These values are intentionally public/publishable;
-/// never put a Supabase service-role key or Firebase service-account key here.
-const supabaseProjectUrl = String.fromEnvironment('SUPABASE_PROJECT_URL');
-const supabasePublishableKey = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
-const fcmFlutterAppId = 'com.omnistudio.omnistudioFlutterPrototype';
+/// Sara staging Worker. Production has a separate endpoint and must not be
+/// substituted here; this test module registers only with staging.
+const saraStagingWorkerUrl =
+    'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
 
-/// Test seam for the already-deployed register-fcm-device Edge Function.
 abstract interface class FcmDeviceRegistrationClient {
   Future<void> setRegistration({
     required String action,
@@ -18,24 +16,20 @@ abstract interface class FcmDeviceRegistrationClient {
   });
 }
 
-/// Minimal transport for the deployed Edge Function. It does not persist, hash,
-/// log, or otherwise retain device/Firebase tokens.
+/// Sends device registration directly to Sara's authenticated staging Worker.
+/// Firebase ID tokens and FCM tokens are sent only over HTTPS and never stored
+/// in local preferences or written to logs.
 class FcmDeviceRegistration implements FcmDeviceRegistrationClient {
   FcmDeviceRegistration({
-    required this.projectUrl,
-    required this.publishableKey,
+    required this.workerBaseUrl,
     http.Client? client,
     String? platform,
-    String appId = fcmFlutterAppId,
   })  : _client = client ?? http.Client(),
-        _platform = platform ?? _currentPlatform(),
-        _appId = appId;
+        _platform = platform ?? _currentPlatform();
 
-  final String projectUrl;
-  final String publishableKey;
+  final String workerBaseUrl;
   final http.Client _client;
   final String _platform;
-  final String _appId;
 
   static String _currentPlatform() {
     if (Platform.isAndroid) return 'android';
@@ -44,25 +38,22 @@ class FcmDeviceRegistration implements FcmDeviceRegistrationClient {
   }
 
   Uri _endpoint() {
-    final rawUrl = projectUrl.trim();
+    final rawUrl = workerBaseUrl.trim();
     final uri = Uri.tryParse(rawUrl);
     if (rawUrl.isEmpty ||
         uri == null ||
         uri.scheme != 'https' ||
-        !uri.host.toLowerCase().endsWith('.supabase.co') ||
+        uri.host.isEmpty ||
         uri.hasQuery ||
         uri.hasFragment ||
         uri.userInfo.isNotEmpty ||
         (uri.path.isNotEmpty && uri.path != '/')) {
       throw const FcmRegistrationConfigurationException();
     }
-    if (publishableKey.trim().isEmpty || publishableKey.trim().toLowerCase().contains('service_role')) {
-      throw const FcmRegistrationConfigurationException();
-    }
     if (_platform != 'android' && _platform != 'ios') {
       throw const FcmRegistrationConfigurationException();
     }
-    return Uri.parse('${rawUrl.replaceFirst(RegExp(r'/+$'), '')}/functions/v1/register-fcm-device');
+    return Uri.parse('${rawUrl.replaceFirst(RegExp(r'/+$'), '')}/v1/devices/push');
   }
 
   @override
@@ -74,23 +65,27 @@ class FcmDeviceRegistration implements FcmDeviceRegistrationClient {
     if (action != 'register' && action != 'unregister') {
       throw ArgumentError.value(action, 'action');
     }
-    if (firebaseIdToken.isEmpty || fcmToken.isEmpty) {
+    if (firebaseIdToken.isEmpty ||
+        fcmToken.length < 100 ||
+        fcmToken.length > 4096) {
       throw const FcmRegistrationRequestException();
     }
-    final response = await _client.post(
-      _endpoint(),
-      headers: {
-        'apikey': publishableKey.trim(),
-        'Authorization': 'Bearer $firebaseIdToken',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'action': action,
-        'appId': _appId,
-        'platform': _platform,
-        'token': fcmToken,
-      }),
-    );
+
+    final uri = _endpoint();
+    final headers = {
+      'Authorization': 'Bearer $firebaseIdToken',
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+    };
+    final body = jsonEncode({
+      'token': fcmToken,
+      if (action == 'register') 'platform': _platform,
+    });
+
+    final response = action == 'register'
+        ? await _client.post(uri, headers: headers, body: body)
+        : await _client.delete(uri, headers: headers, body: jsonEncode({'token': fcmToken}));
+
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw const FcmRegistrationRequestException();
     }
