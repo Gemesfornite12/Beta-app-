@@ -82,7 +82,7 @@ class AiAgentWebSource {
   }
 }
 
-/// Client for the authenticated production Worker. ID tokens are only held
+/// Client for the authenticated staging Worker. ID tokens are only held
 /// for the duration of the request; conversation IDs are scoped by Firebase UID.
 class AiAgentUltimateService {
   AiAgentUltimateService({
@@ -95,7 +95,7 @@ class AiAgentUltimateService {
         _preferencesProvider = preferencesProvider ?? SharedPreferences.getInstance;
 
   static const String endpoint =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/chat';
+      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/chat';
   static const String _conversationKeyPrefix = 'ai_agent_ultimate_conversation_';
 
   final AuthGateway _authGateway;
