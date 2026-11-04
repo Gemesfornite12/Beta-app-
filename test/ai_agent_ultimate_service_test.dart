@@ -89,6 +89,38 @@ void main() {
     await auth.dispose();
   });
 
+  test('automatically requests web search for explicit Internet research', () async {
+    final auth = FakeAuthGateway(initialUser: const AuthIdentity(uid: 'uid-1'));
+    final bodies = <Map<String, dynamic>>[];
+    final service = AiAgentUltimateService(
+      authGateway: auth,
+      client: MockClient((request) async {
+        bodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response(jsonEncode({'answer': 'OK'}), 200);
+      }),
+    );
+    await service.sendMessage('Hola Sara');
+    expect(bodies.last.containsKey('web_search'), isFalse);
+    await service.sendMessage(
+      'Sara, busca en Internet las noticias tecnológicas más importantes de hoy',
+    );
+    expect(bodies.last['web_search'], isTrue);
+    service.close();
+    await auth.dispose();
+  });
+
+  test('recognizes explicit web-search intent in Spanish and English', () {
+    expect(
+      AiAgentUltimateService.shouldRequestWebSearch('Busca en Internet el precio actual del bitcoin'),
+      isTrue,
+    );
+    expect(
+      AiAgentUltimateService.shouldRequestWebSearch('Search the web for latest technology news'),
+      isTrue,
+    );
+    expect(AiAgentUltimateService.shouldRequestWebSearch('Explícame qué es una API'), isFalse);
+  });
+
   test('requires an authenticated Firebase session', () async {
     final auth = FakeAuthGateway();
     var requestSeen = false;
