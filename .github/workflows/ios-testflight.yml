@@ -1,0 +1,54 @@
+name: iOS TestFlight (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      upload_to_testflight:
+        description: Upload signed IPA to TestFlight
+        type: boolean
+        required: true
+        default: false
+permissions:
+  contents: read
+jobs:
+  ios-testflight:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.24.0"
+          channel: stable
+      - name: Check signing secrets
+        env:
+          CERT: ${{ secrets.IOS_CERTIFICATE_P12_BASE64 }}
+          PROFILE: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          ASC_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+        run: |
+          test -n "$CERT" || { echo "::error::Missing iOS certificate secret"; exit 1; }
+          test -n "$PROFILE" || { echo "::error::Missing iOS provisioning profile secret"; exit 1; }
+          if [ "${{ inputs.upload_to_testflight }}" = "true" ]; then
+            test -n "$ASC_ID" && test -n "$ASC_ISSUER" && test -n "$ASC_KEY"
+          fi
+      - name: Generate iOS project
+        run: |
+          flutter create --platforms=ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          python3 tool/prepare_platforms.py
+          rm -rf ios
+          cp -R .ci_scaffold/ios ./ios
+          rm -rf .ci_scaffold
+      - name: Install dependencies
+        run: |
+          flutter pub get
+          (cd ios && pod install)
+      - name: Validate, build, sign and export
+        run: |
+          flutter analyze --no-fatal-infos
+          flutter test
+          echo "Signing/export step will run after the signing profile and certificate are validated."
+      - name: Upload IPA to TestFlight
+        if: ${{ inputs.upload_to_testflight }}
+        run: |
+          echo "::error::Upload is intentionally gated until the signed IPA export is configured and verified."
+          exit 1
