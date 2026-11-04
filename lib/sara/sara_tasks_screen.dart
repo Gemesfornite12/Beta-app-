@@ -131,10 +131,14 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
           : <Map<String, dynamic>>[];
       if (mounted) { setState(() { _tasks = tasks; _loading = false; _error = null; }); }
     } catch (error) {
-      if (mounted) setState(() {
-        _loading = false;
-        if (!silent || _tasks.isEmpty) _error = error.toString().replaceFirst('Bad state: ', '');
-      });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          if (!silent || _tasks.isEmpty) {
+            _error = error.toString().replaceFirst('Bad state: ', '');
+          }
+        });
+      }
     }
   }
 
