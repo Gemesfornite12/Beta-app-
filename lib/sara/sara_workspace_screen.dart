@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'sara_conversations_screen.dart';
 import 'sara_tasks_screen.dart';
 
-/// Keeps Sara's persistent chat and autonomous task center in one section.
+/// Keeps Sara AI chat, conversation history and autonomous tasks easy to reach.
 class SaraWorkspaceScreen extends StatefulWidget {
   const SaraWorkspaceScreen({super.key});
 
@@ -13,14 +13,21 @@ class SaraWorkspaceScreen extends StatefulWidget {
 
 class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
   int _tab = 0;
+  final _conversationsKey = GlobalKey<SaraConversationsScreenState>();
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_tab == 0 ? 'Sara AI · Conversaciones' : 'Sara AI · Tareas'),
+      title: Text(_tab == 0 ? 'Sara AI · Chat' : 'Sara AI · Tareas'),
       actions: [
         IconButton(
-          tooltip: 'Ir a ${_tab == 0 ? "tareas" : "conversaciones"}',
+          key: const ValueKey('sara-open-history'),
+          tooltip: 'Historial de conversaciones',
+          onPressed: () => _conversationsKey.currentState?.openHistory(),
+          icon: const Icon(Icons.history),
+        ),
+        IconButton(
+          tooltip: _tab == 0 ? 'Ir a tareas' : 'Ir al chat',
           onPressed: () => setState(() => _tab = _tab == 0 ? 1 : 0),
           icon: Icon(_tab == 0 ? Icons.checklist : Icons.chat_bubble_outline),
         ),
@@ -28,9 +35,9 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
     ),
     body: IndexedStack(
       index: _tab,
-      children: const [
-        SaraConversationsScreen(),
-        SaraTasksScreen(),
+      children: [
+        SaraConversationsScreen(key: _conversationsKey),
+        const SaraTasksScreen(),
       ],
     ),
     bottomNavigationBar: NavigationBar(
@@ -40,7 +47,7 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
         NavigationDestination(
           icon: Icon(Icons.chat_bubble_outline),
           selectedIcon: Icon(Icons.chat_bubble),
-          label: 'Conversaciones',
+          label: 'Chat IA',
         ),
         NavigationDestination(
           icon: Icon(Icons.checklist_outlined),
