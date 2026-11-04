@@ -23,7 +23,7 @@ class AgentCredential {
 
 class AgentCredentialService {
   AgentCredentialService({required AuthGateway authGateway, http.Client? client, this.baseUrl = const String.fromEnvironment(
-    'AI_AGENT_BASE_URL', defaultValue: 'https://ai-agent-ultimate.gonzalez24029.workers.dev',
+    'AI_AGENT_BASE_URL', defaultValue: 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
   )}) : _authGateway = authGateway, _client = client ?? http.Client();
 
   final AuthGateway _authGateway;
