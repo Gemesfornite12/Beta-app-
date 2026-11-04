@@ -110,7 +110,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   }
 
   Future<void> _loadTasks({bool silent = false}) async {
-    if (!silent && mounted) setState(() { _loading = true; _error = null; });
+    if (!silent && mounted) { setState(() { _loading = true; _error = null; }); }
     try {
       final data = await _request('/v1/tasks');
       final raw = data['tasks'];
@@ -134,9 +134,11 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
       _promptController.clear();
       await _loadTasks(silent: true);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sara recibió la tarea. Seguirá ejecutándose en la nube.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sara recibió la tarea. Seguirá ejecutándose en la nube.')),
+        );
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
