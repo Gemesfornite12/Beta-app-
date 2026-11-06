@@ -53,7 +53,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   void prepareProvider(String provider) {
     final requested = provider.trim();
     final query = requested.toLowerCase()
-        .replaceFirst(RegExp(r'^(quiero\\s+)?(conectar|añadir|agregar)\\s+'), '')
+        .replaceFirst(RegExp(r'^(quiero +)?(conectar|añadir|agregar) +'), '')
         .trim();
     _providerFilter = query;
     _name.text = requested;
