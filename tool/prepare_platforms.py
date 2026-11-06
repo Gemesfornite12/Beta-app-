@@ -296,6 +296,23 @@ if IOS_CONFIG.exists():
     plist_text = plistlib.dumps(plist_values, fmt=plistlib.FMT_XML, sort_keys=False).decode("utf-8")
 ios_info.write_text(plist_text, encoding="utf-8")
 
+# Enable APNs delivery and background notification handling in the generated iOS target.
+plist_values = plistlib.loads(plist_text.encode("utf-8"))
+background_modes = plist_values.setdefault("UIBackgroundModes", [])
+for mode in ("fetch", "remote-notification"):
+    if mode not in background_modes:
+        background_modes.append(mode)
+plist_text = plistlib.dumps(plist_values, fmt=plistlib.FMT_XML, sort_keys=False).decode("utf-8")
+ios_info.write_text(plist_text, encoding="utf-8")
+
+# The provisioning profile must include the matching Push Notifications entitlement.
+# Debug uses APNs development; Profile/Release use production.
+ios_entitlements = Path(".ci_scaffold/ios/Runner/Runner.entitlements")
+entitlements_data = {
+    "aps-environment": "$(APS_ENVIRONMENT)",
+}
+ios_entitlements.write_bytes(plistlib.dumps(entitlements_data, fmt=plistlib.FMT_XML, sort_keys=False))
+
 # Make the registered iOS identifier survive Flutter's default generated Runner project.
 pbxproj = Path(".ci_scaffold/ios/Runner.xcodeproj/project.pbxproj")
 if pbxproj.exists():
@@ -312,6 +329,30 @@ if pbxproj.exists():
     )
     if bundle_count == 0:
         raise RuntimeError("Could not set the registered iOS bundle ID in the generated Xcode project")
+    # Attach APNs entitlements to every Runner build configuration.
+    project, entitlement_count = re.subn(
+        r"(?m)(PRODUCT_BUNDLE_IDENTIFIER\\s*=\\s*[^;]+;)",
+        r"\\1\\n\\t\\t\\t\\tCODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements; ",
+        project,
+    )
+    if entitlement_count == 0:
+        raise RuntimeError("Could not attach APNs entitlements to the generated Runner target")
+    project = re.sub(
+        r"(?m)(PRODUCT_BUNDLE_IDENTIFIER\\s*=\\s*[^;]+;)",
+        lambda m: m.group(1) + "\\n\\t\\t\\t\\tAPS_ENVIRONMENT = "
+        + ("development" if "Debug" in m.group(0) else "production") + ";",
+        project,
+    )
+    # Declare the Push Notifications capability in Xcode project metadata.
+    if "com.apple.Push" not in project:
+        project, capability_count = re.subn(
+            r"(TargetAttributes = \\{)",
+            r"\\1\\n\\t\\t\\t\\t\\tSystemCapabilities = { com.apple.Push = { enabled = 1; }; };",
+            project,
+            count=1,
+        )
+        if capability_count == 0:
+            raise RuntimeError("Could not enable the Push Notifications Xcode capability")
     # Build a universal iOS app for both iPhone and iPad.
     project, device_family_count = re.subn(
         r'(?m)(TARGETED_DEVICE_FAMILY\s*=\s*)[^;]+;',
