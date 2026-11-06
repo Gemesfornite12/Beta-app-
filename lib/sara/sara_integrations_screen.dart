@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 /// Owner-scoped API connectors and encrypted credential management for Sara.
 class SaraIntegrationsScreen extends StatefulWidget {
@@ -24,6 +25,12 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   final _credentialLabel = TextEditingController();
   final _credentialOrigin = TextEditingController();
   final _credentialSecret = TextEditingController();
+  final _oauthClientId = TextEditingController();
+  final _oauthClientSecret = TextEditingController();
+  final _oauthScopes = TextEditingController();
+  final _oauthAuthUrl = TextEditingController();
+  final _oauthTokenUrl = TextEditingController();
+  String _oauthProvider = 'google';
   List<Map<String, dynamic>> _connectors = [];
   List<Map<String, dynamic>> _credentials = [];
   List<Map<String, dynamic>> _providers = [];
@@ -59,6 +66,11 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     _credentialLabel.dispose();
     _credentialOrigin.dispose();
     _credentialSecret.dispose();
+    _oauthClientId.dispose();
+    _oauthClientSecret.dispose();
+    _oauthScopes.dispose();
+    _oauthAuthUrl.dispose();
+    _oauthTokenUrl.dispose();
     super.dispose();
   }
 
@@ -160,6 +172,72 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     } finally {
       if (mounted) setState(() => _working = false);
     }
+  }
+
+  Future<void> _startOAuth(Map<String, dynamic> connector) async {
+    final id = connector['id'];
+    if (id is! String) return;
+    setState(() { _working = true; _error = null; _result = null; });
+    try {
+      await _request('/v1/integrations/$id/oauth2/config', method: 'POST', body: {
+        'provider': _oauthProvider,
+        'client_id': _oauthClientId.text.trim(),
+        if (_oauthClientSecret.text.isNotEmpty) 'client_secret': _oauthClientSecret.text,
+        if (_oauthScopes.text.trim().isNotEmpty) 'scopes': _oauthScopes.text.trim(),
+        if (_oauthProvider == 'custom') ...{
+          'authorization_url': _oauthAuthUrl.text.trim(),
+          'token_url': _oauthTokenUrl.text.trim(),
+        },
+      });
+      final started = await _request('/v1/integrations/$id/oauth2/connect', method: 'POST');
+      final authUrl = started['authorization_url'];
+      if (authUrl is! String || !authUrl.startsWith('https://')) {
+        throw StateError('El proveedor no devolvió una URL HTTPS de autorización.');
+      }
+      final opened = await launchUrl(Uri.parse(authUrl), mode: LaunchMode.externalApplication);
+      if (!opened) throw StateError('No se pudo abrir el navegador seguro.');
+      if (mounted) setState(() => _result = 'Se abrió la autorización oficial del proveedor. Completa el acceso allí y vuelve a Sara.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _configureOAuthFor(Map<String, dynamic> connector) async {
+    final id = connector['id'];
+    if (id is! String) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Autorizar ${connector['name'] ?? 'proveedor'}'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('Usa las credenciales OAuth de una aplicación registrada en el proveedor. Nunca compartas tu contraseña personal con Sara.'),
+          DropdownButtonFormField<String>(
+            value: _oauthProvider,
+            decoration: const InputDecoration(labelText: 'Tipo de proveedor'),
+            items: const [
+              DropdownMenuItem(value: 'google', child: Text('Google')),
+              DropdownMenuItem(value: 'microsoft', child: Text('Microsoft')),
+              DropdownMenuItem(value: 'custom', child: Text('OAuth 2.0 personalizado')),
+            ],
+            onChanged: (v) => setState(() => _oauthProvider = v ?? 'google'),
+          ),
+          TextField(controller: _oauthClientId, decoration: const InputDecoration(labelText: 'OAuth Client ID')),
+          TextField(controller: _oauthClientSecret, obscureText: true, decoration: const InputDecoration(labelText: 'Client Secret (si aplica)')),
+          TextField(controller: _oauthScopes, decoration: const InputDecoration(labelText: 'Permisos / scopes')),
+          if (_oauthProvider == 'custom') ...[
+            TextField(controller: _oauthAuthUrl, decoration: const InputDecoration(labelText: 'Authorization URL HTTPS')),
+            TextField(controller: _oauthTokenUrl, decoration: const InputDecoration(labelText: 'Token URL HTTPS')),
+          ],
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Continuar')),
+        ],
+      ),
+    );
+    if (confirmed == true) await _startOAuth(connector);
   }
 
   Future<void> _saveCredential() async {
@@ -372,6 +450,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
               DropdownMenuItem(value: 'none', child: Text('Pública / sin credenciales')),
               DropdownMenuItem(value: 'api_key', child: Text('API Key')),
               DropdownMenuItem(value: 'bearer', child: Text('Bearer token')),
+              DropdownMenuItem(value: 'oauth2', child: Text('OAuth 2.0 · iniciar sesión en proveedor')),
             ],
             onChanged: _working ? null : (value) => setState(() => _authMode = value ?? 'none'),
           ),
@@ -454,12 +533,15 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
               trailing: PopupMenuButton<String>(
                 onSelected: (value) {
                   if (value == 'bind') _bindCredential(connector);
+                  if (value == 'oauth') _configureOAuthFor(connector);
                   if (value == 'test') _test(connector);
                   if (value == 'delete') _deleteConnector(connector);
                 },
                 itemBuilder: (context) => [
                   if (connector['auth_mode'] == 'api_key' || connector['auth_mode'] == 'bearer')
                     const PopupMenuItem(value: 'bind', child: Text('Asociar credencial')),
+                  if (connector['auth_mode'] == 'oauth2')
+                    const PopupMenuItem(value: 'oauth', child: Text('Configurar / iniciar sesión OAuth')),
                   const PopupMenuItem(value: 'test', child: Text('Probar lectura')),
                   const PopupMenuItem(value: 'delete', child: Text('Eliminar conector')),
                 ],
