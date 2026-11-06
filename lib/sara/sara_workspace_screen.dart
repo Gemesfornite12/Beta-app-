@@ -15,6 +15,12 @@ class SaraWorkspaceScreen extends StatefulWidget {
 class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
   int _tab = 0;
   final _conversationsKey = GlobalKey<SaraConversationsScreenState>();
+  final _integrationsKey = GlobalKey<SaraIntegrationsScreenState>();
+
+  void _openProviderSetup(String provider) {
+    _integrationsKey.currentState?.prepareProvider(provider);
+    setState(() => _tab = 2);
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -37,9 +43,9 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
     body: IndexedStack(
       index: _tab,
       children: [
-        SaraConversationsScreen(key: _conversationsKey),
+        SaraConversationsScreen(key: _conversationsKey, onConnectProvider: _openProviderSetup),
         const SaraTasksScreen(),
-        const SaraIntegrationsScreen(),
+        SaraIntegrationsScreen(key: _integrationsKey),
       ],
     ),
     bottomNavigationBar: NavigationBar(
