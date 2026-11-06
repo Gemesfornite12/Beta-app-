@@ -36,6 +36,13 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   bool _loading = true;
   bool _working = false;
 
+  /// Prefills the provider catalog from a request made in Sara chat.
+  void prepareProvider(String provider) {
+    _providerFilter = provider.toLowerCase();
+    _name.text = provider;
+    if (mounted) setState(() => _error = 'Proveedor solicitado desde el chat. Selecciona una coincidencia del catálogo o configura una API personalizada.');
+  }
+
   @override
   void initState() {
     super.initState();
