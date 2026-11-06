@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'sara_conversations_screen.dart';
 import 'sara_tasks_screen.dart';
+import 'sara_integrations_screen.dart';
 
 /// Keeps Sara AI chat, conversation history and autonomous tasks easy to reach.
 class SaraWorkspaceScreen extends StatefulWidget {
@@ -18,7 +19,7 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_tab == 0 ? 'Sara AI · Chat' : 'Sara AI · Tareas'),
+      title: Text(_tab == 0 ? 'Sara AI · Chat' : _tab == 1 ? 'Sara AI · Tareas' : 'Sara AI · APIs'),
       actions: [
         IconButton(
           key: const ValueKey('sara-open-history'),
@@ -28,8 +29,8 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
         ),
         IconButton(
           tooltip: _tab == 0 ? 'Ir a tareas' : 'Ir al chat',
-          onPressed: () => setState(() => _tab = _tab == 0 ? 1 : 0),
-          icon: Icon(_tab == 0 ? Icons.checklist : Icons.chat_bubble_outline),
+          onPressed: () => setState(() => _tab = (_tab + 1) % 3),
+          icon: Icon(_tab == 0 ? Icons.checklist : _tab == 1 ? Icons.api : Icons.chat_bubble_outline),
         ),
       ],
     ),
@@ -38,6 +39,7 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
       children: [
         SaraConversationsScreen(key: _conversationsKey),
         const SaraTasksScreen(),
+        const SaraIntegrationsScreen(),
       ],
     ),
     bottomNavigationBar: NavigationBar(
@@ -53,6 +55,11 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
           icon: Icon(Icons.checklist_outlined),
           selectedIcon: Icon(Icons.checklist),
           label: 'Tareas',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.api_outlined),
+          selectedIcon: Icon(Icons.api),
+          label: 'APIs',
         ),
       ],
     ),
