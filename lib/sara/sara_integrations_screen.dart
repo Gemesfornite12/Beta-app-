@@ -20,6 +20,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   final _client = http.Client();
   final _name = TextEditingController();
   final _baseUrl = TextEditingController();
+  final _apiKeyHeader = TextEditingController(text: 'x-api-key');
   final _path = TextEditingController(text: '/posts/1');
   final _query = TextEditingController(text: 'query { __typename }');
   final _credentialLabel = TextEditingController();
@@ -102,6 +103,8 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     setState(() {
       _selectedProviderId = provider['id'] as String?;
       _name.text = provider['name'] as String? ?? '';
+      _baseUrl.text = provider['default_base_url'] as String? ?? '';
+      _apiKeyHeader.text = provider['api_key_header'] as String? ?? 'x-api-key';
       _protocol = defaultProtocol;
       _authMode = defaultAuth;
       _allowedAuthModes = methods;
@@ -146,6 +149,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     _client.close();
     _name.dispose();
     _baseUrl.dispose();
+    _apiKeyHeader.dispose();
     _path.dispose();
     _query.dispose();
     _credentialLabel.dispose();
@@ -261,6 +265,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
         'baseUrl': _baseUrl.text.trim(),
         'protocol': _protocol,
         'authMode': _authMode,
+        if (_authMode == 'api_key') 'apiKeyHeader': _apiKeyHeader.text.trim(),
         'allowedCapabilities': ['read'],
       });
       _name.clear();
@@ -598,6 +603,19 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
           const SizedBox(height: 12),
           TextField(controller: _baseUrl, keyboardType: TextInputType.url,
             decoration: const InputDecoration(labelText: 'URL base HTTPS', hintText: 'https://api.example.com', border: OutlineInputBorder())),
+          if (_authMode == 'api_key') ...[
+            const SizedBox(height: 12),
+            TextField(
+              controller: _apiKeyHeader,
+              autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Nombre de cabecera para API Key',
+                hintText: 'x-api-key',
+                helperText: 'Ejemplos: x-api-key, apikey',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           FilledButton.icon(
             onPressed: _working ? null : _addConnector,
