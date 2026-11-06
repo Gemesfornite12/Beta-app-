@@ -350,26 +350,7 @@ if pbxproj.exists():
         )
         if config_count == 0:
             raise RuntimeError("Could not set APNs environment for " + configuration)
-    # Declare Push Notifications under Runner's target attributes in Xcode metadata.
-    if "com.apple.Push" not in project:
-        runner_target = re.search(
-            r"(?m)^\s*([A-F0-9]{24}) /\* Runner \*/ = \{ isa = PBXNativeTarget;",
-            project,
-        )
-        if not runner_target:
-            raise RuntimeError("Could not locate the Runner target for Push Notifications capability")
-        target_id = runner_target.group(1)
-        attributes_pattern = re.compile(
-            r"(TargetAttributes = \{.*?\b" + target_id + r" = \{)(.*?)(\n\s*\};)",
-            re.S,
-        )
-        project, capability_count = attributes_pattern.subn(
-            r"\1\n\t\t\t\t\t\tSystemCapabilities = { com.apple.Push = { enabled = 1; }; };\2\3",
-            project,
-            count=1,
-        )
-        if capability_count == 0:
-            raise RuntimeError("Could not enable the Push Notifications Xcode capability")
+    # Push Notifications is provisioned through Runner.entitlements and the Apple provisioning profile.
     # Build a universal iOS app for both iPhone and iPad.
     project, device_family_count = re.subn(
         r'(?m)(TARGETED_DEVICE_FAMILY\s*=\s*)[^;]+;',
