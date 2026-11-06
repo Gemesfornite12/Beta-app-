@@ -6,7 +6,9 @@ import 'package:http/http.dart' as http;
 
 /// Persistent Sara AI chat history backed by the authenticated Cloudflare API.
 class SaraConversationsScreen extends StatefulWidget {
-  const SaraConversationsScreen({super.key});
+  const SaraConversationsScreen({super.key, this.onConnectProvider});
+
+  final ValueChanged<String>? onConnectProvider;
 
   @override
   State<SaraConversationsScreen> createState() => SaraConversationsScreenState();
@@ -149,6 +151,22 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
   Future<void> _send() async {
     final prompt = _prompt.text.trim();
     if (prompt.isEmpty || _sending) return;
+    final connectMatch = RegExp(r'\b(?:conecta|conectar|integrar|integra|configura)\s+(?:a\s+)?(.+)', caseSensitive: false).firstMatch(prompt);
+    if (connectMatch != null) {
+      final provider = connectMatch.group(1)!.replaceAll(RegExp(r'[.!?]+$'), '').trim();
+      if (provider.isNotEmpty && provider.length <= 100) {
+        setState(() {
+          _messages = [..._messages,
+            {'role': 'user', 'content': prompt},
+            {'role': 'assistant', 'content': 'Puedo ayudarte a conectar $provider. Abre el catálogo, revisa el proveedor y configura su endpoint y método de autenticación. La conexión solo se guardará cuando confirmes.', 'connect_provider': provider},
+          ];
+        });
+        _prompt.clear();
+        _scrollToEnd();
+        widget.onConnectProvider?.call(provider);
+        return;
+      }
+    }
     setState(() {
       _sending = true;
       _error = null;
