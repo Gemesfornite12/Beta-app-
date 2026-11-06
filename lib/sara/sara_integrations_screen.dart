@@ -127,6 +127,12 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
         return;
       }
     }
+    if (_selectedProviderId != null) {
+      setState(() {
+        _selectedProviderId = null;
+        _allowedAuthModes = {'none', 'api_key', 'bearer', 'oauth2'};
+      });
+    }
   }
 
   @override
