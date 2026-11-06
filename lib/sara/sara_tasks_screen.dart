@@ -104,7 +104,8 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       );
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
       // On iOS, FCM token retrieval must wait until APNs has assigned a device token.
-      if (Theme.of(context).platform == TargetPlatform.iOS) {
+      final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
+      if (isIOS) {
         String? apnsToken;
         for (var attempt = 0; attempt < 15 && apnsToken == null; attempt++) {
           apnsToken = await FirebaseMessaging.instance.getAPNSToken();
