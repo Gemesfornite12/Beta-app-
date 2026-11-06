@@ -55,7 +55,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     if (token == null || token.isEmpty) throw StateError('No se pudo validar tu sesión.');
     final headers = <String, String>{
       'accept': 'application/json',
-      'authorization': 'Bearer ' + token,
+      'authorization': 'Bearer $token',
       if (body != null) 'content-type': 'application/json',
     };
     final uri = _baseUri.resolve(path);
@@ -69,12 +69,12 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     try {
       decoded = jsonDecode(response.body);
     } catch (_) {
-      throw StateError('Respuesta no válida del servidor (' + response.statusCode.toString() + ').');
+      throw StateError('Respuesta no válida del servidor (${response.statusCode}).');
     }
     if (decoded is! Map<String, dynamic>) throw StateError('Respuesta no válida del servidor.');
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
-      throw StateError(code + ' (' + response.statusCode.toString() + ')');
+      throw StateError('$code (${response.statusCode})');
     }
     return decoded;
   }
@@ -127,7 +127,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     setState(() { _working = true; _error = null; _result = null; });
     try {
       final isGraphql = connector['protocol'] == 'graphql';
-      final response = await _request('/v1/integrations/' + id + '/execute',
+      final response = await _request('/v1/integrations/$id/execute',
           method: 'POST',
           body: {
             'method': isGraphql ? 'POST' : 'GET',
@@ -152,7 +152,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar conector'),
-        content: Text('¿Eliminar ' + (connector['name'] as String? ?? 'esta API') + '?'),
+        content: Text('¿Eliminar ${connector['name'] as String? ?? 'esta API'}?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar')),
@@ -162,7 +162,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     if (yes != true) return;
     setState(() { _working = true; _error = null; });
     try {
-      await _request('/v1/integrations/' + id, method: 'DELETE');
+      await _request('/v1/integrations/$id', method: 'DELETE');
       await _load();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -229,9 +229,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
               leading: const Icon(Icons.api),
               title: Text(connector['name'] as String? ?? 'API'),
               subtitle: Text(
-                (connector['protocol'] ?? 'rest').toString() + ' · ' +
-                (connector['status'] ?? 'unknown').toString() + '\n' +
-                (connector['base_url'] ?? '').toString(),
+                '${connector['protocol'] ?? 'rest'} · ${connector['status'] ?? 'unknown'}\n${connector['base_url'] ?? ''}',
               ),
               isThreeLine: true,
               trailing: PopupMenuButton<String>(
