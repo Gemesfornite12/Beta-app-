@@ -331,20 +331,20 @@ if pbxproj.exists():
         raise RuntimeError("Could not set the registered iOS bundle ID in the generated Xcode project")
     # Attach APNs entitlements and the correct environment to Runner build configurations.
     project, entitlement_count = re.subn(
-        r"(?m)(PRODUCT_BUNDLE_IDENTIFIER\\s*=\\s*(?![^;]*RunnerTests)[^;]+;)",
-        r"\\1\\n\\t\\t\\t\\tCODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;",
+        r"(?m)(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*(?![^;]*RunnerTests)[^;]+;)",
+        r"\1\n\t\t\t\tCODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;",
         project,
     )
     if entitlement_count == 0:
         raise RuntimeError("Could not attach APNs entitlements to the generated Runner target")
     for configuration, environment in (("Debug", "development"), ("Profile", "production"), ("Release", "production")):
         config_pattern = re.compile(
-            r"(\\/\\* " + configuration + r" \\*/ = \\{\\s*isa = XCBuildConfiguration;.*?buildSettings = \\{)(.*?)(\\n\\s*\\};)",
+            r"(\/\* " + configuration + r" \*/ = \{\s*isa = XCBuildConfiguration;.*?buildSettings = \{)(.*?)(\n\s*\};)",
             re.S,
         )
         project, config_count = config_pattern.subn(
             lambda match: match.group(1) + match.group(2)
-            + "\\n\\t\\t\\t\\tAPS_ENVIRONMENT = " + environment + ";"
+            + "\n\t\t\t\tAPS_ENVIRONMENT = " + environment + ";"
             + match.group(3),
             project,
         )
@@ -353,8 +353,8 @@ if pbxproj.exists():
     # Declare the Push Notifications capability in Xcode project metadata.
     if "com.apple.Push" not in project:
         project, capability_count = re.subn(
-            r"(TargetAttributes = \\{)",
-            r"\\1\\n\\t\\t\\t\\t\\tSystemCapabilities = { com.apple.Push = { enabled = 1; }; };",
+            r"(TargetAttributes = \{)",
+            r"\1\n\t\t\t\t\tSystemCapabilities = { com.apple.Push = { enabled = 1; }; };",
             project,
             count=1,
         )
