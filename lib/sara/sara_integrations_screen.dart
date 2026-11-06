@@ -26,6 +26,8 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   final _credentialSecret = TextEditingController();
   List<Map<String, dynamic>> _connectors = [];
   List<Map<String, dynamic>> _credentials = [];
+  List<Map<String, dynamic>> _providers = [];
+  String _providerFilter = '';
   String _protocol = 'rest';
   String _authMode = 'none';
   String _credentialType = 'api_key';
@@ -102,9 +104,11 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
       final results = await Future.wait([
         _request('/v1/integrations'),
         _request('/v1/credentials'),
+        _request('/v1/integrations/catalog'),
       ]);
       final rawConnectors = results[0]['connectors'];
       final rawCredentials = results[1]['credentials'];
+      final rawProviders = results[2]['platforms'];
       final connectors = rawConnectors is List
           ? rawConnectors.whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e)).toList()
@@ -113,9 +117,14 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
           ? rawCredentials.whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
+      final providers = rawProviders is List
+          ? rawProviders.whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e)).toList()
+          : <Map<String, dynamic>>[];
       if (mounted) setState(() {
         _connectors = connectors;
         _credentials = credentials;
+        _providers = providers;
         _loading = false;
       });
     } catch (error) {
@@ -304,6 +313,35 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
           Text('Conectores de Sara AI', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           const Text('Conecta servicios y administra credenciales privadas asociadas a tu cuenta. Los secretos se cifran en el servidor y nunca se devuelven al dispositivo al consultar la lista.'),
+          const SizedBox(height: 20),
+          Text('Catálogo de proveedores', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          const Text('Puedes pedir cualquier proveedor por nombre. Si no aparece en el catálogo, usa API REST o GraphQL personalizada con su documentación oficial.'),
+          const SizedBox(height: 10),
+          TextField(
+            decoration: const InputDecoration(labelText: 'Buscar proveedor', prefixIcon: Icon(Icons.search), border: OutlineInputBorder()),
+            onChanged: (value) => setState(() => _providerFilter = value.trim().toLowerCase()),
+          ),
+          const SizedBox(height: 8),
+          ..._providers.where((provider) {
+            final q = _providerFilter;
+            return q.isEmpty || (provider['name'] as String? ?? '').toLowerCase().contains(q) ||
+                (provider['id'] as String? ?? '').toLowerCase().contains(q) ||
+                (provider['category'] as String? ?? '').toLowerCase().contains(q);
+          }).map((provider) => Card(
+            child: ListTile(
+              leading: const Icon(Icons.hub_outlined),
+              title: Text(provider['name'] as String? ?? 'Proveedor'),
+              subtitle: Text('${provider['category'] ?? 'custom'} · ${provider['status'] ?? 'custom_connector'}'),
+              trailing: const Icon(Icons.add_circle_outline),
+              onTap: () => setState(() {
+                _name.text = provider['name'] as String? ?? '';
+                _protocol = provider['protocols'] is List && (provider['protocols'] as List).contains('graphql') && !(provider['protocols'] as List).contains('rest') ? 'graphql' : 'rest';
+                _authMode = provider['connection'] == 'native_oauth' || provider['connection'] == 'oauth2_preset' ? 'none' : 'api_key';
+                _error = 'Proveedor seleccionado. Completa su endpoint HTTPS y configura la autenticación requerida.';
+              }),
+            ),
+          )),
           const SizedBox(height: 20),
           Text('Agregar conector API', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
