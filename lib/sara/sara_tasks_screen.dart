@@ -93,6 +93,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   }
 
   Future<void> _registerPushNotifications() async {
+    final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
     try {
       await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
         alert: true, badge: true, sound: true,
@@ -104,7 +105,6 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       );
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
       // On iOS, FCM token retrieval must wait until APNs has assigned a device token.
-      final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
       if (isIOS) {
         String? apnsToken;
         for (var attempt = 0; attempt < 15 && apnsToken == null; attempt++) {
