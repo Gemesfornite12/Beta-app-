@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'github_integration_card.dart';
+
 /// Owner-scoped API connectors and encrypted credential management for Sara.
 class SaraIntegrationsScreen extends StatefulWidget {
   const SaraIntegrationsScreen({super.key});
@@ -543,6 +545,8 @@ class SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
           Text('Conectores de Sara AI', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8),
           const Text('Conecta servicios y administra credenciales privadas asociadas a tu cuenta. Los secretos se cifran en el servidor y nunca se devuelven al dispositivo al consultar la lista.'),
+          const SizedBox(height: 16),
+          const GitHubIntegrationCard(),
           const SizedBox(height: 20),
           Text('Catálogo de proveedores', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
