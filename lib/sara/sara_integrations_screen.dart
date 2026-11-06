@@ -42,6 +42,8 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   String _protocol = 'rest';
   String _authMode = 'none';
   String _credentialType = 'api_key';
+  String? _selectedProviderId;
+  Set<String> _allowedAuthModes = {'none', 'api_key', 'bearer', 'oauth2'};
   String? _error;
   String? _result;
   bool _loading = true;
@@ -51,7 +53,53 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   void prepareProvider(String provider) {
     _providerFilter = provider.toLowerCase();
     _name.text = provider;
-    if (mounted) setState(() => _error = 'Proveedor solicitado desde el chat. Selecciona una coincidencia del catálogo o configura una API personalizada.');
+    if (mounted) setState(() => _error = 'Proveedor solicitado desde el chat. Selecciona una coincidencia del catálogo para reconocer su protocolo y autenticación.');
+  }
+
+  void _selectProvider(Map<String, dynamic> provider) {
+    final protocols = provider['protocols'] is List
+        ? (provider['protocols'] as List).whereType<String>().toSet()
+        : <String>{};
+    final methods = provider['auth_methods'] is List
+        ? (provider['auth_methods'] as List).whereType<String>().toSet()
+        : <String>{};
+    final defaultProtocol = provider['default_protocol'] as String? ?? 'rest';
+    final defaultAuth = provider['default_auth_mode'] as String? ?? 'none';
+    if (!{'rest', 'graphql'}.contains(defaultProtocol) ||
+        !protocols.contains(defaultProtocol) || methods.isEmpty ||
+        !methods.contains(defaultAuth)) {
+      setState(() => _error = provider['note'] as String? ??
+          'Este proveedor todavía no tiene un adaptador ejecutable.');
+      return;
+    }
+    setState(() {
+      _selectedProviderId = provider['id'] as String?;
+      _name.text = provider['name'] as String? ?? '';
+      _protocol = defaultProtocol;
+      _authMode = defaultAuth;
+      _allowedAuthModes = methods;
+      _credentialType = defaultAuth == 'bearer' ? 'token' : 'api_key';
+      if (_protocol == 'graphql') _path.text = '/graphql';
+      if (_protocol == 'rest') _path.text = '/posts/1';
+      _oauthProvider = _selectedProviderId == 'google'
+          ? 'google'
+          : _selectedProviderId == 'microsoft' ? 'microsoft' : 'custom';
+      _error = provider['note'] as String? ??
+          'Proveedor reconocido: $_protocol · autenticación $_authMode.';
+    });
+  }
+
+  void _detectProviderByName(String value) {
+    final query = value.trim().toLowerCase();
+    if (query.isEmpty) return;
+    for (final provider in _providers) {
+      final name = (provider['name'] as String? ?? '').toLowerCase();
+      final id = (provider['id'] as String? ?? '').toLowerCase();
+      if (query == name || query == id) {
+        _selectProvider(provider);
+        return;
+      }
+    }
   }
 
   @override
@@ -162,6 +210,14 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   Future<void> _addConnector() async {
     if (_name.text.trim().isEmpty || _baseUrl.text.trim().isEmpty) {
       setState(() => _error = 'Completa el nombre y la URL HTTPS.');
+      return;
+    }
+    if (!_allowedAuthModes.contains(_authMode)) {
+      setState(() => _error = 'El método de autenticación no es compatible con el proveedor seleccionado.');
+      return;
+    }
+    if (!{'rest', 'graphql'}.contains(_protocol)) {
+      setState(() => _error = 'Solo se pueden registrar conectores REST y GraphQL en esta versión.');
       return;
     }
     setState(() { _working = true; _error = null; _result = null; });
@@ -459,18 +515,17 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
             child: ListTile(
               leading: const Icon(Icons.hub_outlined),
               title: Text(provider['name'] as String? ?? 'Proveedor'),
-              subtitle: Text('${provider['category'] ?? 'custom'} · ${provider['status'] ?? 'custom_connector'}'),
+              subtitle: Text(
+                '${provider['default_protocol'] ?? 'custom'} · ${provider['default_auth_mode'] ?? 'not supported'} · ${provider['status'] ?? 'custom_connector'}',
+              ),
               trailing: const Icon(Icons.add_circle_outline),
-              onTap: () => setState(() {
-                _name.text = provider['name'] as String? ?? '';
-                _protocol = provider['protocols'] is List && (provider['protocols'] as List).contains('graphql') && !(provider['protocols'] as List).contains('rest') ? 'graphql' : 'rest';
-                _authMode = provider['connection'] == 'native_oauth' || provider['connection'] == 'oauth2_preset' ? 'none' : 'api_key';
-                _error = 'Proveedor seleccionado. Completa su endpoint HTTPS y configura la autenticación requerida.';
-              }),
+              onTap: () => _selectProvider(provider),
             ),
           )),
           const SizedBox(height: 20),
           Text('Agregar conector API', style: Theme.of(context).textTheme.titleMedium),
+          if (_selectedProviderId != null)
+            Text('Perfil reconocido: $_selectedProviderId · $_protocol · $_authMode', style: Theme.of(context).textTheme.labelMedium),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(
             value: _protocol,
@@ -488,16 +543,24 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
           DropdownButtonFormField<String>(
             value: _authMode,
             decoration: const InputDecoration(labelText: 'Autenticación', border: OutlineInputBorder()),
-            items: const [
-              DropdownMenuItem(value: 'none', child: Text('Pública / sin credenciales')),
-              DropdownMenuItem(value: 'api_key', child: Text('API Key')),
-              DropdownMenuItem(value: 'bearer', child: Text('Bearer token')),
-              DropdownMenuItem(value: 'oauth2', child: Text('OAuth 2.0 · iniciar sesión en proveedor')),
+            items: [
+              if (_allowedAuthModes.contains('none'))
+                const DropdownMenuItem(value: 'none', child: Text('Pública / sin credenciales')),
+              if (_allowedAuthModes.contains('api_key'))
+                const DropdownMenuItem(value: 'api_key', child: Text('API Key · cabecera x-api-key')),
+              if (_allowedAuthModes.contains('bearer'))
+                const DropdownMenuItem(value: 'bearer', child: Text('Bearer token · Authorization')),
+              if (_allowedAuthModes.contains('oauth2'))
+                const DropdownMenuItem(value: 'oauth2', child: Text('OAuth 2.0 · autorización oficial')),
             ],
-            onChanged: _working ? null : (value) => setState(() => _authMode = value ?? 'none'),
+            onChanged: _working ? null : (value) => setState(() {
+              _authMode = value ?? 'none';
+              if (_authMode == 'bearer') _credentialType = 'token';
+              if (_authMode == 'api_key') _credentialType = 'api_key';
+            }),
           ),
           const SizedBox(height: 12),
-          TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nombre del proveedor', border: OutlineInputBorder())),
+          TextField(controller: _name, onChanged: _detectProviderByName, decoration: const InputDecoration(labelText: 'Nombre del proveedor', border: OutlineInputBorder())),
           const SizedBox(height: 12),
           TextField(controller: _baseUrl, keyboardType: TextInputType.url,
             decoration: const InputDecoration(labelText: 'URL base HTTPS', hintText: 'https://api.example.com', border: OutlineInputBorder())),
