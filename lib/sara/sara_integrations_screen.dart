@@ -10,10 +10,10 @@ class SaraIntegrationsScreen extends StatefulWidget {
   const SaraIntegrationsScreen({super.key});
 
   @override
-  State<SaraIntegrationsScreen> createState() => _SaraIntegrationsScreenState();
+  State<SaraIntegrationsScreen> createState() => SaraIntegrationsScreenState();
 }
 
-class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
+class SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   static final Uri _baseUri = Uri.parse(
     'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
   );
@@ -76,12 +76,14 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
         return;
       }
     }
-    if (mounted) setState(() {
-      _selectedProviderId = null;
-      _allowedAuthModes = {'none', 'api_key', 'bearer', 'oauth2'};
-      _name.text = query;
-      _error = 'Proveedor no catalogado. Sara lo tratará como API personalizada: selecciona REST o GraphQL y el método de autenticación indicado por su documentación.';
-    });
+    if (mounted) {
+      setState(() {
+        _selectedProviderId = null;
+        _allowedAuthModes = {'none', 'api_key', 'bearer', 'oauth2'};
+        _name.text = query;
+        _error = 'Proveedor no catalogado. Sara lo tratará como API personalizada: selecciona REST o GraphQL y el método de autenticación indicado por su documentación.';
+      });
+    }
   }
 
   void _selectProvider(Map<String, dynamic> provider) {
@@ -233,12 +235,14 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
           ? rawProviders.whereType<Map>()
               .map((e) => Map<String, dynamic>.from(e)).toList()
           : <Map<String, dynamic>>[];
-      if (mounted) setState(() {
-        _connectors = connectors;
-        _credentials = credentials;
-        _providers = providers;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _connectors = connectors;
+          _credentials = credentials;
+          _providers = providers;
+          _loading = false;
+        });
+      }
       if (mounted && _providerFilter.isNotEmpty) _recognizeProvider(_providerFilter);
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error.toString(); });
@@ -395,8 +399,10 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
       _serviceUsername.clear();
       _serviceLabel.clear();
       await _load();
-      if (mounted) setState(() => _result =
-          'Acceso guardado cifrado y asociado a tu cuenta. El inicio de sesión en el sitio requiere un conector compatible con ese servicio.');
+      if (mounted) {
+        setState(() => _result =
+            'Acceso guardado cifrado y asociado a tu cuenta. El inicio de sesión en el sitio requiere un conector compatible con ese servicio.');
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -472,9 +478,11 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
             'path': path,
             if (isGraphql) 'body': {'query': _query.text.trim()},
           });
-      if (mounted) setState(() {
-        _result = const JsonEncoder.withIndent('  ').convert(response);
-      });
+      if (mounted) {
+        setState(() {
+          _result = const JsonEncoder.withIndent('  ').convert(response);
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
