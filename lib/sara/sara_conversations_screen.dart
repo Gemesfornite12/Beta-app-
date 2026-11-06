@@ -152,25 +152,24 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     final prompt = _prompt.text.trim();
     if (prompt.isEmpty || _sending) return;
     final connectMatch = RegExp(
-      r'\b(?:conecta|conectar|integrar|integra|configura)\s+(?:a\s+)?(.+)$',
-      caseSensitive: false,
-    ).firstMatch(prompt);
-    if (connectMatch != null) {
-      final provider = connectMatch.group(1)!.replaceAll(RegExp(r'[.!?]+$'), '').trim();
-      if (provider.isNotEmpty && provider.length <= 100) {
-        setState(() {
-          _messages = [..._messages,
-            {'role': 'user', 'content': prompt},
-            {'role': 'assistant', 'content': 'Puedo ayudarte a conectar $provider. Abre el catálogo, revisa el proveedor y configura su endpoint y método de autenticación. La conexión solo se guardará cuando confirmes.', 'connect_provider': provider},
-          ];
-        });
-        _prompt.clear();
-        _scrollToEnd();
-        widget.onConnectProvider?.call(provider);
-        return;
-      }
-    }
-    setState(() {
+      r'\b(?:conecta|conectar|integrar|integra|configura)\s+(?:a\s+)?(.+)    setState(() {
+      _sending = true;
+      _error = null;
+      _messages = [..._messages, {'role': 'user', 'content': prompt}];
+    });
+    _prompt.clear();
+    _scrollToEnd();
+    try {
+      final data = await _request('/v1/chat', method: 'POST', body: {
+        'prompt': prompt,
+        if (_conversationId != null) 'conversation_id': _conversationId,
+      });
+      if (data['status'] == 'approval_required') {
+        final conversationId = data['conversation_id'];
+        if (conversationId is String) _conversationId = conversationId;
+        await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
+        if (mounted) {
+          setState(() {
             _messages = [..._messages, {
               'role': 'assistant',
               'content': 'La solicitud requiere tu aprobación. Ya está en Tareas para que puedas aprobarla o rechazarla.',
@@ -369,7 +368,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
                       OutlinedButton.icon(
                         onPressed: () => widget.onConnectProvider?.call(message['connect_provider'] as String),
                         icon: const Icon(Icons.hub_outlined),
-                        label: Text('Configurar ${message['connect_provider']}'),
+                        label: Text('Configurar \${message['connect_provider']}'),
                       ),
                     ],
                   ]),
@@ -521,7 +520,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
                                     OutlinedButton.icon(
                                       onPressed: () => widget.onConnectProvider?.call(message['connect_provider'] as String),
                                       icon: const Icon(Icons.hub_outlined),
-                                      label: Text('Configurar ${message['connect_provider']}'),
+                                      label: Text('Configurar \${message['connect_provider']}'),
                                     ),
                                   ],
                                 ]),
@@ -569,7 +568,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       caseSensitive: false,
     ).firstMatch(prompt);
     if (connectMatch != null) {
-      final provider = connectMatch.group(1)!.replaceAll(RegExp(r'[.!?]+
+      final provider = connectMatch.group(1)!.replaceAll(RegExp(r'[.!?]+    setState(() {
       _sending = true;
       _error = null;
       _messages = [..._messages, {'role': 'user', 'content': prompt}];
