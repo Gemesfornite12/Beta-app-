@@ -51,9 +51,36 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
 
   /// Prefills the provider catalog from a request made in Sara chat.
   void prepareProvider(String provider) {
-    _providerFilter = provider.toLowerCase();
-    _name.text = provider;
-    if (mounted) setState(() => _error = 'Proveedor solicitado desde el chat. Selecciona una coincidencia del catálogo para reconocer su protocolo y autenticación.');
+    final requested = provider.trim();
+    final query = requested.toLowerCase()
+        .replaceFirst(RegExp(r'^(quiero\\s+)?(conectar|añadir|agregar)\\s+'), '')
+        .trim();
+    _providerFilter = query;
+    _name.text = requested;
+    if (_providers.isNotEmpty) {
+      _recognizeProvider(query);
+    } else if (mounted) {
+      setState(() => _error = 'Proveedor solicitado desde Sara. Se reconocerá al cargar el catálogo; si no aparece, podrás configurarlo como API personalizada.');
+    }
+  }
+
+  void _recognizeProvider(String query) {
+    final normalized = query.trim().toLowerCase();
+    if (normalized.isEmpty) return;
+    for (final provider in _providers) {
+      final name = (provider['name'] as String? ?? '').toLowerCase();
+      final id = (provider['id'] as String? ?? '').toLowerCase();
+      if (normalized == name || normalized == id) {
+        _selectProvider(provider);
+        return;
+      }
+    }
+    if (mounted) setState(() {
+      _selectedProviderId = null;
+      _allowedAuthModes = {'none', 'api_key', 'bearer', 'oauth2'};
+      _name.text = query;
+      _error = 'Proveedor no catalogado. Sara lo tratará como API personalizada: selecciona REST o GraphQL y el método de autenticación indicado por su documentación.';
+    });
   }
 
   void _selectProvider(Map<String, dynamic> provider) {
@@ -202,6 +229,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
         _providers = providers;
         _loading = false;
       });
+      if (_providerFilter.isNotEmpty) _recognizeProvider(_providerFilter);
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error.toString(); });
     }
