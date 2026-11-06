@@ -353,18 +353,18 @@ if pbxproj.exists():
     # Declare Push Notifications under Runner's target attributes in Xcode metadata.
     if "com.apple.Push" not in project:
         runner_target = re.search(
-            r"(?m)^\\s*([A-F0-9]{24}) /\\* Runner \\*/ = \\{ isa = PBXNativeTarget;",
+            r"(?m)^\s*([A-F0-9]{24}) /\* Runner \*/ = \{ isa = PBXNativeTarget;",
             project,
         )
         if not runner_target:
             raise RuntimeError("Could not locate the Runner target for Push Notifications capability")
         target_id = runner_target.group(1)
         attributes_pattern = re.compile(
-            r"(TargetAttributes = \\{.*?\\b" + target_id + r" = \\{)(.*?)(\\n\\s*\\};)",
+            r"(TargetAttributes = \{.*?\b" + target_id + r" = \{)(.*?)(\n\s*\};)",
             re.S,
         )
         project, capability_count = attributes_pattern.subn(
-            r"\\1\\n\\t\\t\\t\\t\\t\\tSystemCapabilities = { com.apple.Push = { enabled = 1; }; };\\2\\3",
+            r"\1\n\t\t\t\t\t\tSystemCapabilities = { com.apple.Push = { enabled = 1; }; };\2\3",
             project,
             count=1,
         )
