@@ -103,6 +103,17 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
         sound: true,
       );
       if (settings.authorizationStatus == AuthorizationStatus.denied) return;
+      // On iOS, FCM token retrieval must wait until APNs has assigned a device token.
+      if (Theme.of(context).platform == TargetPlatform.iOS) {
+        String? apnsToken;
+        for (var attempt = 0; attempt < 15 && apnsToken == null; attempt++) {
+          apnsToken = await FirebaseMessaging.instance.getAPNSToken();
+          if (apnsToken == null) {
+            await Future<void>.delayed(const Duration(seconds: 1));
+          }
+        }
+        if (apnsToken == null) return; // APNs is unavailable (e.g. simulator or missing signing setup).
+      }
       final token = await FirebaseMessaging.instance.getToken();
       if (token != null && token.isNotEmpty) await _registerDeviceToken(token);
     } catch (_) {
