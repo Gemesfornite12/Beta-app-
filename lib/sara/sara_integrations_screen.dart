@@ -239,7 +239,7 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
         _providers = providers;
         _loading = false;
       });
-      if (_providerFilter.isNotEmpty) _recognizeProvider(_providerFilter);
+      if (mounted && _providerFilter.isNotEmpty) _recognizeProvider(_providerFilter);
     } catch (error) {
       if (mounted) setState(() { _loading = false; _error = error.toString(); });
     }
