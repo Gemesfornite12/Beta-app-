@@ -25,6 +25,10 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
   final _credentialLabel = TextEditingController();
   final _credentialOrigin = TextEditingController();
   final _credentialSecret = TextEditingController();
+  final _serviceLabel = TextEditingController();
+  final _serviceWebsite = TextEditingController();
+  final _serviceUsername = TextEditingController();
+  final _servicePassword = TextEditingController();
   final _oauthClientId = TextEditingController();
   final _oauthClientSecret = TextEditingController();
   final _oauthScopes = TextEditingController();
@@ -66,6 +70,10 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
     _credentialLabel.dispose();
     _credentialOrigin.dispose();
     _credentialSecret.dispose();
+    _serviceLabel.dispose();
+    _serviceWebsite.dispose();
+    _serviceUsername.dispose();
+    _servicePassword.dispose();
     _oauthClientId.dispose();
     _oauthClientSecret.dispose();
     _oauthScopes.dispose();
@@ -260,6 +268,40 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
       _credentialLabel.clear();
       await _load();
       if (mounted) setState(() => _result = 'Credencial guardada cifrada y asociada a tu cuenta.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _saveServiceCredential() async {
+    final label = _serviceLabel.text.trim();
+    final website = _serviceWebsite.text.trim();
+    final username = _serviceUsername.text.trim();
+    final password = _servicePassword.text;
+    final parsed = Uri.tryParse(website);
+    if (label.isEmpty || username.isEmpty || password.isEmpty ||
+        parsed == null || parsed.scheme != 'https' || parsed.host.isEmpty ||
+        parsed.userInfo.isNotEmpty) {
+      setState(() => _error = 'Completa el nombre, la URL HTTPS, el correo/usuario y la contraseña.');
+      return;
+    }
+    setState(() { _working = true; _error = null; _result = null; });
+    try {
+      await _request('/v1/credentials', method: 'POST', body: {
+        'label': label,
+        'website_url': website,
+        'credential_type': 'login',
+        'username': username,
+        'password': password,
+      });
+      _servicePassword.clear();
+      _serviceUsername.clear();
+      _serviceLabel.clear();
+      await _load();
+      if (mounted) setState(() => _result =
+          'Acceso guardado cifrado y asociado a tu cuenta. El inicio de sesión en el sitio requiere un conector compatible con ese servicio.');
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
@@ -466,7 +508,62 @@ class _SaraIntegrationsScreenState extends State<SaraIntegrationsScreen> {
             label: const Text('Agregar conector de solo lectura'),
           ),
           const Divider(height: 32),
-          Text('Credenciales de mi cuenta', style: Theme.of(context).textTheme.titleMedium),
+          Text('Sara · Conector de servicios', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          const Text('Guarda el acceso de un servicio web en tu bóveda privada. El formulario se completa dentro de Sara en Android y iOS. Solo se podrá iniciar sesión automáticamente cuando exista un conector compatible y el proveedor permita ese método.'),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _serviceLabel,
+            decoration: const InputDecoration(
+              labelText: 'Nombre del servicio',
+              hintText: 'Proton Mail',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _serviceWebsite,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              labelText: 'Página web HTTPS',
+              hintText: 'https://mail.proton.me',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _serviceUsername,
+            keyboardType: TextInputType.emailAddress,
+            autocorrect: false,
+            decoration: const InputDecoration(
+              labelText: 'Correo electrónico o usuario',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _servicePassword,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(
+              labelText: 'Contraseña o contraseña de aplicación',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            onPressed: _working ? null : _saveServiceCredential,
+            icon: const Icon(Icons.lock_outline),
+            label: const Text('Guardar servicio de forma cifrada'),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'No todos los sitios aceptan contraseñas mediante integraciones. Si el proveedor exige OAuth, contraseña de aplicación o autenticación multifactor, Sara deberá usar ese flujo oficial.',
+            style: TextStyle(fontSize: 12),
+          ),
+          const Divider(height: 32),
+          Text('Credenciales API de mi cuenta', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 6),
           const Text('Cada secreto queda asociado al usuario autenticado. Usa el dominio exacto del proveedor para poder vincularlo a un conector.'),
           const SizedBox(height: 12),
