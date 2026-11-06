@@ -152,8 +152,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     final prompt = _prompt.text.trim();
     if (prompt.isEmpty || _sending) return;
     final connectMatch = RegExp(
-      r'\\b(?:conecta|conectar|integrar|integra|configura)\\s+(?:a\\s+)?(.+)
-    setState(() {
+      r'\b(?:conecta|conectar|integrar|integra|configura)\s+(?:a\s+)?(.+)
       _sending = true;
       _error = null;
       _messages = [..._messages, {'role': 'user', 'content': prompt}];
@@ -570,7 +569,6 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     ).firstMatch(prompt);
     if (connectMatch != null) {
       final provider = connectMatch.group(1)!.replaceAll(RegExp(r'[.!?]+
-    setState(() {
       _sending = true;
       _error = null;
       _messages = [..._messages, {'role': 'user', 'content': prompt}];
