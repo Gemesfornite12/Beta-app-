@@ -132,7 +132,7 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             '            storeType = "PKCS12"\n'
             '        }'
         )
-        release_build_signing = "signingConfig = signingConfigs.release"
+        release_build_signing = 'signingConfig = signingConfigs.getByName("release")'
         config_release_pattern = r'(?m)^([ \t]*)release\s*\{'
         build_release_pattern = r'(?m)^([ \t]*)release\s*\{'
 
