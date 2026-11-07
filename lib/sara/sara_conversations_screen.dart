@@ -152,407 +152,26 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
   Future<void> _send() async {
     final prompt = _prompt.text.trim();
     if (prompt.isEmpty || _sending) return;
-    final connectMatch = RegExp(r'\b(?:quiero\s+(?:dar\s+(?:acceso|api)|agregar|agrega|añadir|añade|conectar|integrar)|necesito\s+(?:conectar|integrar|dar\s+acceso)|(?:conecta|conectar|integrar|integra|configura|agrega|añade|vincula|autoriza))\s+(?:(?:la|el|una|un)\s+)?(?:(?:api|plataforma|servicio|integracion|integración)\s+(?:de|del|para)\s+|(?:api|plataforma|servicio)\s+|(?:con|a)\s+)?(.+)', caseSensitive: false).firstMatch(prompt);
+
+    final connectMatch = RegExp(
+      r'\b(?:quiero\s+(?:dar\s+(?:acceso|api)|agregar|agrega|añadir|añade|conectar|integrar)|necesito\s+(?:conectar|integrar|dar\s+acceso)|(?:conecta|conectar|integrar|integra|configura|agrega|añade|vincula|autoriza))\s+(?:(?:la|el|una|un)\s+)?(?:(?:api|plataforma|servicio|integracion|integración)\s+(?:de|del|para)\s+|(?:api|plataforma|servicio)\s+|(?:con|a)\s+)?(.+)',
+      caseSensitive: false,
+    ).firstMatch(prompt);
+
     if (connectMatch != null) {
-      final provider = connectMatch.group(1)!.replaceAll(RegExp(r'[.!?]+
-    setState(() {
-      _sending = true;
-      _error = null;
-      _messages = [..._messages, {'role': 'user', 'content': prompt}];
-    });
-    _prompt.clear();
-    _scrollToEnd();
-    try {
-      final data = await _request('/v1/chat', method: 'POST', body: {
-        'prompt': prompt,
-        if (_conversationId != null) 'conversation_id': _conversationId,
-      });
-      if (data['status'] == 'approval_required') {
-        final conversationId = data['conversation_id'];
-        if (conversationId is String) _conversationId = conversationId;
-        await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
-        if (mounted) {
-          setState(() {
-            _messages = [..._messages, {
-              'role': 'assistant',
-              'content': 'La solicitud requiere tu aprobación. Ya está en Tareas para que puedas aprobarla o rechazarla.',
-            }];
-          });
-        }
-        await _loadConversations();
-      } else {
-        final answer = data['answer'];
-        final id = data['conversation_id'];
-        if (answer is! String || id is! String) {
-          throw StateError('Sara devolvió una respuesta incompleta.');
-        }
-        if (mounted) {
-          setState(() {
-            _conversationId = id;
-            _messages = [..._messages, {'role': 'assistant', 'content': answer}];
-            if (_conversationTitle == 'Nueva conversación') {
-              _conversationTitle = prompt.length > 48 ? '${prompt.substring(0, 48)}…' : prompt;
-            }
-          });
-        }
-        await _loadConversations();
-      }
-      _scrollToEnd();
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = _safeError(error);
-          _messages = [..._messages, {
-            'role': 'assistant',
-            'content': 'No se pudo enviar el mensaje. Inténtalo de nuevo.',
-          }];
-        });
-      }
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
-  }
-
-  void _scrollToEnd() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.animateTo(
-          _scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
-  Future<void> _renameConversation(Map<String, dynamic> conversation) async {
-    final id = conversation['id'] as String?;
-    if (id == null) return;
-    final controller = TextEditingController(text: (conversation['title'] as String?) ?? '');
-    final title = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cambiar nombre'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: 120,
-          decoration: const InputDecoration(labelText: 'Nombre de la conversación'),
-          onSubmitted: (value) => Navigator.pop(context, value.trim()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancelar')),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (title == null || title.trim().isEmpty) return;
-    try {
-      await _request('/v1/conversations/$id', method: 'PATCH', body: {'title': title.trim()});
-      if (mounted && _conversationId == id) {
-        setState(() => _conversationTitle = title.trim());
-      }
-      await _loadConversations();
-    } catch (error) {
-      if (mounted) setState(() => _error = _safeError(error));
-    }
-  }
-
-  Future<void> _deleteConversation(Map<String, dynamic> conversation) async {
-    final id = conversation['id'] as String?;
-    if (id == null) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Eliminar conversación'),
-        content: const Text('Se eliminarán los mensajes de esta conversación de Sara AI. Esta acción no se puede deshacer.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    try {
-      await _request('/v1/conversations/$id', method: 'DELETE');
-      if (mounted && _conversationId == id) _newConversation();
-      await _loadConversations();
-    } catch (error) {
-      if (mounted) setState(() => _error = _safeError(error));
-    }
-  }
-
-  Future<void> _showHistorySheet() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height * 0.72,
-          child: Column(children: [
-            ListTile(
-              title: const Text('Historial de Sara AI'),
-              trailing: IconButton(icon: const Icon(Icons.add), onPressed: () { _newConversation(); Navigator.pop(sheetContext); }),
-            ),
-            const Divider(height: 1),
-            Expanded(child: _conversations.isEmpty
-              ? const Center(child: Text('Todavía no hay conversaciones guardadas.'))
-              : ListView.builder(
-                  itemCount: _conversations.length,
-                  itemBuilder: (context, index) {
-                    final item = _conversations[index];
-                    return ListTile(
-                      leading: const Icon(Icons.chat_bubble_outline),
-                      title: Text((item['title'] as String?)?.trim().isNotEmpty == true ? item['title'] as String : 'Conversación'),
-                      onTap: () { Navigator.pop(sheetContext); _openConversation(item); },
-                      trailing: PopupMenuButton<String>(
-                        onSelected: (value) {
-                          Navigator.pop(sheetContext);
-                          if (value == 'rename') _renameConversation(item);
-                          if (value == 'delete') _deleteConversation(item);
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'rename', child: Text('Renombrar')),
-                          PopupMenuItem(value: 'delete', child: Text('Eliminar')),
-                        ],
-                      ),
-                    );
-                  },
-                )),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCompact() => Column(children: [
-    Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(children: [
-        OutlinedButton.icon(onPressed: _showHistorySheet, icon: const Icon(Icons.history), label: const Text('Historial')),
-        const SizedBox(width: 8),
-        Expanded(child: Text(_conversationTitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w600))),
-        IconButton(tooltip: 'Nueva conversación', onPressed: _newConversation, icon: const Icon(Icons.add)),
-        IconButton(tooltip: 'Actualizar historial', onPressed: () => _loadConversations(), icon: const Icon(Icons.refresh)),
-      ]),
-    ),
-    if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12))),
-    Expanded(child: _loading
-      ? const Center(child: CircularProgressIndicator())
-      : _messages.isEmpty
-        ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Hola, soy Sara AI. ¿En qué puedo ayudarte?', textAlign: TextAlign.center)))
-        : ListView.builder(
-            controller: _scroll,
-            padding: const EdgeInsets.all(12),
-            itemCount: _messages.length,
-            itemBuilder: (context, index) {
-              final message = _messages[index];
-              final isUser = message['role'] == 'user';
-              return Align(
-                alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-                child: Container(
-                  constraints: const BoxConstraints(maxWidth: 520),
-                  margin: const EdgeInsets.symmetric(vertical: 5),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: isUser ? const Color(0xFF5142A8) : const Color(0xFF242130), borderRadius: BorderRadius.circular(14)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)]]),
-                ),
-              );
-            },
-          )),
-    SafeArea(top: false, child: Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-      child: Row(children: [
-        Expanded(child: TextField(
-          controller: _prompt, minLines: 1, maxLines: 4,
-          textInputAction: TextInputAction.send, onSubmitted: (_) => _send(),
-          decoration: const InputDecoration(hintText: 'Escribe a Sara…', border: OutlineInputBorder(), isDense: true),
-        )),
-        const SizedBox(width: 8),
-        IconButton.filled(onPressed: _sending ? null : _send, icon: _sending
-          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-          : const Icon(Icons.send)),
-      ]),
-    )),
-  ]);
-
-  @override
-  Widget build(BuildContext context) {
-    if (MediaQuery.sizeOf(context).width < 600) return _buildCompact();
-    return _buildWide();
-  }
-
-  Widget _buildWide() => Row(
-    children: [
-      SizedBox(
-        width: 148,
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.all(8),
-              child: SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: _newConversation,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: const Text('Nueva'),
-                ),
-              ),
-            ),
-            Expanded(
-              child: _loading && _conversations.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
-                  : _conversations.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(10),
-                          child: Text('Tus conversaciones aparecerán aquí.', textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12, color: Colors.white60)),
-                        )
-                      : ListView.builder(
-                          itemCount: _conversations.length,
-                          itemBuilder: (context, index) {
-                            final item = _conversations[index];
-                            final id = item['id'] as String? ?? '';
-                            final title = (item['title'] as String?)?.trim();
-                            return ListTile(
-                              dense: true,
-                              selected: id == _conversationId,
-                              selectedTileColor: const Color(0xFF28243A),
-                              title: Text(
-                                title == null || title.isEmpty ? 'Conversación' : title,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontSize: 12),
-                              ),
-                              onTap: () => _openConversation(item),
-                              trailing: PopupMenuButton<String>(
-                                padding: EdgeInsets.zero,
-                                iconSize: 18,
-                                onSelected: (value) {
-                                  if (value == 'rename') _renameConversation(item);
-                                  if (value == 'delete') _deleteConversation(item);
-                                },
-                                itemBuilder: (_) => const [
-                                  PopupMenuItem(value: 'rename', child: Text('Renombrar')),
-                                  PopupMenuItem(value: 'delete', child: Text('Eliminar')),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-            ),
-          ],
-        ),
-      ),
-      const VerticalDivider(width: 1),
-      Expanded(
-        child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: Row(children: [
-                const Icon(Icons.auto_awesome, color: Color(0xFFB6A9FF), size: 18),
-                const SizedBox(width: 8),
-                Expanded(child: Text(_conversationTitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w600))),
-                IconButton(
-                  tooltip: 'Actualizar historial',
-                  onPressed: () => _loadConversations(),
-                  icon: const Icon(Icons.refresh, size: 18),
-                ),
-              ]),
-            ),
-            const Divider(height: 1),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: Text(_error!, style: const TextStyle(color: Colors.redAccent, fontSize: 12)),
-              ),
-            Expanded(
-              child: _loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _messages.isEmpty
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text('Hola, soy Sara AI. ¿En qué puedo ayudarte?',
-                                textAlign: TextAlign.center),
-                          ),
-                        )
-                      : ListView.builder(
-                          controller: _scroll,
-                          padding: const EdgeInsets.all(12),
-                          itemCount: _messages.length,
-                          itemBuilder: (context, index) {
-                            final message = _messages[index];
-                            final isUser = message['role'] == 'user';
-                            return Align(
-                              alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
-                              child: Container(
-                                constraints: const BoxConstraints(maxWidth: 520),
-                                margin: const EdgeInsets.symmetric(vertical: 5),
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: isUser ? const Color(0xFF5142A8) : const Color(0xFF242130),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)]]),
-                              ),
-                            );
-                          },
-                        ),
-            ),
-            SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
-                child: Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _prompt,
-                      minLines: 1,
-                      maxLines: 4,
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(
-                        hintText: 'Escribe a Sara…',
-                        border: OutlineInputBorder(),
-                        isDense: true,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filled(
-                    onPressed: _sending ? null : _send,
-                    icon: _sending
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : const Icon(Icons.send),
-                  ),
-                ]),
-              ),
-            ),
-          ],
-        ),
-      ),
-    ],
-  );
-}
-), '').trim();
+      final provider = connectMatch.group(1)!
+          .replaceAll(RegExp(r'[.!?]+$'), '')
+          .trim();
       if (provider.isNotEmpty && provider.length <= 100) {
         setState(() {
-          _messages = [..._messages,
+          _messages = [
+            ..._messages,
             {'role': 'user', 'content': prompt},
-            {'role': 'assistant', 'content': 'Completa este formulario para solicitar la conexión con $provider. Usa una credencial específica de API. La conexión se guardará en el servidor protegido y quedará limitada a solo lectura.', 'connect_provider': provider},
+            {
+              'role': 'assistant',
+              'content': 'Completa este formulario para solicitar la conexión con $provider. Usa una credencial específica de API; no introduzcas tu contraseña personal. Los servicios OAuth deben autorizarse mediante el flujo oficial del proveedor.',
+              'connect_provider': provider,
+            },
           ];
         });
         _prompt.clear();
@@ -560,6 +179,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
         return;
       }
     }
+
     setState(() {
       _sending = true;
       _error = null;
@@ -596,7 +216,9 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
             _conversationId = id;
             _messages = [..._messages, {'role': 'assistant', 'content': answer}];
             if (_conversationTitle == 'Nueva conversación') {
-              _conversationTitle = prompt.length > 48 ? '${prompt.substring(0, 48)}…' : prompt;
+              _conversationTitle = prompt.length > 48
+                  ? '${prompt.substring(0, 48)}…'
+                  : prompt;
             }
           });
         }
