@@ -203,7 +203,7 @@ class _GitHubIntegrationCardState extends State<GitHubIntegrationCard> {
         const SizedBox(height: 8),
         Text(_connected
             ? 'Conectado como ${_account ?? "cuenta GitHub"}'
-            : 'Conecta GitHub para que Sara pueda consultar tus repositorios y archivos.'),
+            : 'Conecta tus repositorios y proyectos para que Sara pueda consultarlos.'),
         if (_error != null) ...[
           const SizedBox(height: 8),
           Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
