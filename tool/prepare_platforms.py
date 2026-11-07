@@ -180,7 +180,9 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             )
         text = text[:build_types.start()] + config + text[build_types.start():]
 
-    build_types = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", text)
+    build_types = re.search(r"buildTypes\\s*\\{", text)
+    if not build_types:
+        raise RuntimeError("Could not find Android buildTypes after configuring signing")
     build_open = text.find("{", build_types.start())
     build_close = matching_brace(text, build_open)
     build_body = text[build_open + 1:build_close]
