@@ -161,9 +161,11 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
       });
       _secret.clear();
       await _load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('API guardada. Sara podrá intentar consultas GET de solo lectura.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('API guardada. Sara podrá intentar consultas GET de solo lectura.')),
+        );
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Bad state: ', ''));
     } finally {
@@ -206,7 +208,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
       const SizedBox(height: 8),
       TextField(controller: _secret, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: _access == 'bearer' ? 'Token privado' : 'Clave API', prefixIcon: const Icon(Icons.lock_outline))),
     ],
-    ExpansionTile(tilePadding: EdgeInsets.zero, title: const Text('Avanzado y seguridad'), subtitle: const Text('Permisos y almacenamiento de credenciales'), children: const [
+    ExpansionTile(tilePadding: const EdgeInsets.zero, title: const Text('Avanzado y seguridad'), subtitle: const Text('Permisos y almacenamiento de credenciales'), children: const [
       ListTile(dense: true, leading: Icon(Icons.visibility_outlined), title: Text('Solo lectura'), subtitle: Text('Se permiten solicitudes GET. No se podrán crear, modificar ni borrar datos.')),
       ListTile(dense: true, leading: Icon(Icons.lock_outline), title: Text('Protección'), subtitle: Text('El servidor debe guardar las credenciales cifradas. No se incluyen en el historial.')),
     ]),
