@@ -118,7 +118,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
   }
 
   @override
-  Widget build(BuildContext context) => ListView(padding:const EdgeInsets.all(16),children:[
+  Widget build(BuildContext context) => Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
     Text('Conectores universales',style:Theme.of(context).textTheme.titleLarge),
     const SizedBox(height:6),
     const Text('Conecta APIs compatibles con SOAP, JSON-RPC, XML-RPC y OpenAPI 3.0/3.1 mediante las rutas protegidas de Sara.'),
