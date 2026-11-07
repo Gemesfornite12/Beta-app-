@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-/// Interfaz sencilla: los detalles del protocolo permanecen en el backend.
+/// User-friendly page/API connection flow. Protocol details stay on the server.
 class SaraUniversalConnectorsScreen extends StatefulWidget {
   const SaraUniversalConnectorsScreen({super.key});
   @override
@@ -16,7 +16,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
   final _name = TextEditingController(), _url = TextEditingController();
   final _secret = TextEditingController(), _username = TextEditingController();
   String _access = 'none';
-  bool _busy = false, _loading = true;
+  bool _busy = false, _loading = true, _secureExpanded = false;
   String? _error;
   List<Map<String, dynamic>> _items = [];
 
@@ -43,7 +43,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
     if (data is! Map<String, dynamic>) throw StateError('Respuesta no válida del servidor.');
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = (data['error'] ?? '').toString();
-      if (code == 'api_connector_host_not_allowlisted') throw StateError('Este servicio aún no está habilitado. El equipo de Sara debe autorizar su dominio.');
+      if (code == 'api_connector_host_not_allowlisted') throw StateError('Este servicio aún no está habilitado para conectarse. El equipo de Sara debe autorizar su dominio.');
       if (code == 'unauthorized') throw StateError('Tu sesión venció. Vuelve a iniciar sesión.');
       if (code == 'api_connector_vault_not_configured' || code == 'api_connector_encryption_key_invalid') {
         throw StateError('El almacenamiento seguro no está disponible en este entorno.');
@@ -67,46 +67,69 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
   }
 
   Future<void> _showAddDialog() async {
-    _name.clear(); _url.clear(); _secret.clear(); _username.clear(); _access = 'none';
+    _name.clear(); _url.clear(); _secret.clear(); _username.clear();
+    _access = 'none'; _secureExpanded = false;
     final save = await showDialog<bool>(context: context, builder: (dialogContext) => StatefulBuilder(
       builder: (context, refresh) => AlertDialog(
         title: const Text('Conectar un servicio'),
         content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Pega la dirección de la API o del servicio que te proporcionó su proveedor.'),
-            const SizedBox(height: 14),
-            TextField(controller: _url, keyboardType: TextInputType.url, autocorrect: false,
-              decoration: const InputDecoration(labelText: 'Dirección del servicio', hintText: 'https://api.ejemplo.com/v1', prefixIcon: Icon(Icons.link))),
+            const Text('Conecta una página web, aplicación o servicio a Sara.'),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _url, keyboardType: TextInputType.url, autocorrect: false,
+              decoration: const InputDecoration(
+                labelText: 'Dirección del servicio',
+                hintText: 'Ejemplo: https://api.ejemplo.com',
+                prefixIcon: Icon(Icons.link),
+              ),
+            ),
             const SizedBox(height: 10),
-            TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nombre (opcional)', hintText: 'Ej. Mi tienda')),
-            const SizedBox(height: 18),
-            Text('¿Te dieron datos para permitir el acceso?', style: Theme.of(context).textTheme.titleSmall),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<String>(value: _access, decoration: const InputDecoration(labelText: 'Acceso'),
-              items: const [
-                DropdownMenuItem(value:'none',child:Text('No, es público')),
-                DropdownMenuItem(value:'bearer',child:Text('Un token privado')),
-                DropdownMenuItem(value:'api_key',child:Text('Una clave de acceso')),
-                DropdownMenuItem(value:'basic',child:Text('Usuario y contraseña')),
-              ], onChanged: (v) => refresh(() => _access = v ?? 'none')),
-            if (_access == 'bearer' || _access == 'api_key') ...[
-              const SizedBox(height: 10),
-              TextField(controller: _secret, obscureText: true, autocorrect: false, enableSuggestions: false,
-                decoration: InputDecoration(labelText: _access == 'bearer' ? 'Token privado' : 'Clave de acceso', prefixIcon: const Icon(Icons.lock_outline))),
-            ],
-            if (_access == 'basic') ...[
-              const SizedBox(height: 10),
-              TextField(controller: _username, autocorrect: false, decoration: const InputDecoration(labelText: 'Usuario')),
-              const SizedBox(height: 8),
-              TextField(controller: _secret, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña')),
-            ],
-            const SizedBox(height: 14),
-            const Text('Una página web normal no siempre permite conexiones. El servicio debe ofrecer una API compatible y su dominio debe estar habilitado por Sara. Por ahora solo se guardan conexiones de consulta; no se permiten cambios.', style: TextStyle(fontSize: 12)),
+            TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nombre (opcional)', hintText: 'Ej. Mi servicio')),
+            const SizedBox(height: 8),
+            const Text('Sara solo podrá conectarse si el proveedor ofrece una API compatible y el dominio está habilitado. La detección automática del método de conexión todavía no está disponible en este entorno.', style: TextStyle(fontSize: 12)),
+            const SizedBox(height: 12),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              initiallyExpanded: _secureExpanded,
+              onExpansionChanged: (v) => refresh(() => _secureExpanded = v),
+              leading: const Icon(Icons.shield_outlined),
+              title: const Text('Configurar acceso seguro'),
+              subtitle: const Text('Opcional si el servicio requiere autorización'),
+              children: [
+                Align(alignment: Alignment.centerLeft, child: Text('¿Qué datos te pidió el proveedor?', style: Theme.of(context).textTheme.titleSmall)),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: _access,
+                  decoration: const InputDecoration(labelText: 'Acceso'),
+                  items: const [
+                    DropdownMenuItem(value:'none',child:Text('No requiere acceso')),
+                    DropdownMenuItem(value:'bearer',child:Text('Token privado')),
+                    DropdownMenuItem(value:'api_key',child:Text('Clave de acceso')),
+                    DropdownMenuItem(value:'basic',child:Text('Usuario y contraseña')),
+                  ],
+                  onChanged: (v) => refresh(() => _access = v ?? 'none'),
+                ),
+                if (_access == 'bearer' || _access == 'api_key') ...[
+                  const SizedBox(height: 10),
+                  TextField(controller: _secret, obscureText: true, autocorrect: false, enableSuggestions: false,
+                    decoration: InputDecoration(labelText: _access == 'bearer' ? 'Token privado' : 'Clave de acceso', prefixIcon: const Icon(Icons.lock_outline))),
+                ],
+                if (_access == 'basic') ...[
+                  const SizedBox(height: 10),
+                  TextField(controller: _username, autocorrect: false, decoration: const InputDecoration(labelText: 'Usuario')),
+                  const SizedBox(height: 8),
+                  TextField(controller: _secret, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña')),
+                ],
+                const SizedBox(height: 8),
+                const Text('Las credenciales se envían al servidor mediante tu sesión y se guardan cifradas. Nunca compartas aquí contraseñas de tu cuenta principal si el proveedor no las requiere para su API.', style: TextStyle(fontSize: 12)),
+              ],
+            ),
           ],
         ))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Guardar servicio')),
+          FilledButton(onPressed: _busy ? null : () => Navigator.pop(dialogContext, true), child: const Text('Continuar')),
         ],
       ),
     ));
@@ -116,10 +139,10 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
   Future<void> _create() async {
     final uri = Uri.tryParse(_url.text.trim());
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
-      setState(() => _error = 'Escribe una dirección HTTPS válida del servicio.'); return;
+      setState(() => _error = 'Introduce una dirección HTTPS válida del servicio.'); return;
     }
     if ((_access == 'bearer' || _access == 'api_key') && _secret.text.trim().isEmpty) {
-      setState(() => _error = 'Falta la clave que te proporcionó el servicio.'); return;
+      setState(() => _error = 'Falta el dato de acceso que te proporcionó el servicio.'); return;
     }
     if (_access == 'basic' && (_username.text.trim().isEmpty || _secret.text.isEmpty)) {
       setState(() => _error = 'Completa el usuario y la contraseña.'); return;
@@ -137,7 +160,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
       });
       _secret.clear();
       await _load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio guardado. Aún falta verificar que el proveedor responda.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio guardado. La conexión aún debe verificarse con el proveedor.')));
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Bad state: ', ''));
     } finally { if (mounted) setState(() => _busy = false); }
@@ -162,25 +185,27 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
 
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-    Row(children: [
-      Expanded(child: Text('Tus servicios', style: Theme.of(context).textTheme.titleLarge)),
-      IconButton(onPressed: _loading || _busy ? null : _load, tooltip: 'Actualizar', icon: const Icon(Icons.refresh)),
-    ]),
-    const SizedBox(height: 4),
-    const Text('Añade servicios para preparar su conexión con Sara.'),
-    const SizedBox(height: 14),
-    FilledButton.icon(onPressed: _busy ? null : _showAddDialog, icon: const Icon(Icons.add_link), label: const Text('Conectar un servicio')),
+    Card(
+      child: ListTile(
+        leading: const CircleAvatar(child: Icon(Icons.language)),
+        title: const Text('Página web o API'),
+        subtitle: const Text('Introduce la dirección del servicio que deseas conectar.'),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: _busy ? null : _showAddDialog,
+      ),
+    ),
     if (_error != null) ...[
-      const SizedBox(height: 12),
+      const SizedBox(height: 10),
       Material(color: Theme.of(context).colorScheme.errorContainer, borderRadius: BorderRadius.circular(12),
         child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer)))),
     ],
-    const Divider(height: 32),
+    const SizedBox(height: 12),
+    Row(children: [
+      Expanded(child: Text('Servicios conectados', style: Theme.of(context).textTheme.titleMedium)),
+      IconButton(onPressed: _loading || _busy ? null : _load, tooltip: 'Actualizar', icon: const Icon(Icons.refresh)),
+    ]),
     if (_loading) const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
-    else if (_items.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Column(children: [
-      Icon(Icons.link_off, size: 34), SizedBox(height: 8), Text('Todavía no has guardado servicios.'),
-      SizedBox(height: 4), Text('Cuando conectes uno, aparecerá aquí.', style: TextStyle(fontSize: 12)),
-    ]))
+    else if (_items.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Aún no has conectado ningún servicio.'))
     else ..._items.map((item) => Card(child: ListTile(
       leading: const CircleAvatar(child: Icon(Icons.cloud_outlined)),
       title: Text(item['label']?.toString() ?? 'Servicio'),
@@ -188,7 +213,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
       isThreeLine: true,
       trailing: IconButton(tooltip: 'Quitar servicio', onPressed: _busy ? null : () => _delete(item), icon: const Icon(Icons.delete_outline)),
     ))),
-    const SizedBox(height: 10),
-    const Text('Las claves se guardan cifradas y vinculadas a tu cuenta. Esta pantalla aún no ejecuta acciones en el servicio ni confirma que la conexión funcione.', style: TextStyle(fontSize: 12)),
+    const SizedBox(height: 8),
+    const Text('Guardar un servicio no garantiza que el proveedor permita la conexión. Sara todavía no utiliza estas conexiones automáticamente desde el chat.', style: TextStyle(fontSize: 12)),
   ]);
 }
