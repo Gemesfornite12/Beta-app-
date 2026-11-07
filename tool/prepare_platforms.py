@@ -22,18 +22,60 @@ def add_to_gradle_plugin_block(text: str, line: str) -> str:
 
 
 def upgrade_kotlin_gradle_plugin(text: str) -> str:
-    """Pin the Android Kotlin Gradle plugin to a version that reads Kotlin 1.8/1.9 metadata."""
-    text, plugin_count = re.subn(
-        r"(?m)(id\s*\(?['\"]org\.jetbrains\.kotlin\.android['\"]\)?\s+version\s+['\"])[^'\"]+(['\"])",
-        r"\g<1>1.9.24\2",
-        text,
+    """Pin Kotlin Gradle plugin to a compiler that supports Kotlin 1.9 metadata."""
+    patterns = (
+        r"(id\\s*\\(?['\\\"](?:org\\.jetbrains\\.kotlin\\.android|kotlin-android)['\\\"]\\)?\\s+version\\s+['\\\"])[^'\\\"]+(['\\\"])",
+        r"(ext\\.kotlin_version\\s*=\\s*['\\\"])[^'\\\"]+(['\\\"])",
     )
-    text, legacy_count = re.subn(
-        r"(?m)(ext\.kotlin_version\s*=\s*['\"])[^'\"]+(['\"])",
-        r"\g<1>1.9.24\2",
-        text,
-    )
+    for pattern in patterns:
+        text = re.sub(pattern, r"\\g<1>1.9.24\\2", text)
     return text
+
+
+def upgrade_android_gradle_plugin(text: str) -> str:
+    """Use an AGP version compatible with Android SDK 35 and Gradle 8.7."""
+    patterns = (
+        r"(id\\s*\\(?['\\\"]com\\.android\\.(?:application|library)['\\\"]\\)?\\s+version\\s+['\\\"])[^'\\\"]+(['\\\"])",
+        r"(com\\.android\\.tools\\.build:gradle:)[0-9][^'\\\"]*",
+    )
+    for pattern in patterns:
+        text = re.sub(pattern, lambda match: match.group(1) + "8.6.1" + (match.group(2) if match.lastindex and match.lastindex >= 2 else ""), text)
+    return text
+
+
+def upgrade_android_compile_sdk(text: str, kotlin_dsl: bool) -> str:
+    """Compile app and local Android plugins against SDK 35 without changing targetSdk."""
+    if kotlin_dsl:
+        updated, count = re.subn(
+            r"(?m)^([ \\t]*compileSdk\\s*=\\s*).+$",
+            r"\\g<1>35",
+            text,
+            count=1,
+        )
+        if count == 0:
+            updated, count = re.subn(
+                r"(?m)^([ \\t]*)compileSdkVersion\\s+.+$",
+                r"\\1compileSdk = 35",
+                text,
+                count=1,
+            )
+    else:
+        updated, count = re.subn(
+            r"(?m)^([ \\t]*)compileSdkVersion(?:\\s+|\\s*=\\s*).+$",
+            r"\\1compileSdkVersion 35",
+            text,
+            count=1,
+        )
+        if count == 0:
+            updated, count = re.subn(
+                r"(?m)^([ \\t]*)compileSdk(?:\\s*=\\s*).+$",
+                r"\\1compileSdkVersion 35",
+                text,
+                count=1,
+            )
+    if count != 1:
+        raise RuntimeError("Could not set compileSdk 35 in generated Android Gradle file")
+    return updated
 
 
 def validate_android_config() -> None:
@@ -311,25 +353,50 @@ for gradle_path in (
             text = add_to_gradle_plugin_block(text, 'id("com.google.gms.google-services")')
         else:
             text = add_to_gradle_plugin_block(text, "id 'com.google.gms.google-services'")
+    text = upgrade_android_compile_sdk(text, kotlin_dsl=gradle_path.suffix == ".kts")
     text = add_stable_test_debug_signing(text, kotlin_dsl=gradle_path.suffix == ".kts")
     gradle_path.write_text(text, encoding="utf-8")
 
-# Declare the Google Services plugin only when the user's registered Android client config is present.
-if ANDROID_CONFIG.exists():
-    settings = Path(".ci_scaffold/android/settings.gradle")
-    if not settings.exists():
-        settings = Path(".ci_scaffold/android/settings.gradle.kts")
-    if settings.exists():
-        settings_text = settings.read_text(encoding="utf-8")
-        settings_text = upgrade_kotlin_gradle_plugin(settings_text)
+# Keep generated Android Gradle tooling compatible with SDK 35 on both fresh and Firebase-configured builds.
+settings = Path(".ci_scaffold/android/settings.gradle")
+if not settings.exists():
+    settings = Path(".ci_scaffold/android/settings.gradle.kts")
+if settings.exists():
+    settings_text = settings.read_text(encoding="utf-8")
+    settings_text = upgrade_android_gradle_plugin(upgrade_kotlin_gradle_plugin(settings_text))
+    if ANDROID_CONFIG.exists():
         google_services_plugin = (
             'id("com.google.gms.google-services") version "4.4.2" apply false'
             if settings.suffix == ".kts"
             else 'id "com.google.gms.google-services" version "4.4.2" apply false'
         )
-        settings_text = upgrade_kotlin_gradle_plugin(settings_text)
         settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
-        settings.write_text(settings_text, encoding="utf-8")
+    settings.write_text(settings_text, encoding="utf-8")
+
+# Flutter's legacy Android scaffold declares plugins in the root build.gradle.
+for gradle_file in (
+    Path(".ci_scaffold/android/build.gradle"),
+    Path(".ci_scaffold/android/build.gradle.kts"),
+):
+    if gradle_file.exists():
+        gradle_text = gradle_file.read_text(encoding="utf-8")
+        upgraded_text = upgrade_android_gradle_plugin(upgrade_kotlin_gradle_plugin(gradle_text))
+        if upgraded_text != gradle_text:
+            gradle_file.write_text(upgraded_text, encoding="utf-8")
+
+# AGP 8.6.1 requires Gradle 8.7.
+wrapper = Path(".ci_scaffold/android/gradle/wrapper/gradle-wrapper.properties")
+if wrapper.exists():
+    wrapper_text = wrapper.read_text(encoding="utf-8")
+    wrapper_text, wrapper_count = re.subn(
+        r"(?m)^(distributionUrl=.*gradle-)8\\.[0-9]+(-(?:all|bin)\\.zip)$",
+        r"\\g<1>8.7\\2",
+        wrapper_text,
+        count=1,
+    )
+    if wrapper_count != 1:
+        raise RuntimeError("Could not pin Gradle wrapper to 8.7 for Android Gradle Plugin 8.6.1")
+    wrapper.write_text(wrapper_text, encoding="utf-8")
 
 # Flutter's legacy Android scaffold declares Kotlin in the root build.gradle rather than settings.gradle.
 for gradle_file in (
