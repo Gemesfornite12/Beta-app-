@@ -24,23 +24,23 @@ def add_to_gradle_plugin_block(text: str, line: str) -> str:
 def upgrade_kotlin_gradle_plugin(text: str) -> str:
     """Pin Kotlin Gradle plugin to a compiler that supports Kotlin 1.9 metadata."""
     patterns = (
-        r'(id\\s*\\(?"(?:org\\.jetbrains\\.kotlin\\.android|kotlin-android)"\\)?\\s+version\\s+")[^"]+(" )',
-        r'(ext\\.kotlin_version\\s*=\\s*")[^"]+(" )',
-        r"(ext\\.kotlin_version\\s*=\\s*')[^']+(')",
+        r'(id\s*\(?"(?:org\.jetbrains\.kotlin\.android|kotlin-android)"\)?\s+version\s+")([^"]+)(")',
+        r'(ext\.kotlin_version\s*=\s*")([^"]+)(")',
+        r"(ext\.kotlin_version\s*=\s*')([^']+)(')",
     )
     for pattern in patterns:
-        text = re.sub(pattern, lambda match: match.group(1) + "1.9.24" + match.group(2).strip(), text)
+        text = re.sub(pattern, lambda match: match.group(1) + "1.9.24" + match.group(3), text)
     return text
 
 
 def upgrade_android_gradle_plugin(text: str) -> str:
     """Use an AGP version compatible with Android SDK 35 and Gradle 8.7."""
     patterns = (
-        r'(id\\s*\\(?"com\\.android\\.(?:application|library)"\\)?\\s+version\\s+")[^"]+(" )',
-        r'(com\\.android\\.tools\\.build:gradle:)[0-9][0-9A-Za-z.+-]*',
+        r'(id\s*\(?"com\.android\.(?:application|library)"\)?\s+version\s+")([^"]+)(")',
+        r'(com\.android\.tools\.build:gradle:)[0-9][0-9A-Za-z.+-]*',
     )
     for pattern in patterns:
-        text = re.sub(pattern, lambda match: match.group(1) + "8.6.1" + (match.group(2).strip() if match.lastindex and match.lastindex >= 2 else ""), text)
+        text = re.sub(pattern, lambda match: match.group(1) + "8.6.1" + (match.group(3) if match.lastindex and match.lastindex >= 3 else ""), text)
     return text
 
 
