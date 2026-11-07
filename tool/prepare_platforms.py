@@ -140,7 +140,11 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
         # Flutter templates may emit either Groovy property syntax or the
         # Kotlin-style getByName expression even in a Groovy build file.
         text, count = re.subn(
-            r'(?m)^(\s*signingConfig\s*(?:=\s*)?)signingConfigs(?:\.getByName\(["\']debug["\']\)|\.debug)\s*
+            r"(?m)^(\s*signingConfig\s*(?:=\s*)?)signingConfigs(?:\.getByName\(['\"]debug['\"]\)|\.debug)\s*$",
+            r"\1signingConfigs.release",
+            text,
+            count=1,
+        )
     if count != 1:
         raise RuntimeError("Could not bind the generated release build type to the configured signing key")
     return text
