@@ -208,7 +208,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
       const SizedBox(height: 8),
       TextField(controller: _secret, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: _access == 'bearer' ? 'Token privado' : 'Clave API', prefixIcon: const Icon(Icons.lock_outline))),
     ],
-    const ExpansionTile(tilePadding: EdgeInsets.zero, title: const Text('Avanzado y seguridad'), subtitle: const Text('Permisos y almacenamiento de credenciales'), children: const [
+    const ExpansionTile(tilePadding: EdgeInsets.zero, title: Text('Avanzado y seguridad'), subtitle: Text('Permisos y almacenamiento de credenciales'), children: [
       ListTile(dense: true, leading: Icon(Icons.visibility_outlined), title: Text('Solo lectura'), subtitle: Text('Se permiten solicitudes GET. No se podrán crear, modificar ni borrar datos.')),
       ListTile(dense: true, leading: Icon(Icons.lock_outline), title: Text('Protección'), subtitle: Text('El servidor debe guardar las credenciales cifradas. No se incluyen en el historial.')),
     ]),
