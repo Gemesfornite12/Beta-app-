@@ -96,85 +96,64 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
                     return index
         raise RuntimeError("Unbalanced braces in generated Android Gradle file")
 
-    config_match = re.search(r"(?m)^([ \\t]*)signingConfigs\\s*\\{", text)
-    if config_match:
-        opening = text.find("{", config_match.start())
-        closing = matching_brace(text, opening)
-        body = text[opening + 1:closing]
-        if re.search(r"(?m)^\\s*(?:create\\(|getByName\\(|release\\s*\\{)", body):
-            if re.search(r"(?m)^\\s*release\\s*\\{", body):
-                raise RuntimeError("Generated signingConfigs already defines release; refusing to overwrite it")
-        indent = config_match.group(1) + "    "
-        if kotlin_dsl:
-            release = (
-                f"\\n{indent}create(\\\"release\\\") {{\\n"
-                f"{indent}    storeFile = file(System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PATH\\\"))\\n"
-                f"{indent}    storePassword = System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PASSWORD\\\")\\n"
-                f"{indent}    keyAlias = System.getenv(\\\"FLUTTER_TEST_KEY_ALIAS\\\")\\n"
-                f"{indent}    keyPassword = System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PASSWORD\\\")\\n"
-                f"{indent}    storeType = \\\"PKCS12\\\"\\n"
-                f"{indent}}}\\n"
-            )
-        else:
-            release = (
-                f"\\n{indent}release {{\\n"
-                f"{indent}    storeFile file(System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PATH\\\"))\\n"
-                f"{indent}    storePassword System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PASSWORD\\\")\\n"
-                f"{indent}    keyAlias System.getenv(\\\"FLUTTER_TEST_KEY_ALIAS\\\")\\n"
-                f"{indent}    keyPassword System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PASSWORD\\\")\\n"
-                f"{indent}    storeType \\\"PKCS12\\\"\\n"
-                f"{indent}}}\\n"
-            )
-        text = text[:closing] + release + text[closing:]
-    else:
-        build_types = re.search(r"(?m)^([ \\t]*)buildTypes\\s*\\{", text)
-        if not build_types:
-            raise RuntimeError("Could not find Android buildTypes for signing")
-        indent = build_types.group(1)
-        inner = indent + "    "
-        if kotlin_dsl:
-            block = (
-                f"{indent}signingConfigs {{\\n"
-                f"{inner}create(\\\"release\\\") {{\\n"
-                f"{inner}    storeFile = file(System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PATH\\\"))\\n"
-                f"{inner}    storePassword = System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PASSWORD\\\")\\n"
-                f"{inner}    keyAlias = System.getenv(\\\"FLUTTER_TEST_KEY_ALIAS\\\")\\n"
-                f"{inner}    keyPassword = System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PASSWORD\\\")\\n"
-                f"{inner}    storeType = \\\"PKCS12\\\"\\n"
-                f"{inner}}}\\n"
-                f"{indent}}}\\n"
-            )
-        else:
-            block = (
-                f"{indent}signingConfigs {{\\n"
-                f"{inner}release {{\\n"
-                f"{inner}    storeFile file(System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PATH\\\"))\\n"
-                f"{inner}    storePassword System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PASSWORD\\\")\\n"
-                f"{inner}    keyAlias System.getenv(\\\"FLUTTER_TEST_KEY_ALIAS\\\")\\n"
-                f"{inner}    keyPassword System.getenv(\\\"FLUTTER_TEST_KEYSTORE_PASSWORD\\\")\\n"
-                f"{inner}    storeType \\\"PKCS12\\\"\\n"
-                f"{inner}}}\\n"
-                f"{indent}}}\\n"
-            )
-        text = text[:build_types.start()] + block + text[build_types.start():]
+    config_match = re.search(r"(?m)^([ \t]*)signingConfigs\s*\{", text)
+    if not config_match:
+        raise RuntimeError("Generated Android Gradle file has no signingConfigs block")
+    config_open = text.find("{", config_match.start())
+    config_close = matching_brace(text, config_open)
+    config_body = text[config_open + 1:config_close]
+    if re.search(r"(?m)^\s*release\s*\{", config_body):
+        raise RuntimeError("Generated signingConfigs already defines release; refusing to overwrite it")
 
-    release_match = re.search(r"(?m)^([ \\t]*)release\\s*\\{", text)
+    indent = config_match.group(1) + "    "
+    if kotlin_dsl:
+        release_config = (
+            f'\n{indent}create("release") {{\n'
+            f'{indent}    storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
+            f'{indent}    storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+            f'{indent}    keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
+            f'{indent}    keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+            f'{indent}    storeType = "PKCS12"\n'
+            f'{indent}}}\n'
+        )
+    else:
+        release_config = (
+            f'\n{indent}release {{\n'
+            f'{indent}    storeFile file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
+            f'{indent}    storePassword System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+            f'{indent}    keyAlias System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
+            f'{indent}    keyPassword System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+            f'{indent}    storeType "PKCS12"\n'
+            f'{indent}}}\n'
+        )
+    text = text[:config_close] + release_config + text[config_close:]
+
+    build_types = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", text)
+    if not build_types:
+        raise RuntimeError("Could not find Android buildTypes for signing")
+    build_open = text.find("{", build_types.start())
+    build_close = matching_brace(text, build_open)
+    build_body = text[build_open + 1:build_close]
+    release_match = re.search(r"(?m)^([ \t]*)release\s*\{", build_body)
     if not release_match:
         raise RuntimeError("Could not find release build type for signing")
-    release_open = text.find("{", release_match.start())
+    release_open = build_open + 1 + build_body.find("{", release_match.start())
     release_close = matching_brace(text, release_open)
     release_body = text[release_open + 1:release_close]
-    signing_line = re.compile(r"(?m)^([ \\t]*)signingConfig\\s*(?:=\\s*)?.*$")
+    signing_line = re.compile(r"(?m)^([ \t]*)signingConfig\s*(?:=\s*)?.*$")
+    if kotlin_dsl:
+        signing_value = 'signingConfig = signingConfigs.getByName("release")'
+    else:
+        signing_value = "signingConfig signingConfigs.release"
     if signing_line.search(release_body):
         release_body, count = signing_line.subn(
-            lambda m: m.group(1) + ("signingConfig = signingConfigs.getByName(\\\"release\\\")" if kotlin_dsl else "signingConfig signingConfigs.release"),
+            lambda match: match.group(1) + signing_value,
             release_body,
             count=1,
         )
     else:
-        indent = release_match.group(1) + "    "
-        line = indent + ("signingConfig = signingConfigs.getByName(\\\"release\\\")" if kotlin_dsl else "signingConfig signingConfigs.release") + "\\n"
-        release_body = "\\n" + line + release_body
+        release_indent = release_match.group(1) + "    "
+        release_body = "\n" + release_indent + signing_value + "\n" + release_body
         count = 1
     text = text[:release_open + 1] + release_body + text[release_close:]
     if count != 1:
