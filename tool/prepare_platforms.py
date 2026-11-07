@@ -81,14 +81,14 @@ def write_android_firebase_options() -> None:
 
 
 def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
-    """Override debug signing with the private CI test key when supplied."""
+    """Use the configured CI keystore for debug tests and installable release builds."""
     if not os.environ.get("FLUTTER_TEST_KEYSTORE_PATH"):
         return text
     if re.search(r"(?m)^\s*signingConfigs\s*\{", text):
         raise RuntimeError("Unexpected generated signingConfigs block; refusing duplicate signing setup")
     match = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", text)
     if not match:
-        raise RuntimeError("Could not find Android buildTypes for test signing")
+        raise RuntimeError("Could not find Android buildTypes for signing")
     indent = match.group(1)
     inner = indent + "    "
     if kotlin_dsl:
@@ -101,7 +101,21 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             f"{inner}    keyPassword = System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
             f"{inner}    storeType = \"PKCS12\"\n"
             f"{inner}}}\n"
+            f"{inner}create(\"release\") {{\n"
+            f"{inner}    storeFile = file(System.getenv(\"FLUTTER_TEST_KEYSTORE_PATH\"))\n"
+            f"{inner}    storePassword = System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    keyAlias = System.getenv(\"FLUTTER_TEST_KEY_ALIAS\")\n"
+            f"{inner}    keyPassword = System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    storeType = \"PKCS12\"\n"
+            f"{inner}}}\n"
             f"{indent}}}\n\n"
+        )
+        text = text[:match.start()] + block + text[match.start():]
+        text, count = re.subn(
+            r"(?m)^(\s*signingConfig\s*=\s*)signingConfigs\.getByName\(\"debug\"\)",
+            r'\1signingConfigs.getByName("release")',
+            text,
+            count=1,
         )
     else:
         block = (
@@ -113,10 +127,25 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             f"{inner}    keyPassword System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
             f"{inner}    storeType \"PKCS12\"\n"
             f"{inner}}}\n"
+            f"{inner}release {{\n"
+            f"{inner}    storeFile file(System.getenv(\"FLUTTER_TEST_KEYSTORE_PATH\"))\n"
+            f"{inner}    storePassword System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    keyAlias System.getenv(\"FLUTTER_TEST_KEY_ALIAS\")\n"
+            f"{inner}    keyPassword System.getenv(\"FLUTTER_TEST_KEYSTORE_PASSWORD\")\n"
+            f"{inner}    storeType \"PKCS12\"\n"
+            f"{inner}}}\n"
             f"{indent}}}\n\n"
         )
-    return text[:match.start()] + block + text[match.start():]
-
+        text = text[:match.start()] + block + text[match.start():]
+        text, count = re.subn(
+            r"(?m)^(\s*signingConfig\s+)signingConfigs\.debug\s*$",
+            r"\1signingConfigs.release",
+            text,
+            count=1,
+        )
+    if count != 1:
+        raise RuntimeError("Could not bind the generated release build type to the configured signing key")
+    return text
 
 def ensure_ios_firebase_resource(project: str) -> str:
     """Add GoogleService-Info.plist to Runner's Xcode resources phase."""
