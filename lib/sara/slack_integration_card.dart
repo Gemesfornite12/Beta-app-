@@ -53,12 +53,11 @@ class _SlackIntegrationCardState extends State<SlackIntegrationCard> {
     try {
       decoded = jsonDecode(response.body);
     } catch (_) {
-      throw StateError('Respuesta no válida del servidor (' + response.statusCode.toString() + ').');
+      throw StateError('Respuesta no válida del servidor (${response.statusCode}).');
     }
     if (decoded is! Map<String, dynamic>) throw StateError('Respuesta no válida del servidor.');
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw StateError((decoded['error'] ?? 'slack_request_failed').toString() +
-          ' (' + response.statusCode.toString() + ')');
+      throw StateError('${decoded['error'] ?? 'slack_request_failed'} (${response.statusCode})');
     }
     return decoded;
   }
@@ -173,7 +172,7 @@ class _SlackIntegrationCardState extends State<SlackIntegrationCard> {
         ]),
         const SizedBox(height: 8),
         Text(_connected
-            ? 'Conectado al espacio ' + (_workspace ?? 'Slack')
+            ? 'Conectado al espacio ${_workspace ?? 'Slack'}'
             : 'Conecta tu espacio de trabajo para consultar canales y mensajes con Sara.'),
         const SizedBox(height: 4),
         const Text('Permisos iniciales: leer canales públicos y publicar mensajes. El bot debe estar invitado al canal.'),
@@ -207,7 +206,7 @@ class _SlackIntegrationCardState extends State<SlackIntegrationCard> {
         ]),
         if (_channels.isNotEmpty) ...[
           const Divider(height: 24),
-          Text('Canales públicos (' + _channels.length.toString() + ')',
+          Text('Canales públicos (${_channels.length})',
               style: Theme.of(context).textTheme.titleSmall),
           ..._channels.take(10).map((channel) => ListTile(
             dense: true,
