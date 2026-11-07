@@ -470,14 +470,6 @@ if platform_line:
 else:
     podfile = static_frameworks + "\n" + podfile
 ios_podfile.write_text(podfile, encoding="utf-8")
-,
-            r'\1signingConfigs.release',
-            text,
-            count=1,
-        )
-    if count != 1:
-        raise RuntimeError("Could not bind the generated release build type to the configured signing key")
-    return text
 
 def ensure_ios_firebase_resource(project: str) -> str:
     """Add GoogleService-Info.plist to Runner's Xcode resources phase."""
