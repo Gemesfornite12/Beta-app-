@@ -29,10 +29,9 @@ class SaraIntegrationsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Todavía no hay APIs REST o GraphQL conectadas. '
-          'La administración de conectores personalizados estará disponible '
-          'cuando se implementen sus rutas de servidor. No se ha iniciado '
-          'ninguna conexión ni prueba.',
+          'Por ahora, GitHub es el único servicio disponible aquí. '
+          'Cuando Sara pueda conectar otro servicio de forma segura, '
+          'aparecerá como una opción sencilla en esta lista.',
         ),
       ],
     ),
