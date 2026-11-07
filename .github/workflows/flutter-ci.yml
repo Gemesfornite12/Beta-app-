@@ -2,7 +2,7 @@ name: Flutter CI and test APK
 
 on:
   push:
-    branches: [main, feature/sara-history-mainline]
+    branches: [main, feature/sara-history-mainline, feature/sara-github-integration-ui]
   pull_request:
     branches: [main, feature/sara-history-mainline]
   workflow_dispatch:
@@ -33,7 +33,7 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Prepare stable Android test signing
+      - name: Prepare Android signing key
         if: github.event_name != 'pull_request'
         env:
           FLUTTER_TEST_KEYSTORE_BASE64: ${{ secrets.FLUTTER_TEST_KEYSTORE_BASE64 }}
@@ -41,7 +41,7 @@ jobs:
           FLUTTER_TEST_KEY_ALIAS: ${{ secrets.FLUTTER_TEST_KEY_ALIAS }}
         run: |
           if [ -z "$FLUTTER_TEST_KEYSTORE_BASE64" ] || [ -z "$FLUTTER_TEST_KEYSTORE_PASSWORD" ] || [ -z "$FLUTTER_TEST_KEY_ALIAS" ]; then
-            echo 'Stable Android test key unavailable; debug builds will use the runner key.'
+            echo 'Android signing key unavailable; release APK generation will fail safely.'
             exit 0
           fi
           key_path="$RUNNER_TEMP/omnistudio-flutter-test.p12"
@@ -113,6 +113,36 @@ jobs:
           aapt="$(find "$sdk_root/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
           test -n "$aapt"
           "$aapt" dump badging "$arm64_apk" | grep -F "package: name='com.omnistudio.omnistudioFlutterPrototype'"
+
+      - name: Build and verify signed Android release APK
+        if: steps.android-config.outputs.available == 'true' && github.event_name != 'pull_request'
+        run: |
+          test -n "${FLUTTER_TEST_KEYSTORE_PATH:-}" || { echo 'Release signing key is not configured; refusing to publish an unsigned or debug-signed APK.'; exit 1; }
+          flutter build apk --release
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          test -s "$apk"
+          sdk_root="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          aapt="$(find "$sdk_root/build-tools" -maxdepth 2 -type f -name aapt | sort -V | tail -n 1)"
+          apksigner="$(find "$sdk_root/build-tools" -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          test -n "$aapt"
+          test -n "$apksigner"
+          "$aapt" dump badging "$apk" | grep -F "package: name='com.omnistudio.omnistudioFlutterPrototype' versionCode='2' versionName='0.1.0'"
+          "$apksigner" verify --verbose "$apk"
+          expected_fingerprint="$(keytool -list -v -keystore "$FLUTTER_TEST_KEYSTORE_PATH" -storetype PKCS12 -storepass "$FLUTTER_TEST_KEYSTORE_PASSWORD" -alias "$FLUTTER_TEST_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          actual_fingerprint="$("$apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$expected_fingerprint"
+          test -n "$actual_fingerprint"
+          test "$expected_fingerprint" = "$actual_fingerprint" || { echo 'APK certificate does not match the configured keystore.'; exit 1; }
+          sha256sum "$apk"
+
+      - name: Upload private signed Android release APK
+        if: steps.android-config.outputs.available == 'true' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: omnistudio-flutter-prototype-android-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Upload private test APK and App Bundle
         if: steps.android-config.outputs.available == 'true'
