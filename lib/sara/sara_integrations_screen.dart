@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'github_integration_card.dart';
 import 'sara_universal_connectors_screen.dart';
 
-/// GitHub account integration and universal API protocol connectors.
+/// GitHub account and user-friendly service connections.
 class SaraIntegrationsScreen extends StatelessWidget {
   const SaraIntegrationsScreen({super.key});
 
@@ -13,12 +13,12 @@ class SaraIntegrationsScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Text(
-          'Cuentas conectadas a Sara',
+          'Conexiones de Sara',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 8),
         const Text(
-          'Conecta GitHub y administra APIs compatibles desde un único lugar.',
+          'Conecta GitHub y administra los servicios que Sara puede usar.',
         ),
         const SizedBox(height: 16),
         const GitHubIntegrationCard(),
