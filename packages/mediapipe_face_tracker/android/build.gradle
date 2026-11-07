@@ -5,7 +5,7 @@ apply plugin: 'com.android.library'
 
 android {
     namespace 'com.omnistudio.mediapipe_face_tracker'
-    compileSdkVersion 34
+    compileSdkVersion 35
     defaultConfig { minSdkVersion 24 }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_1_8
