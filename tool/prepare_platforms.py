@@ -390,7 +390,7 @@ wrapper = Path(".ci_scaffold/android/gradle/wrapper/gradle-wrapper.properties")
 if wrapper.exists():
     wrapper_text = wrapper.read_text(encoding="utf-8")
     wrapper_text, wrapper_count = re.subn(
-        r"(?m)^(distributionUrl=.*gradle-)8\.[0-9]+(-(?:all|bin)\.zip)$",
+        r"(?m)^(distributionUrl=.*gradle-)[0-9]+(?:\.[0-9]+)*(-(?:all|bin)\.zip)\s*$",
         r"\g<1>8.7\2",
         wrapper_text,
         count=1,
