@@ -1,7 +1,7 @@
 name: omnistudio_flutter_prototype
 description: Private OmniStudio Flutter prototype with local Android and iOS face tracking; not the full Beta.
 publish_to: 'none'
-version: 0.1.0+1
+version: 0.1.0+2
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
