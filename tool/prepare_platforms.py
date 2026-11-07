@@ -180,10 +180,12 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             )
         text = text[:build_types.start()] + config + text[build_types.start():]
 
-    build_types = re.search(r"\bbuildTypes\s*\{", text)
-    if not build_types:
+    build_types_index = text.find("buildTypes")
+    if build_types_index < 0:
         raise RuntimeError("Could not find Android buildTypes after configuring signing")
-    build_open = text.find("{", build_types.start())
+    build_open = text.find("{", build_types_index)
+    if build_open < 0:
+        raise RuntimeError("Could not find opening brace for Android buildTypes after configuring signing")
     build_close = matching_brace(text, build_open)
     build_body = text[build_open + 1:build_close]
     release_match = re.search(r"(?m)^([ \t]*)release\s*\{", build_body)
