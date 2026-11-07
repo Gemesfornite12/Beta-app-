@@ -137,9 +137,337 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             f"{indent}}}\n\n"
         )
         text = text[:match.start()] + block + text[match.start():]
+        # Flutter templates may emit either Groovy property syntax or the
+        # Kotlin-style getByName expression even in a Groovy build file.
         text, count = re.subn(
-            r"(?m)^(\s*signingConfig\s+)signingConfigs\.debug\s*$",
-            r"\1signingConfigs.release",
+            r'(?m)^(\s*signingConfig\s*(?:=\s*)?)signingConfigs(?:\.getByName\(["\']debug["\']\)|\.debug)\s*
+    if count != 1:
+        raise RuntimeError("Could not bind the generated release build type to the configured signing key")
+    return text
+
+def ensure_ios_firebase_resource(project: str) -> str:
+    """Add GoogleService-Info.plist to Runner's Xcode resources phase."""
+    build_file_id = "A11CE0000000000000000001"
+    file_ref_id = "A11CE0000000000000000002"
+    if "GoogleService-Info.plist" in project:
+        if file_ref_id in project and build_file_id in project:
+            return project
+        if "GoogleService-Info.plist in Resources" in project:
+            return project
+        raise RuntimeError("GoogleService-Info.plist exists in the Xcode project but is not explicitly in Runner resources")
+
+    project = project.replace(
+        "/* Begin PBXBuildFile section */",
+        "/* Begin PBXBuildFile section */\n\t\t" + build_file_id + " /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = " + file_ref_id + " /* GoogleService-Info.plist */; };",
+        1,
+    )
+    project = project.replace(
+        "/* Begin PBXFileReference section */",
+        "/* Begin PBXFileReference section */\n\t\t" + file_ref_id + ' /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };',
+        1,
+    )
+    runner_group = re.compile(r"(/\* Runner \*/ = \{\s*isa = PBXGroup;\s*children = \()(.*?)(\);)", re.S)
+    project, group_count = runner_group.subn(
+        lambda m: m.group(1) + m.group(2) + "\n\t\t\t\t" + file_ref_id + " /* GoogleService-Info.plist */," + m.group(3),
+        project, count=1,
+    )
+    if group_count != 1:
+        raise RuntimeError("Could not add GoogleService-Info.plist to the Runner Xcode group")
+    resources_phase = re.compile(r"(/\* Resources \*/ = \{\s*isa = PBXResourcesBuildPhase;\s*buildActionMask = [^;]+;\s*files = \()(.*?)(\);)", re.S)
+    project, phase_count = resources_phase.subn(
+        lambda m: m.group(1) + m.group(2) + "\n\t\t\t\t" + build_file_id + " /* GoogleService-Info.plist in Resources */," + m.group(3),
+        project, count=1,
+    )
+    if phase_count != 1:
+        raise RuntimeError("Could not add GoogleService-Info.plist to Runner's resources build phase")
+    return project
+
+
+def ensure_modular_headers(podfile: str) -> str:
+    """Enable CocoaPods modular headers without enabling dynamic frameworks."""
+    podfile = re.sub(r"(?m)^[ \t]*use_modular_headers!.*(?:\n|$)", "", podfile)
+    platform_line = re.search(r"(?m)^platform :ios,.*$", podfile)
+    if platform_line:
+        return podfile[:platform_line.end()] + "\nuse_modular_headers!" + podfile[platform_line.end():]
+    return "use_modular_headers!\n" + podfile
+
+
+# FlutterFire uses these explicit Android options to initialize even when the
+# generated Google Services resource lookup is unavailable at runtime. The
+# Google Services plugin remains configured for native Google Sign-In resources.
+if ANDROID_CONFIG.exists():
+    validate_android_config()
+    write_android_firebase_options()
+
+# Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
+android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
+manifest = android_manifest.read_text(encoding="utf-8")
+permission = '    <uses-permission android:name="android.permission.CAMERA" />\n'
+if "android.permission.CAMERA" not in manifest:
+    manifest = manifest.replace("<application", permission + "    <application", 1)
+android_manifest.write_text(manifest, encoding="utf-8")
+
+# MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.
+for gradle_path in (
+    Path(".ci_scaffold/android/app/build.gradle.kts"),
+    Path(".ci_scaffold/android/app/build.gradle"),
+):
+    if not gradle_path.exists():
+        continue
+    text = gradle_path.read_text(encoding="utf-8")
+    if gradle_path.suffix == ".kts":
+        text, min_count = re.subn(
+            r"(?m)^([ \t]*)(?:minSdk|minSdkVersion)\s*=\s*.+$",
+            r"\1minSdk = 24",
+            text,
+            count=1,
+        )
+        text = re.sub(
+            r'(?m)^(\s*namespace\s*=\s*)"[^"]+"',
+            rf'\1"{ANDROID_APPLICATION_ID}"', text, count=1,
+        )
+        text = re.sub(
+            r'(?m)^(\s*applicationId\s*=\s*)"[^"]+"',
+            rf'\1"{ANDROID_APPLICATION_ID}"', text, count=1,
+        )
+        if 'noCompress += "task"' not in text:
+            text = text.replace("android {", 'android {\n    androidResources { noCompress += "task" }', 1)
+    else:
+        text, min_count = re.subn(
+            r"(?m)^([ \t]*)(?:minSdkVersion|minSdk)(?:\s*=\s*|\s+).+$",
+            r"\1minSdkVersion 24",
+            text,
+            count=1,
+        )
+        text = re.sub(
+            r'(?m)^(\s*namespace\s*(?:=\s*)?)["\']?[^"\'\s]+["\']?',
+            rf'\g<1>"{ANDROID_APPLICATION_ID}"', text, count=1,
+        )
+        text = re.sub(
+            r'(?m)^(\s*applicationId\s*(?:=\s*)?)["\']?[^"\'\s]+["\']?',
+            rf'\g<1>"{ANDROID_APPLICATION_ID}"', text, count=1,
+        )
+        if "noCompress 'task'" not in text:
+            text = text.replace("android {", "android {\n    androidResources { noCompress 'task' }", 1)
+    if min_count != 1:
+        raise RuntimeError("Could not set API 24 in generated Android Gradle file")
+
+    if ANDROID_CONFIG.exists():
+        validate_android_config()
+        shutil.copy2(ANDROID_CONFIG, ".ci_scaffold/android/app/google-services.json")
+        if gradle_path.suffix == ".kts":
+            text = add_to_gradle_plugin_block(text, 'id("com.google.gms.google-services")')
+        else:
+            text = add_to_gradle_plugin_block(text, "id 'com.google.gms.google-services'")
+    text = add_stable_test_debug_signing(text, kotlin_dsl=gradle_path.suffix == ".kts")
+    gradle_path.write_text(text, encoding="utf-8")
+
+# Declare the Google Services plugin only when the user's registered Android client config is present.
+if ANDROID_CONFIG.exists():
+    settings = Path(".ci_scaffold/android/settings.gradle")
+    if not settings.exists():
+        settings = Path(".ci_scaffold/android/settings.gradle.kts")
+    if settings.exists():
+        settings_text = settings.read_text(encoding="utf-8")
+        settings_text = settings_text.replace('version "1.7.10"', 'version "1.9.24"')
+        google_services_plugin = (
+            'id("com.google.gms.google-services") version "4.4.2" apply false'
+            if settings.suffix == ".kts"
+            else 'id "com.google.gms.google-services" version "4.4.2" apply false'
+        )
+        settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
+        settings.write_text(settings_text, encoding="utf-8")
+
+# Keep the local MainActivity package aligned with Android's registered application ID.
+main_sources = Path(".ci_scaffold/android/app/src/main")
+if main_sources.exists():
+    for source in main_sources.rglob("*.kt"):
+        text = source.read_text(encoding="utf-8")
+        text = re.sub(r"(?m)^package\s+[^\s]+", f"package {ANDROID_APPLICATION_ID}", text, count=1)
+        source.write_text(text, encoding="utf-8")
+    for source in main_sources.rglob("*.java"):
+        text = source.read_text(encoding="utf-8")
+        text = re.sub(r"(?m)^package\s+[^\s;]+", f"package {ANDROID_APPLICATION_ID}", text, count=1)
+        source.write_text(text, encoding="utf-8")
+
+# Firebase Auth's current Apple SDK baseline is iOS 13; keep generated Runner/Pods aligned.
+ios_info = Path(".ci_scaffold/ios/Runner/Info.plist")
+plist_text = ios_info.read_text(encoding="utf-8")
+usage = (
+    "\t<key>NSCameraUsageDescription</key>\n"
+    "\t<string>La cámara se usa localmente para la vista previa, captura de fotos y seguimiento facial de los filtros de OmniStudio.</string>\n"
+)
+photo_usage = (
+    "\t<key>NSPhotoLibraryUsageDescription</key>\n"
+    "\t<string>La galería se usa cuando eliges una imagen o video para adjuntarlo manualmente a un chat.</string>\n"
+)
+if "NSCameraUsageDescription" not in plist_text:
+    plist_text = plist_text.replace("<dict>", "<dict>\n" + usage, 1)
+if "NSPhotoLibraryUsageDescription" not in plist_text:
+    plist_text = plist_text.replace("<dict>", "<dict>\n" + photo_usage, 1)
+
+if IOS_CONFIG.exists():
+    plist_data = plistlib.loads(IOS_CONFIG.read_bytes())
+    if plist_data.get("BUNDLE_ID") != IOS_BUNDLE_ID:
+        raise RuntimeError("The provided iOS Firebase config does not match the registered bundle ID")
+    if plist_data.get("PROJECT_ID") != "omnistudio-caaf5":
+        raise RuntimeError("The provided iOS Firebase config does not match the registered project")
+    reversed_client_id = plist_data.get("REVERSED_CLIENT_ID")
+    if not reversed_client_id:
+        raise RuntimeError("The provided iOS Firebase config has no reversed OAuth client ID")
+    shutil.copy2(IOS_CONFIG, ".ci_scaffold/ios/Runner/GoogleService-Info.plist")
+    plist_values = plistlib.loads(plist_text.encode("utf-8"))
+    url_types = plist_values.setdefault("CFBundleURLTypes", [])
+    if not any(reversed_client_id in entry.get("CFBundleURLSchemes", []) for entry in url_types):
+        url_types.append({"CFBundleTypeRole": "Editor", "CFBundleURLSchemes": [reversed_client_id]})
+    plist_text = plistlib.dumps(plist_values, fmt=plistlib.FMT_XML, sort_keys=False).decode("utf-8")
+ios_info.write_text(plist_text, encoding="utf-8")
+
+# Make the registered iOS identifier survive Flutter's default generated Runner project.
+pbxproj = Path(".ci_scaffold/ios/Runner.xcodeproj/project.pbxproj")
+if pbxproj.exists():
+    project = pbxproj.read_text(encoding="utf-8")
+    if IOS_CONFIG.exists():
+        project = ensure_ios_firebase_resource(project)
+    project, bundle_count = re.subn(
+        r"(?m)(PRODUCT_BUNDLE_IDENTIFIER\s*=\s*)([^;]+)(;)",
+        lambda match: match.group(1)
+        + IOS_BUNDLE_ID
+        + (".RunnerTests" if match.group(2).strip().endswith("RunnerTests") else "")
+        + match.group(3),
+        project,
+    )
+    if bundle_count == 0:
+        raise RuntimeError("Could not set the registered iOS bundle ID in the generated Xcode project")
+    # Build a universal iOS app for both iPhone and iPad.
+    project, device_family_count = re.subn(
+        r'(?m)(TARGETED_DEVICE_FAMILY\s*=\s*)[^;]+;',
+        r'\g<1>"1,2";',
+        project,
+    )
+    if device_family_count == 0:
+        raise RuntimeError("Could not enable both iPhone and iPad in the generated Xcode project")
+    project = re.sub(
+        r"(?m)(IPHONEOS_DEPLOYMENT_TARGET\s*=\s*)12\.0(\s*;)", r"\g<1>13.0\2", project
+    )
+    pbxproj.write_text(project, encoding="utf-8")
+
+# CocoaPods must use static linkage for MediaPipe's static Tasks Vision XCFramework.
+ios_podfile = Path(".ci_scaffold/ios/Podfile")
+if not ios_podfile.exists():
+    podfile = """platform :ios, '13.0'
+ENV['COCOAPODS_DISABLE_STATS'] = 'true'
+
+project 'Runner', {
+  'Debug' => :debug,
+  'Profile' => :release,
+  'Release' => :release,
+}
+
+def flutter_root
+  generated_xcode_build_settings_path = File.expand_path(File.join('..', 'Flutter', 'Generated.xcconfig'), __FILE__)
+  unless File.exist?(generated_xcode_build_settings_path)
+    raise "#{generated_xcode_build_settings_path} must exist. Run flutter pub get first."
+  end
+  File.foreach(generated_xcode_build_settings_path) do |line|
+    matches = line.match(/FLUTTER_ROOT\\=(.*)/)
+    return matches[1].strip if matches
+  end
+  raise "FLUTTER_ROOT not found in #{generated_xcode_build_settings_path}."
+end
+
+require File.expand_path(File.join('packages', 'flutter_tools', 'bin', 'podhelper'), flutter_root)
+flutter_ios_podfile_setup
+
+target 'Runner' do
+  flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+  target 'RunnerTests' do
+    inherit! :search_paths
+  end
+end
+
+post_install do |installer|
+  installer.pods_project.targets.each do |target|
+    flutter_additional_ios_build_settings(target)
+    if ['gRPC-Core', 'gRPC-C++'].include?(target.name)
+      target.build_configurations.each do |config|
+        config.build_settings['DEFINES_MODULE'] = 'NO'
+        config.build_settings['CLANG_ALLOW_NON_MODULAR_INCLUDES_IN_FRAMEWORK_MODULES'] = 'YES'
+      end
+    end
+  end
+end
+"""
+else:
+    podfile = ios_podfile.read_text(encoding="utf-8")
+    podfile = re.sub(r"(?m)^[ \t]*use_frameworks!.*(?:\n|$)", "", podfile)
+    podfile, platform_count = re.subn(
+        r"(?m)^\s*#\s*platform\s*:ios,.*$", "platform :ios, '13.0'", podfile, count=1
+    )
+    if platform_count == 0 and "platform :ios" not in podfile:
+        podfile = podfile.replace("target 'Runner' do", "platform :ios, '13.0'\n\ntarget 'Runner' do", 1)
+    elif "platform :ios, '13.0'" not in podfile:
+        podfile = re.sub(r"(?m)^platform :ios,.*$", "platform :ios, '13.0'", podfile, count=1)
+# Flutter 3.24.0's Firebase FlutterFire plugins allow Firebase iOS SDK 11.x.
+# Pin the Firebase facade and its transitive core pod to the 11.2.0 generation;
+# CocoaPods otherwise floats FirebaseCoreInternal to 11.15.0, whose `sending`
+# and access-level imports are rejected by the macos-14 Xcode 16.2 compiler.
+runner_target = "target 'Runner' do"
+if runner_target not in podfile:
+    raise RuntimeError("Generated Podfile has no Runner target for Firebase SDK pins")
+missing_firebase_pins = []
+for pod_name in ("Firebase/CoreOnly", "Firebase/Auth", "FirebaseCoreInternal"):
+    declaration = f"  pod '{pod_name}', '11.2.0'"
+    if declaration not in podfile:
+        missing_firebase_pins.append(declaration)
+if missing_firebase_pins:
+    podfile = podfile.replace(
+        runner_target,
+        runner_target + "\n" + "\n".join(missing_firebase_pins),
+        1,
+    )
+# Keep explicit modular gRPC pods so CocoaPods emits their module maps; the
+# post_install hook copies them to the private-header location expected by Xcode.
+grpc_pod_declarations = [
+    "  pod 'gRPC-Core', :modular_headers => true",
+    "  pod 'gRPC-C++', :modular_headers => true",
+]
+missing_grpc_declarations = [line for line in grpc_pod_declarations if line not in podfile]
+if missing_grpc_declarations:
+    podfile = podfile.replace(
+        runner_target,
+        runner_target + "\n" + "\n".join(missing_grpc_declarations),
+        1,
+    )
+# CocoaPods may omit the private gRPC module-map aliases required by Xcode even
+# though it generated the maps under Target Support Files. Copy both maps after
+# pod installation, and keep framework linkage static for Firebase/MediaPipe.
+post_install_marker = "    flutter_additional_ios_build_settings(target)"
+grpc_post_install = """    if ['gRPC-Core', 'gRPC-C++'].include?(target.name)
+      module_map = target.name == 'gRPC-Core' ? 'gRPC-Core.modulemap' : 'gRPC-C++.modulemap'
+      module_map_source = File.join(installer.sandbox.root, 'Target Support Files', target.name, module_map)
+      module_map_destination = File.join(installer.sandbox.root, 'Headers', 'Private', 'grpc', module_map)
+      raise \"Missing generated gRPC module map: #{module_map_source}\" unless File.file?(module_map_source)
+      FileUtils.mkdir_p(File.dirname(module_map_destination))
+      FileUtils.cp(module_map_source, module_map_destination)
+    end"""
+if post_install_marker in podfile and grpc_post_install not in podfile:
+    podfile = podfile.replace(post_install_marker, post_install_marker + "\n" + grpc_post_install, 1)
+if "require 'fileutils'" not in podfile:
+    podfile = "require 'fileutils'\n" + podfile
+podfile = ensure_modular_headers(podfile)
+# use_frameworks! is required here with STATIC linkage so Firebase's Firestore
+# internal pod is available at link time without embedding dynamic frameworks.
+static_frameworks = "use_frameworks! :linkage => :static"
+podfile = re.sub(r"(?m)^[ \t]*use_frameworks!.*(?:\n|$)", "", podfile)
+platform_line = re.search(r"(?m)^platform :ios,.*$", podfile)
+if platform_line:
+    podfile = podfile[:platform_line.end()] + "\n" + static_frameworks + podfile[platform_line.end():]
+else:
+    podfile = static_frameworks + "\n" + podfile
+ios_podfile.write_text(podfile, encoding="utf-8")
+,
+            r'\1signingConfigs.release',
             text,
             count=1,
         )
