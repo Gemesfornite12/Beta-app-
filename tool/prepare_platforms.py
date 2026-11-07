@@ -79,6 +79,80 @@ def upgrade_android_compile_sdk(text: str, kotlin_dsl: bool) -> str:
     return updated
 
 
+
+def configure_android_ndk_and_r8(text: str, kotlin_dsl: bool) -> str:
+    """Pin the compatible NDK and apply narrowly scoped R8 missing-class rules."""
+    def find_block(source: str, pattern: str):
+        match = re.search(pattern, source)
+        if not match:
+            return None
+        opening = source.find("{", match.start())
+        depth = 0
+        for index in range(opening, len(source)):
+            if source[index] == "{":
+                depth += 1
+            elif source[index] == "}":
+                depth -= 1
+                if depth == 0:
+                    return match, opening, index
+        raise RuntimeError("Unbalanced braces in generated Android Gradle file")
+
+    android = find_block(text, r"(?m)^([ \t]*)android\s*\{")
+    if not android:
+        raise RuntimeError("Could not find Android configuration for NDK pin")
+    _, android_open, android_close = android
+    android_body = text[android_open + 1:android_close]
+    ndk_line = 'ndkVersion = "26.1.10909125"'
+    ndk_pattern = r"""(?m)^([ \t]*)ndkVersion\s*(?:=\s*)?["'][^"']+["']\s*$"""
+    if re.search(ndk_pattern, android_body):
+        android_body = re.sub(ndk_pattern, lambda m: m.group(1) + ndk_line, android_body, count=1)
+    else:
+        indent_match = re.match(r"(?m)^([ \t]*)android\s*\{", text)
+        indent = (indent_match.group(1) if indent_match else "") + "    "
+        android_body = "\n" + indent + ndk_line + android_body
+    text = text[:android_open + 1] + android_body + text[android_close:]
+
+    build = find_block(text, r"(?m)^([ \t]*)buildTypes\s*\{")
+    if not build:
+        raise RuntimeError("Could not find Android buildTypes for R8 rules")
+    _, build_open, build_close = build
+    build_body = text[build_open + 1:build_close]
+    release = find_block(build_body, r"""(?m)^([ \t]*)(?:getByName\(["']release["']\)|release)\s*\{""")
+    if not release:
+        raise RuntimeError("Could not find release build type for R8 rules")
+    release_match, release_open, release_close = release
+    release_body = build_body[release_open + 1:release_close]
+    if "proguard-rules.pro" not in release_body:
+        indent = release_match.group(1) + "    "
+        rule_line = 'proguardFiles("proguard-rules.pro")' if kotlin_dsl else "proguardFiles 'proguard-rules.pro'"
+        release_body = release_body.rstrip() + "\n" + indent + rule_line + "\n" + release_match.group(1)
+        build_body = build_body[:release_open + 1] + release_body + build_body[release_close:]
+        text = text[:build_open + 1] + build_body + text[build_close:]
+    return text
+
+
+def ensure_android_r8_rules() -> None:
+    """Suppress only absent Java compiler-model types referenced by AutoValue tooling."""
+    rules_path = Path(".ci_scaffold/android/app/proguard-rules.pro")
+    rules = (
+        "# Java compiler-model APIs are compile-time only and are not provided by Android.\n"
+        "# These references come from AutoValue's annotation-processor helper classes.\n"
+        "-dontwarn javax.lang.model.SourceVersion\n"
+        "-dontwarn javax.lang.model.element.Element\n"
+        "-dontwarn javax.lang.model.element.ElementKind\n"
+        "-dontwarn javax.lang.model.type.TypeMirror\n"
+        "-dontwarn javax.lang.model.type.TypeVisitor\n"
+        "-dontwarn javax.lang.model.util.SimpleTypeVisitor8\n"
+    )
+    existing = rules_path.read_text(encoding="utf-8") if rules_path.exists() else ""
+    missing = [line for line in rules.splitlines() if line.startswith("-dontwarn ") and line not in existing.splitlines()]
+    if missing:
+        with rules_path.open("a", encoding="utf-8") as output:
+            if existing and not existing.endswith("\n"):
+                output.write("\n")
+            output.write("\n".join(missing) + "\n")
+
+
 def validate_android_config() -> None:
     config = json.loads(ANDROID_CONFIG.read_text(encoding="utf-8"))
     if config.get("project_info", {}).get("project_id") != "omnistudio-caaf5":
@@ -355,8 +429,10 @@ for gradle_path in (
         else:
             text = add_to_gradle_plugin_block(text, "id 'com.google.gms.google-services'")
     text = upgrade_android_compile_sdk(text, kotlin_dsl=gradle_path.suffix == ".kts")
+    text = configure_android_ndk_and_r8(text, kotlin_dsl=gradle_path.suffix == ".kts")
     text = add_stable_test_debug_signing(text, kotlin_dsl=gradle_path.suffix == ".kts")
     gradle_path.write_text(text, encoding="utf-8")
+    ensure_android_r8_rules()
 
 # Keep generated Android Gradle tooling compatible with SDK 35 on both fresh and Firebase-configured builds.
 settings = Path(".ci_scaffold/android/settings.gradle")
@@ -713,8 +789,10 @@ for gradle_path in (
             text = add_to_gradle_plugin_block(text, 'id("com.google.gms.google-services")')
         else:
             text = add_to_gradle_plugin_block(text, "id 'com.google.gms.google-services'")
+    text = configure_android_ndk_and_r8(text, kotlin_dsl=gradle_path.suffix == ".kts")
     text = add_stable_test_debug_signing(text, kotlin_dsl=gradle_path.suffix == ".kts")
     gradle_path.write_text(text, encoding="utf-8")
+    ensure_android_r8_rules()
 
 # Declare the Google Services plugin only when the user's registered Android client config is present.
 if ANDROID_CONFIG.exists():
