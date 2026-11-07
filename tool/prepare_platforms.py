@@ -44,6 +44,41 @@ def upgrade_android_gradle_plugin(text: str) -> str:
     return text
 
 
+def upgrade_android_compile_sdk(text: str, kotlin_dsl: bool) -> str:
+    """Compile app against SDK 35 without changing targetSdk."""
+    if kotlin_dsl:
+        updated, count = re.subn(
+            r"(?m)^([ \t]*compileSdk\s*=\s*).+$",
+            r"\g<1>35",
+            text,
+            count=1,
+        )
+        if count == 0:
+            updated, count = re.subn(
+                r"(?m)^([ \t]*)compileSdkVersion\s+.+$",
+                r"\g<1>compileSdk = 35",
+                text,
+                count=1,
+            )
+    else:
+        updated, count = re.subn(
+            r"(?m)^([ \t]*)compileSdkVersion(?:\s+| \s*=\s*).+$",
+            r"\g<1>compileSdkVersion 35",
+            text,
+            count=1,
+        )
+        if count == 0:
+            updated, count = re.subn(
+                r"(?m)^([ \t]*)compileSdk\s*=\s*.+$",
+                r"\g<1>compileSdkVersion 35",
+                text,
+                count=1,
+            )
+    if count != 1:
+        raise RuntimeError("Could not set compileSdk 35 in generated Android Gradle file")
+    return updated
+
+
 def validate_android_config() -> None:
     config = json.loads(ANDROID_CONFIG.read_text(encoding="utf-8"))
     if config.get("project_info", {}).get("project_id") != "omnistudio-caaf5":
@@ -356,7 +391,7 @@ if wrapper.exists():
     wrapper_text = wrapper.read_text(encoding="utf-8")
     wrapper_text, wrapper_count = re.subn(
         r"(?m)^(distributionUrl=.*gradle-)8\.[0-9]+(-(?:all|bin)\.zip)$",
-        r"\\g<1>8.7\\2",
+        r"\g<1>8.7\2",
         wrapper_text,
         count=1,
     )
