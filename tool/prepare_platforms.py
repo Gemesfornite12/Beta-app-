@@ -111,25 +111,25 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
     config_block = locate_block(text, r'(?m)^([ \t]*)signingConfigs\s*\{')
     if kotlin_dsl:
         release_config = (
-            'create("release") {\\n'
-            '            storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
-            '            storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-            '            keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
-            '            keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-            '            storeType = "PKCS12"\\n'
+            'create("release") {\n'
+            '            storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
+            '            storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+            '            keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
+            '            keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+            '            storeType = "PKCS12"\n'
             '        }'
         )
         release_build_signing = 'signingConfig = signingConfigs.getByName("release")'
-        config_release_pattern = r'(?:create|getByName)\\("release"\\)\s*\\{'
-        build_release_pattern = r'(?:getByName\\("release"\\)|release)\s*\\{'
+        config_release_pattern = r'(?:create|getByName)\("release"\)\s*\{'
+        build_release_pattern = r'(?:getByName\("release"\)|release)\s*\{'
     else:
         release_config = (
-            'release {\\n'
-            '            storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
-            '            storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-            '            keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
-            '            keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-            '            storeType = "PKCS12"\\n'
+            'release {\n'
+            '            storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
+            '            storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+            '            keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
+            '            keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+            '            storeType = "PKCS12"\n'
             '        }'
         )
         release_build_signing = "signingConfig = signingConfigs.release"
@@ -147,35 +147,35 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             child_indent = (release_match.group(1) if release_match.lastindex else "        ")
             if kotlin_dsl:
                 config_replacement = (
-                    'create("release") {\\n'
-                    f'{child_indent}    storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
-                    f'{child_indent}    storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-                    f'{child_indent}    keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
-                    f'{child_indent}    keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-                    f'{child_indent}    storeType = "PKCS12"\\n'
+                    'create("release") {\n'
+                    f'{child_indent}    storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
+                    f'{child_indent}    storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+                    f'{child_indent}    keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
+                    f'{child_indent}    keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+                    f'{child_indent}    storeType = "PKCS12"\n'
                     f'{child_indent}}}'
                 )
             else:
                 config_replacement = (
-                    f'{child_indent}release {{\\n'
-                    f'{child_indent}    storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
-                    f'{child_indent}    storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-                    f'{child_indent}    keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
-                    f'{child_indent}    keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-                    f'{child_indent}    storeType = "PKCS12"\\n'
+                    f'{child_indent}release {{\n'
+                    f'{child_indent}    storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
+                    f'{child_indent}    storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+                    f'{child_indent}    keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
+                    f'{child_indent}    keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+                    f'{child_indent}    storeType = "PKCS12"\n'
                     f'{child_indent}}}'
                 )
             text = text[:absolute_open] + config_replacement + text[absolute_close + 1:]
         else:
             indent = config_block[0].group(1) + "    "
             config_addition = release_config.replace("            ", indent + "    ")
-            text = text[:config_close] + "\\n" + indent + config_addition + "\\n" + text[config_close:]
+            text = text[:config_close] + "\n" + indent + config_addition + "\n" + text[config_close:]
     else:
         indent = build_block[0].group(1)
         config_addition = (
-            f'{indent}signingConfigs {{\\n'
-            f'{indent}    {release_config.replace(chr(10), chr(10) + indent + "    ")}\\n'
-            f'{indent}}}\\n'
+            f'{indent}signingConfigs {{\n'
+            f'{indent}    {release_config.replace(chr(10), chr(10) + indent + "    ")}\n'
+            f'{indent}}}\n'
         )
         text = text[:build_block[0].start()] + config_addition + text[build_block[0].start():]
 
@@ -201,7 +201,7 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
         )
     else:
         indent = (release_match.group(1) if release_match.lastindex else "        ") + "    "
-        release_body = "\\n" + indent + release_build_signing + release_body
+        release_body = "\n" + indent + release_build_signing + release_body
     text = text[:absolute_open + 1] + release_body + text[absolute_close:]
     return text
 
