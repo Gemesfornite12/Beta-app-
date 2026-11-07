@@ -74,7 +74,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
         title: const Text('Conectar un servicio'),
         content: SizedBox(width: 480, child: SingleChildScrollView(child: Column(
           mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Conecta una página web, aplicación o servicio a Sara.'),
+            const Text('Conecta una página web, aplicación o servicio a Sara.\nIntroduce la dirección del servicio que deseas conectar.'),
             const SizedBox(height: 16),
             TextField(
               controller: _url, keyboardType: TextInputType.url, autocorrect: false,
@@ -87,7 +87,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
             const SizedBox(height: 10),
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nombre (opcional)', hintText: 'Ej. Mi servicio')),
             const SizedBox(height: 8),
-            const Text('Sara revisará si el servicio publica información de conexión compatible. Si detecta que requiere acceso, podrás configurarlo de forma segura.', style: TextStyle(fontSize: 12)),
+            const Text('Sara detectará la información de conexión cuando sea posible. Si el servicio requiere autorización, podrás configurarla de forma segura.', style: TextStyle(fontSize: 12)),
             const SizedBox(height: 12),
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
