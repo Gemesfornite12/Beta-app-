@@ -115,19 +115,19 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             release_indent = existing_release.group(1) + "    "
             if kotlin_dsl:
                 release_config = (
-                    f'\\n{release_indent}storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
-                    f'{release_indent}storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-                    f'{release_indent}keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
-                    f'{release_indent}keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-                    f'{release_indent}storeType = "PKCS12"\\n'
+                    f'\n{release_indent}storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
+                    f'{release_indent}storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+                    f'{release_indent}keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
+                    f'{release_indent}keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+                    f'{release_indent}storeType = "PKCS12"\n'
                 )
             else:
                 release_config = (
-                    f'\\n{release_indent}storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
-                    f'{release_indent}storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-                    f'{release_indent}keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
-                    f'{release_indent}keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
-                    f'{release_indent}storeType = "PKCS12"\\n'
+                    f'\n{release_indent}storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
+                    f'{release_indent}storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+                    f'{release_indent}keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
+                    f'{release_indent}keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
+                    f'{release_indent}storeType = "PKCS12"\n'
                 )
             text = text[:release_open + 1] + release_config + text[release_close:]
         elif kotlin_dsl:
