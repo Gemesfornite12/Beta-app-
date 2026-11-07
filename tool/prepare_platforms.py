@@ -21,6 +21,21 @@ def add_to_gradle_plugin_block(text: str, line: str) -> str:
     return text[: match.end()] + "\n    " + line + text[match.end() :]
 
 
+def upgrade_kotlin_gradle_plugin(text: str) -> str:
+    """Pin the Android Kotlin Gradle plugin to a version that reads Kotlin 1.8/1.9 metadata."""
+    text, plugin_count = re.subn(
+        r'(?m)(id\\s*\\(?["\\']org\\.jetbrains\\.kotlin\\.android["\\']\\)?\\s+version\\s+["\\'])[^"\\']+(["\\'])',
+        r'\\g<1>1.9.24\\2',
+        text,
+    )
+    text, legacy_count = re.subn(
+        r'(?m)(ext\\.kotlin_version\\s*=\\s*["\\'])[^"\\']+(["\\'])',
+        r'\\g<1>1.9.24\\2',
+        text,
+    )
+    return text
+
+
 def validate_android_config() -> None:
     config = json.loads(ANDROID_CONFIG.read_text(encoding="utf-8"))
     if config.get("project_info", {}).get("project_id") != "omnistudio-caaf5":
@@ -306,14 +321,26 @@ if ANDROID_CONFIG.exists():
         settings = Path(".ci_scaffold/android/settings.gradle.kts")
     if settings.exists():
         settings_text = settings.read_text(encoding="utf-8")
-        settings_text = settings_text.replace('version "1.7.10"', 'version "1.9.24"')
+        settings_text = upgrade_kotlin_gradle_plugin(settings_text)
         google_services_plugin = (
             'id("com.google.gms.google-services") version "4.4.2" apply false'
             if settings.suffix == ".kts"
             else 'id "com.google.gms.google-services" version "4.4.2" apply false'
         )
+        settings_text = upgrade_kotlin_gradle_plugin(settings_text)
         settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
         settings.write_text(settings_text, encoding="utf-8")
+
+# Flutter's legacy Android scaffold declares Kotlin in the root build.gradle rather than settings.gradle.
+for gradle_file in (
+    Path(".ci_scaffold/android/build.gradle"),
+    Path(".ci_scaffold/android/build.gradle.kts"),
+):
+    if gradle_file.exists():
+        gradle_text = gradle_file.read_text(encoding="utf-8")
+        upgraded_text = upgrade_kotlin_gradle_plugin(gradle_text)
+        if upgraded_text != gradle_text:
+            gradle_file.write_text(upgraded_text, encoding="utf-8")
 
 # Keep the local MainActivity package aligned with Android's registered application ID.
 main_sources = Path(".ci_scaffold/android/app/src/main")
@@ -628,12 +655,13 @@ if ANDROID_CONFIG.exists():
         settings = Path(".ci_scaffold/android/settings.gradle.kts")
     if settings.exists():
         settings_text = settings.read_text(encoding="utf-8")
-        settings_text = settings_text.replace('version "1.7.10"', 'version "1.9.24"')
+        settings_text = upgrade_kotlin_gradle_plugin(settings_text)
         google_services_plugin = (
             'id("com.google.gms.google-services") version "4.4.2" apply false'
             if settings.suffix == ".kts"
             else 'id "com.google.gms.google-services" version "4.4.2" apply false'
         )
+        settings_text = upgrade_kotlin_gradle_plugin(settings_text)
         settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
         settings.write_text(settings_text, encoding="utf-8")
 
