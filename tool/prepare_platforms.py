@@ -24,13 +24,13 @@ def add_to_gradle_plugin_block(text: str, line: str) -> str:
 def upgrade_kotlin_gradle_plugin(text: str) -> str:
     """Pin the Android Kotlin Gradle plugin to a version that reads Kotlin 1.8/1.9 metadata."""
     text, plugin_count = re.subn(
-        r'(?m)(id\\s*\\(?["\\']org\\.jetbrains\\.kotlin\\.android["\\']\\)?\\s+version\\s+["\\'])[^"\\']+(["\\'])',
-        r'\\g<1>1.9.24\\2',
+        r"(?m)(id\s*\(?['\"]org\.jetbrains\.kotlin\.android['\"]\)?\s+version\s+['\"])[^'\"]+(['\"])",
+        r"\g<1>1.9.24\2",
         text,
     )
     text, legacy_count = re.subn(
-        r'(?m)(ext\\.kotlin_version\\s*=\\s*["\\'])[^"\\']+(["\\'])',
-        r'\\g<1>1.9.24\\2',
+        r"(?m)(ext\.kotlin_version\s*=\s*['\"])[^'\"]+(['\"])",
+        r"\g<1>1.9.24\2",
         text,
     )
     return text
