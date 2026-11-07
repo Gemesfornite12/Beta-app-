@@ -39,9 +39,13 @@ class _GitHubIntegrationCardState extends State<GitHubIntegrationCard> {
 
   Future<Map<String, dynamic>> _request(String path, {String method = 'GET'}) async {
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw StateError('Inicia sesión para conectar GitHub.');
+    if (user == null) {
+      throw StateError('Inicia sesión para conectar GitHub.');
+    }
     final token = await user.getIdToken();
-    if (token == null || token.isEmpty) throw StateError('No se pudo validar tu sesión.');
+    if (token == null || token.isEmpty) {
+      throw StateError('No se pudo validar tu sesión.');
+    }
     final headers = {'accept': 'application/json', 'authorization': 'Bearer $token'};
     final uri = _baseUri.resolve(path);
     final response = method == 'POST'
@@ -55,7 +59,9 @@ class _GitHubIntegrationCardState extends State<GitHubIntegrationCard> {
     } catch (_) {
       throw StateError('Respuesta no válida del servidor (${response.statusCode}).');
     }
-    if (decoded is! Map<String, dynamic>) throw StateError('Respuesta no válida del servidor.');
+    if (decoded is! Map<String, dynamic>) {
+      throw StateError('Respuesta no válida del servidor.');
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError('${decoded['error'] ?? 'github_request_failed'} (${response.statusCode})');
     }
@@ -63,7 +69,12 @@ class _GitHubIntegrationCardState extends State<GitHubIntegrationCard> {
   }
 
   Future<void> _refresh() async {
-    if (mounted) setState(() { _loading = true; _error = null; });
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
     try {
       final status = await _request('/v1/integrations/github');
       final connected = status['connected'] == true;
@@ -76,19 +87,30 @@ class _GitHubIntegrationCardState extends State<GitHubIntegrationCard> {
               .map((item) => Map<String, dynamic>.from(item)).toList();
         }
       }
-      if (mounted) setState(() {
-        _connected = connected;
-        _account = status['account'] as String?;
-        _repositories = repositories;
-        _loading = false;
-      });
+      if (mounted) {
+        setState(() {
+          _connected = connected;
+          _account = status['account'] as String?;
+          _repositories = repositories;
+          _loading = false;
+        });
+      }
     } catch (error) {
-      if (mounted) setState(() { _loading = false; _error = error.toString(); });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = error.toString();
+        });
+      }
     }
   }
 
   Future<void> _connect() async {
-    setState(() { _loading = true; _error = null; _notice = null; });
+    setState(() {
+      _loading = true;
+      _error = null;
+      _notice = null;
+    });
     try {
       final result = await _request('/v1/integrations/github/connect', method: 'POST');
       final value = result['authorization_url'];
@@ -96,13 +118,26 @@ class _GitHubIntegrationCardState extends State<GitHubIntegrationCard> {
         throw StateError('GitHub no devolvió una URL oficial de autorización.');
       }
       final opened = await launchUrl(Uri.parse(value), mode: LaunchMode.externalApplication);
-      if (!opened) throw StateError('No se pudo abrir el navegador para autorizar GitHub.');
-      if (mounted) setState(() => _notice =
-          'Autoriza el acceso en GitHub. Luego vuelve a Sara y pulsa Actualizar estado.');
+      if (!opened) {
+        throw StateError('No se pudo abrir el navegador para autorizar GitHub.');
+      }
+      if (mounted) {
+        setState(() {
+          _notice = 'Autoriza el acceso en GitHub. Luego vuelve a Sara y pulsa Actualizar estado.';
+        });
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+        });
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
     }
   }
 
@@ -118,20 +153,35 @@ class _GitHubIntegrationCardState extends State<GitHubIntegrationCard> {
         ],
       ),
     );
-    if (confirmed != true) return;
-    setState(() { _loading = true; _error = null; });
+    if (confirmed != true) {
+      return;
+    }
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       await _request('/v1/integrations/github', method: 'DELETE');
-      if (mounted) setState(() {
-        _connected = false;
-        _account = null;
-        _repositories = [];
-        _notice = 'GitHub se desconectó de Sara.';
-      });
+      if (mounted) {
+        setState(() {
+          _connected = false;
+          _account = null;
+          _repositories = [];
+          _notice = 'GitHub se desconectó de Sara.';
+        });
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() {
+          _error = error.toString();
+        });
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+        });
+      }
     }
   }
 
