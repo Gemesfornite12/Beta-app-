@@ -127,7 +127,8 @@ jobs:
           test -n "$aapt"
           test -n "$apksigner"
           "$aapt" dump badging "$apk" | grep -F "package: name='com.omnistudio.omnistudioFlutterPrototype' versionCode='2' versionName='0.1.0'"
-          "$apksigner" verify --verbose "$apk"
+          # Include public certificate details in the log to diagnose fingerprint parsing.
+          "$apksigner" verify --verbose --print-certs "$apk"
           expected_fingerprint="$(keytool -list -v -keystore "$FLUTTER_TEST_KEYSTORE_PATH" -storetype PKCS12 -storepass "$FLUTTER_TEST_KEYSTORE_PASSWORD" -alias "$FLUTTER_TEST_KEY_ALIAS" 2>&1 | awk '/SHA256:/{sub(/^.*SHA256:[[:space:]]*/, ""); gsub(/[^[:xdigit:]]/, ""); if (length($0) == 64) { print tolower($0); exit }}')"
           # apksigner may write certificate details to stderr and may format the digest with separators.
           actual_fingerprint="$("$apksigner" verify --print-certs "$apk" 2>&1 | awk 'tolower($0) ~ /signer #[0-9]+ certificate sha-256 digest:/ { sub(/^.*digest:[[:space:]]*/, ""); gsub(/[^[:xdigit:]]/, ""); if (length($0) == 64) { print tolower($0); exit }}')"
