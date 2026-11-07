@@ -110,7 +110,7 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
 
     if kotlin_dsl:
         config_pattern = r'(?m)^([ \t]*)signingConfigs\s*\{'
-        config_release_pattern = r'(?:create|getByName)\("release"\)\s*\{'
+        config_release_pattern = r'(?:create|getByName)\("release"\)\s*\{|release\s*\{'
         config_header = 'create("release") {'
         config_signing = 'signingConfig = signingConfigs.getByName("release")'
         release_pattern = r'(?:getByName\("release"\)|release)\s*\{'
@@ -125,9 +125,9 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
             ]
     else:
         config_pattern = r'(?m)^([ \t]*)signingConfigs\s*\{'
-        config_release_pattern = r'(?m)^([ \t]*)release\s*\{'
-        config_header = "release {"
-        config_signing = "signingConfig signingConfigs.release"
+        config_release_pattern = r'(?m)^[ \t]*(?:create|getByName)\("release"\)\s*\{|^[ \t]*release\s*\{'
+        config_header = 'create("release") {'
+        config_signing = 'signingConfig signingConfigs.getByName("release")'
         release_pattern = r'(?m)^([ \t]*)release\s*\{'
         indent_unit = "    "
         def config_lines(indent):
