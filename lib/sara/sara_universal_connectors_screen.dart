@@ -5,7 +5,9 @@ import 'package:http/http.dart' as http;
 
 /// User-friendly page/API connection flow. Protocol details stay on the server.
 class SaraUniversalConnectorsScreen extends StatefulWidget {
-  const SaraUniversalConnectorsScreen({super.key});
+  const SaraUniversalConnectorsScreen({super.key, this.inlineMode = false, this.initialProvider});
+  final bool inlineMode;
+  final String? initialProvider;
   @override
   State<SaraUniversalConnectorsScreen> createState() => _SaraUniversalConnectorsScreenState();
 }
@@ -21,7 +23,11 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
   List<Map<String, dynamic>> _items = [];
 
   @override
-  void initState() { super.initState(); _load(); }
+  void initState() {
+    super.initState();
+    if (widget.initialProvider != null) _name.text = widget.initialProvider!;
+    _load();
+  }
   @override
   void dispose() {
     _client.close(); _name.dispose(); _url.dispose(); _secret.dispose(); _username.dispose();
@@ -192,8 +198,47 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
     finally { if (mounted) setState(() => _busy = false); }
   }
 
+  Widget _buildInlineForm() => Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    Row(children: [const Icon(Icons.add_link), const SizedBox(width: 8), Expanded(child: Text('Conectar ${widget.initialProvider ?? 'un servicio'}', style: Theme.of(context).textTheme.titleMedium)), const Icon(Icons.shield_outlined)]),
+    const SizedBox(height: 8),
+    const Text('Completa los datos de la API. Usa una credencial específica para API, no la contraseña de tu cuenta personal.'),
+    const SizedBox(height: 12),
+    TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nombre de la plataforma', prefixIcon: Icon(Icons.apps))),
+    const SizedBox(height: 8),
+    TextField(controller: _url, keyboardType: TextInputType.url, autocorrect: false, decoration: const InputDecoration(labelText: 'URL base de la API', hintText: 'https://api.ejemplo.com', prefixIcon: Icon(Icons.link))),
+    const SizedBox(height: 8),
+    DropdownButtonFormField<String>(value: _access, decoration: const InputDecoration(labelText: 'Tipo de autenticación'), items: const [
+      DropdownMenuItem(value: 'none', child: Text('Sin autenticación')),
+      DropdownMenuItem(value: 'bearer', child: Text('Token Bearer')),
+      DropdownMenuItem(value: 'api_key', child: Text('API key')),
+      DropdownMenuItem(value: 'basic', child: Text('Usuario y contraseña de API')),
+    ], onChanged: _busy ? null : (value) => setState(() => _access = value ?? 'none')),
+    if (_access == 'bearer' || _access == 'api_key') ...[
+      const SizedBox(height: 8),
+      TextField(controller: _secret, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: _access == 'bearer' ? 'Token privado' : 'Clave API', prefixIcon: const Icon(Icons.lock_outline))),
+    ],
+    if (_access == 'basic') ...[
+      const SizedBox(height: 8),
+      TextField(controller: _username, autocorrect: false, decoration: const InputDecoration(labelText: 'Usuario')),
+      const SizedBox(height: 8),
+      TextField(controller: _secret, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña de API')),
+    ],
+    ExpansionTile(tilePadding: EdgeInsets.zero, title: const Text('Avanzado y seguridad'), subtitle: const Text('Permisos y almacenamiento de credenciales'), children: const [
+      ListTile(dense: true, leading: Icon(Icons.visibility_outlined), title: Text('Solo lectura'), subtitle: Text('Se permiten solicitudes GET. No se podrán crear, modificar ni borrar datos.')),
+      ListTile(dense: true, leading: Icon(Icons.lock_outline), title: Text('Protección'), subtitle: Text('El servidor debe guardar las credenciales cifradas. No se incluyen en el historial.')),
+    ]),
+    if (_error != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+    FilledButton.icon(onPressed: _busy ? null : _create, icon: _busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save_outlined), label: Text(_busy ? 'Guardando…' : 'Guardar conexión')),
+    const SizedBox(height: 4),
+    const Text('Para GitHub y servicios OAuth, utiliza la autorización oficial del proveedor; nunca introduzcas aquí la contraseña de GitHub.', style: TextStyle(fontSize: 11)),
+  ])));
+
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    if (widget.inlineMode) ...[
+      _buildInlineForm(),
+      if (_items.isNotEmpty) ..._items.map((item) => Card(child: ListTile(leading: const Icon(Icons.cloud_done_outlined), title: Text(item['label']?.toString() ?? 'Servicio'), subtitle: const Text('Guardado · Solo lectura')))),
+    ] else ...[
     Card(
       child: ListTile(
         leading: const CircleAvatar(child: Icon(Icons.language)),
@@ -224,5 +269,6 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
     ))),
     const SizedBox(height: 8),
     const Text('Guardar un servicio no garantiza que el proveedor permita la conexión. Sara todavía no utiliza estas conexiones automáticamente desde el chat.', style: TextStyle(fontSize: 12)),
+    ],
   ]);
 }
