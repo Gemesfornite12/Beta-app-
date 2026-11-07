@@ -87,7 +87,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
             const SizedBox(height: 10),
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nombre (opcional)', hintText: 'Ej. Mi servicio')),
             const SizedBox(height: 8),
-            const Text('Sara solo podrá conectarse si el proveedor ofrece una API compatible y el dominio está habilitado. La detección automática del método de conexión todavía no está disponible en este entorno.', style: TextStyle(fontSize: 12)),
+            const Text('Sara revisará si el servicio publica información de conexión compatible. Si detecta que requiere acceso, podrás configurarlo de forma segura.', style: TextStyle(fontSize: 12)),
             const SizedBox(height: 12),
             ExpansionTile(
               tilePadding: EdgeInsets.zero,
@@ -151,11 +151,20 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
     if (_access == 'bearer') auth.addAll({'type':'bearer','token':_secret.text});
     if (_access == 'api_key') auth.addAll({'type':'api_key','header_name':'x-api-key','token':_secret.text});
     if (_access == 'basic') auth.addAll({'type':'basic','username':_username.text.trim(),'password':_secret.text});
-    final label = _name.text.trim().isEmpty ? uri.host.replaceFirst(RegExp(r'^www\.'), '') : _name.text.trim();
     setState(() { _busy = true; _error = null; });
     try {
+      final discovery = await _request('/v1/integrations/api/discover', method: 'POST', body: {'url': uri.toString()});
+      if (discovery['detected'] != true) {
+        throw StateError((discovery['message'] ?? 'No se pudo identificar una conexión compatible.').toString());
+      }
+      if (discovery['access_may_be_required'] == true && _access == 'none') {
+        throw StateError('Sara detectó que el servicio podría requerir autorización. Abre “Configurar acceso seguro” e indica los datos que te proporcionó el proveedor.');
+      }
+      final detectedUrl = discovery['base_url'];
+      if (detectedUrl is! String) throw StateError('No se recibió una dirección válida del servicio.');
+      final label = _name.text.trim().isEmpty ? (discovery['label']?.toString() ?? uri.host) : _name.text.trim();
       await _request('/v1/integrations/api', method: 'POST', body: {
-        'label': label, 'protocol': 'rest', 'base_url': uri.toString(), 'auth': auth,
+        'label': label, 'protocol': 'rest', 'base_url': detectedUrl, 'auth': auth,
         'allowed_methods': ['GET'], 'allow_write': false,
       });
       _secret.clear();
