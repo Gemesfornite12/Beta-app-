@@ -130,8 +130,10 @@ jobs:
           "$apksigner" verify --verbose "$apk"
           expected_fingerprint="$(keytool -list -v -keystore "$FLUTTER_TEST_KEYSTORE_PATH" -storetype PKCS12 -storepass "$FLUTTER_TEST_KEYSTORE_PASSWORD" -alias "$FLUTTER_TEST_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           actual_fingerprint="$("$apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          test -n "$expected_fingerprint"
-          test -n "$actual_fingerprint"
+          test -n "$expected_fingerprint" || { echo 'Could not read SHA-256 fingerprint from configured keystore.'; exit 1; }
+          test -n "$actual_fingerprint" || { echo 'Could not read SHA-256 fingerprint from signed APK.'; exit 1; }
+          echo "Configured keystore SHA-256: $expected_fingerprint"
+          echo "Release APK signer SHA-256:   $actual_fingerprint"
           test "$expected_fingerprint" = "$actual_fingerprint" || { echo 'APK certificate does not match the configured keystore.'; exit 1; }
           sha256sum "$apk"
 
