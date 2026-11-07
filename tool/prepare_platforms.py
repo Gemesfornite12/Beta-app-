@@ -106,10 +106,31 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
         config_close = matching_brace(text, config_open)
         config_body = text[config_open + 1:config_close]
         existing_release = re.search(r"(?m)^([ \t]*)release\s*\{", config_body)
-        if existing_release:
-            raise RuntimeError("Generated signingConfigs already contains release; refusing to overwrite it")
         indent = config_match.group(1) + "    "
-        if kotlin_dsl:
+        if existing_release:
+            # Flutter's generated Gradle scaffold already defines release signing.
+            # Replace that block with the CI keystore instead of adding a duplicate.
+            release_open = config_open + 1 + config_body.find("{", existing_release.start())
+            release_close = matching_brace(text, release_open)
+            release_indent = existing_release.group(1) + "    "
+            if kotlin_dsl:
+                release_config = (
+                    f'\\n{release_indent}storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
+                    f'{release_indent}storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
+                    f'{release_indent}keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
+                    f'{release_indent}keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
+                    f'{release_indent}storeType = "PKCS12"\\n'
+                )
+            else:
+                release_config = (
+                    f'\\n{release_indent}storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
+                    f'{release_indent}storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
+                    f'{release_indent}keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
+                    f'{release_indent}keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
+                    f'{release_indent}storeType = "PKCS12"\\n'
+                )
+            text = text[:release_open + 1] + release_config + text[release_close:]
+        elif kotlin_dsl:
             release_config = (
                 f'\n{indent}create("release") {{\n'
                 f'{indent}    storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
