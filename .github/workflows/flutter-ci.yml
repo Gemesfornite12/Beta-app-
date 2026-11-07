@@ -128,8 +128,8 @@ jobs:
           test -n "$apksigner"
           "$aapt" dump badging "$apk" | grep -F "package: name='com.omnistudio.omnistudioFlutterPrototype' versionCode='2' versionName='0.1.0'"
           "$apksigner" verify --verbose "$apk"
-          expected_fingerprint="$(keytool -list -v -keystore "$FLUTTER_TEST_KEYSTORE_PATH" -storetype PKCS12 -storepass "$FLUTTER_TEST_KEYSTORE_PASSWORD" -alias "$FLUTTER_TEST_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          actual_fingerprint="$("$apksigner" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          expected_fingerprint="$(keytool -list -v -keystore "$FLUTTER_TEST_KEYSTORE_PATH" -storetype PKCS12 -storepass "$FLUTTER_TEST_KEYSTORE_PASSWORD" -alias "$FLUTTER_TEST_KEY_ALIAS" | awk '/SHA256:/{sub(/^.*SHA256:[[:space:]]*/, ""); gsub(/:/, ""); print tolower($0); exit}')"
+          actual_fingerprint="$("$apksigner" verify --print-certs "$apk" | sed -nE '/Signer #1 certificate SHA-256 digest:/s/.*digest:[[:space:]]*([[:xdigit:]]+).*/\1/p' | head -n 1 | tr '[:upper:]' '[:lower:]')"
           test -n "$expected_fingerprint" || { echo 'Could not read SHA-256 fingerprint from configured keystore.'; exit 1; }
           test -n "$actual_fingerprint" || { echo 'Could not read SHA-256 fingerprint from signed APK.'; exit 1; }
           echo "Configured keystore SHA-256: $expected_fingerprint"
