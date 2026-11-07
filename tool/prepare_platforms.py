@@ -24,19 +24,19 @@ def add_to_gradle_plugin_block(text: str, line: str) -> str:
 def upgrade_kotlin_gradle_plugin(text: str) -> str:
     """Pin Kotlin Gradle plugin to a compiler that supports Kotlin 1.9 metadata."""
     patterns = (
-        r"(id\\s*\\(?['\\\"](?:org\\.jetbrains\\.kotlin\\.android|kotlin-android)['\\\"]\\)?\\s+version\\s+['\\\"])[^'\\\"]+(['\\\"])",
-        r"(ext\\.kotlin_version\\s*=\\s*['\\\"])[^'\\\"]+(['\\\"])",
+        r"(id\s*\(?['\\"](?:org\.jetbrains\.kotlin\.android|kotlin-android)['\\"]\)?\s+version\s+['\\"])[^'\\"]+(['\\"])",
+        r"(ext\.kotlin_version\s*=\s*['\\"])[^'\\"]+(['\\"])",
     )
     for pattern in patterns:
-        text = re.sub(pattern, r"\\g<1>1.9.24\\2", text)
+        text = re.sub(pattern, r"\g<1>1.9.24\2", text)
     return text
 
 
 def upgrade_android_gradle_plugin(text: str) -> str:
     """Use an AGP version compatible with Android SDK 35 and Gradle 8.7."""
     patterns = (
-        r"(id\\s*\\(?['\\\"]com\\.android\\.(?:application|library)['\\\"]\\)?\\s+version\\s+['\\\"])[^'\\\"]+(['\\\"])",
-        r"(com\\.android\\.tools\\.build:gradle:)[0-9][^'\\\"]*",
+        r"(id\s*\(?['\\"]com\.android\.(?:application|library)['\\"]\)?\s+version\s+['\\"])[^'\\"]+(['\\"])",
+        r"(com\.android\.tools\.build:gradle:)[0-9][^'\\"]*",
     )
     for pattern in patterns:
         text = re.sub(pattern, lambda match: match.group(1) + "8.6.1" + (match.group(2) if match.lastindex and match.lastindex >= 2 else ""), text)
@@ -47,29 +47,29 @@ def upgrade_android_compile_sdk(text: str, kotlin_dsl: bool) -> str:
     """Compile app and local Android plugins against SDK 35 without changing targetSdk."""
     if kotlin_dsl:
         updated, count = re.subn(
-            r"(?m)^([ \\t]*compileSdk\\s*=\\s*).+$",
-            r"\\g<1>35",
+            r"(?m)^([ \t]*compileSdk\s*=\s*).+$",
+            r"\g<1>35",
             text,
             count=1,
         )
         if count == 0:
             updated, count = re.subn(
-                r"(?m)^([ \\t]*)compileSdkVersion\\s+.+$",
-                r"\\1compileSdk = 35",
+                r"(?m)^([ \t]*)compileSdkVersion\s+.+$",
+                r"\1compileSdk = 35",
                 text,
                 count=1,
             )
     else:
         updated, count = re.subn(
-            r"(?m)^([ \\t]*)compileSdkVersion(?:\\s+|\\s*=\\s*).+$",
-            r"\\1compileSdkVersion 35",
+            r"(?m)^([ \t]*)compileSdkVersion(?:\s+|\s*=\s*).+$",
+            r"\1compileSdkVersion 35",
             text,
             count=1,
         )
         if count == 0:
             updated, count = re.subn(
-                r"(?m)^([ \\t]*)compileSdk(?:\\s*=\\s*).+$",
-                r"\\1compileSdkVersion 35",
+                r"(?m)^([ \t]*)compileSdk(?:\s*=\s*).+$",
+                r"\1compileSdkVersion 35",
                 text,
                 count=1,
             )
