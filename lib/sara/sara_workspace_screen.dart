@@ -15,10 +15,10 @@ class SaraWorkspaceScreen extends StatefulWidget {
 class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
   int _tab = 0;
   final _conversationsKey = GlobalKey<SaraConversationsScreenState>();
-  final _integrationsKey = GlobalKey<SaraIntegrationsScreenState>();
 
   void _openProviderSetup(String provider) {
-    _integrationsKey.currentState?.prepareProvider(provider);
+    // The integrations hub currently exposes only implemented connectors.
+    // Provider-specific setup can be added when its backend routes exist.
     setState(() => _tab = 2);
   }
 
@@ -45,7 +45,7 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
       children: [
         SaraConversationsScreen(key: _conversationsKey, onConnectProvider: _openProviderSetup),
         const SaraTasksScreen(),
-        SaraIntegrationsScreen(key: _integrationsKey),
+        const SaraIntegrationsScreen(),
       ],
     ),
     bottomNavigationBar: NavigationBar(
