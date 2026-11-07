@@ -149,8 +149,9 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
         lines = [config_header] + config_lines(property_indent) + [config_indent + "}"]
         replacement = "\n".join(lines)
         if existing:
-            _, old_open, old_close = existing
-            text = text[:config_open + 1 + old_open] + replacement + text[config_open + 1 + old_close + 1:]
+            existing_match, _, old_close = existing
+            old_start = existing_match.start()
+            text = text[:config_open + 1 + old_start] + replacement + text[config_open + 1 + old_close + 1:]
         else:
             text = text[:config_close] + "\n" + config_indent + replacement + "\n" + text[config_close:]
     else:
