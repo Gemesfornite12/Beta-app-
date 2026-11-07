@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'github_integration_card.dart';
+import 'sara_universal_connectors_screen.dart';
 
-/// Shows only account connections that Sara can use through implemented routes.
+/// GitHub account integration and universal API protocol connectors.
 class SaraIntegrationsScreen extends StatelessWidget {
   const SaraIntegrationsScreen({super.key});
 
@@ -17,22 +18,12 @@ class SaraIntegrationsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          'Elige un servicio para conectar tu cuenta. Sara solo mostrará '
-          'opciones que estén listas para usarse de forma segura.',
+          'Conecta GitHub y administra APIs compatibles desde un único lugar.',
         ),
         const SizedBox(height: 16),
         const GitHubIntegrationCard(),
-        const SizedBox(height: 20),
-        Text(
-          'Otros servicios',
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'Por ahora, GitHub es el único servicio disponible aquí. '
-          'Cuando Sara pueda conectar otro servicio de forma segura, '
-          'aparecerá como una opción sencilla en esta lista.',
-        ),
+        const SizedBox(height: 24),
+        const SaraUniversalConnectorsScreen(),
       ],
     ),
   );
