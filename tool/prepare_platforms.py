@@ -96,114 +96,70 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
                     return index
         raise RuntimeError("Unbalanced braces in generated Android Gradle file")
 
-    def locate_block(source: str, pattern: str):
+    def block(source: str, pattern: str):
         match = re.search(pattern, source)
         if not match:
             return None
         opening = source.find("{", match.start())
         return match, opening, matching_brace(source, opening)
 
-    build_pattern = r'(?m)^([ \t]*)buildTypes\s*\{'
-    build_block = locate_block(text, build_pattern)
-    if not build_block:
+    build_pattern = r'(?m)^([ \\t]*)buildTypes\\s*\\{'
+    build = block(text, build_pattern)
+    if not build:
         raise RuntimeError("Could not find Android buildTypes for signing")
 
-    config_block = locate_block(text, r'(?m)^([ \t]*)signingConfigs\s*\{')
-    if kotlin_dsl:
-        release_config = (
-            'create("release") {\n'
-            '            storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
-            '            storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
-            '            keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
-            '            keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
-            '            storeType = "PKCS12"\n'
-            '        }'
-        )
-        release_build_signing = 'signingConfig = signingConfigs.getByName("release")'
-        config_release_pattern = r'(?:create|getByName)\("release"\)\s*\{'
-        build_release_pattern = r'(?:getByName\("release"\)|release)\s*\{'
-    else:
-        release_config = (
-            'release {\n'
-            '            storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
-            '            storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
-            '            keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
-            '            keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
-            '            storeType = "PKCS12"\n'
-            '        }'
-        )
-        release_build_signing = 'signingConfig = signingConfigs.getByName("release")'
-        config_release_pattern = r'(?m)^([ \t]*)release\s*\{'
-        build_release_pattern = r'(?m)^([ \t]*)release\s*\{'
+    config = block(text, r'(?m)^([ \\t]*)signingConfigs\\s*\\{')
+    config_indent = config[0].group(1) + "    " if config else build[0].group(1)
+    child = config_indent + "    "
+    signing_config = (
+        'create("release") {\\n'
+        f'{child}storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\\n'
+        f'{child}storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
+        f'{child}keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\\n'
+        f'{child}keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\\n'
+        f'{child}storeType = "PKCS12"\\n'
+        f'{config_indent}}}'
+    )
 
-    if config_block:
-        _, config_open, config_close = config_block
+    if config:
+        _, config_open, config_close = config
         config_body = text[config_open + 1:config_close]
-        existing_release = locate_block(config_body, config_release_pattern)
-        if existing_release:
-            release_match, release_open, release_close = existing_release
-            absolute_open = config_open + 1 + release_open
-            absolute_close = config_open + 1 + release_close
-            child_indent = (release_match.group(1) if release_match.lastindex else "        ")
-            if kotlin_dsl:
-                config_replacement = (
-                    'create("release") {\n'
-                    f'{child_indent}    storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
-                    f'{child_indent}    storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
-                    f'{child_indent}    keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
-                    f'{child_indent}    keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
-                    f'{child_indent}    storeType = "PKCS12"\n'
-                    f'{child_indent}}}'
-                )
-            else:
-                config_replacement = (
-                    f'{child_indent}release {{\n'
-                    f'{child_indent}    storeFile = file(System.getenv("FLUTTER_TEST_KEYSTORE_PATH"))\n'
-                    f'{child_indent}    storePassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
-                    f'{child_indent}    keyAlias = System.getenv("FLUTTER_TEST_KEY_ALIAS")\n'
-                    f'{child_indent}    keyPassword = System.getenv("FLUTTER_TEST_KEYSTORE_PASSWORD")\n'
-                    f'{child_indent}    storeType = "PKCS12"\n'
-                    f'{child_indent}}}'
-                )
-            text = text[:absolute_open] + config_replacement + text[absolute_close + 1:]
+        existing = block(config_body, r'(?:create|getByName)\\("release"\\)\\s*\\{')
+        if existing:
+            _, old_open, old_close = existing
+            text = text[:config_open + 1 + old_open] + signing_config + text[config_open + 1 + old_close + 1:]
         else:
-            indent = config_block[0].group(1) + "    "
-            config_addition = release_config.replace("            ", indent + "    ")
-            text = text[:config_close] + "\n" + indent + config_addition + "\n" + text[config_close:]
+            text = text[:config_close] + "\\n" + config_indent + signing_config + "\\n" + text[config_close:]
     else:
-        indent = build_block[0].group(1)
-        config_addition = (
-            f'{indent}signingConfigs {{\n'
-            f'{indent}    {release_config.replace(chr(10), chr(10) + indent + "    ")}\n'
-            f'{indent}}}\n'
+        _, build_open, _ = build
+        config_text = (
+            f'{config_indent}signingConfigs {{\\n'
+            f'{config_indent}    {signing_config}\\n'
+            f'{config_indent}}}\\n'
         )
-        text = text[:build_block[0].start()] + config_addition + text[build_block[0].start():]
+        text = text[:build[0].start()] + config_text + text[build[0].start():]
 
-    # Re-locate buildTypes after edits: earlier offsets are no longer valid.
-    build_block = locate_block(text, build_pattern)
-    if not build_block:
+    # Re-find buildTypes because inserting signingConfigs shifts all offsets.
+    build = block(text, build_pattern)
+    if not build:
         raise RuntimeError("Could not find Android buildTypes after configuring signing")
-    _, build_open, build_close = build_block
-    build_body = text[build_open + 1:build_close]
-    release_block = locate_block(build_body, build_release_pattern)
-    if not release_block:
+    _, build_open, build_close = build
+    body = text[build_open + 1:build_close]
+    release = block(body, r'(?m)^([ \\t]*)release\\s*\\{')
+    if not release:
         raise RuntimeError("Could not find release build type for signing")
-    release_match, release_open, release_close = release_block
+    release_match, release_open, release_close = release
     absolute_open = build_open + 1 + release_open
     absolute_close = build_open + 1 + release_close
     release_body = text[absolute_open + 1:absolute_close]
-    signing_line = re.compile(r'(?m)^([ \t]*)signingConfig\s*(?:=\s*)?.*$')
+    signing_value = 'signingConfig = signingConfigs.getByName("release")'
+    signing_line = re.compile(r'(?m)^([ \\t]*)signingConfig\\s*(?:=\\s*)?.*$')
     if signing_line.search(release_body):
-        release_body = signing_line.sub(
-            lambda match: match.group(1) + release_build_signing,
-            release_body,
-            count=1,
-        )
+        release_body = signing_line.sub(lambda match: match.group(1) + signing_value, release_body, count=1)
     else:
-        indent = (release_match.group(1) if release_match.lastindex else "        ") + "    "
-        release_body = "\n" + indent + release_build_signing + release_body
-    text = text[:absolute_open + 1] + release_body + text[absolute_close:]
-    return text
+        indent = release_match.group(1) + "    "
+        release_body = "\\n" + indent + signing_value + release_body
+    return text[:absolute_open + 1] + release_body + text[absolute_close:]
 
 def ensure_ios_firebase_resource(project: str) -> str:
     """Add GoogleService-Info.plist to Runner's Xcode resources phase."""
