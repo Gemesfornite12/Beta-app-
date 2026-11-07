@@ -112,7 +112,6 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
                     DropdownMenuItem(value:'none',child:Text('No requiere acceso')),
                     DropdownMenuItem(value:'bearer',child:Text('Token privado')),
                     DropdownMenuItem(value:'api_key',child:Text('Clave de acceso')),
-                    DropdownMenuItem(value:'basic',child:Text('Usuario y contraseña')),
                   ],
                   onChanged: (v) => refresh(() => _access = v ?? 'none'),
                 ),
@@ -120,12 +119,6 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
                   const SizedBox(height: 10),
                   TextField(controller: _secret, obscureText: true, autocorrect: false, enableSuggestions: false,
                     decoration: InputDecoration(labelText: _access == 'bearer' ? 'Token privado' : 'Clave de acceso', prefixIcon: const Icon(Icons.lock_outline))),
-                ],
-                if (_access == 'basic') ...[
-                  const SizedBox(height: 10),
-                  TextField(controller: _username, autocorrect: false, decoration: const InputDecoration(labelText: 'Usuario')),
-                  const SizedBox(height: 8),
-                  TextField(controller: _secret, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña')),
                 ],
                 const SizedBox(height: 8),
                 const Text('Las credenciales se envían al servidor mediante tu sesión y se guardan cifradas. Nunca compartas aquí contraseñas de tu cuenta principal si el proveedor no las requiere para su API.', style: TextStyle(fontSize: 12)),
@@ -208,17 +201,10 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
       DropdownMenuItem(value: 'none', child: Text('Sin autenticación')),
       DropdownMenuItem(value: 'bearer', child: Text('Token Bearer')),
       DropdownMenuItem(value: 'api_key', child: Text('API key')),
-      DropdownMenuItem(value: 'basic', child: Text('Usuario y contraseña de API')),
     ], onChanged: _busy ? null : (value) => setState(() => _access = value ?? 'none')),
     if (_access == 'bearer' || _access == 'api_key') ...[
       const SizedBox(height: 8),
       TextField(controller: _secret, obscureText: true, autocorrect: false, enableSuggestions: false, decoration: InputDecoration(labelText: _access == 'bearer' ? 'Token privado' : 'Clave API', prefixIcon: const Icon(Icons.lock_outline))),
-    ],
-    if (_access == 'basic') ...[
-      const SizedBox(height: 8),
-      TextField(controller: _username, autocorrect: false, decoration: const InputDecoration(labelText: 'Usuario')),
-      const SizedBox(height: 8),
-      TextField(controller: _secret, obscureText: true, decoration: const InputDecoration(labelText: 'Contraseña de API')),
     ],
     ExpansionTile(tilePadding: EdgeInsets.zero, title: const Text('Avanzado y seguridad'), subtitle: const Text('Permisos y almacenamiento de credenciales'), children: const [
       ListTile(dense: true, leading: Icon(Icons.visibility_outlined), title: Text('Solo lectura'), subtitle: Text('Se permiten solicitudes GET. No se podrán crear, modificar ni borrar datos.')),
