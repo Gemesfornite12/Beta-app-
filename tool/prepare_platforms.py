@@ -103,17 +103,17 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
         opening = source.find("{", match.start())
         return match, opening, matching_brace(source, opening)
 
-    build_pattern = r'(?m)^([ \\t]*)buildTypes\\s*\\{'
+    build_pattern = r'(?m)^([ \t]*)buildTypes\s*\{'
     build = block(text, build_pattern)
     if not build:
         raise RuntimeError("Could not find Android buildTypes for signing")
 
     if kotlin_dsl:
-        config_pattern = r'(?m)^([ \\t]*)signingConfigs\\s*\\{'
-        config_release_pattern = r'(?:create|getByName)\\("release"\\)\\s*\\{'
+        config_pattern = r'(?m)^([ \t]*)signingConfigs\s*\{'
+        config_release_pattern = r'(?:create|getByName)\("release"\)\s*\{'
         config_header = 'create("release") {'
         config_signing = 'signingConfig = signingConfigs.getByName("release")'
-        release_pattern = r'(?:getByName\\("release"\\)|release)\\s*\\{'
+        release_pattern = r'(?:getByName\("release"\)|release)\s*\{'
         indent_unit = "    "
         def config_lines(indent):
             return [
@@ -124,11 +124,11 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
                 f'{indent}storeType = "PKCS12"',
             ]
     else:
-        config_pattern = r'(?m)^([ \\t]*)signingConfigs\\s*\\{'
-        config_release_pattern = r'(?m)^([ \\t]*)release\\s*\\{'
+        config_pattern = r'(?m)^([ \t]*)signingConfigs\s*\{'
+        config_release_pattern = r'(?m)^([ \t]*)release\s*\{'
         config_header = "release {"
         config_signing = "signingConfig signingConfigs.release"
-        release_pattern = r'(?m)^([ \\t]*)release\\s*\\{'
+        release_pattern = r'(?m)^([ \t]*)release\s*\{'
         indent_unit = "    "
         def config_lines(indent):
             return [
@@ -147,17 +147,17 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
         config_indent = config_match.group(1) + indent_unit
         property_indent = config_indent + indent_unit
         lines = [config_header] + config_lines(property_indent) + [config_indent + "}"]
-        replacement = "\\n".join(lines)
+        replacement = "\n".join(lines)
         if existing:
             _, old_open, old_close = existing
             text = text[:config_open + 1 + old_open] + replacement + text[config_open + 1 + old_close + 1:]
         else:
-            text = text[:config_close] + "\\n" + config_indent + replacement + "\\n" + text[config_close:]
+            text = text[:config_close] + "\n" + config_indent + replacement + "\n" + text[config_close:]
     else:
         config_indent = build[0].group(1)
         property_indent = config_indent + indent_unit + indent_unit
         lines = [config_header] + config_lines(property_indent) + [config_indent + indent_unit + "}"]
-        config_text = config_indent + "signingConfigs {\\n" + "\\n".join(lines) + "\\n" + config_indent + "}\\n"
+        config_text = config_indent + "signingConfigs {\n" + "\n".join(lines) + "\n" + config_indent + "}\n"
         text = text[:build[0].start()] + config_text + text[build[0].start():]
 
     # Re-find buildTypes after editing signingConfigs because offsets shift.
@@ -173,12 +173,12 @@ def add_stable_test_debug_signing(text: str, kotlin_dsl: bool) -> str:
     absolute_open = build_open + 1 + release_open
     absolute_close = build_open + 1 + release_close
     release_body = text[absolute_open + 1:absolute_close]
-    signing_line = re.compile(r'(?m)^([ \\t]*)signingConfig\\s*(?:=\\s*)?.*$')
+    signing_line = re.compile(r'(?m)^([ \t]*)signingConfig\s*(?:=\s*)?.*$')
     if signing_line.search(release_body):
         release_body = signing_line.sub(lambda match: match.group(1) + config_signing, release_body, count=1)
     else:
         indent = release_match.group(1) + indent_unit
-        release_body = "\\n" + indent + config_signing + release_body
+        release_body = "\n" + indent + config_signing + release_body
     return text[:absolute_open + 1] + release_body + text[absolute_close:]
 
 def ensure_ios_firebase_resource(project: str) -> str:
