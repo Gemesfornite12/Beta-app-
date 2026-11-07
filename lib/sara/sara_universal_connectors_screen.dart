@@ -64,7 +64,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
       final data = await _request('/v1/integrations/api');
-      final rows = data['connectors'];
+      final rows = data['integrations'];
       final parsed = rows is List ? rows.whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList() : <Map<String,dynamic>>[];
       if (mounted) setState(() => _items = parsed);
     } catch (e) {
@@ -144,48 +144,45 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
 
   Future<void> _create() async {
     final uri = Uri.tryParse(_url.text.trim());
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
-      setState(() => _error = 'Introduce una dirección HTTPS válida del servicio.'); return;
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      setState(() => _error = 'Introduce una dirección HTTPS válida de la API.');
+      return;
     }
     if ((_access == 'bearer' || _access == 'api_key') && _secret.text.trim().isEmpty) {
-      setState(() => _error = 'Falta el dato de acceso que te proporcionó el servicio.'); return;
+      setState(() => _error = 'Falta el token o la clave API proporcionada por el servicio.');
+      return;
     }
-    if (_access == 'basic' && (_username.text.trim().isEmpty || _secret.text.isEmpty)) {
-      setState(() => _error = 'Completa el usuario y la contraseña.'); return;
+    if (_access == 'basic') {
+      setState(() => _error = 'La autenticación Basic no está habilitada. Usa OAuth oficial o una API key/Bearer admitida por el proveedor.');
+      return;
     }
-    final auth = <String,dynamic>{'type':'none'};
-    if (_access == 'bearer') auth.addAll({'type':'bearer','token':_secret.text});
-    if (_access == 'api_key') auth.addAll({'type':'api_key','header_name':'x-api-key','token':_secret.text});
-    if (_access == 'basic') auth.addAll({'type':'basic','username':_username.text.trim(),'password':_secret.text});
+    final name = _name.text.trim().isEmpty ? uri.host : _name.text.trim();
     setState(() { _busy = true; _error = null; });
     try {
-      final discovery = await _request('/v1/integrations/api/discover', method: 'POST', body: {'url': uri.toString()});
-      if (discovery['detected'] != true) {
-        throw StateError((discovery['message'] ?? 'No se pudo identificar una conexión compatible.').toString());
-      }
-      if (discovery['access_may_be_required'] == true && _access == 'none') {
-        throw StateError('Sara detectó que el servicio podría requerir autorización. Abre “Configurar acceso seguro” e indica los datos que te proporcionó el proveedor.');
-      }
-      final detectedUrl = discovery['base_url'];
-      if (detectedUrl is! String) throw StateError('No se recibió una dirección válida del servicio.');
-      final label = _name.text.trim().isEmpty ? (discovery['label']?.toString() ?? uri.host) : _name.text.trim();
       await _request('/v1/integrations/api', method: 'POST', body: {
-        'label': label, 'protocol': 'rest', 'base_url': detectedUrl, 'auth': auth,
-        'allowed_methods': ['GET'], 'allow_write': false,
+        'name': name,
+        'base_url': uri.toString(),
+        'auth_type': _access,
+        'secret': _access == 'none' ? '' : _secret.text,
       });
       _secret.clear();
       await _load();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Servicio guardado. La conexión aún debe verificarse con el proveedor.')));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('API guardada. Sara podrá intentar consultas GET de solo lectura.')),
+      );
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Bad state: ', ''));
-    } finally { if (mounted) setState(() => _busy = false); }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _delete(Map<String,dynamic> item) async {
     final id = item['id']; if (id is! String) return;
     final yes = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
       title: const Text('Quitar servicio'),
-      content: Text('¿Quieres quitar “${item['label'] ?? 'este servicio'}” de tu cuenta?'),
+      content: Text('¿Quieres quitar “${item['name'] ?? 'este servicio'}” de tu cuenta?'),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
         FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Quitar')),
@@ -237,7 +234,7 @@ class _SaraUniversalConnectorsScreenState extends State<SaraUniversalConnectorsS
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     if (widget.inlineMode) ...[
       _buildInlineForm(),
-      if (_items.isNotEmpty) ..._items.map((item) => Card(child: ListTile(leading: const Icon(Icons.cloud_done_outlined), title: Text(item['label']?.toString() ?? 'Servicio'), subtitle: const Text('Guardado · Solo lectura')))),
+      if (_items.isNotEmpty) ..._items.map((item) => Card(child: ListTile(leading: const Icon(Icons.cloud_done_outlined), title: Text(item['name']?.toString() ?? 'Servicio'), subtitle: const Text('Guardado · Solo lectura')))),
     ] else ...[
     Card(
       child: ListTile(
