@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'github_integration_card.dart';
 
-/// Sara connector hub. Only integrations backed by implemented Worker routes
-/// are shown here; generic REST/GraphQL management remains unavailable until
-/// its API and storage endpoints are implemented.
+/// Shows only account connections that Sara can use through implemented routes.
 class SaraIntegrationsScreen extends StatelessWidget {
   const SaraIntegrationsScreen({super.key});
 
@@ -14,20 +12,19 @@ class SaraIntegrationsScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         Text(
-          'Conectores de Sara AI',
+          'Cuentas conectadas a Sara',
           style: Theme.of(context).textTheme.titleLarge,
         ),
         const SizedBox(height: 8),
         const Text(
-          'Administra aquí las conexiones disponibles para Sara. '
-          'Cada conector se muestra únicamente cuando sus rutas de servidor '
-          'están implementadas.',
+          'Elige un servicio para conectar tu cuenta. Sara solo mostrará '
+          'opciones que estén listas para usarse de forma segura.',
         ),
         const SizedBox(height: 16),
         const GitHubIntegrationCard(),
         const SizedBox(height: 20),
         Text(
-          'Conectores asociados a Sara',
+          'Otros servicios',
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
