@@ -152,7 +152,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
   Future<void> _send() async {
     final prompt = _prompt.text.trim();
     if (prompt.isEmpty || _sending) return;
-    final connectMatch = RegExp(r'\b(?:quiero\s+(?:dar\s+acceso|agregar|añadir|conectar|integrar)|(?:conecta|conectar|integrar|integra|configura))\s+(?:la\s+)?(?:api\s+de\s+|a\s+)?(.+)', caseSensitive: false).firstMatch(prompt);
+    final connectMatch = RegExp(r'\b(?:quiero\s+(?:dar\s+(?:acceso|api)|agregar|agrega|añadir|añade|conectar|integrar)|(?:conecta|conectar|integrar|integra|configura|agrega|añade))\s+(?:la\s+)?(?:api\s+de\s+|api\s+|a\s+)?(.+)', caseSensitive: false).firstMatch(prompt);
     if (connectMatch != null) {
       final provider = connectMatch.group(1)!.replaceAll(RegExp(r'[.!?]+
     setState(() {
