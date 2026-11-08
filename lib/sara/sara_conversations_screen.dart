@@ -119,7 +119,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     final minutes = amount * multiplier;
     if (minutes > 30 * 24 * 60) return null;
     final runAt = DateTime.now().add(Duration(minutes: minutes));
-    final clock = '\${runAt.hour.toString().padLeft(2, '0')}:\${runAt.minute.toString().padLeft(2, '0')}';
+    final clock = '${runAt.hour.toString().padLeft(2, '0')}:${runAt.minute.toString().padLeft(2, '0')}';
     return {
       'prompt': 'Recordatorio: $reminder',
       'schedule_type': 'once',
@@ -145,7 +145,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       final schedule = data['schedule'];
       if (schedule is! Map) throw StateError('El servidor no confirmó la programación.');
       final runAt = DateTime.parse(schedule['run_at'] as String).toLocal();
-      final when = '\${runAt.day.toString().padLeft(2, '0')}/\${runAt.month.toString().padLeft(2, '0')}/\${runAt.year} a las \${runAt.hour.toString().padLeft(2, '0')}:\${runAt.minute.toString().padLeft(2, '0')}';
+      final when = '${runAt.day.toString().padLeft(2, '0')}/${runAt.month.toString().padLeft(2, '0')}/${runAt.year} a las ${runAt.hour.toString().padLeft(2, '0')}:${runAt.minute.toString().padLeft(2, '0')}';
       if (mounted) {
         setState(() {
           _messages = [..._messages, {
