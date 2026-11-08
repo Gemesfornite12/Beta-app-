@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'sara_schedules_screen.dart';
+import 'sara_notifications_screen.dart';
 
 /// Sara tasks execute in Cloudflare, independently of this mobile process.
 /// Reopening the screen reloads the signed-in user's server-side task history.
@@ -201,6 +202,14 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
           Text('Las tareas aceptadas continúan en Cloudflare aunque cierres la aplicación.',
               style: TextStyle(color: Colors.white70, fontSize: 12)),
         ])),
+        IconButton(
+          key: const ValueKey('sara-open-notifications'),
+          tooltip: 'Notificaciones',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SaraNotificationsScreen()),
+          ),
+          icon: const Icon(Icons.notifications_outlined),
+        ),
         IconButton(
           key: const ValueKey('sara-open-schedules'),
           tooltip: 'Tareas programadas',
