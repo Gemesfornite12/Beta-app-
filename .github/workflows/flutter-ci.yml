@@ -2,9 +2,9 @@ name: Flutter CI and test APK
 
 on:
   push:
-    branches: [main, feature/sara-history-mainline, feature/sara-github-integration-ui]
+    branches: [main, feature/sara-history-mainline, feature/sara-github-integration-ui, feature/sara-scheduled-tasks-android-ios]
   pull_request:
-    branches: [main, feature/sara-history-mainline]
+    branches: [main, feature/sara-history-mainline, feature/sara-github-integration-ui]
   workflow_dispatch:
 
 permissions:
@@ -169,7 +169,7 @@ jobs:
           retention-days: 7
 
   ios-debug:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Check out private prototype
         uses: actions/checkout@v4
