@@ -39,12 +39,11 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
     _loadSettings();
     _messageSubscription = FirebaseMessaging.onMessage.listen(_addMessage);
     _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(_addMessage);
-    _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
-      (token) => _sendToken(token),
-      onError: (_) {
-        if (mounted) setState(() => _error = 'No se pudo actualizar el registro del dispositivo.');
-      },
-    );
+    _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen((token) {
+      _sendToken(token).catchError((Object error) {
+        if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      });
+    });
     _loadInitialMessage();
   }
 
@@ -78,11 +77,11 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
       if (_isAllowed(settings.authorizationStatus)) {
         await _registerCurrentDevice();
       }
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
         setState(() {
           _loading = false;
-          _error = 'No se pudo consultar el permiso de notificaciones.';
+          _error = error.toString().replaceFirst('Bad state: ', '');
         });
       }
     }
