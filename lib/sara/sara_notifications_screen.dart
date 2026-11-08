@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 
-/// Foreground notification center and permission controls.
-/// System-tray delivery while the app is backgrounded is handled by FCM/OS.
+/// Registers the authenticated device with Sara's Cloudflare -> Supabase bridge.
+/// FCM tokens are never displayed or written to local logs.
 class SaraNotificationsScreen extends StatefulWidget {
   const SaraNotificationsScreen({super.key});
 
@@ -13,13 +17,21 @@ class SaraNotificationsScreen extends StatefulWidget {
 }
 
 class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
+  static final Uri _workerBase = Uri.parse(
+    'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
+  );
+
   StreamSubscription<RemoteMessage>? _messageSubscription;
   StreamSubscription<RemoteMessage>? _openedSubscription;
+  StreamSubscription<String>? _tokenRefreshSubscription;
   final List<RemoteMessage> _messages = [];
+  final http.Client _client = http.Client();
   NotificationSettings? _settings;
   bool _loading = true;
   bool _requesting = false;
+  bool _registered = false;
   String? _error;
+  String? _success;
 
   @override
   void initState() {
@@ -27,6 +39,12 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
     _loadSettings();
     _messageSubscription = FirebaseMessaging.onMessage.listen(_addMessage);
     _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(_addMessage);
+    _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(
+      (token) => _sendToken(token),
+      onError: (_) {
+        if (mounted) setState(() => _error = 'No se pudo actualizar el registro del dispositivo.');
+      },
+    );
     _loadInitialMessage();
   }
 
@@ -51,15 +69,36 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
   Future<void> _loadSettings() async {
     try {
       final settings = await FirebaseMessaging.instance.getNotificationSettings();
-      if (mounted) setState(() { _settings = settings; _loading = false; _error = null; });
+      if (!mounted) return;
+      setState(() {
+        _settings = settings;
+        _loading = false;
+        _error = null;
+      });
+      if (_isAllowed(settings.authorizationStatus)) {
+        await _registerCurrentDevice();
+      }
     } catch (_) {
-      if (mounted) setState(() { _loading = false; _error = 'No se pudo consultar el permiso de notificaciones.'; });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'No se pudo consultar el permiso de notificaciones.';
+        });
+      }
     }
   }
 
-  Future<void> _requestPermission() async {
-    if (_requesting) return;
-    setState(() { _requesting = true; _error = null; });
+  bool _isAllowed(AuthorizationStatus status) =>
+      status == AuthorizationStatus.authorized ||
+      status == AuthorizationStatus.provisional;
+
+  Future<void> _requestPermissionAndRegister() async {
+    if (_requesting || _registered) return;
+    setState(() {
+      _requesting = true;
+      _error = null;
+      _success = null;
+    });
     try {
       final settings = await FirebaseMessaging.instance.requestPermission(
         alert: true,
@@ -73,10 +112,93 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
         sound: true,
       );
       if (mounted) setState(() => _settings = settings);
-    } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo solicitar el permiso. Revisa la configuración del dispositivo.');
+
+      if (!_isAllowed(settings.authorizationStatus)) {
+        throw StateError(
+          'El permiso está denegado. Actívalo en Ajustes del teléfono y vuelve a intentarlo.',
+        );
+      }
+
+      await _registerCurrentDevice();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      }
     } finally {
       if (mounted) setState(() => _requesting = false);
+    }
+  }
+
+  Future<void> _registerCurrentDevice() async {
+    final messaging = FirebaseMessaging.instance;
+
+    // Apple requires the APNs token to exist before requesting the FCM token.
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      String? apnsToken;
+      for (var attempt = 0; attempt < 20 && apnsToken == null; attempt++) {
+        apnsToken = await messaging.getAPNSToken();
+        if (apnsToken == null) {
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+      }
+      if (apnsToken == null) {
+        throw StateError(
+          'Apple todavía no entrega el token APNs. Comprueba Push Notifications, Background Modes y la clave APNs de Firebase.',
+        );
+      }
+    }
+
+    final token = await messaging.getToken();
+    if (token == null || token.isEmpty) {
+      throw StateError('Firebase no generó el token FCM para este dispositivo.');
+    }
+    await _sendToken(token);
+  }
+
+  Future<void> _sendToken(String fcmToken) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      throw StateError('Inicia sesión con Firebase antes de registrar este dispositivo.');
+    }
+    final idToken = await user.getIdToken();
+    if (idToken == null || idToken.isEmpty) {
+      throw StateError('No se pudo validar la sesión de Firebase.');
+    }
+
+    final platform = switch (defaultTargetPlatform) {
+      TargetPlatform.android => 'android',
+      TargetPlatform.iOS => 'ios',
+      _ => throw StateError('Las notificaciones de Sara solo admiten Android e iOS.'),
+    };
+
+    final response = await _client.post(
+      _workerBase.resolve('/v1/devices/push'),
+      headers: {
+        'accept': 'application/json',
+        'content-type': 'application/json',
+        'authorization': 'Bearer $idToken',
+      },
+      body: jsonEncode({'token': fcmToken, 'platform': platform}),
+    ).timeout(const Duration(seconds: 20));
+
+    Map<String, dynamic> result = {};
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) result = decoded;
+    } catch (_) {
+      // Report the HTTP status without exposing response contents or credentials.
+    }
+    if (response.statusCode != 201 || result['registered'] != true) {
+      final code = result['error'] is String ? result['error'] as String : 'registration_failed';
+      throw StateError('No se pudo registrar el dispositivo ($code, HTTP ${response.statusCode}).');
+    }
+
+    if (mounted) {
+      setState(() {
+        _registered = true;
+        _error = null;
+        _success = 'Dispositivo $platform registrado correctamente en Sara.';
+      });
     }
   }
 
@@ -91,8 +213,9 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
     };
   }
 
-  IconData get _permissionIcon => _settings?.authorizationStatus == AuthorizationStatus.authorized ||
-          _settings?.authorizationStatus == AuthorizationStatus.provisional
+  IconData get _permissionIcon => _isAllowed(
+        _settings?.authorizationStatus ?? AuthorizationStatus.notDetermined,
+      )
       ? Icons.notifications_active
       : Icons.notifications_off_outlined;
 
@@ -100,13 +223,13 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
   void dispose() {
     _messageSubscription?.cancel();
     _openedSubscription?.cancel();
+    _tokenRefreshSubscription?.cancel();
+    _client.close();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final enabled = _settings?.authorizationStatus == AuthorizationStatus.authorized ||
-        _settings?.authorizationStatus == AuthorizationStatus.provisional;
     return Scaffold(
       appBar: AppBar(title: const Text('Notificaciones de Sara')),
       body: _loading
@@ -133,7 +256,7 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
                           )),
                           IconButton(
                             tooltip: 'Actualizar estado',
-                            onPressed: _loadSettings,
+                            onPressed: _requesting ? null : _loadSettings,
                             icon: const Icon(Icons.refresh),
                           ),
                         ]),
@@ -142,16 +265,24 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
                           width: double.infinity,
                           child: FilledButton.icon(
                             key: const ValueKey('sara-enable-notifications'),
-                            onPressed: _requesting || enabled ? null : _requestPermission,
+                            onPressed: _requesting || _registered ? null : _requestPermissionAndRegister,
                             icon: _requesting
                                 ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                                : const Icon(Icons.notifications_active_outlined),
-                            label: Text(_requesting ? 'Solicitando permiso…' : enabled ? 'Notificaciones activadas' : 'Activar notificaciones'),
+                                : Icon(_registered ? Icons.check_circle : Icons.notifications_active_outlined),
+                            label: Text(
+                              _requesting
+                                  ? 'Registrando dispositivo…'
+                                  : _registered
+                                      ? 'Dispositivo registrado'
+                                      : _isAllowed(_settings?.authorizationStatus ?? AuthorizationStatus.notDetermined)
+                                          ? 'Registrar dispositivo'
+                                          : 'Activar y registrar notificaciones',
+                            ),
                           ),
                         ),
                         const SizedBox(height: 8),
                         const Text(
-                          'Si están bloqueadas, puedes activarlas desde Ajustes del teléfono. Android y iOS controlan el permiso final.',
+                          'Al activar esta opción, Sara solicita el permiso, obtiene el token FCM y registra el dispositivo autenticado en el servidor.',
                           style: TextStyle(fontSize: 12, color: Colors.white70),
                         ),
                       ],
@@ -161,6 +292,10 @@ class _SaraNotificationsScreenState extends State<SaraNotificationsScreen> {
                 if (_error != null) Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(_error!, style: const TextStyle(color: Colors.redAccent)),
+                ),
+                if (_success != null) Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(_success!, style: const TextStyle(color: Colors.greenAccent)),
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
