@@ -114,7 +114,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   Future<void> _registerDeviceToken(String token) async {
     try {
-      await _request('/v1/devices/register', method: 'POST', body: {
+      await _request('/v1/devices/push', method: 'POST', body: {
         'token': token,
         'platform': Theme.of(context).platform == TargetPlatform.iOS ? 'ios' : 'android',
       });
