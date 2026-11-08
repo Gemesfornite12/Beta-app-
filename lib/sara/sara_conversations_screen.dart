@@ -89,6 +89,88 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
   String _safeError(Object error) =>
       error.toString().replaceFirst('Bad state: ', '');
 
+  Map<String, dynamic>? _quickReminderPayload(String prompt) {
+    final patterns = [
+      RegExp(
+        r'(?:recu[eé]rdame|recordarme|av[ií]same|que me recuerde)\s+(.+?)\s+(?:en|dentro de)\s+(\d+)\s+(minutos?|horas?|d[ií]as?)',
+        caseSensitive: false,
+      ),
+      RegExp(
+        r'(?:para\s+)?dentro de\s+(\d+)\s+(minutos?|horas?|d[ií]as?)\s+(?:que me recuerde|para)\s+(.+)',
+        caseSensitive: false,
+      ),
+    ];
+    String? reminder;
+    int? amount;
+    String? unit;
+    final first = patterns[0].firstMatch(prompt);
+    final second = patterns[1].firstMatch(prompt);
+    if (first != null) {
+      reminder = first.group(1)?.trim();
+      amount = int.tryParse(first.group(2) ?? '');
+      unit = first.group(3)?.toLowerCase();
+    } else if (second != null) {
+      amount = int.tryParse(second.group(1) ?? '');
+      unit = second.group(2)?.toLowerCase();
+      reminder = second.group(3)?.trim();
+    }
+    if (reminder == null || reminder.isEmpty || amount == null || amount < 1) return null;
+    final multiplier = unit!.startsWith('min') ? 1 : unit.startsWith('hora') ? 60 : 1440;
+    final minutes = amount * multiplier;
+    if (minutes > 30 * 24 * 60) return null;
+    final runAt = DateTime.now().add(Duration(minutes: minutes));
+    final clock = '\${runAt.hour.toString().padLeft(2, '0')}:\${runAt.minute.toString().padLeft(2, '0')}';
+    return {
+      'prompt': 'Recordatorio: $reminder',
+      'schedule_type': 'once',
+      'timezone': 'America/Costa_Rica',
+      'local_time': clock,
+      'weekdays': <int>[],
+      'run_at': runAt.toUtc().toIso8601String(),
+    };
+  }
+
+  Future<bool> _sendQuickReminder(String prompt) async {
+    final payload = _quickReminderPayload(prompt);
+    if (payload == null) return false;
+    setState(() {
+      _sending = true;
+      _error = null;
+      _messages = [..._messages, {'role': 'user', 'content': prompt}];
+    });
+    _prompt.clear();
+    _scrollToEnd();
+    try {
+      final data = await _request('/v1/schedules', method: 'POST', body: payload);
+      final schedule = data['schedule'];
+      if (schedule is! Map) throw StateError('El servidor no confirmó la programación.');
+      final runAt = DateTime.parse(schedule['run_at'] as String).toLocal();
+      final when = '\${runAt.day.toString().padLeft(2, '0')}/\${runAt.month.toString().padLeft(2, '0')}/\${runAt.year} a las \${runAt.hour.toString().padLeft(2, '0')}:\${runAt.minute.toString().padLeft(2, '0')}';
+      if (mounted) {
+        setState(() {
+          _messages = [..._messages, {
+            'role': 'assistant',
+            'content': 'Listo. El recordatorio quedó programado para $when (hora de Costa Rica). Se ejecutará desde la nube aunque cierres OmniStudio.',
+          }];
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = _safeError(error);
+          _messages = [..._messages, {
+            'role': 'assistant',
+            'content': 'No pude crear el recordatorio. El servidor no confirmó la programación.',
+          }];
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+    _scrollToEnd();
+    return true;
+  }
+
   Future<void> _loadConversations({bool keepSelection = true}) async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
@@ -154,6 +236,8 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
   Future<void> _send() async {
     final prompt = _prompt.text.trim();
     if (prompt.isEmpty || _sending) return;
+
+    if (await _sendQuickReminder(prompt)) return;
 
     final connectMatch = RegExp(
       r'\b(?:quiero\s+(?:dar\s+(?:acceso|api)|agregar|agrega|añadir|añade|conectar|integrar)|necesito\s+(?:conectar|integrar|dar\s+acceso)|(?:conecta|conectar|integrar|integra|configura|agrega|añade|vincula|autoriza))\s+(?:(?:la|el|una|un)\s+)?(?:(?:api|plataforma|servicio|integracion|integración)\s+(?:de|del|para)\s+|(?:api|plataforma|servicio)\s+|(?:con|a)\s+)?(.+)',
