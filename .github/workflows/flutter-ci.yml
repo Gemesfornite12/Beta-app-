@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, feature/sara-history-mainline, feature/sara-github-integration-ui, feature/sara-scheduled-tasks-android-ios]
   pull_request:
-    branches: [main, feature/sara-history-mainline, feature/sara-github-integration-ui]
+    branches: [main, feature/sara-history-mainline, feature/sara-github-integration-ui, feature/sara-scheduled-tasks-android-ios]
   workflow_dispatch:
 
 permissions:
