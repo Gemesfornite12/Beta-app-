@@ -322,6 +322,12 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     final title = data['title']?.toString();
     final branch = data['branch']?.toString();
     final base = data['base_branch']?.toString();
+    final head = data['head']?.toString();
+    final targetBase = data['base']?.toString();
+    final description = data['description']?.toString();
+    final body = data['body']?.toString();
+    final isPrivate = data['private'] == true;
+    final baseSha = data['base_sha']?.toString();
     final status = message['provider_action_status']?.toString() ?? 'pending';
     final statusText = switch (status) {
       'processing' => 'Procesando…',
@@ -349,6 +355,12 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
         if (title != null) Text('Título: $title'),
         if (branch != null) Text('Rama nueva: $branch'),
         if (base != null) Text('Rama base: $base'),
+        if (head != null) Text('Origen del pull request: $head'),
+        if (targetBase != null) Text('Destino del pull request: $targetBase'),
+        if (kind == 'create_repository') Text('Visibilidad: ${isPrivate ? 'Privado' : 'Público'}'),
+        if (description != null && description.isNotEmpty) Text('Descripción: $description'),
+        if (body != null && body.isNotEmpty) Text('Contenido: $body'),
+        if (baseSha != null) Text('Commit base: ${baseSha.substring(0, baseSha.length > 12 ? 12 : baseSha.length)}'),
         const SizedBox(height: 8),
         Text(statusText, style: const TextStyle(fontWeight: FontWeight.w600)),
         if (status == 'pending') Row(children: [
