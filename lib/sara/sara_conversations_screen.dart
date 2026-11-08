@@ -51,6 +51,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     String path, {
     String method = 'GET',
     Map<String, dynamic>? body,
+    Map<String, String>? extraHeaders,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw StateError('Inicia sesión para usar Sara.');
@@ -62,6 +63,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       'accept': 'application/json',
       'authorization': 'Bearer $token',
       if (body != null) 'content-type': 'application/json',
+      ...?extraHeaders,
     };
     final uri = _baseUri.resolve(path);
     final encoded = body == null ? null : jsonEncode(body);
@@ -195,16 +197,30 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       if (data['status'] == 'approval_required') {
         final conversationId = data['conversation_id'];
         if (conversationId is String) _conversationId = conversationId;
-        await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
-        if (mounted) {
-          setState(() {
-            _messages = [..._messages, {
-              'role': 'assistant',
-              'content': 'La solicitud requiere tu aprobación. Ya está en Tareas para que puedas aprobarla o rechazarla.',
-            }];
-          });
+        final providerAction = data['provider_action'];
+        if (providerAction is Map) {
+          if (mounted) {
+            setState(() {
+              _messages = [..._messages, {
+                'role': 'assistant',
+                'content': 'Sara preparó una acción de GitHub. Revisa los detalles y confirma si deseas ejecutarla. No se realizará ningún cambio hasta que pulses Aprobar.',
+                'provider_action': Map<String, dynamic>.from(providerAction),
+                'provider_action_status': 'pending',
+              }];
+            });
+          }
+        } else {
+          await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
+          if (mounted) {
+            setState(() {
+              _messages = [..._messages, {
+                'role': 'assistant',
+                'content': 'La solicitud requiere tu aprobación. Ya está en Tareas para que puedas aprobarla o rechazarla.',
+              }];
+            });
+          }
+          await _loadConversations();
         }
-        await _loadConversations();
       } else {
         final answer = data['answer'];
         final id = data['conversation_id'];
@@ -238,6 +254,117 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Future<void> _approveGithubAction(Map<String, dynamic> message) async {
+    final action = message['provider_action'];
+    if (action is! Map) return;
+    final proposal = Map<String, dynamic>.from(action);
+    final approvalId = proposal['approval_id']?.toString() ?? '';
+    final details = proposal['details'];
+    if (approvalId.isEmpty || details is! Map) return;
+    final payload = Map<String, dynamic>.from(details)..['approval_id'] = approvalId;
+    setState(() => message['provider_action_status'] = 'processing');
+    try {
+      final result = await _request(
+        '/v1/integrations/github/repository-actions',
+        method: 'POST',
+        body: payload,
+        extraHeaders: {'idempotency-key': 'sara-$approvalId'},
+      );
+      if (!mounted) return;
+      setState(() {
+        message['provider_action_status'] = 'completed';
+        message['content'] = 'Acción completada en GitHub: ' +
+            (result['html_url']?.toString() ?? result['repository']?.toString() ?? 'operación confirmada');
+      });
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('GitHub confirmó la operación.')));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        message['provider_action_status'] = 'failed';
+        message['content'] = 'No se pudo completar la acción: ' + _safeError(error);
+      });
+    }
+  }
+
+  Future<void> _rejectGithubAction(Map<String, dynamic> message) async {
+    final action = message['provider_action'];
+    if (action is! Map) return;
+    final approvalId = action['approval_id']?.toString() ?? '';
+    if (approvalId.isEmpty) return;
+    setState(() => message['provider_action_status'] = 'processing');
+    try {
+      await _request('/v1/integrations/github/repository-approvals/$approvalId', method: 'DELETE');
+      if (!mounted) return;
+      setState(() {
+        message['provider_action_status'] = 'rejected';
+        message['content'] = 'Acción rechazada. Sara no realizó cambios en GitHub.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        message['provider_action_status'] = 'failed';
+        message['content'] = 'No se pudo registrar el rechazo: ' + _safeError(error);
+      });
+    }
+  }
+
+  Widget _githubApprovalCard(Map<String, dynamic> message) {
+    final action = message['provider_action'];
+    if (action is! Map) return const SizedBox.shrink();
+    final details = action['details'];
+    final data = details is Map ? Map<String, dynamic>.from(details) : <String, dynamic>{};
+    final kind = data['action']?.toString() ?? 'acción';
+    final repo = data['owner'] != null && data['repo'] != null
+        ? '${data['owner']}/${data['repo']}'
+        : (data['name']?.toString() ?? 'Nuevo repositorio');
+    final title = data['title']?.toString();
+    final branch = data['branch']?.toString();
+    final base = data['base_branch']?.toString();
+    final status = message['provider_action_status']?.toString() ?? 'pending';
+    final statusText = switch (status) {
+      'processing' => 'Procesando…',
+      'completed' => 'Completada',
+      'rejected' => 'Rechazada',
+      'failed' => 'No completada',
+      _ => 'Pendiente de tu aprobación',
+    };
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFF7566C8)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Row(children: [
+          Icon(Icons.verified_user_outlined, size: 18),
+          SizedBox(width: 8),
+          Text('Confirmación de GitHub', style: TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 8),
+        Text('Operación: $kind'),
+        Text('Destino: $repo'),
+        if (title != null) Text('Título: $title'),
+        if (branch != null) Text('Rama nueva: $branch'),
+        if (base != null) Text('Rama base: $base'),
+        const SizedBox(height: 8),
+        Text(statusText, style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (status == 'pending') Row(children: [
+          Expanded(child: OutlinedButton(
+            onPressed: () => _rejectGithubAction(message),
+            child: const Text('Rechazar'),
+          )),
+          const SizedBox(width: 8),
+          Expanded(child: FilledButton(
+            onPressed: () => _approveGithubAction(message),
+            child: const Text('Aprobar y ejecutar'),
+          )),
+        ]),
+        if (status == 'processing') const LinearProgressIndicator(),
+      ]),
+    );
   }
 
   void _scrollToEnd() {
@@ -391,7 +518,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
                   margin: const EdgeInsets.symmetric(vertical: 5),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(color: isUser ? const Color(0xFF5142A8) : const Color(0xFF242130), borderRadius: BorderRadius.circular(14)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)]]),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)], if (!isUser && message['provider_action'] is Map) _githubApprovalCard(message)]),
                 ),
               );
             },
@@ -533,7 +660,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
                                   color: isUser ? const Color(0xFF5142A8) : const Color(0xFF242130),
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)]]),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)], if (!isUser && message['provider_action'] is Map) _githubApprovalCard(message)]),
                               ),
                             );
                           },
