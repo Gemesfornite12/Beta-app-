@@ -275,15 +275,14 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       if (!mounted) return;
       setState(() {
         message['provider_action_status'] = 'completed';
-        message['content'] = 'Acción completada en GitHub: ' +
-            (result['html_url']?.toString() ?? result['repository']?.toString() ?? 'operación confirmada');
+        message['content'] = 'Acción completada en GitHub: ${result['html_url']?.toString() ?? result['repository']?.toString() ?? 'operación confirmada'}';
       });
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('GitHub confirmó la operación.')));
     } catch (error) {
       if (!mounted) return;
       setState(() {
         message['provider_action_status'] = 'failed';
-        message['content'] = 'No se pudo completar la acción: ' + _safeError(error);
+        message['content'] = 'No se pudo completar la acción: ${_safeError(error)}';
       });
     }
   }
@@ -305,7 +304,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       if (!mounted) return;
       setState(() {
         message['provider_action_status'] = 'failed';
-        message['content'] = 'No se pudo registrar el rechazo: ' + _safeError(error);
+        message['content'] = 'No se pudo registrar el rechazo: ${_safeError(error)}';
       });
     }
   }
