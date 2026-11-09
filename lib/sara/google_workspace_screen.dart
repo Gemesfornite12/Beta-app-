@@ -63,7 +63,6 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
           _service.searchDrive(_driveQuery.text),
           _service.upcomingEvents(),
           _service.gmailLabels(),
-          _service.gmailReport(),
         ]);
         if (!mounted) return;
         setState(() {
@@ -72,7 +71,6 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
           _files = values[2] as List<Map<String, dynamic>>;
           _events = values[3] as List<Map<String, dynamic>>;
           _labels = values[4] as List<Map<String, dynamic>>;
-          _report = values[5] as Map<String, dynamic>;
         });
       });
 
@@ -251,9 +249,9 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
             TextButton(onPressed: () => Navigator.pop(dialogContext),
                 child: const Text('Cerrar')),
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(dialogContext);
-                _showLabelActions(id);
+                await _showLabelActions(id);
               },
               child: const Text('Etiquetas'),
             ),
@@ -307,17 +305,17 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
                   IconButton(
                     tooltip: 'Añadir etiqueta',
                     icon: const Icon(Icons.add_circle_outline),
-                    onPressed: () {
+                    onPressed: () async {
                       Navigator.pop(sheetContext);
-                      _changeLabel(messageId, label['id'].toString(), add: true);
+                      await _changeLabel(messageId, label['id'].toString(), add: true);
                     },
                   ),
                   IconButton(
                     tooltip: 'Quitar etiqueta',
                     icon: const Icon(Icons.remove_circle_outline),
-                    onPressed: () {
+                    onPressed: () async {
                       Navigator.pop(sheetContext);
-                      _changeLabel(messageId, label['id'].toString(), add: false);
+                      await _changeLabel(messageId, label['id'].toString(), add: false);
                     },
                   ),
                 ]),
@@ -376,7 +374,8 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
         );
         if (!await _reviewAndConfirm(approval)) return;
         await _service.createDriveFolder(name: value, approvalId: approval.id);
-        await _searchDrive();
+        final rows = await _service.searchDrive(_driveQuery.text);
+        if (mounted) setState(() => _files = rows);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Carpeta creada en Google Drive.')),
@@ -417,7 +416,8 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
         bytes: Uint8List.fromList(bytes),
         approvalId: approval.id,
       );
-      await _searchDrive();
+      final rows = await _service.searchDrive(_driveQuery.text);
+      if (mounted) setState(() => _files = rows);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Archivo subido a Google Drive.')),
