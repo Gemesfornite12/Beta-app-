@@ -223,6 +223,27 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
                 const Divider(),
                 SelectableText(detail['body']?.toString() ??
                     detail['snippet']?.toString() ?? ''),
+                if (detail['attachments'] is List &&
+                    (detail['attachments'] as List).isNotEmpty) ...[
+                  const Divider(),
+                  const Text('Archivos adjuntos',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
+                  for (final attachment in (detail['attachments'] as List).whereType<Map>())
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.attach_file),
+                      title: Text(attachment['filename']?.toString() ?? 'Adjunto'),
+                      subtitle: Text(attachment['mimeType']?.toString() ?? ''),
+                      trailing: IconButton(
+                        tooltip: 'Descargar adjunto',
+                        icon: const Icon(Icons.download_outlined),
+                        onPressed: () => _downloadAttachment(
+                          id,
+                          Map<String, dynamic>.from(attachment),
+                        ),
+                      ),
+                    ),
+                ],
               ]),
             ),
           ),
@@ -239,6 +260,27 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
           ],
         ),
       );
+    });
+  }
+
+  Future<void> _downloadAttachment(
+    String messageId,
+    Map<String, dynamic> attachment,
+  ) async {
+    final attachmentId = attachment['attachmentId']?.toString() ?? '';
+    if (attachmentId.isEmpty) return;
+    await _run(() async {
+      final bytes = await _service.downloadGmailAttachment(messageId, attachmentId);
+      final saved = await FilePicker.platform.saveFile(
+        dialogTitle: 'Guardar archivo adjunto de Gmail',
+        fileName: attachment['filename']?.toString() ?? 'gmail-attachment',
+        bytes: bytes,
+      );
+      if (mounted && saved != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Adjunto guardado: $saved')),
+        );
+      }
     });
   }
 
