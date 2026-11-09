@@ -384,6 +384,9 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       );
       final result = response['result'];
       if (result is! Map) throw StateError('El servidor no confirmó el resultado.');
+      if (result['ok'] == false) {
+        throw StateError('La API respondió con error HTTP ${result['status'] ?? 'desconocido'}.');
+      }
       final htmlUrl = result['html_url']?.toString();
       final sent = result['sent'] == true || result['ok'] == true;
       final successText = pending.provider == 'github' &&
@@ -391,7 +394,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
               htmlUrl.startsWith('https://')
           ? 'Repositorio creado correctamente: $htmlUrl'
           : pending.provider == 'slack' && sent
-              ? 'Mensaje enviado correctamente a Slack.'
+              ? 'Acción completada correctamente en Slack.'
               : 'La acción fue ejecutada y confirmada por el proveedor.';
       if (!mounted) return;
       setState(() {
