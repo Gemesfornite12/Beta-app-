@@ -150,7 +150,7 @@ class _GoogleIntegrationCardState extends State<GoogleIntegrationCard> {
         const SizedBox(height: 8),
         Text(_connected
             ? 'Conectado como ${_account ?? "cuenta Google"}'
-            : 'Conecta Gmail, Google Drive y Calendar con permisos de solo lectura.'),
+            : 'Conecta Gmail, Google Drive y Calendar. Las operaciones de escritura requieren tu confirmación.'),
         if (_connected) ...[
           const SizedBox(height: 6),
           const Text('Gmail, Drive y Calendar conectados a Sara. Las operaciones que modifican o envían datos requieren confirmación explícita.'),
