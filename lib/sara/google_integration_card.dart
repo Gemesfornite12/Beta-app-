@@ -93,9 +93,11 @@ class _GoogleIntegrationCardState extends State<GoogleIntegrationCard> {
       }
       final opened = await launchUrl(Uri.parse(value), mode: LaunchMode.externalApplication);
       if (!opened) throw StateError('No se pudo abrir el navegador para autorizar Google.');
-      if (mounted) setState(() {
-        _notice = 'Autoriza el acceso en Google. Luego vuelve a Sara y pulsa Actualizar estado.';
-      });
+      if (mounted) {
+        setState(() {
+          _notice = 'Autoriza el acceso en Google. Luego vuelve a Sara y pulsa Actualizar estado.';
+        });
+      }
     } catch (error) {
       if (mounted) setState(() { _error = error.toString(); });
     } finally {
@@ -119,12 +121,14 @@ class _GoogleIntegrationCardState extends State<GoogleIntegrationCard> {
     setState(() { _loading = true; _error = null; });
     try {
       await _request('/v1/integrations/google', method: 'DELETE');
-      if (mounted) setState(() {
-        _connected = false;
-        _account = null;
-        _scopes = const [];
-        _notice = 'Google se desconectó de Sara.';
-      });
+      if (mounted) {
+        setState(() {
+          _connected = false;
+          _account = null;
+          _scopes = const [];
+          _notice = 'Google se desconectó de Sara.';
+        });
+      }
     } catch (error) {
       if (mounted) setState(() { _error = error.toString(); });
     } finally {

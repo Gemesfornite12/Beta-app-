@@ -175,15 +175,17 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
           payload,
         );
         if (!await _reviewAndConfirm(approval)) return;
-        final result = draft
-            ? await _service.createDraft(
-                to: values[0], subject: values[1], body: values[2],
-                approvalId: approval.id,
-              )
-            : await _service.sendEmail(
-                to: values[0], subject: values[1], body: values[2],
-                approvalId: approval.id,
-              );
+        if (draft) {
+          await _service.createDraft(
+            to: values[0], subject: values[1], body: values[2],
+            approvalId: approval.id,
+          );
+        } else {
+          await _service.sendEmail(
+            to: values[0], subject: values[1], body: values[2],
+            approvalId: approval.id,
+          );
+        }
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(draft ? 'Borrador creado.' : 'Correo enviado.'),
