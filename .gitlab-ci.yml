@@ -44,14 +44,15 @@ android_flutter_validate:
     - flutter --version
   script:
     - flutter pub get
-    - flutter analyze
-    - flutter test
     - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
     - python3 tool/prepare_platforms.py
+    - test -s lib/firebase_options.dart
     - rm -rf android ios
     - cp -R .ci_scaffold/android ./android
     - cp -R .ci_scaffold/ios ./ios
     - rm -rf .ci_scaffold
+    - flutter analyze
+    - flutter test
     - flutter build apk --debug --target-platform android-arm64
     - mkdir -p dist
     - cp build/app/outputs/flutter-apk/app-debug.apk dist/omnistudio-flutter-prototype-android-arm64-debug.apk
