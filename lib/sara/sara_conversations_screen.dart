@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'sara_universal_connectors_screen.dart';
+import 'sara_provider_pending_action.dart';
 
 /// Persistent Sara AI chat history backed by the authenticated Cloudflare API.
 class SaraConversationsScreen extends StatefulWidget {
@@ -361,13 +362,13 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
   Future<void> _approveChatProviderAction(Map<String, dynamic> message) async {
     final raw = message['chat_pending_action'];
     if (raw is! Map || _sending) return;
-    final pending = Map<String, dynamic>.from(raw);
-    final provider = pending['provider']?.toString() ?? '';
-    final details = pending['details'];
-    final approvalId = pending['approval_id']?.toString() ?? '';
-    final idempotencyKey = pending['idempotency_key']?.toString() ?? '';
-    if (!{'github', 'slack'}.contains(provider) || details is! Map ||
-        approvalId.isEmpty || idempotencyKey.isEmpty) {
+    final pending = SaraProviderPendingAction.fromJson(
+      Map<String, dynamic>.from(raw),
+    );
+    if (!pending.isSupported ||
+        pending.approvalId.isEmpty ||
+        pending.idempotencyKey.isEmpty ||
+        pending.details.isEmpty) {
       setState(() {
         message['chat_pending_action_status'] = 'failed';
         message['content'] = 'La solicitud de aprobación está incompleta. Vuelve a pedirle la acción a Sara.';
@@ -376,19 +377,20 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     }
     setState(() => message['chat_pending_action_status'] = 'processing');
     try {
-      final response = await _request('/v1/chat/actions/execute', method: 'POST', body: {
-        'provider': provider,
-        'details': Map<String, dynamic>.from(details),
-        'approval_id': approvalId,
-        'idempotency_key': idempotencyKey,
-      });
+      final response = await _request(
+        '/v1/chat/actions/execute',
+        method: 'POST',
+        body: pending.toExecuteJson(),
+      );
       final result = response['result'];
       if (result is! Map) throw StateError('El servidor no confirmó el resultado.');
       final htmlUrl = result['html_url']?.toString();
       final sent = result['sent'] == true || result['ok'] == true;
-      final successText = provider == 'github' && htmlUrl != null && htmlUrl.startsWith('https://')
+      final successText = pending.provider == 'github' &&
+              htmlUrl != null &&
+              htmlUrl.startsWith('https://')
           ? 'Repositorio creado correctamente: $htmlUrl'
-          : provider == 'slack' && sent
+          : pending.provider == 'slack' && sent
               ? 'Mensaje enviado correctamente a Slack.'
               : 'La acción fue ejecutada y confirmada por el proveedor.';
       if (!mounted) return;
@@ -401,7 +403,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       if (!mounted) return;
       setState(() {
         message['chat_pending_action_status'] = 'failed';
-        message['content'] = 'No se pudo completar la acción. La aprobación pudo vencer o el proveedor pudo rechazarla. ' + _safeError(error);
+        message['content'] = 'No se pudo completar la acción. La aprobación pudo vencer o el proveedor pudo rechazarla. ${_safeError(error)}';
         message['chat_pending_action'] = null;
       });
     }
@@ -419,12 +421,11 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
   Widget _chatProviderApprovalCard(Map<String, dynamic> message) {
     final raw = message['chat_pending_action'];
     if (raw is! Map) return const SizedBox.shrink();
-    final action = Map<String, dynamic>.from(raw);
-    final provider = action['provider']?.toString() ?? '';
-    final kind = action['action']?.toString() ?? '';
-    final detailsRaw = action['details'];
-    final details = detailsRaw is Map ? Map<String, dynamic>.from(detailsRaw) : <String, dynamic>{};
-    final expires = DateTime.tryParse(action['expires_at']?.toString() ?? '')?.toLocal();
+    final action = SaraProviderPendingAction.fromJson(
+      Map<String, dynamic>.from(raw),
+    );
+    final details = action.details;
+    final expires = DateTime.tryParse(action.expiresAt)?.toLocal();
     final status = message['chat_pending_action_status']?.toString() ?? 'pending';
     final statusText = switch (status) {
       'processing' => 'Ejecutando…',
@@ -433,8 +434,8 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       'failed' => 'No completada',
       _ => 'Pendiente de tu confirmación',
     };
-    final isGithub = provider == 'github' && kind == 'create_repository';
-    final isSlack = provider == 'slack' && kind == 'send_message';
+    final isGithub = action.provider == 'github' && action.action == 'create_repository';
+    final isSlack = action.provider == 'slack' && action.action == 'send_message';
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
@@ -464,7 +465,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
         if (expires != null) Text('Esta aprobación vence: ${expires.toString()}'),
         const SizedBox(height: 8),
         Text(statusText, style: const TextStyle(fontWeight: FontWeight.w600)),
-        if (status == 'pending' && (isGithub || isSlack)) Row(children: [
+        if (status == 'pending' && action.isSupported) Row(children: [
           Expanded(child: OutlinedButton(
             onPressed: () => _cancelChatProviderAction(message),
             child: const Text('Cancelar'),
