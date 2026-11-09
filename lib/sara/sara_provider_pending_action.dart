@@ -23,6 +23,13 @@ class SaraProviderPendingAction {
         'create_issue',
         'create_pull_request',
         'write_file',
+        'comment_issue',
+        'update_issue',
+        'update_pull_request',
+        'merge_pull_request',
+        'create_release',
+        'workflow_dispatch',
+        'create_review',
       }.contains(action);
     }
     if (provider == 'slack') {
