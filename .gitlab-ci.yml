@@ -1,18 +1,16 @@
 stages:
   - validate
 
-workflow:
-  rules:
-    - if: '$CI_COMMIT_BRANCH == "feature/sara-google-workspace-full-staging"'
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "feature/sara-google-workspace-full-staging"'
-    - when: never
-
 android_flutter_validate:
   stage: validate
   image: ubuntu:24.04
   tags:
     - saas-linux-small-amd64
   timeout: 50 minutes
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "feature/sara-google-workspace-full-staging"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "feature/sara-google-workspace-full-staging"'
+    - when: never
   variables:
     DEBIAN_FRONTEND: noninteractive
     ANDROID_SDK_ROOT: "$CI_PROJECT_DIR/.android-sdk"
