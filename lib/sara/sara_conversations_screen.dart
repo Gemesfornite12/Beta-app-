@@ -456,6 +456,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       'create_release' => 'Crear release',
       'workflow_dispatch' => 'Ejecutar workflow',
       'create_review' => 'Enviar revisión',
+      'api_request' => 'Solicitud API',
       'send_message' => 'Enviar mensaje',
       'thread_reply' => 'Responder en hilo',
       'reaction_add' => 'Añadir reacción',
