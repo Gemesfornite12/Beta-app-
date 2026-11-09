@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
+import 'google_workspace_screen.dart';
+
 /// Read-only Google OAuth connection for Gmail, Drive metadata and Calendar events.
 class GoogleIntegrationCard extends StatefulWidget {
   const GoogleIntegrationCard({super.key});
@@ -151,7 +153,7 @@ class _GoogleIntegrationCardState extends State<GoogleIntegrationCard> {
             : 'Conecta Gmail, Google Drive y Calendar con permisos de solo lectura.'),
         if (_connected) ...[
           const SizedBox(height: 6),
-          const Text('Permisos: leer perfil/correo, metadatos de Drive y eventos del calendario.'),
+          const Text('Gmail, Drive y Calendar conectados a Sara. Las operaciones que modifican o envían datos requieren confirmación explícita.'),
           if (_scopes.isNotEmpty)
             Text('${_scopes.length} permisos OAuth concedidos.',
                 style: Theme.of(context).textTheme.bodySmall),
@@ -177,6 +179,18 @@ class _GoogleIntegrationCardState extends State<GoogleIntegrationCard> {
               onPressed: _loading ? null : _disconnect,
               icon: const Icon(Icons.link_off),
               label: const Text('Desconectar'),
+            ),
+          if (_connected)
+            FilledButton.icon(
+              onPressed: _loading
+                  ? null
+                  : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const GoogleWorkspaceScreen(),
+                        ),
+                      ),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('Abrir herramientas'),
             ),
           OutlinedButton.icon(
             onPressed: _loading ? null : _refresh,
