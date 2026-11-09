@@ -52,6 +52,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     String method = 'GET',
     Map<String, dynamic>? body,
     Map<String, String>? extraHeaders,
+    bool allowApprovalResponse = false,
   }) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw StateError('Inicia sesión para usar Sara.');
@@ -77,7 +78,8 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     if (decoded is! Map<String, dynamic>) {
       throw StateError('Respuesta inválida del servidor.');
     }
-    if (response.statusCode < 200 || response.statusCode >= 300) {
+    if ((response.statusCode < 200 || response.statusCode >= 300) &&
+        !(allowApprovalResponse && response.statusCode == 202)) {
       final code = decoded['error'] is String
           ? decoded['error'] as String
           : 'request_failed';
@@ -277,10 +279,25 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       final data = await _request('/v1/chat', method: 'POST', body: {
         'prompt': prompt,
         if (_conversationId != null) 'conversation_id': _conversationId,
-      });
+      }, allowApprovalResponse: true);
       if (data['status'] == 'approval_required') {
         final conversationId = data['conversation_id'];
         if (conversationId is String) _conversationId = conversationId;
+        final pendingAction = data['pending_action'];
+        if (pendingAction is Map) {
+          if (mounted) {
+            setState(() {
+              _messages = [..._messages, {
+                'role': 'assistant',
+                'content': data['answer'] is String
+                    ? data['answer'] as String
+                    : 'Revisa los detalles de la acción y confirma si deseas ejecutarla.',
+                'chat_pending_action': Map<String, dynamic>.from(pendingAction),
+                'chat_pending_action_status': 'pending',
+              }];
+            });
+          }
+        } else {
         final providerAction = data['provider_action'];
         if (providerAction is Map) {
           if (mounted) {
@@ -304,6 +321,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
             });
           }
           await _loadConversations();
+        }
         }
       } else {
         final answer = data['answer'];
@@ -338,6 +356,128 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  Future<void> _approveChatProviderAction(Map<String, dynamic> message) async {
+    final raw = message['chat_pending_action'];
+    if (raw is! Map || _sending) return;
+    final pending = Map<String, dynamic>.from(raw);
+    final provider = pending['provider']?.toString() ?? '';
+    final details = pending['details'];
+    final approvalId = pending['approval_id']?.toString() ?? '';
+    final idempotencyKey = pending['idempotency_key']?.toString() ?? '';
+    if (!{'github', 'slack'}.contains(provider) || details is! Map ||
+        approvalId.isEmpty || idempotencyKey.isEmpty) {
+      setState(() {
+        message['chat_pending_action_status'] = 'failed';
+        message['content'] = 'La solicitud de aprobación está incompleta. Vuelve a pedirle la acción a Sara.';
+      });
+      return;
+    }
+    setState(() => message['chat_pending_action_status'] = 'processing');
+    try {
+      final response = await _request('/v1/chat/actions/execute', method: 'POST', body: {
+        'provider': provider,
+        'details': Map<String, dynamic>.from(details),
+        'approval_id': approvalId,
+        'idempotency_key': idempotencyKey,
+      });
+      final result = response['result'];
+      if (result is! Map) throw StateError('El servidor no confirmó el resultado.');
+      final htmlUrl = result['html_url']?.toString();
+      final sent = result['sent'] == true || result['ok'] == true;
+      final successText = provider == 'github' && htmlUrl != null && htmlUrl.startsWith('https://')
+          ? 'Repositorio creado correctamente: $htmlUrl'
+          : provider == 'slack' && sent
+              ? 'Mensaje enviado correctamente a Slack.'
+              : 'La acción fue ejecutada y confirmada por el proveedor.';
+      if (!mounted) return;
+      setState(() {
+        message['chat_pending_action_status'] = 'completed';
+        message['content'] = successText;
+        message['chat_pending_action'] = null;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        message['chat_pending_action_status'] = 'failed';
+        message['content'] = 'No se pudo completar la acción. La aprobación pudo vencer o el proveedor pudo rechazarla. ' + _safeError(error);
+        message['chat_pending_action'] = null;
+      });
+    }
+  }
+
+  void _cancelChatProviderAction(Map<String, dynamic> message) {
+    if (message['chat_pending_action'] is! Map) return;
+    setState(() {
+      message['chat_pending_action_status'] = 'cancelled';
+      message['chat_pending_action'] = null;
+      message['content'] = 'Acción cancelada. OmniStudio no la ejecutó. La aprobación pendiente caducará automáticamente en el servidor.';
+    });
+  }
+
+  Widget _chatProviderApprovalCard(Map<String, dynamic> message) {
+    final raw = message['chat_pending_action'];
+    if (raw is! Map) return const SizedBox.shrink();
+    final action = Map<String, dynamic>.from(raw);
+    final provider = action['provider']?.toString() ?? '';
+    final kind = action['action']?.toString() ?? '';
+    final detailsRaw = action['details'];
+    final details = detailsRaw is Map ? Map<String, dynamic>.from(detailsRaw) : <String, dynamic>{};
+    final expires = DateTime.tryParse(action['expires_at']?.toString() ?? '')?.toLocal();
+    final status = message['chat_pending_action_status']?.toString() ?? 'pending';
+    final statusText = switch (status) {
+      'processing' => 'Ejecutando…',
+      'completed' => 'Completada',
+      'cancelled' => 'Cancelada',
+      'failed' => 'No completada',
+      _ => 'Pendiente de tu confirmación',
+    };
+    final isGithub = provider == 'github' && kind == 'create_repository';
+    final isSlack = provider == 'slack' && kind == 'send_message';
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        border: Border.all(color: const Color(0xFF7566C8)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(isGithub ? Icons.code : Icons.forum_outlined, size: 18),
+          const SizedBox(width: 8),
+          Text(isGithub ? 'Confirmar acción de GitHub' : 'Confirmar mensaje de Slack',
+              style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+        const SizedBox(height: 8),
+        if (isGithub) ...[
+          Text('Repositorio: ${details['name'] ?? 'Sin nombre'}'),
+          Text('Visibilidad: ${details['private'] == true ? 'Privado' : 'Público'}'),
+          if (details['description'] is String && (details['description'] as String).isNotEmpty)
+            Text('Descripción: ${details['description']}'),
+        ] else if (isSlack) ...[
+          Text('Canal: ${details['channel'] ?? 'No especificado'}'),
+          const SizedBox(height: 4),
+          SelectableText('Mensaje: ${details['text'] ?? ''}'),
+        ] else
+          const Text('Tipo de acción no reconocido. No se puede ejecutar desde esta pantalla.'),
+        if (expires != null) Text('Esta aprobación vence: ${expires.toString()}'),
+        const SizedBox(height: 8),
+        Text(statusText, style: const TextStyle(fontWeight: FontWeight.w600)),
+        if (status == 'pending' && (isGithub || isSlack)) Row(children: [
+          Expanded(child: OutlinedButton(
+            onPressed: () => _cancelChatProviderAction(message),
+            child: const Text('Cancelar'),
+          )),
+          const SizedBox(width: 8),
+          Expanded(child: FilledButton(
+            onPressed: _sending ? null : () => _approveChatProviderAction(message),
+            child: const Text('Confirmar y ejecutar'),
+          )),
+        ]),
+        if (status == 'processing') const LinearProgressIndicator(),
+      ]),
+    );
   }
 
   Future<void> _approveGithubAction(Map<String, dynamic> message) async {
@@ -613,7 +753,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
                   margin: const EdgeInsets.symmetric(vertical: 5),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(color: isUser ? const Color(0xFF5142A8) : const Color(0xFF242130), borderRadius: BorderRadius.circular(14)),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)], if (!isUser && message['provider_action'] is Map) _githubApprovalCard(message)]),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)], if (!isUser && message['provider_action'] is Map) _githubApprovalCard(message), if (!isUser && message['chat_pending_action'] is Map) _chatProviderApprovalCard(message)]),
                 ),
               );
             },
@@ -755,7 +895,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
                                   color: isUser ? const Color(0xFF5142A8) : const Color(0xFF242130),
                                   borderRadius: BorderRadius.circular(14),
                                 ),
-                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)], if (!isUser && message['provider_action'] is Map) _githubApprovalCard(message)]),
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [SelectableText(message['content'] as String? ?? ''), if (!isUser && message['connect_provider'] is String) ...[const SizedBox(height: 10), SaraUniversalConnectorsScreen(inlineMode: true, initialProvider: message['connect_provider'] as String)], if (!isUser && message['provider_action'] is Map) _githubApprovalCard(message), if (!isUser && message['chat_pending_action'] is Map) _chatProviderApprovalCard(message)]),
                               ),
                             );
                           },
