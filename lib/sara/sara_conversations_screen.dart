@@ -434,8 +434,36 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       'failed' => 'No completada',
       _ => 'Pendiente de tu confirmación',
     };
-    final isGithub = action.provider == 'github' && action.action == 'create_repository';
-    final isSlack = action.provider == 'slack' && action.action == 'send_message';
+    final providerLabel = switch (action.provider) {
+      'github' => 'GitHub',
+      'slack' => 'Slack',
+      'custom_api' => 'API conectada',
+      _ => action.provider.isEmpty ? 'Proveedor' : action.provider,
+    };
+    final actionLabel = switch (action.action) {
+      'create_repository' => 'Crear repositorio',
+      'create_branch' => 'Crear rama',
+      'create_issue' => 'Crear issue',
+      'create_pull_request' => 'Crear pull request',
+      'write_file' => 'Escribir archivo',
+      'send_message' => 'Enviar mensaje',
+      'thread_reply' => 'Responder en hilo',
+      'reaction_add' => 'Añadir reacción',
+      'reaction_remove' => 'Quitar reacción',
+      'pin_message' => 'Fijar mensaje',
+      'unpin_message' => 'Desfijar mensaje',
+      _ => action.action,
+    };
+    String safeValue(Object? value) {
+      if (value == null) return '—';
+      if (value is Map || value is List) return const JsonEncoder.withIndent('  ').convert(value);
+      final string = value.toString();
+      return string.length > 3000 ? '${string.substring(0, 3000)}…' : string;
+    }
+    final sensitiveKey = RegExp(r'(token|secret|password|passwd|api.?key|authorization|credential)', caseSensitive: false);
+    final visibleDetails = details.entries
+        .where((entry) => !{'action', 'approval_id', 'idempotency_key', 'expires_at'}.contains(entry.key))
+        .toList();
     return Container(
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.all(12),
@@ -443,41 +471,51 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
         border: Border.all(color: const Color(0xFF7566C8)),
         borderRadius: BorderRadius.circular(12),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Icon(isGithub ? Icons.code : Icons.forum_outlined, size: 18),
-          const SizedBox(width: 8),
-          Text(isGithub ? 'Confirmar acción de GitHub' : 'Confirmar mensaje de Slack',
-              style: const TextStyle(fontWeight: FontWeight.w700)),
-        ]),
-        const SizedBox(height: 8),
-        if (isGithub) ...[
-          Text('Repositorio: ${details['name'] ?? 'Sin nombre'}'),
-          Text('Visibilidad: ${details['private'] == true ? 'Privado' : 'Público'}'),
-          if (details['description'] is String && (details['description'] as String).isNotEmpty)
-            Text('Descripción: ${details['description']}'),
-        ] else if (isSlack) ...[
-          Text('Canal: ${details['channel'] ?? 'No especificado'}'),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.verified_user_outlined, size: 18),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Aprobación: $providerLabel',
+                style: const TextStyle(fontWeight: FontWeight.w700))),
+          ]),
           const SizedBox(height: 4),
-          SelectableText('Mensaje: ${details['text'] ?? ''}'),
-        ] else
-          const Text('Tipo de acción no reconocido. No se puede ejecutar desde esta pantalla.'),
-        if (expires != null) Text('Esta aprobación vence: ${expires.toString()}'),
-        const SizedBox(height: 8),
-        Text(statusText, style: const TextStyle(fontWeight: FontWeight.w600)),
-        if (status == 'pending' && action.isSupported) Row(children: [
-          Expanded(child: OutlinedButton(
-            onPressed: () => _cancelChatProviderAction(message),
-            child: const Text('Cancelar'),
-          )),
-          const SizedBox(width: 8),
-          Expanded(child: FilledButton(
-            onPressed: _sending ? null : () => _approveChatProviderAction(message),
-            child: const Text('Confirmar y ejecutar'),
-          )),
-        ]),
-        if (status == 'processing') const LinearProgressIndicator(),
-      ]),
+          Text('Acción: $actionLabel'),
+          const SizedBox(height: 8),
+          ...visibleDetails.map((entry) {
+            final isSensitive = sensitiveKey.hasMatch(entry.key);
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(entry.key.replaceAll('_', ' '),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  SelectableText(isSensitive ? '•••••••• (dato oculto)' : safeValue(entry.value)),
+                ],
+              ),
+            );
+          }),
+          if (expires != null) Text('Esta aprobación vence: ${expires.toString()}'),
+          const SizedBox(height: 8),
+          Text(statusText, style: const TextStyle(fontWeight: FontWeight.w600)),
+          if (status == 'pending' && action.isSupported) Row(children: [
+            Expanded(child: OutlinedButton(
+              onPressed: () => _cancelChatProviderAction(message),
+              child: const Text('Cancelar'),
+            )),
+            const SizedBox(width: 8),
+            Expanded(child: FilledButton(
+              onPressed: _sending ? null : () => _approveChatProviderAction(message),
+              child: const Text('Confirmar y ejecutar'),
+            )),
+          ]),
+          if (status == 'pending' && !action.isSupported)
+            const Text('Esta acción todavía no está habilitada para ejecución desde el chat. No se ejecutará.'),
+          if (status == 'processing') const LinearProgressIndicator(),
+        ],
+      ),
     );
   }
 
