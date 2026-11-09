@@ -477,13 +477,28 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
       'unpin_message' => 'Desfijar mensaje',
       _ => action.action,
     };
+    final sensitiveKey = RegExp(
+      r'(token|secret|password|passwd|api.?key|authorization|credential|private.?key|refresh.?token)',
+      caseSensitive: false,
+    );
+    Object? redactSensitive(Object? value, [String? key]) {
+      if (key != null && sensitiveKey.hasMatch(key)) return '•••••••• (dato oculto)';
+      if (value is Map) {
+        return value.map((entryKey, entryValue) => MapEntry(
+          entryKey.toString(),
+          redactSensitive(entryValue, entryKey.toString()),
+        ));
+      }
+      if (value is List) return value.map((item) => redactSensitive(item)).toList();
+      if (value is String && value.length > 3000) return '${value.substring(0, 3000)}…';
+      return value;
+    }
     String safeValue(Object? value) {
       if (value == null) return '—';
-      if (value is Map || value is List) return const JsonEncoder.withIndent('  ').convert(value);
-      final string = value.toString();
-      return string.length > 3000 ? '${string.substring(0, 3000)}…' : string;
+      final safe = redactSensitive(value);
+      if (safe is Map || safe is List) return const JsonEncoder.withIndent('  ').convert(safe);
+      return safe.toString();
     }
-    final sensitiveKey = RegExp(r'(token|secret|password|passwd|api.?key|authorization|credential)', caseSensitive: false);
     final visibleDetails = details.entries
         .where((entry) => !{'action', 'approval_id', 'idempotency_key', 'expires_at'}.contains(entry.key))
         .toList();
