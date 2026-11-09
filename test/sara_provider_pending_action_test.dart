@@ -119,4 +119,26 @@ void main() {
     }
   });
 
+  test('recognizes every supported GitHub extended and automation write', () {
+    for (final actionName in [
+      'comment_issue',
+      'update_issue',
+      'update_pull_request',
+      'merge_pull_request',
+      'create_release',
+      'workflow_dispatch',
+      'create_review',
+    ]) {
+      final action = SaraProviderPendingAction.fromJson({
+        'provider': 'github',
+        'action': actionName,
+        'details': {'owner': 'owner', 'repo': 'repo'},
+        'approval_id': '123e4567-e89b-12d3-a456-426614174000',
+        'idempotency_key': '123e4567-e89b-12d3-a456-426614174001',
+        'expires_at': '2026-11-09T02:00:00.000Z',
+      });
+      expect(action.isSupported, isTrue, reason: actionName);
+    }
+  });
+
 }
