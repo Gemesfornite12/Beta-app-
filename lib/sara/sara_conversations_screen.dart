@@ -281,7 +281,19 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
         'prompt': prompt,
         if (_conversationId != null) 'conversation_id': _conversationId,
       }, allowApprovalResponse: true);
-      if (data['status'] == 'approval_required') {
+      if (data['status'] == 'needs_details') {
+        final clarification = data['answer'];
+        if (mounted) {
+          setState(() {
+            _messages = [..._messages, {
+              'role': 'assistant',
+              'content': clarification is String && clarification.trim().isNotEmpty
+                  ? clarification
+                  : 'Necesito algunos detalles más para preparar la operación de forma segura.',
+            }];
+          });
+        }
+      } else if (data['status'] == 'approval_required') {
         final conversationId = data['conversation_id'];
         if (conversationId is String) _conversationId = conversationId;
         final pendingAction = data['pending_action'];
