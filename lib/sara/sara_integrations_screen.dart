@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'github_integration_card.dart';
 import 'slack_integration_card.dart';
+import 'google_integration_card.dart';
 import 'sara_universal_connectors_screen.dart';
 
 /// Sara's friendly service connection hub.
@@ -24,6 +25,8 @@ class SaraIntegrationsScreen extends StatelessWidget {
         const GitHubIntegrationCard(),
         const SizedBox(height: 12),
         const SlackIntegrationCard(),
+        const SizedBox(height: 12),
+        const GoogleIntegrationCard(),
         const SizedBox(height: 12),
         Card(
           child: Padding(
