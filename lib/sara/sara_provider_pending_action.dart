@@ -15,9 +15,31 @@ class SaraProviderPendingAction {
   final String idempotencyKey;
   final String expiresAt;
 
-  bool get isSupported =>
-      (provider == 'github' && action == 'create_repository') ||
-      (provider == 'slack' && action == 'send_message');
+  bool get isSupported {
+    if (provider == 'github') {
+      return const {
+        'create_repository',
+        'create_branch',
+        'create_issue',
+        'create_pull_request',
+        'write_file',
+      }.contains(action);
+    }
+    if (provider == 'slack') {
+      return const {
+        'send_message',
+        'thread_reply',
+        'reaction_add',
+        'reaction_remove',
+        'pin_message',
+        'unpin_message',
+      }.contains(action);
+    }
+    return provider == 'custom_api' &&
+        details['connector_id'] is String &&
+        const {'POST', 'PUT', 'PATCH', 'DELETE'}
+            .contains(details['method']);
+  }
 
   factory SaraProviderPendingAction.fromJson(Map<String, dynamic> json) {
     final rawDetails = json['details'];
