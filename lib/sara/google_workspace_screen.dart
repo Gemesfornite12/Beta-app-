@@ -491,6 +491,10 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
     await _run(() async {
       final result = await _service.monitorGmail(historyId);
       if (!mounted) return;
+      final nextHistoryId = result['historyId']?.toString();
+      if (nextHistoryId != null && nextHistoryId.isNotEmpty && _profile != null) {
+        setState(() => _profile = {..._profile!, 'historyId': nextHistoryId});
+      }
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
