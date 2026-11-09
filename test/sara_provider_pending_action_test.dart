@@ -54,4 +54,69 @@ void main() {
 
     expect(action.isSupported, isFalse);
   });
+  test('recognizes GitHub file and pull request writes', () {
+    final file = SaraProviderPendingAction.fromJson({
+      'provider': 'github',
+      'action': 'write_file',
+      'details': {
+        'owner': 'Omnistudio-oficial',
+        'repo': 'demo',
+        'path': 'README.md',
+        'branch': 'docs-update',
+        'content': 'hello',
+      },
+      'approval_id': '123e4567-e89b-12d3-a456-426614174000',
+      'idempotency_key': '123e4567-e89b-12d3-a456-426614174001',
+      'expires_at': '2026-11-09T02:00:00.000Z',
+    });
+    expect(file.isSupported, isTrue);
+    expect(file.toExecuteJson()['provider'], 'github');
+  });
+
+  test('recognizes custom API connector writes and blocks reads', () {
+    final write = SaraProviderPendingAction.fromJson({
+      'provider': 'custom_api',
+      'action': 'api_request',
+      'details': {
+        'connector_id': '123e4567-e89b-12d3-a456-426614174000',
+        'method': 'PATCH',
+        'path': '/items/1',
+        'body': {'active': true},
+      },
+      'approval_id': '123e4567-e89b-12d3-a456-426614174000',
+      'idempotency_key': '123e4567-e89b-12d3-a456-426614174001',
+      'expires_at': '2026-11-09T02:00:00.000Z',
+    });
+    final read = SaraProviderPendingAction.fromJson({
+      'provider': 'custom_api',
+      'action': 'api_request',
+      'details': {'connector_id': '123e4567-e89b-12d3-a456-426614174000', 'method': 'GET'},
+      'approval_id': '123e4567-e89b-12d3-a456-426614174000',
+      'idempotency_key': '123e4567-e89b-12d3-a456-426614174001',
+      'expires_at': '2026-11-09T02:00:00.000Z',
+    });
+    expect(write.isSupported, isTrue);
+    expect(read.isSupported, isFalse);
+  });
+
+  test('recognizes Slack thread and moderation actions', () {
+    for (final actionName in [
+      'thread_reply',
+      'reaction_add',
+      'reaction_remove',
+      'pin_message',
+      'unpin_message',
+    ]) {
+      final action = SaraProviderPendingAction.fromJson({
+        'provider': 'slack',
+        'action': actionName,
+        'details': {'channel': 'C12345678', 'text': 'Hello'},
+        'approval_id': '123e4567-e89b-12d3-a456-426614174000',
+        'idempotency_key': '123e4567-e89b-12d3-a456-426614174001',
+        'expires_at': '2026-11-09T02:00:00.000Z',
+      });
+      expect(action.isSupported, isTrue, reason: actionName);
+    }
+  });
+
 }
