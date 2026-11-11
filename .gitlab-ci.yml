@@ -75,7 +75,7 @@ android_release_build:
     - flutter pub get
     - source tool/configure_android_release_signing.sh
     - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
-    - python3 -c 'from pathlib import Path; import re; p=Path("android/app/build.gradle"); s=p.read_text(); pattern=r"(?s)(buildTypes\\s*\\{.*?\\brelease\\s*\\{)"; s,n=re.subn(pattern, r"\\1\\n            proguardFiles getDefaultProguardFile(\\\"proguard-android-optimize.txt\\\"), \\"proguard-rules.pro\\"", s, count=1); assert n == 1, "Could not attach ProGuard rules to Android release build"; p.write_text(s)'
+    - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); marker="release {"; assert marker in s, "Missing release build type"; s=s.replace(marker, marker + "\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"", 1); p.write_text(s)'
     - flutter build apk --release
     - flutter build appbundle --release
   artifacts:
