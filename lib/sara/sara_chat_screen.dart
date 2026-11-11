@@ -38,6 +38,13 @@ class _SaraChatMessage {
   final bool fromSara;
 }
 
+class _SaraConversation {
+  const _SaraConversation({required this.id, required this.title, required this.createdAt});
+  final String id;
+  final String title;
+  final String createdAt;
+}
+
 class _SaraChatScreenState extends State<SaraChatScreen> {
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraChatScreen.stagingUrl);
   late final http.Client _client = widget.client ?? http.Client();
@@ -45,6 +52,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   final ScrollController _scroll = ScrollController();
   final List<_SaraChatMessage> _messages = [];
   String? _conversationId;
+  String _conversationTitle = 'Sara';
   String? _error;
   bool _sending = false;
   bool _webSearch = false;
@@ -92,7 +100,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     final response = method == 'POST'
         ? await _client.post(uri, headers: headers, body: jsonEncode(body))
             .timeout(const Duration(seconds: 120))
-        : await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
+        : method == 'PATCH'
+            ? await _client.patch(uri, headers: headers, body: jsonEncode(body))
+                .timeout(const Duration(seconds: 30))
+            : await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
       throw StateError('Sara devolvió una respuesta inválida.');
@@ -156,10 +167,154 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   void _newConversation() {
     setState(() {
       _conversationId = null;
+      _conversationTitle = 'Sara';
       _messages.clear();
       _error = null;
       _composer.clear();
     });
+  }
+
+  Future<void> _showHistory() async {
+    try {
+      final result = await _request('/v1/conversations');
+      final rawItems = result['conversations'];
+      if (rawItems is! List) throw StateError('La lista de conversaciones no es válida.');
+      final conversations = rawItems.whereType<Map<String, dynamic>>().map((item) {
+        return _SaraConversation(
+          id: item['id'] as String,
+          title: (item['title'] as String?)?.trim().isNotEmpty == true
+              ? (item['title'] as String).trim()
+              : 'Conversación sin título',
+          createdAt: item['created_at'] as String? ?? '',
+        );
+      }).toList();
+
+      if (!mounted) return;
+      await showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheetContext).height * 0.72,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
+                  child: Text('Historial de chats',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                ),
+                Expanded(
+                  child: conversations.isEmpty
+                      ? const Center(child: Text('Todavía no tienes conversaciones guardadas.'))
+                      : ListView.separated(
+                          itemCount: conversations.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final item = conversations[index];
+                            final selected = item.id == _conversationId;
+                            return ListTile(
+                              leading: Icon(selected ? Icons.chat : Icons.chat_bubble_outline),
+                              title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: Text(item.createdAt.isEmpty ? 'Conversación guardada' : item.createdAt),
+                              trailing: selected ? const Icon(Icons.check_circle_outline) : null,
+                              onTap: () {
+                                Navigator.of(sheetContext).pop();
+                                _openConversation(item.id);
+                              },
+                            );
+                          },
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  Future<void> _openConversation(String id) async {
+    if (_sending) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    try {
+      final result = await _request('/v1/conversations/$id');
+      final conversation = result['conversation'];
+      final rawMessages = result['messages'];
+      if (conversation is! Map<String, dynamic> || rawMessages is! List) {
+        throw StateError('No se pudo recuperar esta conversación.');
+      }
+      final restored = <_SaraChatMessage>[];
+      for (final item in rawMessages.whereType<Map<String, dynamic>>()) {
+        final role = item['role'];
+        final content = item['content'];
+        if ((role == 'user' || role == 'assistant') && content is String) {
+          restored.add(_SaraChatMessage(text: content, fromSara: role == 'assistant'));
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _conversationId = id;
+        _conversationTitle = (conversation['title'] as String?)?.trim().isNotEmpty == true
+            ? (conversation['title'] as String).trim()
+            : 'Sara';
+        _messages
+          ..clear()
+          ..addAll(restored);
+        _composer.clear();
+      });
+      _jumpToBottom();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _renameConversation() async {
+    final id = _conversationId;
+    if (id == null || _sending) {
+      setState(() => _error = 'Primero abre o inicia una conversación para cambiar su nombre.');
+      return;
+    }
+    final controller = TextEditingController(text: _conversationTitle == 'Sara' ? '' : _conversationTitle);
+    final title = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cambiar nombre del chat'),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          maxLength: 120,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: const InputDecoration(hintText: 'Nombre de la conversación'),
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()),
+            child: const Text('Guardar'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (title == null || title.trim().isEmpty || !mounted) return;
+    try {
+      final result = await _request('/v1/conversations/$id', method: 'PATCH', body: {'title': title.trim()});
+      final conversation = result['conversation'];
+      if (conversation is! Map<String, dynamic>) throw StateError('No se pudo guardar el nombre.');
+      if (mounted) setState(() => _conversationTitle = conversation['title'] as String? ?? title.trim());
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
   }
 
   void _jumpToBottom() {
@@ -223,6 +378,18 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       case 'video':
                         _open(SaraVideoAnalysisScreen());
                         break;
+                      case 'history':
+                        _showHistory();
+                        break;
+                      case 'rename':
+                        _renameConversation();
+                        break;
+                      case 'image':
+                        _open(SaraImageAnalysisScreen());
+                        break;
+                      case 'video':
+                        _open(SaraVideoAnalysisScreen());
+                        break;
                       case 'tasks':
                         _open(const Scaffold(
                           appBar: null,
@@ -232,6 +399,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     }
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'history', child: ListTile(
+                      leading: Icon(Icons.history), title: Text('Ver historial'), dense: true)),
+                    PopupMenuItem(value: 'rename', child: ListTile(
+                      leading: Icon(Icons.drive_file_rename_outline), title: Text('Cambiar nombre'), dense: true)),
                     PopupMenuItem(value: 'image', child: ListTile(
                       leading: Icon(Icons.image_outlined), title: Text('Analizar imagen'), dense: true)),
                     PopupMenuItem(value: 'video', child: ListTile(
