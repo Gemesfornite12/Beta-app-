@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
+import 'sara_web_credentials_screen.dart';
 
 /// Conversational Sara interface for Android and iOS.
 /// Conversations are persisted by the authenticated Cloudflare Worker.
@@ -378,17 +379,14 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       case 'video':
                         _open(SaraVideoAnalysisScreen());
                         break;
+                      case 'web':
+                        _open(SaraWebCredentialsScreen(uid: widget.uid));
+                        break;
                       case 'history':
                         _showHistory();
                         break;
                       case 'rename':
                         _renameConversation();
-                        break;
-                      case 'image':
-                        _open(SaraImageAnalysisScreen());
-                        break;
-                      case 'video':
-                        _open(SaraVideoAnalysisScreen());
                         break;
                       case 'tasks':
                         _open(const Scaffold(
@@ -399,6 +397,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     }
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'web', child: ListTile(
+                      leading: Icon(Icons.vpn_key_outlined), title: Text('API web y credenciales'), dense: true)),
                     PopupMenuItem(value: 'history', child: ListTile(
                       leading: Icon(Icons.history), title: Text('Ver historial'), dense: true)),
                     PopupMenuItem(value: 'rename', child: ListTile(

@@ -1,0 +1,370 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+/// Credential settings shared by Sara on Android and iOS.
+/// Secrets are submitted to the authenticated Worker and are never stored locally.
+class SaraWebCredentialsScreen extends StatefulWidget {
+  const SaraWebCredentialsScreen({
+    super.key,
+    required this.uid,
+    this.baseUri,
+    this.client,
+    this.tokenProvider,
+  });
+
+  final String uid;
+  final Uri? baseUri;
+  final http.Client? client;
+  final Future<String> Function()? tokenProvider;
+
+  static const String stagingUrl =
+      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+
+  @override
+  State<SaraWebCredentialsScreen> createState() => _SaraWebCredentialsScreenState();
+}
+
+class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.stagingUrl);
+  late final http.Client _client = widget.client ?? http.Client();
+
+  final _websiteForm = GlobalKey<FormState>();
+  final _apiForm = GlobalKey<FormState>();
+  final _siteLabel = TextEditingController();
+  final _siteUrl = TextEditingController();
+  final _siteUser = TextEditingController();
+  final _sitePassword = TextEditingController();
+  final _apiName = TextEditingController();
+  final _apiUrl = TextEditingController();
+  final _apiSecret = TextEditingController();
+
+  String _authType = 'bearer';
+  bool _loading = false;
+  bool _savingSite = false;
+  bool _savingApi = false;
+  String? _error;
+  List<Map<String, dynamic>> _sites = [];
+  List<Map<String, dynamic>> _apis = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  @override
+  void dispose() {
+    _siteLabel.dispose();
+    _siteUrl.dispose();
+    _siteUser.dispose();
+    _sitePassword.dispose();
+    _apiName.dispose();
+    _apiUrl.dispose();
+    _apiSecret.dispose();
+    if (widget.client == null) _client.close();
+    super.dispose();
+  }
+
+  Future<String> _token() async {
+    if (widget.tokenProvider != null) {
+      final value = await widget.tokenProvider!();
+      if (value.isEmpty) throw StateError('No se pudo validar tu sesión.');
+      return value;
+    }
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.uid != widget.uid) {
+      throw StateError('Inicia sesión para administrar credenciales.');
+    }
+    final value = await user.getIdToken();
+    if (value == null || value.isEmpty) throw StateError('No se pudo validar tu sesión.');
+    return value;
+  }
+
+  Future<Map<String, dynamic>> _request(
+    String path, {
+    String method = 'GET',
+    Map<String, dynamic>? body,
+  }) async {
+    if (_baseUri.scheme != 'https' ||
+        _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
+        _baseUri.userInfo.isNotEmpty) {
+      throw StateError('La configuración está limitada al entorno staging.');
+    }
+    final token = await _token();
+    final uri = _baseUri.resolve(path);
+    final headers = <String, String>{
+      'accept': 'application/json',
+      'authorization': 'Bearer $token',
+      if (body != null) 'content-type': 'application/json',
+    };
+    late http.Response response;
+    if (method == 'POST') {
+      response = await _client.post(uri, headers: headers, body: jsonEncode(body))
+          .timeout(const Duration(seconds: 30));
+    } else if (method == 'DELETE') {
+      response = await _client.delete(uri, headers: headers)
+          .timeout(const Duration(seconds: 30));
+    } else {
+      response = await _client.get(uri, headers: headers)
+          .timeout(const Duration(seconds: 30));
+    }
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) {
+      throw StateError('El servidor devolvió una respuesta inválida.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
+      throw StateError('Error: $code (\${response.statusCode}).');
+    }
+    return decoded;
+  }
+
+  Future<void> _refresh() async {
+    setState(() { _loading = true; _error = null; });
+    try {
+      final results = await Future.wait([
+        _request('/v1/credentials'),
+        _request('/v1/integrations/api'),
+      ]);
+      final siteRows = results[0]['credentials'];
+      final apiRows = results[1]['integrations'];
+      if (siteRows is! List || apiRows is! List) {
+        throw StateError('El servidor devolvió listas inválidas.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _sites = siteRows.whereType<Map<String, dynamic>>().toList();
+        _apis = apiRows.whereType<Map<String, dynamic>>().toList();
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  String? _required(String? value) =>
+      value == null || value.trim().isEmpty ? 'Este campo es obligatorio.' : null;
+
+  String? _https(String? value) {
+    final uri = value == null ? null : Uri.tryParse(value.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return 'Introduce una dirección HTTPS válida.';
+    }
+    return null;
+  }
+
+  Future<void> _saveSite() async {
+    if (!_websiteForm.currentState!.validate() || _savingSite) return;
+    setState(() { _savingSite = true; _error = null; });
+    try {
+      await _request('/v1/credentials', method: 'POST', body: {
+        'label': _siteLabel.text.trim(),
+        'website_url': _siteUrl.text.trim(),
+        'username': _siteUser.text.trim(),
+        'password': _sitePassword.text,
+      });
+      _siteLabel.clear();
+      _siteUrl.clear();
+      _siteUser.clear();
+      _sitePassword.clear();
+      await _refresh();
+      if (mounted) _notice('Credenciales web guardadas cifradas.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _savingSite = false);
+    }
+  }
+
+  Future<void> _saveApi() async {
+    if (!_apiForm.currentState!.validate() || _savingApi) return;
+    setState(() { _savingApi = true; _error = null; });
+    try {
+      await _request('/v1/integrations/api', method: 'POST', body: {
+        'name': _apiName.text.trim(),
+        'base_url': _apiUrl.text.trim(),
+        'auth_type': _authType,
+        'secret': _authType == 'none' ? '' : _apiSecret.text,
+      });
+      _apiName.clear();
+      _apiUrl.clear();
+      _apiSecret.clear();
+      await _refresh();
+      if (mounted) _notice('Credenciales API guardadas cifradas.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _savingApi = false);
+    }
+  }
+
+  Future<void> _delete(String path, String label) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Eliminar credencial'),
+        content: Text('¿Eliminar $label? Esta acción no se puede deshacer.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Eliminar')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _request(path, method: 'DELETE');
+      await _refresh();
+      if (mounted) _notice('Credencial eliminada.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  void _notice(String value) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
+  }
+
+  InputDecoration _field(String label, {String? hint}) => InputDecoration(
+    labelText: label,
+    hintText: hint,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+  );
+
+  Widget _heading(String title, IconData icon) => Row(children: [
+    Icon(icon, color: Theme.of(context).colorScheme.primary),
+    const SizedBox(width: 8),
+    Expanded(child: Text(title, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700))),
+  ]);
+
+  Widget _savedList(
+    String title,
+    String empty,
+    List<Map<String, dynamic>> rows,
+    String nameKey,
+    String detailKey,
+    String routePrefix,
+  ) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+        if (_loading && rows.isEmpty) const LinearProgressIndicator()
+        else if (rows.isEmpty) Text(empty, style: const TextStyle(color: Colors.white60))
+        else ...rows.map((item) {
+          final id = item['id'] as String? ?? '';
+          final name = item[nameKey] as String? ?? 'Sin nombre';
+          final detail = item[detailKey] as String? ?? '';
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.verified_user_outlined),
+            title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(detail, maxLines: 1, overflow: TextOverflow.ellipsis),
+            trailing: IconButton(
+              tooltip: 'Eliminar',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: id.isEmpty ? null : () => _delete('$routePrefix/$id', name),
+            ),
+          );
+        }),
+      ]),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('API web y credenciales'),
+      actions: [
+        IconButton(tooltip: 'Actualizar', onPressed: _loading ? null : _refresh, icon: const Icon(Icons.refresh)),
+      ],
+    ),
+    body: RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text(
+          'Conecta páginas web y servicios API a Sara. Las claves se cifran en el servidor y no se muestran al volver a abrir esta pantalla.',
+          style: TextStyle(height: 1.45),
+        ),
+        if (_error != null) ...[
+          const SizedBox(height: 12),
+          Material(
+            color: Theme.of(context).colorScheme.errorContainer,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
+          ),
+        ],
+        const SizedBox(height: 20),
+        _heading('Credenciales de página web', Icons.language),
+        const SizedBox(height: 10),
+        Form(
+          key: _websiteForm,
+          child: Column(children: [
+            TextFormField(controller: _siteLabel, decoration: _field('Nombre del sitio'), validator: _required),
+            const SizedBox(height: 10),
+            TextFormField(controller: _siteUrl, decoration: _field('Página web', hint: 'https://ejemplo.com'), keyboardType: TextInputType.url, validator: _https),
+            const SizedBox(height: 10),
+            TextFormField(controller: _siteUser, decoration: _field('Usuario o correo'), validator: _required, autofillHints: const [AutofillHints.username]),
+            const SizedBox(height: 10),
+            TextFormField(controller: _sitePassword, decoration: _field('Contraseña'), obscureText: true, validator: _required, autofillHints: const [AutofillHints.password]),
+            const SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: FilledButton.icon(
+              onPressed: _savingSite ? null : _saveSite,
+              icon: _savingSite ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.lock_outline),
+              label: const Text('Guardar credenciales web'),
+            )),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        _savedList('Páginas guardadas', 'Todavía no hay credenciales web.', _sites, 'label', 'origin', '/v1/credentials'),
+        const SizedBox(height: 24),
+        _heading('Credenciales de API', Icons.api),
+        const SizedBox(height: 10),
+        Form(
+          key: _apiForm,
+          child: Column(children: [
+            TextFormField(controller: _apiName, decoration: _field('Nombre de la API'), validator: _required),
+            const SizedBox(height: 10),
+            TextFormField(controller: _apiUrl, decoration: _field('Dirección base', hint: 'https://api.ejemplo.com'), keyboardType: TextInputType.url, validator: _https),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              value: _authType,
+              decoration: _field('Autenticación'),
+              items: const [
+                DropdownMenuItem(value: 'bearer', child: Text('Bearer token')),
+                DropdownMenuItem(value: 'api_key', child: Text('API Key')),
+                DropdownMenuItem(value: 'none', child: Text('Sin autenticación')),
+              ],
+              onChanged: (value) { if (value != null) setState(() => _authType = value); },
+            ),
+            if (_authType != 'none') ...[
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _apiSecret,
+                decoration: _field(_authType == 'api_key' ? 'API Key' : 'Bearer token'),
+                obscureText: true,
+                validator: _required,
+              ),
+            ],
+            const SizedBox(height: 12),
+            SizedBox(width: double.infinity, child: FilledButton.icon(
+              onPressed: _savingApi ? null : _saveApi,
+              icon: _savingApi ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.key),
+              label: const Text('Guardar credenciales API'),
+            )),
+          ]),
+        ),
+        const SizedBox(height: 10),
+        _savedList('APIs guardadas', 'Todavía no hay conectores API.', _apis, 'name', 'base_url', '/v1/integrations/api'),
+        const SizedBox(height: 18),
+        const Text(
+          'Seguridad: se aceptan direcciones HTTPS y los registros pertenecen a tu cuenta. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente. Los dominios API deben estar autorizados en el servidor.',
+          style: TextStyle(fontSize: 12, height: 1.45, color: Colors.white70),
+        ),
+      ]),
+    ),
+  );
+}
