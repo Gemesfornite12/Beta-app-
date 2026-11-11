@@ -54,6 +54,10 @@ if [ -n "${PRODUCTION_KEY_ALIAS:-}" ]; then
   if keytool -list -storetype "$STORE_TYPE" -keystore "$KEYSTORE_PATH" \
       -storepass:env PRODUCTION_KEYSTORE_PASSWORD -alias "$PRODUCTION_KEY_ALIAS" >/dev/null 2>&1; then
     echo "PASS: configured alias exists."
+    echo "Certificate fingerprints for Firebase (public certificate only):"
+    keytool -list -v -storetype "$STORE_TYPE" -keystore "$KEYSTORE_PATH" \
+      -storepass:env PRODUCTION_KEYSTORE_PASSWORD -alias "$PRODUCTION_KEY_ALIAS" 2>/dev/null \
+      | sed -n '/SHA1:/p; /SHA256:/p'
   else
     echo "FAIL: configured alias is not present; the keystore itself opened successfully."
     exit 1
