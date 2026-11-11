@@ -15,6 +15,7 @@ import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'sara/sara_tasks_screen.dart';
+import 'repositories/repository_management_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -404,6 +405,7 @@ enum BetaSection {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
+  repositories('repositories', 'Repositorios', Icons.source_outlined),
   documentos('documentos', 'Documentos', Icons.description_outlined),
   musica('musica', 'Música', Icons.music_note_outlined),
   descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined);
@@ -458,6 +460,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             description: 'La navegación y las rutas se integrarán en una fase posterior.',
           ),
         BetaSection.sara => const SaraTasksScreen(),
+        BetaSection.repositories => const RepositoryManagementScreen(),
         BetaSection.documentos => const _PendingPage(
             section: BetaSection.documentos,
             description: 'La creación y sincronización de documentos están pendientes.',
