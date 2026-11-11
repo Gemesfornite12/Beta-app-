@@ -178,6 +178,9 @@ manifest = android_manifest.read_text(encoding="utf-8")
 permission = '    <uses-permission android:name="android.permission.CAMERA" />\n'
 if "android.permission.CAMERA" not in manifest:
     manifest = manifest.replace("<application", permission + "    <application", 1)
+notification_permission = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
+if "android.permission.POST_NOTIFICATIONS" not in manifest:
+    manifest = manifest.replace(permission, permission + notification_permission, 1)
 android_manifest.write_text(manifest, encoding="utf-8")
 
 # MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.
