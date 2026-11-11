@@ -109,8 +109,10 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   }
 
   Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
-    if (_baseUri.scheme != 'https' || _baseUri.host.isEmpty || _baseUri.userInfo.isNotEmpty) {
-      throw StateError('Sara requiere una URL HTTPS válida.');
+    if (_baseUri.scheme != 'https' ||
+        _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
+        _baseUri.userInfo.isNotEmpty) {
+      throw StateError('Esta versión de Sara solo puede conectarse al entorno Sara-Staging.');
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);

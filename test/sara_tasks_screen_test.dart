@@ -37,7 +37,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SaraTasksScreen(
-          baseUri: Uri.parse('https://sara-staging.example.test'),
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
           client: client,
           tokenProvider: () async => 'fake-firebase-id-token',
           enablePushNotifications: false,
@@ -87,7 +87,7 @@ void main() {
     });
 
     final screen = SaraTasksScreen(
-      baseUri: Uri.parse('https://sara-staging.example.test'),
+      baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
       client: client,
       tokenProvider: () async => 'fake-firebase-id-token',
       enablePushNotifications: false,
@@ -123,7 +123,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SaraTasksScreen(
-          baseUri: Uri.parse('https://sara-staging.example.test'),
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
           client: client,
           tokenProvider: () async => 'fake-firebase-id-token',
           enablePushNotifications: false,
