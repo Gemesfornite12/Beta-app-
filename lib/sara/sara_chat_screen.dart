@@ -219,13 +219,16 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     switch (value) {
                       case 'image':
                         _open(SaraImageAnalysisScreen());
+                        break;
                       case 'video':
                         _open(SaraVideoAnalysisScreen());
+                        break;
                       case 'tasks':
                         _open(const Scaffold(
                           appBar: null,
                           body: SaraTasksScreen(),
                         ));
+                        break;
                     }
                   },
                   itemBuilder: (_) => const [
@@ -373,7 +376,7 @@ class _WelcomePanel extends StatelessWidget {
                 width: 76,
                 height: 76,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF5B4BDB).withValues(alpha: 0.2),
+                  color: const Color(0xFF5B4BDB).withOpacity(0.2),
                   borderRadius: BorderRadius.circular(26),
                 ),
                 child: const Icon(Icons.auto_awesome, size: 38, color: Color(0xFFB6A9FF)),
