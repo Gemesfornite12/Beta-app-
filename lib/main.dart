@@ -14,7 +14,6 @@ import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
-import 'sara/sara_tasks_screen.dart';
 import 'sara/sara_chat_screen.dart';
 
 Future<void> main() async {
