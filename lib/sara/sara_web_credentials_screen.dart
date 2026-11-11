@@ -66,6 +66,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   bool _loading = false;
   bool _savingSite = false;
   bool _savingApi = false;
+  bool _isAdmin = false;
+  List<Map<String, dynamic>> _hostRequests = [];
   String? _error;
   List<Map<String, dynamic>> _sites = [];
   List<Map<String, dynamic>> _apis = [];
@@ -149,16 +151,20 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       final results = await Future.wait([
         _request('/v1/credentials'),
         _request('/v1/integrations/api'),
+        _request('/v1/integrations/api/host-requests'),
       ]);
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
-      if (siteRows is! List || apiRows is! List) {
+      final hostRows = results[2]['requests'];
+      if (siteRows is! List || apiRows is! List || hostRows is! List) {
         throw StateError('El servidor devolvió listas inválidas.');
       }
       if (!mounted) return;
       setState(() {
         _sites = siteRows.whereType<Map<String, dynamic>>().toList();
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
+        _hostRequests = hostRows.whereType<Map<String, dynamic>>().toList();
+        _isAdmin = results[2]['is_admin'] == true;
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
@@ -205,17 +211,21 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     if (!_apiForm.currentState!.validate() || _savingApi) return;
     setState(() { _savingApi = true; _error = null; });
     try {
-      await _request('/v1/integrations/api', method: 'POST', body: {
+      final result = await _request('/v1/integrations/api', method: 'POST', body: {
         'name': _apiName.text.trim(),
         'base_url': _apiUrl.text.trim(),
         'auth_type': _authType,
         'secret': _authType == 'none' ? '' : _apiSecret.text,
       });
-      _apiName.clear();
-      _apiUrl.clear();
       _apiSecret.clear();
       await _refresh();
-      if (mounted) _notice('Credenciales API guardadas cifradas.');
+      if (result['authorization_required'] == true) {
+        if (mounted) _notice('Dominio pendiente de autorización del administrador. La clave API no se guardó.');
+      } else {
+        _apiName.clear();
+        _apiUrl.clear();
+        if (mounted) _notice('Credenciales API guardadas cifradas.');
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
@@ -244,6 +254,42 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     }
   }
+
+
+  Future<void> _reviewHost(String id, String action) async {
+    try {
+      await _request('/v1/integrations/api/host-requests/$id/$action', method: 'POST', body: const {});
+      await _refresh();
+      if (mounted) _notice(action == 'approve' ? 'Dominio autorizado.' : 'Solicitud rechazada.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  Widget _hostAuthorizationPanel() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Autorización de dominios personalizados', style: TextStyle(fontWeight: FontWeight.w700)),
+        if (_hostRequests.isEmpty)
+          const Padding(padding: EdgeInsets.only(top: 8), child: Text('No hay solicitudes de dominio.', style: TextStyle(color: Colors.white60)))
+        else ..._hostRequests.map((item) {
+          final id = item['id'] as String? ?? '';
+          final hostname = item['hostname'] as String? ?? '';
+          final status = item['status'] as String? ?? 'pending';
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(hostname),
+            subtitle: Text('${item['provider_name'] ?? 'Proveedor'} · ${status == 'pending' ? 'Pendiente' : status == 'approved' ? 'Autorizado' : 'Rechazado'}'),
+            trailing: status == 'pending' ? Wrap(spacing: 4, children: [
+              IconButton(tooltip: 'Autorizar dominio', onPressed: id.isEmpty ? null : () => _reviewHost(id, 'approve'), icon: const Icon(Icons.check_circle_outline)),
+              IconButton(tooltip: 'Rechazar dominio', onPressed: id.isEmpty ? null : () => _reviewHost(id, 'reject'), icon: const Icon(Icons.cancel_outlined)),
+            ]) : null,
+          );
+        }),
+      ]),
+    ),
+  );
 
   void _notice(String value) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
@@ -402,9 +448,13 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         ),
         const SizedBox(height: 10),
         _savedList('APIs guardadas', 'Todavía no hay conectores API.', _apis, 'name', 'base_url', '/v1/integrations/api'),
+        if (_isAdmin) ...[
+          const SizedBox(height: 12),
+          _hostAuthorizationPanel(),
+        ],
         const SizedBox(height: 18),
         const Text(
-          'Catálogo inicial de proveedores conocidos y modo API personalizada. Para protegerte, cada dominio debe estar autorizado en el servidor antes de guardar o ejecutar llamadas. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
+          'Catálogo inicial de proveedores conocidos y modo API personalizada. Los dominios nuevos quedan pendientes hasta que un administrador los autorice aquí. La clave API no se guarda mientras la solicitud esté pendiente. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
           style: TextStyle(fontSize: 12, height: 1.45, color: Colors.white70),
         ),
       ]),
