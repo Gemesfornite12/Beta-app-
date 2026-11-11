@@ -12,13 +12,13 @@ import 'package:video_thumbnail/video_thumbnail.dart';
 /// to the staging Sara Worker. The source video and frames are not uploaded
 /// to storage or persisted by this screen.
 class SaraVideoAnalysisScreen extends StatefulWidget {
-  const SaraVideoAnalysisScreen({
+  SaraVideoAnalysisScreen({
     super.key,
     this.baseUri,
     this.client,
     this.tokenProvider,
     ImagePicker? picker,
-  }) : picker = picker ?? const ImagePicker();
+  }) : picker = picker ?? ImagePicker();
 
   static const String stagingUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
