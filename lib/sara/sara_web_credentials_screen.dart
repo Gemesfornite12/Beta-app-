@@ -28,6 +28,27 @@ class SaraWebCredentialsScreen extends StatefulWidget {
 }
 
 class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
+  // Official public API base URLs for common providers. Custom providers remain supported below.
+  static const Map<String, String> _providerCatalog = {
+    'OpenAI': 'https://api.openai.com/v1',
+    'Anthropic': 'https://api.anthropic.com/v1',
+    'Google Gemini': 'https://generativelanguage.googleapis.com/v1beta',
+    'GitHub': 'https://api.github.com',
+    'GitLab': 'https://gitlab.com/api/v4',
+    'Cloudflare': 'https://api.cloudflare.com/client/v4',
+    'Microsoft Graph': 'https://graph.microsoft.com/v1.0',
+    'Slack': 'https://slack.com/api',
+    'Discord': 'https://discord.com/api/v10',
+    'Telegram Bot API': 'https://api.telegram.org',
+    'Stripe': 'https://api.stripe.com/v1',
+    'PayPal': 'https://api-m.paypal.com',
+    'Notion': 'https://api.notion.com/v1',
+    'Trello': 'https://api.trello.com/1',
+    'Firebase Firestore': 'https://firestore.googleapis.com/v1',
+  };
+
+  String? _selectedProvider;
+
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.stagingUrl);
   late final http.Client _client = widget.client ?? http.Client();
 
@@ -326,6 +347,28 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         Form(
           key: _apiForm,
           child: Column(children: [
+            DropdownButtonFormField<String>(
+              value: _selectedProvider,
+              decoration: _field('Proveedor API (opcional)'),
+              isExpanded: true,
+              items: [
+                const DropdownMenuItem<String>(value: null, child: Text('API personalizada')),
+                ..._providerCatalog.keys.map((provider) => DropdownMenuItem<String>(
+                  value: provider,
+                  child: Text(provider),
+                )),
+              ],
+              onChanged: (provider) {
+                setState(() {
+                  _selectedProvider = provider;
+                  if (provider != null) {
+                    _apiName.text = provider;
+                    _apiUrl.text = _providerCatalog[provider]!;
+                  }
+                });
+              },
+            ),
+            const SizedBox(height: 10),
             TextFormField(controller: _apiName, decoration: _field('Nombre de la API'), validator: _required),
             const SizedBox(height: 10),
             TextFormField(controller: _apiUrl, decoration: _field('Dirección base', hint: 'https://api.ejemplo.com'), keyboardType: TextInputType.url, validator: _https),
@@ -361,7 +404,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _savedList('APIs guardadas', 'Todavía no hay conectores API.', _apis, 'name', 'base_url', '/v1/integrations/api'),
         const SizedBox(height: 18),
         const Text(
-          'Seguridad: se aceptan direcciones HTTPS y los registros pertenecen a tu cuenta. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente. Los dominios API deben estar autorizados en el servidor.',
+          'Catálogo inicial de proveedores conocidos y modo API personalizada. Para protegerte, cada dominio debe estar autorizado en el servidor antes de guardar o ejecutar llamadas. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
           style: TextStyle(fontSize: 12, height: 1.45, color: Colors.white70),
         ),
       ]),
