@@ -114,11 +114,11 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
         quality: 72,
       );
       if (bytes == null || bytes.isEmpty) {
-        throw StateError('No se pudo extraer el fotograma en ' + timeMs.toString() + 'ms.');
+        throw StateError('No se pudo extraer el fotograma en ${timeMs}ms.');
       }
       frames.add({
         'timestamp_ms': timeMs,
-        'image_data_url': 'data:image/jpeg;base64,' + base64Encode(bytes),
+        'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
       });
     }
     if (frames.isEmpty || frames.length > 8) {
@@ -148,7 +148,7 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
         headers: {
           'accept': 'application/json',
           'content-type': 'application/json',
-          'authorization': 'Bearer ' + token,
+          'authorization': 'Bearer $token',
         },
         body: jsonEncode({
           'instructions': _instructions.text.trim(),
@@ -161,7 +161,7 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
-        throw StateError('Sara respondió: ' + code + ' (' + response.statusCode.toString() + ').');
+        throw StateError('Sara respondió: $code (${response.statusCode}).');
       }
       final answer = decoded['analysis'];
       if (answer is! String || answer.trim().isEmpty) {
@@ -178,7 +178,7 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
   String _formatDuration(Duration duration) {
     final minutes = duration.inMinutes;
     final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return minutes.toString() + ':' + seconds;
+    return '$minutes:$seconds';
   }
 
   @override
@@ -203,7 +203,7 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
               if (_video != null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  _video!.name + ' · ' + _formatDuration(_duration ?? Duration.zero),
+                  '${_video!.name} · ${_formatDuration(_duration ?? Duration.zero)}',
                   key: const ValueKey('sara-video-selected'),
                 ),
                 const SizedBox(height: 16),

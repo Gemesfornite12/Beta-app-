@@ -105,11 +105,11 @@ class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
         headers: {
           'accept': 'application/json',
           'content-type': 'application/json',
-          'authorization': 'Bearer ' + token,
+          'authorization': 'Bearer $token',
         },
         body: jsonEncode({
           'instructions': _instructions.text.trim(),
-          'image_data_url': 'data:image/jpeg;base64,' + base64Encode(bytes),
+          'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
         }),
       ).timeout(const Duration(seconds: 120));
       final decoded = jsonDecode(response.body);
@@ -118,7 +118,7 @@ class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
       }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
-        throw StateError('Sara respondió: ' + code + ' (' + response.statusCode.toString() + ').');
+        throw StateError('Sara respondió: $code (${response.statusCode}).');
       }
       final answer = decoded['analysis'];
       if (answer is! String || answer.trim().isEmpty) {
