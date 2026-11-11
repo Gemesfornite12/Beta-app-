@@ -48,10 +48,10 @@
               "client_type": 3
             },
             {
-              "client_id": "611449222458-la5nkkqp5mcg3s49blned8tue7fcnrv5.apps.googleusercontent.com",
+              "client_id": "611449222458-4f8d9g6qh37t88v975vet7ag7khl9fak.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.omnistudio.omnistudioF"
+                "bundle_id": "com.aistudio.omnistudio.wkspea"
               }
             }
           ]
@@ -92,10 +92,10 @@
               "client_type": 3
             },
             {
-              "client_id": "611449222458-la5nkkqp5mcg3s49blned8tue7fcnrv5.apps.googleusercontent.com",
+              "client_id": "611449222458-4f8d9g6qh37t88v975vet7ag7khl9fak.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.omnistudio.omnistudioF"
+                "bundle_id": "com.aistudio.omnistudio.wkspea"
               }
             }
           ]
@@ -110,6 +110,22 @@
         }
       },
       "oauth_client": [
+        {
+          "client_id": "611449222458-00s18auuk8juhp7jtjnfso6vvem0r4nd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.omnistudio.omnistudioFlutterPrototype",
+            "certificate_hash": "7de86901a3c57170e22977d63fe91d86bdc8cdc7"
+          }
+        },
+        {
+          "client_id": "611449222458-d83k88ecoe3kdt69cmq5f2j77kokf3u0.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.omnistudio.omnistudioFlutterPrototype",
+            "certificate_hash": "9763b6272094d4be951b681a5358d38869b34c84"
+          }
+        },
         {
           "client_id": "611449222458-goehm0amnetgdrnqlco3rov30m3pu4da.apps.googleusercontent.com",
           "client_type": 1,
@@ -136,10 +152,10 @@
               "client_type": 3
             },
             {
-              "client_id": "611449222458-la5nkkqp5mcg3s49blned8tue7fcnrv5.apps.googleusercontent.com",
+              "client_id": "611449222458-4f8d9g6qh37t88v975vet7ag7khl9fak.apps.googleusercontent.com",
               "client_type": 2,
               "ios_info": {
-                "bundle_id": "com.omnistudio.omnistudioF"
+                "bundle_id": "com.aistudio.omnistudio.wkspea"
               }
             }
           ]
