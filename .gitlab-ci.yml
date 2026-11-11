@@ -42,6 +42,13 @@ production_worker_health:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
+android_keystore_verify:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:3.24.0
+  script:
+    - bash tool/verify_android_keystore.sh
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
 android_release_build:
   stage: build
