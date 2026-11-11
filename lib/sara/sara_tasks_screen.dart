@@ -109,6 +109,9 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   }
 
   Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
+    if (_baseUri.scheme != 'https' || _baseUri.host.isEmpty || _baseUri.userInfo.isNotEmpty) {
+      throw StateError('Sara requiere una URL HTTPS válida.');
+    }
     final token = await _token();
     final uri = _baseUri.resolve(path);
     final headers = <String, String>{
