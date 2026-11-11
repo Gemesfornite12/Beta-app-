@@ -1,0 +1,45 @@
+workflows:
+  ios_unsigned:
+    name: OmniStudio iOS (unsigned validation)
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    environment:
+      flutter: "3.24.0"
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Show macOS and toolchain versions
+        script: |
+          sw_vers
+          xcodebuild -version
+          flutter --version
+          pod --version
+      - name: Generate and prepare Flutter platform projects
+        script: |
+          flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          python3 tool/prepare_platforms.py
+          rm -rf android ios
+          cp -R .ci_scaffold/android ./android
+          cp -R .ci_scaffold/ios ./ios
+          rm -rf .ci_scaffold
+      - name: Download and verify MediaPipe model
+        script: |
+          mkdir -p packages/mediapipe_face_tracker/ios/Resources
+          curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+          echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | shasum -a 256 --check
+      - name: Resolve Flutter dependencies
+        script: flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          cd ios
+          pod install
+          cd ..
+      - name: Compile iOS release without signing
+        script: flutter build ios --release --no-codesign
+      - name: Package unsigned iOS app
+        script: |
+          mkdir -p build/ios/artifacts
+          ditto -c -k --sequesterRsrc --keepParent build/ios/iphoneos/Runner.app build/ios/artifacts/OmniStudio-iOS-unsigned.zip
+    artifacts:
+      - build/ios/artifacts/OmniStudio-iOS-unsigned.zip
+      - /tmp/xcodebuild_logs/*.log
