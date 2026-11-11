@@ -228,6 +228,13 @@ for gradle_path in (
     if min_count != 1:
         raise RuntimeError("Could not set API 24 in generated Android Gradle file")
 
+    # Firebase/MediaPipe plugins require Android NDK 26.1.10909125.
+    if "ndkVersion" not in text:
+        if gradle_path.suffix == ".kts":
+            text = text.replace("android {", 'android {\n    ndkVersion = "26.1.10909125"', 1)
+        else:
+            text = text.replace("android {", 'android {\n    ndkVersion "26.1.10909125"', 1)
+
     if ANDROID_CONFIG.exists():
         validate_android_config()
         shutil.copy2(ANDROID_CONFIG, ".ci_scaffold/android/app/google-services.json")
