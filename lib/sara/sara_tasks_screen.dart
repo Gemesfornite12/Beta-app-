@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+
+import 'sara_video_analysis_screen.dart';
+import 'sara_image_analysis_screen.dart';
 import 'package:http/http.dart' as http;
 
 /// Sara tasks execute in Cloudflare, independently of this mobile process.
@@ -298,6 +301,20 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
           Text('Las tareas aceptadas continúan en Cloudflare aunque cierres la aplicación.',
               style: TextStyle(color: Colors.white70, fontSize: 12)),
         ])),
+        IconButton(
+          tooltip: 'Analizar imagen',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => SaraImageAnalysisScreen()),
+          ),
+          icon: const Icon(Icons.image_outlined),
+        ),
+        IconButton(
+          tooltip: 'Analizar vídeo',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => SaraVideoAnalysisScreen()),
+          ),
+          icon: const Icon(Icons.video_library_outlined),
+        ),
         IconButton(tooltip: 'Actualizar tareas', onPressed: () => _loadTasks(), icon: const Icon(Icons.refresh)),
       ]),
     ),
