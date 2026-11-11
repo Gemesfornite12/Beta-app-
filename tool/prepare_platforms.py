@@ -255,12 +255,12 @@ if ANDROID_CONFIG.exists():
 
         # Align generated Android Gradle Plugin/Kotlin versions with Gradle 8.7 and SDK 35.
         settings_text = re.sub(
-            r"(com\\.android\\.application[\"']?\\s+version\\s+[\"'])[^\"']+",
+            r"(com[.]android[.]application['\"]?[ ]+version[ ]+['\"])[^'\"]+",
             lambda match: match.group(1) + "8.6.1",
             settings_text,
         )
         settings_text = re.sub(
-            r"(org\\.jetbrains\\.kotlin\\.android[\"']?\\s+version\\s+[\"'])[^\"']+",
+            r"(org[.]jetbrains[.]kotlin[.]android['\"]?[ ]+version[ ]+['\"])[^'\"]+",
             lambda match: match.group(1) + "1.9.24",
             settings_text,
         )
@@ -270,9 +270,10 @@ if ANDROID_CONFIG.exists():
     if wrapper.exists():
         wrapper_text = wrapper.read_text(encoding="utf-8")
         wrapper_text, wrapper_count = re.subn(
-            r"(?m)^(distributionUrl=.*gradle-)[0-9.]+(-(all|bin)\\.zip)$",
+            r"^(distributionUrl=.*gradle-)[0-9.]+(-(all|bin)[.]zip)$",
             lambda match: match.group(1) + "8.7" + match.group(2),
             wrapper_text,
+            flags=re.MULTILINE,
         )
         if wrapper_count != 1:
             raise RuntimeError("Could not set the Android Gradle wrapper to 8.7")
@@ -284,10 +285,11 @@ if ANDROID_CONFIG.exists():
     if target_gradle.exists():
         app_text = target_gradle.read_text(encoding="utf-8")
         app_text, sdk_count = re.subn(
-            r"(?m)^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?)flutter\\.compileSdkVersion\\s*$",
+            r"^([ ]*compileSdk(Version)?[ ]*(=[ ]*)?)flutter[.]compileSdkVersion$",
             lambda match: match.group(1) + "35",
             app_text,
             count=1,
+            flags=re.MULTILINE,
         )
         if sdk_count != 1:
             raise RuntimeError("Could not set Android compileSdk to 35")
