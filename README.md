@@ -1,5 +1,5 @@
 # OmniStudio Flutter Prototype
-
+for iOS building use ci/codemagic-ios-cloud-build
 **Private incremental migration prototype — not the full OmniStudio Beta.** This repository stays separate from the Kotlin Android repository and production app. The confirmed Firebase project and app identifiers are preserved by the generated platform setup; no production signing or publishing is configured.
 
 ## Incremental migration currently present
