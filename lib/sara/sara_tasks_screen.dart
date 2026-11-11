@@ -16,7 +16,7 @@ class SaraTasksScreen extends StatefulWidget {
     this.enablePushNotifications = true,
   });
 
-  /// Override only for an explicitly configured environment. Staging is the safe default.
+  /// Override for tests only. This production build is pinned to the production Worker.
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
@@ -29,7 +29,7 @@ class SaraTasksScreen extends StatefulWidget {
 class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingObserver {
   static const String _configuredBaseUrl = String.fromEnvironment(
     'SARA_API_BASE_URL',
-    defaultValue: 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
+    defaultValue: 'https://ai-agent-ultimate.gonzalez24029.workers.dev',
   );
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(_configuredBaseUrl);
   final _promptController = TextEditingController();
@@ -110,9 +110,9 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
     if (_baseUri.scheme != 'https' ||
-        _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
+        _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
         _baseUri.userInfo.isNotEmpty) {
-      throw StateError('Esta versión de Sara solo puede conectarse al entorno Sara-Staging.');
+      throw StateError('Esta versión de Sara solo puede conectarse al Worker de producción.');
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);

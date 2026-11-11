@@ -22,15 +22,15 @@ CI runs Flutter 3.24.0, regenerates platform scaffolds, downloads/verifies the p
 Google sign-in requests only the `email` scope; it does not request extra Google API access. Firebase Authentication's Google provider must be enabled in the project. Android also depends on the registered Android app's Google Services client config and matching signing certificate fingerprints. Real Google account-picker behavior, Firebase account access, and camera behavior still require physical-device testing. Chat and Social are partial increments, not Beta parity. Maps, Sara, Documents, Music, and Downloads/settings remain unported placeholders.
 
 
-## Sara autonomous tasks — staging
+## Sara autonomous tasks — production
 
-The Sara task screen uses `SARA_API_BASE_URL` as a compile-time Dart define. Its default is the dedicated Sara-Staging Worker:
-`https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev`.
-Keep this default for development and validation. Do not point this prototype at the production Worker or deploy production changes as part of this branch.
+This Flutter application is configured to call the production AI Agent Ultimate Worker:
+`https://ai-agent-ultimate.gonzalez24029.workers.dev`.
+The screen validates the exact HTTPS host to prevent accidental calls to staging or an arbitrary endpoint. The optional `SARA_API_BASE_URL` compile-time define is retained for build tooling but cannot override the production host validation.
 
 Task history refreshes every 30 seconds only while at least one task is queued or running. Concurrent history requests are coalesced, and per-task step requests are cached so ordinary widget rebuilds do not fan out duplicate HTTP requests. Pull-to-refresh and returning to the foreground remain available.
 
-Sensitive-task approval now opens a confirmation dialog showing the complete submitted prompt before sending the decision. The current Worker approval record exposes only a generic summary, not a structured target/resource/action breakdown. The UI explicitly warns about that limitation; do not treat this as a complete transaction preview. Before enabling sensitive external writes, extend the API to return structured approval details and require the user to confirm the exact recipient, resource, operation, and payload.
+Sensitive-task approval opens a confirmation dialog showing the complete submitted prompt before sending the decision. The current Worker approval record exposes only a generic summary, not a structured target/resource/action breakdown. The UI warns about that limitation; this is not a complete transaction preview. Before enabling sensitive external writes, extend the API to return structured approval details and require confirmation of the exact recipient, resource, operation, and payload.
 
 ### Push notification prerequisites
 
@@ -38,4 +38,4 @@ Sensitive-task approval now opens a confirmation dialog showing the complete sub
 - iOS: enable **Push Notifications** for the registered Runner App ID in Apple Developer, add the Push Notifications capability to the Xcode Runner target, and upload an APNs authentication key to the matching Firebase project. Physical-device delivery must be verified; simulator builds do not prove APNs delivery.
 - Push delivery is optional for task execution. Tasks continue in Cloudflare even when push permission is denied or APNs is not configured.
 
-Widget tests inject a fake Firebase ID-token provider and mock HTTP client; they do not contact Firebase or Sara-Staging.
+Widget tests inject a fake Firebase ID-token provider and mock HTTP client; they do not contact Firebase or the production Worker.
