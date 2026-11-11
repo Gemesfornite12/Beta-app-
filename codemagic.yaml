@@ -7,6 +7,15 @@ workflows:
       flutter: "3.24.0"
       xcode: latest
       cocoapods: default
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: main
+          include: true
+        - pattern: ci/codemagic-ios-cloud-build
+          include: true
+      cancel_previous_builds: true
     scripts:
       - name: Show macOS and toolchain versions
         script: |
