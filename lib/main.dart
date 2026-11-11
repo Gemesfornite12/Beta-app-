@@ -948,7 +948,7 @@ class _FilterChoice extends StatelessWidget {
       }
       // Some Google Sign-In plugin versions put only "ApiException: N" in
       // the platform message. Extract the numeric status, never the message.
-      final messageMatch = RegExp(r'ApiException:\\s*(\\d+)').firstMatch(error.message ?? '');
+      final messageMatch = RegExp(r'ApiException:\s*(\d+)').firstMatch(error.message ?? '');
       statusCode ??= int.tryParse(messageMatch?.group(1) ?? '');
       return statusCode == null
           ? 'google_sign_in/$code'
