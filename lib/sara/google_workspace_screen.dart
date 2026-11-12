@@ -65,7 +65,9 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
           _service.gmailLabels(),
         ]);
         if (!mounted) return;
+        final savedCursor = await _service.loadGmailSyncCursor();
         setState(() {
+          _gmailLastSync = savedCursor?.checkedAt;
           _profile = values[0] as Map<String, dynamic>;
           _emails = values[1] as List<Map<String, dynamic>>;
           _files = values[2] as List<Map<String, dynamic>>;
@@ -84,43 +86,81 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
         if (mounted) setState(() => _files = rows);
       });
 
+  String _friendlyActionName(String action) {
+    switch (action) {
+      case 'gmail.send': return 'Enviar un correo de Gmail';
+      case 'gmail.draft': return 'Guardar un borrador en Gmail';
+      case 'gmail.modify_labels': return 'Modificar las etiquetas de un correo';
+      case 'drive.create_folder': return 'Crear una carpeta en Google Drive';
+      case 'drive.upload': return 'Subir un archivo a Google Drive';
+      default: return 'Ejecutar una acción de Google';
+    }
+  }
+
+  String _previewLabel(String key) {
+    const labels = {
+      'to': 'Destinatario', 'recipient': 'Destinatario',
+      'subject': 'Asunto', 'body': 'Contenido del mensaje', 'message': 'Contenido',
+      'name': 'Nombre', 'fileName': 'Archivo', 'file_name': 'Archivo',
+      'folder': 'Carpeta de destino', 'folderName': 'Carpeta de destino',
+      'id': 'Correo o elemento afectado', 'messageId': 'Correo afectado',
+      'addLabelIds': 'Etiquetas que se añadirán', 'removeLabelIds': 'Etiquetas que se quitarán',
+      'size': 'Tamaño en bytes', 'mimeType': 'Tipo de archivo',
+      'target': 'Destino', 'effect': 'Efecto',
+    };
+    return labels[key] ?? key.replaceAll('_', ' ');
+  }
+
+  String _previewValue(dynamic value) {
+    if (value == null) return '—';
+    if (value is bool) return value ? 'Sí' : 'No';
+    if (value is Map || value is List) return const JsonEncoder.withIndent('  ').convert(value);
+    return value.toString();
+  }
+
+  List<Widget> _approvalPreview(GoogleWorkspaceApproval approval) {
+    final entries = approval.preview.entries.where((entry) =>
+        !const {'sha256', 'approval_id', 'idempotency_key'}.contains(entry.key));
+    if (entries.isEmpty) return [const Text('El servidor no entregó detalles adicionales de la acción.')];
+    return [
+      for (final entry in entries) ...[
+        Text(_previewLabel(entry.key), style: const TextStyle(fontWeight: FontWeight.w600)),
+        SelectableText(_previewValue(entry.value)),
+        const SizedBox(height: 8),
+      ],
+    ];
+  }
+
   Future<bool> _reviewAndConfirm(GoogleWorkspaceApproval approval) async {
     if (!mounted) return false;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Confirmar acción de Google'),
+        title: Text(_friendlyActionName(approval.action)),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Acción: ${approval.action}'),
-              const SizedBox(height: 10),
-              const Text('Revisa exactamente qué se enviará o modificará:'),
-              const SizedBox(height: 8),
-              SelectableText(
-                const JsonEncoder.withIndent('  ').convert(approval.preview),
+              const Text('Revisa el destinatario, contenido, destino y efecto antes de continuar.'),
+              const SizedBox(height: 12),
+              ..._approvalPreview(approval),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: const Text('Detalles técnicos (JSON)'),
+                children: [SelectableText(const JsonEncoder.withIndent('  ').convert(approval.preview))],
               ),
               if (approval.expiresAt != null) ...[
                 const SizedBox(height: 8),
-                Text(
-                  'Esta aprobación vence: ${approval.expiresAt!.toLocal()}',
-                  style: Theme.of(dialogContext).textTheme.bodySmall,
-                ),
+                Text('La autorización vence: ${approval.expiresAt!.toLocal()}',
+                    style: Theme.of(dialogContext).textTheme.bodySmall),
               ],
             ],
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Confirmar'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Confirmar esta acción')),
         ],
       ),
     );
@@ -446,20 +486,32 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
     });
   }
 
+  int? _exportPage;
+  int _exportedMessageCount = 0;
+
   Future<void> _exportGmail() async {
     await _run(() async {
-      final response = await _service.exportGmail();
-      final bytes = Uint8List.fromList(utf8.encode(response.body));
+      setState(() { _exportPage = 0; _exportedMessageCount = 0; });
+      final export = await _service.exportAllGmail(
+        query: 'in:anywhere',
+        onProgress: (page, count) {
+          if (mounted) setState(() { _exportPage = page; _exportedMessageCount = count; });
+        },
+      );
+      final bytes = Uint8List.fromList(utf8.encode(const JsonEncoder.withIndent('  ').convert(export)));
       final saved = await FilePicker.platform.saveFile(
-        dialogTitle: 'Guardar exportación de Gmail',
-        fileName: 'sara-gmail-export.json',
+        dialogTitle: 'Guardar exportación completa de Gmail',
+        fileName: 'sara-gmail-export-completo.json',
         bytes: bytes,
       );
       if (mounted && saved != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Exportación guardada: $saved')),
-        );
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Exportación completa: ${export['message_count']} correos en '
+              '${export['page_count']} páginas. Guardada: $saved'),
+        ));
       }
+    }).whenComplete(() {
+      if (mounted) setState(() => _exportPage = null);
     });
   }
 
@@ -484,30 +536,63 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
     });
   }
 
+  DateTime? _gmailLastSync;
+
   Future<void> _checkGmailChanges() async {
-    final historyId = _profile?['historyId']?.toString();
-    if (historyId == null || historyId.isEmpty) {
-      setState(() => _error = 'Gmail no devolvió historyId para consultar cambios.');
-      return;
-    }
+    final profileHistoryId = _profile?['historyId']?.toString();
     await _run(() async {
-      final result = await _service.monitorGmail(historyId);
+      final savedCursor = await _service.loadGmailSyncCursor();
+      if (savedCursor == null) {
+        if (profileHistoryId == null || profileHistoryId.isEmpty) {
+          throw StateError('Gmail no devolvió historyId para iniciar la sincronización.');
+        }
+        await _service.saveGmailSyncCursor(profileHistoryId);
+        final now = DateTime.now();
+        if (mounted) setState(() => _gmailLastSync = now);
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Sincronización inicial guardada'),
+            content: const Text(
+              'Sara guardó el punto de partida de Gmail en este dispositivo. '
+              'En la próxima consulta detectará los cambios desde este momento, '
+              'incluso después de cerrar y volver a abrir la aplicación.',
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Entendido'))],
+          ),
+        );
+        return;
+      }
+
+      final result = await _service.monitorGmail(savedCursor.historyId);
       if (!mounted) return;
       final nextHistoryId = result['historyId']?.toString();
-      if (nextHistoryId != null && nextHistoryId.isNotEmpty && _profile != null) {
-        setState(() => _profile = {..._profile!, 'historyId': nextHistoryId});
+      if (nextHistoryId == null || nextHistoryId.isEmpty) {
+        throw StateError('Gmail no devolvió un nuevo historyId. Se conservó el cursor anterior.');
       }
+      await _service.saveGmailSyncCursor(nextHistoryId);
+      final checkedAt = DateTime.now();
+      setState(() {
+        _gmailLastSync = checkedAt;
+        if (_profile != null) _profile = {..._profile!, 'historyId': nextHistoryId};
+      });
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
           title: const Text('Cambios recientes de Gmail'),
           content: SingleChildScrollView(
-            child: SelectableText(const JsonEncoder.withIndent('  ').convert(result)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Última consulta: ${checkedAt.toLocal()}'),
+                const SizedBox(height: 8),
+                SelectableText(const JsonEncoder.withIndent('  ').convert(result)),
+              ],
+            ),
           ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext),
-                child: const Text('Cerrar')),
-          ],
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cerrar'))],
         ),
       );
     });
@@ -585,6 +670,11 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
                 onPressed: _loading ? null : _exportGmail,
                 icon: const Icon(Icons.download_outlined),
                 label: const Text('Exportar Gmail'),
+              if (_exportPage != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text('Página $_exportPage · $_exportedMessageCount correos'),
+                ),
               ),
             ]),
           ]),

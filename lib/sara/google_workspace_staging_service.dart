@@ -6,19 +6,23 @@ import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
+import 'gmail_sync_cursor_store.dart';
+
 /// Google Workspace API client for Sara's isolated Staging Worker.
 ///
 /// Google OAuth refresh/access tokens stay on the Worker. The app sends only
 /// the signed-in Firebase user's ID token and never stores Google credentials.
 class GoogleWorkspaceStagingService {
-  GoogleWorkspaceStagingService({http.Client? client})
-      : _client = client ?? http.Client();
+  GoogleWorkspaceStagingService({http.Client? client, GmailSyncCursorStore? cursorStore})
+      : _client = client ?? http.Client(),
+        _cursorStore = cursorStore ?? GmailSyncCursorStore();
 
   static final Uri _baseUri = Uri.parse(
     'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
   );
 
   final http.Client _client;
+  final GmailSyncCursorStore _cursorStore;
 
   Future<String> _firebaseToken() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -164,7 +168,7 @@ class GoogleWorkspaceStagingService {
   }
 
   Future<http.Response> exportGmail({
-    String query = 'newer_than:90d',
+    String query = 'in:anywhere',
     String? pageToken,
   }) async {
     final response = await _request(
@@ -176,10 +180,64 @@ class GoogleWorkspaceStagingService {
         if (pageToken != null && pageToken.isNotEmpty) 'pageToken': pageToken,
       },
     );
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      _decode(response);
-    }
+    if (response.statusCode < 200 || response.statusCode >= 300) _decode(response);
     return response;
+  }
+
+  Future<Map<String, dynamic>> exportAllGmail({
+    String query = 'in:anywhere',
+    void Function(int page, int exportedCount)? onProgress,
+    int maxPages = 10000,
+  }) async {
+    final messages = <dynamic>[];
+    String? pageToken;
+    var page = 0;
+    do {
+      if (page >= maxPages) throw StateError('La exportación superó el límite de páginas y quedó incompleta.');
+      final response = await exportGmail(query: query, pageToken: pageToken);
+      dynamic decoded;
+      try { decoded = jsonDecode(response.body); }
+      on FormatException {
+        throw const FormatException('El servidor devolvió una página de exportación no válida.');
+      }
+      List<dynamic> pageMessages;
+      String? nextToken;
+      if (decoded is List) {
+        pageMessages = decoded;
+      } else if (decoded is Map) {
+        final rawMessages = decoded['messages'] ?? decoded['data'] ?? decoded['items'];
+        if (rawMessages is! List) throw const FormatException('La página de Gmail no contiene una lista de mensajes.');
+        pageMessages = rawMessages;
+        final rawToken = decoded['nextPageToken'] ?? decoded['next_page_token'] ?? decoded['pageTokenNext'];
+        if (rawToken is String && rawToken.isNotEmpty) nextToken = rawToken;
+      } else {
+        throw const FormatException('Formato de exportación de Gmail inesperado.');
+      }
+      messages.addAll(pageMessages);
+      page++;
+      onProgress?.call(page, messages.length);
+      pageToken = nextToken;
+    } while (pageToken != null);
+    return {
+      'query': query,
+      'exported_at': DateTime.now().toUtc().toIso8601String(),
+      'page_count': page,
+      'message_count': messages.length,
+      'complete': true,
+      'messages': messages,
+    };
+  }
+
+  Future<GmailSyncCursor?> loadGmailSyncCursor() async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) throw StateError('Inicia sesión para consultar la sincronización de Gmail.');
+    return _cursorStore.read(uid);
+  }
+
+  Future<void> saveGmailSyncCursor(String historyId) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null || uid.isEmpty) throw StateError('Inicia sesión para guardar la sincronización de Gmail.');
+    await _cursorStore.write(uid, historyId: historyId, checkedAt: DateTime.now());
   }
 
   Future<Map<String, dynamic>> monitorGmail(String startHistoryId) async {
