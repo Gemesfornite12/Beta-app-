@@ -43,7 +43,9 @@ class _GoogleIntegrationCardState extends State<GoogleIntegrationCard> {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw StateError('Inicia sesión para conectar Google.');
     final token = await user.getIdToken();
-    if (token == null || token.isEmpty) throw StateError('No se pudo validar tu sesión.');
+    if (token == null || token.isEmpty) {
+      throw StateError('No se pudo validar tu sesión.');
+    }
     final headers = {'accept': 'application/json', 'authorization': 'Bearer $token'};
     final uri = _baseUri.resolve(path);
     final response = method == 'POST'
@@ -57,7 +59,9 @@ class _GoogleIntegrationCardState extends State<GoogleIntegrationCard> {
     } catch (_) {
       throw StateError('Respuesta no válida del servidor (${response.statusCode}).');
     }
-    if (decoded is! Map<String, dynamic>) throw StateError('Respuesta no válida del servidor.');
+    if (decoded is! Map<String, dynamic>) {
+      throw StateError('Respuesta no válida del servidor.');
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw StateError('${decoded['error'] ?? 'google_request_failed'} (${response.statusCode})');
     }
