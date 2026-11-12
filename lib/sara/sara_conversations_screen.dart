@@ -396,7 +396,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
           throw StateError('Falta el identificador de la API conectada.');
         }
         await _request(
-          '/v1/integrations/api/' + connectorId + '/approvals/' + pending.approvalId + '/confirm',
+          '/v1/integrations/api/$connectorId/approvals/${pending.approvalId}/confirm',
           method: 'POST',
           body: const <String, dynamic>{},
         );
@@ -404,7 +404,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
           ..remove('connector_id')
           ..['approval_id'] = pending.approvalId;
         response = await _request(
-          '/v1/integrations/api/' + connectorId + '/execute',
+          '/v1/integrations/api/$connectorId/execute',
           method: 'POST',
           body: operation,
           extraHeaders: {'Idempotency-Key': pending.idempotencyKey},
