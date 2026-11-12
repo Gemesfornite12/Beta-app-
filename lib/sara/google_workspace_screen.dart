@@ -670,12 +670,20 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
                 onPressed: _loading ? null : _exportGmail,
                 icon: const Icon(Icons.download_outlined),
                 label: const Text('Exportar Gmail'),
+              ),
               if (_exportPage != null)
                 Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: Text('Página $_exportPage · $_exportedMessageCount correos'),
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text('Exportando: página $_exportPage · $_exportedMessageCount correos'),
                 ),
-              ),
+              if (_gmailLastSync != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    'Última sincronización: ${_gmailLastSync!.toLocal()}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
             ]),
           ]),
         ),
