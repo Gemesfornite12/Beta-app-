@@ -3,8 +3,9 @@ import 'package:flutter/material.dart';
 import 'sara_conversations_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_integrations_screen.dart';
+import 'sara_browser_session_screen.dart';
 
-/// Keeps Sara AI chat, conversation history and autonomous tasks easy to reach.
+/// Keeps Sara AI chat, browser, tasks and integrations easy to reach.
 class SaraWorkspaceScreen extends StatefulWidget {
   const SaraWorkspaceScreen({super.key});
 
@@ -17,33 +18,33 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
   final _conversationsKey = GlobalKey<SaraConversationsScreenState>();
 
   void _openProviderSetup(String provider) {
-    // The integrations hub currently exposes only implemented connectors.
-    // Provider-specific setup can be added when its backend routes exist.
-    setState(() => _tab = 2);
+    setState(() => _tab = 3);
   }
 
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: Text(_tab == 0 ? 'Sara AI · Chat' : _tab == 1 ? 'Sara AI · Tareas' : 'Sara AI · APIs'),
+      title: Text(switch (_tab) {
+        0 => 'Sara AI · Chat',
+        1 => 'Sara AI · Navegador',
+        2 => 'Sara AI · Tareas',
+        _ => 'Sara AI · APIs',
+      }),
       actions: [
-        IconButton(
-          key: const ValueKey('sara-open-history'),
-          tooltip: 'Historial de conversaciones',
-          onPressed: () => _conversationsKey.currentState?.openHistory(),
-          icon: const Icon(Icons.history),
-        ),
-        IconButton(
-          tooltip: _tab == 0 ? 'Ir a tareas' : 'Ir al chat',
-          onPressed: () => setState(() => _tab = (_tab + 1) % 3),
-          icon: Icon(_tab == 0 ? Icons.checklist : _tab == 1 ? Icons.api : Icons.chat_bubble_outline),
-        ),
+        if (_tab == 0)
+          IconButton(
+            key: const ValueKey('sara-open-history'),
+            tooltip: 'Historial de conversaciones',
+            onPressed: () => _conversationsKey.currentState?.openHistory(),
+            icon: const Icon(Icons.history),
+          ),
       ],
     ),
     body: IndexedStack(
       index: _tab,
       children: [
         SaraConversationsScreen(key: _conversationsKey, onConnectProvider: _openProviderSetup),
+        const SaraBrowserSessionScreen(),
         const SaraTasksScreen(),
         const SaraIntegrationsScreen(),
       ],
@@ -56,6 +57,11 @@ class _SaraWorkspaceScreenState extends State<SaraWorkspaceScreen> {
           icon: Icon(Icons.chat_bubble_outline),
           selectedIcon: Icon(Icons.chat_bubble),
           label: 'Chat IA',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.public_outlined),
+          selectedIcon: Icon(Icons.public),
+          label: 'Navegador',
         ),
         NavigationDestination(
           icon: Icon(Icons.checklist_outlined),
