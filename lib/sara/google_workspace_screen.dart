@@ -65,9 +65,10 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
           _service.gmailLabels(),
         ]);
         if (!mounted) return;
-        final savedCursor = await _service.loadGmailSyncCursor();
+        final profile = values[0] as Map<String, dynamic>;
+        final lastSyncedAt = DateTime.tryParse(profile['lastSyncedAt']?.toString() ?? '');
         setState(() {
-          _gmailLastSync = savedCursor?.checkedAt;
+          _gmailLastSync = lastSyncedAt;
           _profile = values[0] as Map<String, dynamic>;
           _emails = values[1] as List<Map<String, dynamic>>;
           _files = values[2] as List<Map<String, dynamic>>;
@@ -539,60 +540,51 @@ class _GoogleWorkspaceScreenState extends State<GoogleWorkspaceScreen> {
   DateTime? _gmailLastSync;
 
   Future<void> _checkGmailChanges() async {
-    final profileHistoryId = _profile?['historyId']?.toString();
     await _run(() async {
-      final savedCursor = await _service.loadGmailSyncCursor();
-      if (savedCursor == null) {
-        if (profileHistoryId == null || profileHistoryId.isEmpty) {
-          throw StateError('Gmail no devolvió historyId para iniciar la sincronización.');
-        }
-        await _service.saveGmailSyncCursor(profileHistoryId);
-        final now = DateTime.now();
-        if (mounted) setState(() => _gmailLastSync = now);
-        if (!mounted) return;
-        await showDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Sincronización inicial guardada'),
-            content: const Text(
-              'Sara guardó el punto de partida de Gmail en este dispositivo. '
-              'En la próxima consulta detectará los cambios desde este momento, '
-              'incluso después de cerrar y volver a abrir la aplicación.',
-            ),
-            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Entendido'))],
-          ),
-        );
-        return;
-      }
-
-      final result = await _service.monitorGmail(savedCursor.historyId);
+      final result = await _service.monitorGmail();
       if (!mounted) return;
       final nextHistoryId = result['historyId']?.toString();
-      if (nextHistoryId == null || nextHistoryId.isEmpty) {
-        throw StateError('Gmail no devolvió un nuevo historyId. Se conservó el cursor anterior.');
-      }
-      await _service.saveGmailSyncCursor(nextHistoryId);
-      final checkedAt = DateTime.now();
+      final checkedAt = DateTime.tryParse(result['lastSyncedAt']?.toString() ?? '') ?? DateTime.now();
       setState(() {
         _gmailLastSync = checkedAt;
-        if (_profile != null) _profile = {..._profile!, 'historyId': nextHistoryId};
+        if (_profile != null) {
+          _profile = {
+            ..._profile!,
+            if (nextHistoryId != null && nextHistoryId.isNotEmpty) 'historyId': nextHistoryId,
+            'lastSyncedAt': checkedAt.toIso8601String(),
+            'syncInitialized': true,
+          };
+        }
       });
       await showDialog<void>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('Cambios recientes de Gmail'),
+          title: Text(result['initialized'] == true
+              ? 'Sincronización de Gmail guardada en la nube'
+              : 'Cambios recientes de Gmail'),
           content: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Última consulta: ${checkedAt.toLocal()}'),
+                Text('Última consulta en la nube: ${checkedAt.toLocal()}'),
+                if (result['initialized'] == true)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('Sara guardó el punto de partida en Cloudflare. Puedes cerrar la app o cambiar de dispositivo.'),
+                  ),
+                if (result['initialized'] != true) ...[
+                  const SizedBox(height: 8),
+                  Text('Cambios detectados: ${result['changeCount'] ?? 0}'),
+                ],
                 const SizedBox(height: 8),
                 SelectableText(const JsonEncoder.withIndent('  ').convert(result)),
               ],
             ),
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cerrar'))],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cerrar')),
+          ],
         ),
       );
     });

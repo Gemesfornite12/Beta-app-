@@ -6,23 +6,19 @@ import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
-import 'gmail_sync_cursor_store.dart';
 
 /// Google Workspace API client for Sara's isolated Staging Worker.
 ///
 /// Google OAuth refresh/access tokens stay on the Worker. The app sends only
 /// the signed-in Firebase user's ID token and never stores Google credentials.
 class GoogleWorkspaceStagingService {
-  GoogleWorkspaceStagingService({http.Client? client, GmailSyncCursorStore? cursorStore})
-      : _client = client ?? http.Client(),
-        _cursorStore = cursorStore ?? GmailSyncCursorStore();
+  GoogleWorkspaceStagingService({http.Client? client}) : _client = client ?? http.Client();
 
   static final Uri _baseUri = Uri.parse(
     'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
   );
 
   final http.Client _client;
-  final GmailSyncCursorStore _cursorStore;
 
   Future<String> _firebaseToken() async {
     final user = FirebaseAuth.instance.currentUser;
@@ -238,23 +234,12 @@ class GoogleWorkspaceStagingService {
     };
   }
 
-  Future<GmailSyncCursor?> loadGmailSyncCursor() async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null || uid.isEmpty) throw StateError('Inicia sesión para consultar la sincronización de Gmail.');
-    return _cursorStore.read(uid);
-  }
-
-  Future<void> saveGmailSyncCursor(String historyId) async {
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    if (uid == null || uid.isEmpty) throw StateError('Inicia sesión para guardar la sincronización de Gmail.');
-    await _cursorStore.write(uid, historyId: historyId, checkedAt: DateTime.now());
-  }
-
-  Future<Map<String, dynamic>> monitorGmail(String startHistoryId) async {
+  Future<Map<String, dynamic>> monitorGmail() async {
+    // The Worker owns the Gmail history cursor in D1; no cursor is accepted
+    // from the device, so reopening or changing phones resumes server-side.
     final response = await _request(
       'GET',
       '/v1/integrations/google/gmail/monitor',
-      query: {'startHistoryId': startHistoryId},
     );
     return _decode(response);
   }
