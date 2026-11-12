@@ -422,31 +422,75 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
                 icon: const Icon(Icons.auto_awesome),
                 label: const Text('Sara: siguiente paso'),
               ),
-            DropdownButtonFormField<String>(
-              value: _signupProvider,
-              decoration: const InputDecoration(
-                labelText: 'Proveedor de la cuenta',
-                border: OutlineInputBorder(),
+            if (_providersLoading)
+              const Center(child: CircularProgressIndicator())
+            else if (_providerCatalogError != null)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('No se pudo cargar el catálogo: $_providerCatalogError'),
+                  TextButton.icon(
+                    onPressed: _busy ? null : _loadSignupProviders,
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Volver a cargar proveedores'),
+                  ),
+                ],
+              )
+            else if (_signupProviders.isEmpty)
+              const Text('Todavía no hay proveedores habilitados en el catálogo de Sara.')
+            else ...[
+              DropdownButtonFormField<String>(
+                value: _signupProvider.isEmpty ? null : _signupProvider,
+                decoration: const InputDecoration(
+                  labelText: 'Proveedor de la cuenta',
+                  border: OutlineInputBorder(),
+                ),
+                items: _signupProviders.map((provider) {
+                  final label = provider['label'] as String;
+                  final verification = provider['verification_available'] == true;
+                  final status = provider['verification_status'];
+                  final suffix = !verification
+                      ? ' · modo guiado'
+                      : status == 'candidate'
+                          ? ' · experimental'
+                          : '';
+                  return DropdownMenuItem<String>(
+                    value: provider['id'] as String,
+                    child: Text(
+                      '$label$suffix',
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                }).toList(growable: false),
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        if (value != null) setState(() => _signupProvider = value);
+                      },
               ),
-              items: const [
-                DropdownMenuItem(value: 'google', child: Text('Google / Gmail')),
-                DropdownMenuItem(value: 'microsoft', child: Text('Microsoft / Outlook')),
-                DropdownMenuItem(value: 'yahoo', child: Text('Yahoo Mail')),
-                DropdownMenuItem(value: 'apple', child: Text('Apple Account / iCloud')),
-                DropdownMenuItem(value: 'proton', child: Text('Proton Mail')),
-                DropdownMenuItem(value: 'zoho', child: Text('Zoho Mail')),
-              ],
-              onChanged: _busy
-                  ? null
-                  : (value) {
-                      if (value != null) setState(() => _signupProvider = value);
-                    },
-            ),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _verifySignup,
-              icon: const Icon(Icons.verified_user_outlined),
-              label: Text('Verificar cuenta $_signupProviderLabel creada'),
-            ),
+              if (_signupVerificationAvailable)
+                OutlinedButton.icon(
+                  onPressed: _busy ? null : _verifySignup,
+                  icon: const Icon(Icons.verified_user_outlined),
+                  label: Text('Verificar cuenta $_signupProviderLabel creada'),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    'Este proveedor está disponible en modo guiado. Sara no confirmará la creación ni guardará credenciales hasta validar su adaptador.',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _loadSignupProviders,
+                  icon: const Icon(Icons.sync),
+                  label: const Text('Actualizar catálogo'),
+                ),
+              ),
+            ],
             if (_stepMessage != null)
               Card(
                 child: Padding(
