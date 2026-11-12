@@ -167,7 +167,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   void _syncRefreshTimer(List<Map<String, dynamic>> tasks) {
     final hasActiveWork = tasks.any((task) {
       final status = task['status']?.toString();
-      return status == 'queued' || status == 'running';
+      return status == 'running';
     });
     if (!hasActiveWork) {
       _refreshTimer?.cancel();
