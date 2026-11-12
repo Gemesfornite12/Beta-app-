@@ -35,6 +35,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
   String? _liveViewUrl;
   String? _currentUrl;
   String? _error;
+  String? _stepMessage;
   String _state = 'idle';
   bool _busy = false;
 
@@ -194,6 +195,34 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     }
   }
 
+  Future<void> _nextStep() async {
+    final id = _sessionId;
+    if (id == null || _busy || _mode != 'do_it_for_me') return;
+    setState(() { _busy = true; _error = null; _stepMessage = null; });
+    try {
+      final data = await _request('/v1/browser/sessions/$id/step', method: 'POST');
+      final status = data['status'];
+      final message = status == 'needs_user_input'
+          ? data['question']
+          : status == 'review_required'
+              ? data['reason']
+              : status == 'step_executed'
+                  ? 'Sara completó un paso seguro. Revisa el navegador antes de continuar.'
+                  : 'Sara no realizó cambios.';
+      if (mounted) setState(() => _stepMessage = message is String ? message : 'Revisa el navegador.');
+      if (status == 'step_executed' && mounted) {
+        final result = data['result'];
+        if (result is Map<String, dynamic> && result['live_view_url'] is String) {
+          _liveViewUrl = result['live_view_url'] as String;
+        }
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _close() async {
     final id = _sessionId;
     if (id == null || _busy) return;
@@ -292,6 +321,19 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
               icon: const Icon(Icons.open_in_new),
               label: const Text('Ver y controlar navegador'),
             ),
+            if (_mode == 'do_it_for_me')
+              FilledButton.tonalIcon(
+                onPressed: _busy ? null : _nextStep,
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('Sara: siguiente paso'),
+              ),
+            if (_stepMessage != null)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(_stepMessage!),
+                ),
+              ),
             OutlinedButton.icon(
               onPressed: _busy ? null : _refresh,
               icon: const Icon(Icons.refresh),
