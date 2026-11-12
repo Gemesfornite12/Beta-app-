@@ -31,6 +31,18 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
   final _url = TextEditingController(text: 'https://example.com');
   final _task = TextEditingController();
   String _mode = 'guide';
+  String _signupProvider = 'google';
+  String get _signupProviderLabel {
+    const labels = {
+      'google': 'Google',
+      'microsoft': 'Microsoft',
+      'yahoo': 'Yahoo',
+      'apple': 'Apple',
+      'proton': 'Proton',
+      'zoho': 'Zoho',
+    };
+    return labels[_signupProvider] ?? 'Google';
+  }
   String? _sessionId;
   String? _liveViewUrl;
   String? _currentUrl;
@@ -229,14 +241,14 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     setState(() { _busy = true; _error = null; _stepMessage = null; });
     try {
       final data = await _request('/v1/browser/sessions/$id/verify-signup',
-          method: 'POST', body: {'provider': 'google'});
+          method: 'POST', body: {'provider': _signupProvider});
       if (data['status'] != 'verified' ||
           data['completion_id'] is! String ||
           data['origin'] is! String ||
           data['label'] is! String) {
         if (mounted) {
           setState(() => _stepMessage =
-              'Google todavía no muestra una señal verificable de cuenta creada. Revisa Live View y completa cualquier paso pendiente.');
+              '$_signupProviderLabel todavía no muestra una señal verificable de cuenta creada. Revisa Live View y completa cualquier paso pendiente.');
         }
         return;
       }
@@ -363,10 +375,30 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
                 icon: const Icon(Icons.auto_awesome),
                 label: const Text('Sara: siguiente paso'),
               ),
+            DropdownButtonFormField<String>(
+              value: _signupProvider,
+              decoration: const InputDecoration(
+                labelText: 'Proveedor de la cuenta',
+                border: OutlineInputBorder(),
+              ),
+              items: const [
+                DropdownMenuItem(value: 'google', child: Text('Google / Gmail')),
+                DropdownMenuItem(value: 'microsoft', child: Text('Microsoft / Outlook')),
+                DropdownMenuItem(value: 'yahoo', child: Text('Yahoo Mail')),
+                DropdownMenuItem(value: 'apple', child: Text('Apple Account / iCloud')),
+                DropdownMenuItem(value: 'proton', child: Text('Proton Mail')),
+                DropdownMenuItem(value: 'zoho', child: Text('Zoho Mail')),
+              ],
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      if (value != null) setState(() => _signupProvider = value);
+                    },
+            ),
             OutlinedButton.icon(
               onPressed: _busy ? null : _verifySignup,
               icon: const Icon(Icons.verified_user_outlined),
-              label: const Text('Verificar cuenta Google creada'),
+              label: Text('Verificar cuenta $_signupProviderLabel creada'),
             ),
             if (_stepMessage != null)
               Card(
