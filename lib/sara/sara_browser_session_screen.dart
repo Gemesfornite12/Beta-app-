@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:url_launcher/url_launcher.dart';
+import 'package:url_launcher/url_launcher.dart';\nimport 'sara_verified_signup_save_dialog.dart';
 
 /// Starts an owner-scoped Browser Run session and opens its short-lived Live View.
 /// The Live View capability URL is held only in memory and is never persisted.
@@ -223,6 +223,42 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     }
   }
 
+  Future<void> _verifySignup() async {
+    final id = _sessionId;
+    if (id == null || _busy) return;
+    setState(() { _busy = true; _error = null; _stepMessage = null; });
+    try {
+      final data = await _request('/v1/browser/sessions/$id/verify-signup',
+          method: 'POST', body: {'provider': 'google'});
+      if (data['status'] != 'verified' ||
+          data['completion_id'] is! String ||
+          data['origin'] is! String ||
+          data['label'] is! String) {
+        if (mounted) {
+          setState(() => _stepMessage =
+              'Google todavía no muestra una señal verificable de cuenta creada. Revisa Live View y completa cualquier paso pendiente.');
+        }
+        return;
+      }
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) throw StateError('Inicia sesión para continuar.');
+      final saved = await showSaraVerifiedSignupSaveDialog(
+        context,
+        uid: user.uid,
+        completionId: data['completion_id'] as String,
+        label: data['label'] as String,
+        origin: data['origin'] as String,
+      );
+      if (mounted && saved == true) {
+        setState(() => _stepMessage = 'Credenciales guardadas en la bóveda cifrada.');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _close() async {
     final id = _sessionId;
     if (id == null || _busy) return;
@@ -327,6 +363,11 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
                 icon: const Icon(Icons.auto_awesome),
                 label: const Text('Sara: siguiente paso'),
               ),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _verifySignup,
+              icon: const Icon(Icons.verified_user_outlined),
+              label: const Text('Verificar cuenta Google creada'),
+            ),
             if (_stepMessage != null)
               Card(
                 child: Padding(
