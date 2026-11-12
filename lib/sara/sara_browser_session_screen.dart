@@ -77,7 +77,8 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
         return id is String &&
             id.length >= 2 &&
             id.length <= 64 &&
-            RegExp(r'^[a-z0-9][a-z0-9_-]+
+            RegExp(r'^[a-z0-9][a-z0-9_-]+$').hasMatch(id) &&
+            label is String &&
             label.isNotEmpty;
       }).toList(growable: false);
       if (!mounted) return;
