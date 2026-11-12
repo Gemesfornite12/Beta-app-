@@ -24,7 +24,7 @@ Google sign-in requests only the `email` scope; it does not request extra Google
 
 ## Sara autonomous tasks — production
 
-This Flutter application is configured to call the production AI Agent Ultimate Worker:
+All Sara mobile screens (chat, image/video analysis, credentials, and autonomous tasks) are configured to call the production AI Agent Ultimate Worker:
 `https://ai-agent-ultimate.gonzalez24029.workers.dev`.
 The screen validates the exact HTTPS host to prevent accidental calls to staging or an arbitrary endpoint. The optional `SARA_API_BASE_URL` compile-time define is retained for build tooling but cannot override the production host validation.
 

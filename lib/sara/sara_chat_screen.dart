@@ -26,8 +26,8 @@ class SaraChatScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
 
-  static const String stagingUrl =
-      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+  static const String productionUrl =
+      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
 
   @override
   State<SaraChatScreen> createState() => _SaraChatScreenState();
@@ -47,7 +47,7 @@ class _SaraConversation {
 }
 
 class _SaraChatScreenState extends State<SaraChatScreen> {
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraChatScreen.stagingUrl);
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraChatScreen.productionUrl);
   late final http.Client _client = widget.client ?? http.Client();
   final TextEditingController _composer = TextEditingController();
   final ScrollController _scroll = ScrollController();
@@ -87,9 +87,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     Map<String, dynamic>? body,
   }) async {
     if (_baseUri.scheme != 'https' ||
-        _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
+        _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
         _baseUri.userInfo.isNotEmpty) {
-      throw StateError('Sara está configurada para el entorno staging.');
+      throw StateError('Sara está configurada para el entorno de producción.');
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);
@@ -358,7 +358,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Sara', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-                      Text('Asistente de OmniStudio · Staging',
+                      Text('Asistente de OmniStudio · Producción',
                           style: TextStyle(fontSize: 11, color: Colors.white60)),
                     ],
                   ),
