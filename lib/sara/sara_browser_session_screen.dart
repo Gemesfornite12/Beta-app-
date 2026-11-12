@@ -284,7 +284,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
 
   Future<void> _verifySignup() async {
     final id = _sessionId;
-    if (id == null || _busy) return;
+    if (id == null || _busy || !_signupVerificationAvailable) return;
     setState(() { _busy = true; _error = null; _stepMessage = null; });
     try {
       final data = await _request('/v1/browser/sessions/$id/verify-signup',
