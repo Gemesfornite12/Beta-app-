@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
-/// Sends one resized image to Sara staging for visual analysis.
+/// Sends one resized image to Sara production for visual analysis.
 /// The selected image is processed in memory and is not uploaded to storage.
 class SaraImageAnalysisScreen extends StatefulWidget {
   SaraImageAnalysisScreen({
@@ -16,8 +16,8 @@ class SaraImageAnalysisScreen extends StatefulWidget {
     ImagePicker? picker,
   }) : picker = picker ?? ImagePicker();
 
-  static const String stagingUrl =
-      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+  static const String productionUrl =
+      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
 
   final Uri? baseUri;
   final http.Client? client;
@@ -29,7 +29,7 @@ class SaraImageAnalysisScreen extends StatefulWidget {
 }
 
 class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraImageAnalysisScreen.stagingUrl);
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraImageAnalysisScreen.productionUrl);
   late final http.Client _client = widget.client ?? http.Client();
   final _instructions = TextEditingController(
     text: 'Describe lo que aparece en la imagen y destaca los detalles importantes.',
@@ -91,9 +91,9 @@ class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
     });
     try {
       if (_baseUri.scheme != 'https' ||
-          _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
+          _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
           _baseUri.userInfo.isNotEmpty) {
-        throw StateError('La prueba de imágenes está limitada al Worker staging de Sara.');
+        throw StateError('El análisis de imágenes está limitado al Worker de producción de Sara.');
       }
       final bytes = await selected.readAsBytes();
       if (bytes.isEmpty || bytes.length > 950000) {

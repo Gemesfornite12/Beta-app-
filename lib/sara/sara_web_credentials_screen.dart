@@ -20,8 +20,8 @@ class SaraWebCredentialsScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
 
-  static const String stagingUrl =
-      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+  static const String productionUrl =
+      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
 
   @override
   State<SaraWebCredentialsScreen> createState() => _SaraWebCredentialsScreenState();
@@ -49,7 +49,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
   String? _selectedProvider;
 
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.stagingUrl);
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.productionUrl);
   late final http.Client _client = widget.client ?? http.Client();
 
   final _websiteForm = GlobalKey<FormState>();
@@ -112,9 +112,9 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     Map<String, dynamic>? body,
   }) async {
     if (_baseUri.scheme != 'https' ||
-        _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
+        _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
         _baseUri.userInfo.isNotEmpty) {
-      throw StateError('La configuración está limitada al entorno staging.');
+      throw StateError('La configuración está limitada al entorno de producción.');
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);

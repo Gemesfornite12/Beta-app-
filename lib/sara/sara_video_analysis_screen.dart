@@ -20,8 +20,8 @@ class SaraVideoAnalysisScreen extends StatefulWidget {
     ImagePicker? picker,
   }) : picker = picker ?? ImagePicker();
 
-  static const String stagingUrl =
-      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+  static const String productionUrl =
+      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
 
   final Uri? baseUri;
   final http.Client? client;
@@ -33,7 +33,7 @@ class SaraVideoAnalysisScreen extends StatefulWidget {
 }
 
 class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraVideoAnalysisScreen.stagingUrl);
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraVideoAnalysisScreen.productionUrl);
   late final http.Client _client = widget.client ?? http.Client();
   final _instructions = TextEditingController(
     text: 'Describe el vídeo en orden cronológico y resume las escenas y acciones importantes.',
@@ -137,9 +137,9 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
     });
     try {
       if (_baseUri.scheme != 'https' ||
-          _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
+          _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
           _baseUri.userInfo.isNotEmpty) {
-        throw StateError('La prueba de vídeo está limitada al Worker staging de Sara.');
+        throw StateError('El análisis de vídeo está limitado al Worker de producción de Sara.');
       }
       final frames = await _extractFrames(video);
       final token = await _token();
