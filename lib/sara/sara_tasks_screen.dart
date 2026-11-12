@@ -3,43 +3,22 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-
-import 'sara_video_analysis_screen.dart';
-import 'sara_image_analysis_screen.dart';
 import 'package:http/http.dart' as http;
+import 'sara_schedules_screen.dart';
+import 'sara_notifications_screen.dart';
 
 /// Sara tasks execute in Cloudflare, independently of this mobile process.
 /// Reopening the screen reloads the signed-in user's server-side task history.
 class SaraTasksScreen extends StatefulWidget {
-  const SaraTasksScreen({
-    super.key,
-    this.baseUri,
-    this.client,
-    this.tokenProvider,
-    this.enablePushNotifications = true,
-  });
-
-  /// Override for tests only. This production build is pinned to the production Worker.
-  final Uri? baseUri;
-  final http.Client? client;
-  final Future<String> Function()? tokenProvider;
-  final bool enablePushNotifications;
-
+  const SaraTasksScreen({super.key});
   @override
   State<SaraTasksScreen> createState() => _SaraTasksScreenState();
 }
 
 class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingObserver {
-  static const String _configuredBaseUrl = String.fromEnvironment(
-    'SARA_API_BASE_URL',
-    defaultValue: 'https://ai-agent-ultimate.gonzalez24029.workers.dev',
-  );
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(_configuredBaseUrl);
+  static final Uri _baseUri = Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev');
   final _promptController = TextEditingController();
-  late final http.Client _client = widget.client ?? http.Client();
-  final Map<String, Future<Map<String, dynamic>>> _stepRequests = {};
-  bool _ownsClient = false;
-  bool _tasksRequestInFlight = false;
+  final _client = http.Client();
   Timer? _refreshTimer;
   StreamSubscription<String>? _tokenRefreshSubscription;
   StreamSubscription<RemoteMessage>? _messageSubscription;
@@ -52,24 +31,18 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _ownsClient = widget.client == null;
     _loadTasks();
-    if (widget.enablePushNotifications) {
-      _registerPushNotifications();
-      _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(_registerDeviceToken);
-      _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
-        if (!mounted) return;
-        final title = message.notification?.title ?? 'Actualización de Sara';
-        final body = message.notification?.body ?? 'Una tarea cambió de estado.';
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title: $body')));
-        _loadTasks(silent: true);
-      });
-    }
-    // Poll only while there are tasks whose state can still change.
-    _refreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (mounted &&
-          _hasActiveTasks &&
-          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+    _registerPushNotifications();
+    _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(_registerDeviceToken);
+    _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
+      if (!mounted) return;
+      final title = message.notification?.title ?? 'Actualización de Sara';
+      final body = message.notification?.body ?? 'Una tarea cambió de estado.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title: $body')));
+      _loadTasks(silent: true);
+    });
+    _refreshTimer = Timer.periodic(const Duration(seconds: 12), (_) {
+      if (mounted && WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
         _loadTasks(silent: true);
       }
     });
@@ -77,9 +50,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && (_hasActiveTasks || _tasks.isEmpty)) {
-      _loadTasks(silent: true);
-    }
+    if (state == AppLifecycleState.resumed) _loadTasks(silent: true);
   }
 
   @override
@@ -89,21 +60,11 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     _tokenRefreshSubscription?.cancel();
     _messageSubscription?.cancel();
     _promptController.dispose();
-    if (_ownsClient) _client.close();
+    _client.close();
     super.dispose();
   }
 
-  bool get _hasActiveTasks => _tasks.any((task) {
-    final status = task['status']?.toString();
-    return status == 'queued' || status == 'running';
-  });
-
   Future<String> _token() async {
-    if (widget.tokenProvider != null) {
-      final token = await widget.tokenProvider!();
-      if (token.isEmpty) throw StateError('No se pudo validar tu sesión.');
-      return token;
-    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw StateError('Inicia sesión para usar Sara.');
     final token = await user.getIdToken();
@@ -112,11 +73,6 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   }
 
   Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
-    if (_baseUri.scheme != 'https' ||
-        _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
-        _baseUri.userInfo.isNotEmpty) {
-      throw StateError('Esta versión de Sara solo puede conectarse al Worker de producción.');
-    }
     final token = await _token();
     final uri = _baseUri.resolve(path);
     final headers = <String, String>{
@@ -158,7 +114,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   Future<void> _registerDeviceToken(String token) async {
     try {
-      await _request('/v1/devices/register', method: 'POST', body: {
+      await _request('/v1/devices/push', method: 'POST', body: {
         'token': token,
         'platform': Theme.of(context).platform == TargetPlatform.iOS ? 'ios' : 'android',
       });
@@ -168,8 +124,6 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   }
 
   Future<void> _loadTasks({bool silent = false}) async {
-    if (_tasksRequestInFlight) return;
-    _tasksRequestInFlight = true;
     if (!silent && mounted) { setState(() { _loading = true; _error = null; }); }
     try {
       final data = await _request('/v1/tasks');
@@ -177,15 +131,6 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       final tasks = raw is List
           ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
           : <Map<String, dynamic>>[];
-      // Running tasks need fresh step data on the next rebuild. Completed task
-      // steps remain cached, preventing one request per Flutter rebuild.
-      for (final task in tasks) {
-        final id = task['id']?.toString();
-        final status = task['status']?.toString();
-        if (id != null && (status == 'queued' || status == 'running')) {
-          _stepRequests.remove(id);
-        }
-      }
       if (mounted) { setState(() { _tasks = tasks; _loading = false; _error = null; }); }
     } catch (error) {
       if (mounted) {
@@ -196,13 +141,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
           }
         });
       }
-    } finally {
-      _tasksRequestInFlight = false;
     }
-  }
-
-  Future<Map<String, dynamic>> _stepsFor(String taskId) {
-    return _stepRequests.putIfAbsent(taskId, () => _request('/v1/tasks/$taskId/steps'));
   }
 
   Future<void> _createTask() async {
@@ -225,45 +164,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     }
   }
 
-  Future<void> _decide(Map<String, dynamic> task, String decision) async {
-    final prompt = task['prompt']?.toString().trim() ?? '';
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(decision == 'approve' ? 'Autorizar ejecución de Sara' : 'Rechazar tarea'),
-        content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Solicitud completa:', style: TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              SelectableText(prompt.isEmpty ? 'No hay descripción disponible.' : prompt),
-              const SizedBox(height: 12),
-              const Text(
-                'Esta decisión autoriza o rechaza la tarea completa. Revisa que la solicitud '
-                'coincida exactamente con lo que quieres que Sara haga. El servidor no proporciona '
-                'todavía un desglose estructurado del recurso o destino afectado.',
-                style: TextStyle(fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Volver'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(decision == 'approve' ? 'Confirmar autorización' : 'Confirmar rechazo'),
-          ),
-        ],
-      ),
-    );
-    if (approved != true || !mounted) return;
-    final taskId = task['id']?.toString() ?? '';
-    if (taskId.isEmpty) return;
+  Future<void> _decide(String taskId, String decision) async {
     try {
       await _request('/v1/tasks/$taskId/decision', method: 'POST', body: {'decision': decision});
       await _loadTasks(silent: true);
@@ -302,18 +203,20 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
               style: TextStyle(color: Colors.white70, fontSize: 12)),
         ])),
         IconButton(
-          tooltip: 'Analizar imagen',
+          key: const ValueKey('sara-open-notifications'),
+          tooltip: 'Notificaciones',
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => SaraImageAnalysisScreen()),
+            MaterialPageRoute<void>(builder: (_) => const SaraNotificationsScreen()),
           ),
-          icon: const Icon(Icons.image_outlined),
+          icon: const Icon(Icons.notifications_outlined),
         ),
         IconButton(
-          tooltip: 'Analizar vídeo',
+          key: const ValueKey('sara-open-schedules'),
+          tooltip: 'Tareas programadas',
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => SaraVideoAnalysisScreen()),
+            MaterialPageRoute<void>(builder: (_) => const SaraSchedulesScreen()),
           ),
-          icon: const Icon(Icons.video_library_outlined),
+          icon: const Icon(Icons.event_available),
         ),
         IconButton(tooltip: 'Actualizar tareas', onPressed: () => _loadTasks(), icon: const Icon(Icons.refresh)),
       ]),
@@ -376,7 +279,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                       Text(_statusLabel(status), style: TextStyle(color: _statusColor(status), fontSize: 12)),
                     ]),
                     FutureBuilder<Map<String, dynamic>>(
-                      future: id.isEmpty ? null : _stepsFor(id),
+                      future: id.isEmpty ? null : _request('/v1/tasks/$id/steps'),
                       builder: (context, snapshot) {
                         final rawSteps = snapshot.data?['steps'];
                         if (rawSteps is! List || rawSteps.isEmpty) return const SizedBox.shrink();
@@ -435,12 +338,12 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                       const SizedBox(height: 10),
                       Row(children: [
                         Expanded(child: OutlinedButton(
-                          onPressed: id.isEmpty ? null : () => _decide(task, 'reject'),
+                          onPressed: id.isEmpty ? null : () => _decide(id, 'reject'),
                           child: const Text('Rechazar'),
                         )),
                         const SizedBox(width: 8),
                         Expanded(child: FilledButton(
-                          onPressed: id.isEmpty ? null : () => _decide(task, 'approve'),
+                          onPressed: id.isEmpty ? null : () => _decide(id, 'approve'),
                           child: const Text('Aprobar'),
                         )),
                       ]),
