@@ -41,5 +41,7 @@ class GmailSyncCursorStore {
     }));
   }
 
-  Future<void> clear(String uid) async => (await _preferences()).remove(_key(uid));
+  Future<void> clear(String uid) async {
+    await (await _preferences()).remove(_key(uid));
+  }
 }

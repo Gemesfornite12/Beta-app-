@@ -191,9 +191,12 @@ class GoogleWorkspaceStagingService {
   }) async {
     final messages = <dynamic>[];
     String? pageToken;
+    final seenPageTokens = <String>{};
     var page = 0;
     do {
-      if (page >= maxPages) throw StateError('La exportación superó el límite de páginas y quedó incompleta.');
+      if (page >= maxPages) {
+        throw StateError('La exportación superó el límite de páginas y quedó incompleta.');
+      }
       final response = await exportGmail(query: query, pageToken: pageToken);
       dynamic decoded;
       try { decoded = jsonDecode(response.body); }
@@ -208,8 +211,15 @@ class GoogleWorkspaceStagingService {
         final rawMessages = decoded['messages'] ?? decoded['data'] ?? decoded['items'];
         if (rawMessages is! List) throw const FormatException('La página de Gmail no contiene una lista de mensajes.');
         pageMessages = rawMessages;
-        final rawToken = decoded['nextPageToken'] ?? decoded['next_page_token'] ?? decoded['pageTokenNext'];
-        if (rawToken is String && rawToken.isNotEmpty) nextToken = rawToken;
+        final rawToken = decoded['nextPageToken'] ??
+            decoded['next_page_token'] ??
+            decoded['pageTokenNext'];
+        if (rawToken is String && rawToken.isNotEmpty) {
+          if (!seenPageTokens.add(rawToken)) {
+            throw StateError('Gmail repitió un token de página; la exportación se detuvo para evitar un bucle.');
+          }
+          nextToken = rawToken;
+        }
       } else {
         throw const FormatException('Formato de exportación de Gmail inesperado.');
       }
