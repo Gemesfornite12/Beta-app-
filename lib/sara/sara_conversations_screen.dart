@@ -389,6 +389,7 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     }
     setState(() => message['chat_pending_action_status'] = 'processing');
     try {
+      late final Map<String, dynamic> response;
       if (pending.provider == 'custom_api') {
         final connectorId = pending.details['connector_id']?.toString() ?? '';
         if (connectorId.isEmpty) {
@@ -399,12 +400,22 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
           method: 'POST',
           body: const <String, dynamic>{},
         );
+        final operation = Map<String, dynamic>.from(pending.details)
+          ..remove('connector_id')
+          ..['approval_id'] = pending.approvalId;
+        response = await _request(
+          '/v1/integrations/api/' + connectorId + '/execute',
+          method: 'POST',
+          body: operation,
+          extraHeaders: {'Idempotency-Key': pending.idempotencyKey},
+        );
+      } else {
+        response = await _request(
+          '/v1/chat/actions/execute',
+          method: 'POST',
+          body: pending.toExecuteJson(),
+        );
       }
-      final response = await _request(
-        '/v1/chat/actions/execute',
-        method: 'POST',
-        body: pending.toExecuteJson(),
-      );
       final result = response['result'];
       if (result is! Map) throw StateError('El servidor no confirmó el resultado.');
       if (result['ok'] == false) {
