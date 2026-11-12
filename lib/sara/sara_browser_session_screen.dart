@@ -136,6 +136,23 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     }
   }
 
+  Future<void> _changeMode(String mode) async {
+    final id = _sessionId;
+    if (id == null || _busy || mode == _mode) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      final data = await _request('/v1/browser/sessions/$id/mode',
+          method: 'POST', body: {'mode': mode});
+      final confirmed = data['mode'];
+      if (confirmed != mode) throw StateError('El servidor no confirmó el cambio de modo.');
+      if (mounted) setState(() => _mode = mode);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _refresh() async {
     final id = _sessionId;
     if (id == null || _busy) return;
@@ -237,9 +254,15 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
               ButtonSegment(value: 'do_it_for_me', label: Text('Hazlo por mí'), icon: Icon(Icons.auto_awesome)),
             ],
             selected: {_mode},
-            onSelectionChanged: active || _busy
+            onSelectionChanged: _busy
                 ? null
-                : (values) => setState(() => _mode = values.first),
+                : (values) {
+                    if (active) {
+                      _changeMode(values.first);
+                    } else {
+                      setState(() => _mode = values.first);
+                    }
+                  },
           ),
           const SizedBox(height: 8),
           const Text(
