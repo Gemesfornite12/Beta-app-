@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:url_launcher/url_launcher.dart';\nimport 'sara_verified_signup_save_dialog.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'sara_verified_signup_save_dialog.dart';
 
 /// Starts an owner-scoped Browser Run session and opens its short-lived Live View.
 /// The Live View capability URL is held only in memory and is never persisted.
