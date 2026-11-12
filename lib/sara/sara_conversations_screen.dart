@@ -389,6 +389,17 @@ class SaraConversationsScreenState extends State<SaraConversationsScreen> {
     }
     setState(() => message['chat_pending_action_status'] = 'processing');
     try {
+      if (pending.provider == 'custom_api') {
+        final connectorId = pending.details['connector_id']?.toString() ?? '';
+        if (connectorId.isEmpty) {
+          throw StateError('Falta el identificador de la API conectada.');
+        }
+        await _request(
+          '/v1/integrations/api/' + connectorId + '/approvals/' + pending.approvalId + '/confirm',
+          method: 'POST',
+          body: const <String, dynamic>{},
+        );
+      }
       final response = await _request(
         '/v1/chat/actions/execute',
         method: 'POST',
