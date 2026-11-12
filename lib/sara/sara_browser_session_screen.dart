@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 import 'sara_verified_signup_save_dialog.dart';
+import 'sara_provider_manager_screen.dart';
 
 /// Starts an owner-scoped Browser Run session and opens its short-lived Live View.
 /// The Live View capability URL is held only in memory and is never persisted.
@@ -35,6 +36,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
   String _signupProvider = '';
   List<Map<String, dynamic>> _signupProviders = [];
   bool _providersLoading = true;
+  bool _canManageProviders = false;
   String? _providerCatalogError;
   Map<String, dynamic>? get _selectedSignupProvider {
     for (final provider in _signupProviders) {
@@ -67,8 +69,15 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     });
     try {
       final data = await _request('/v1/browser/providers');
+      var canManageProviders = false;
+      try {
+        await _request('/v1/admin/signup-providers');
+        canManageProviders = true;
+      } catch (_) {
+        // Server-side UID allowlist keeps the manager hidden from non-admins.
+      }
       final raw = data['providers'];
-      if (raw is! List) throw StateError('El catálogo de proveedores no es válido.');
+      if (raw is! List) throw StateError('El catÃ¡logo de proveedores no es vÃ¡lido.');
       final providers = raw.whereType<Map<String, dynamic>>().where((item) {
         final id = item['id'];
         final label = item['label'];
@@ -80,6 +89,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
       if (!mounted) return;
       setState(() {
         _signupProviders = providers;
+        _canManageProviders = canManageProviders;
         if (!providers.any((item) => item['id'] == _signupProvider)) {
           _signupProvider = providers.isEmpty ? '' : providers.first['id'] as String;
         }
@@ -107,13 +117,13 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
   Future<String> _token() async {
     if (widget.tokenProvider != null) {
       final value = await widget.tokenProvider!();
-      if (value.isEmpty) throw StateError('No se pudo validar tu sesión.');
+      if (value.isEmpty) throw StateError('No se pudo validar tu sesiÃ³n.');
       return value;
     }
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw StateError('Inicia sesión para usar el navegador de Sara.');
+    if (user == null) throw StateError('Inicia sesiÃ³n para usar el navegador de Sara.');
     final value = await user.getIdToken();
-    if (value == null || value.isEmpty) throw StateError('No se pudo validar tu sesión.');
+    if (value == null || value.isEmpty) throw StateError('No se pudo validar tu sesiÃ³n.');
     return value;
   }
 
@@ -125,7 +135,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     if (_baseUri.scheme != 'https' ||
         _baseUri.host != Uri.parse(_defaultBaseUri).host ||
         _baseUri.userInfo.isNotEmpty) {
-      throw StateError('Sara está configurada para el entorno staging.');
+      throw StateError('Sara estÃ¡ configurada para el entorno staging.');
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);
@@ -137,11 +147,14 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     final response = method == 'POST'
         ? await _client.post(uri, headers: headers, body: jsonEncode(body))
             .timeout(const Duration(seconds: 45))
-        : await _client.get(uri, headers: headers)
-            .timeout(const Duration(seconds: 30));
+        : method == 'PATCH'
+            ? await _client.patch(uri, headers: headers, body: jsonEncode(body))
+                .timeout(const Duration(seconds: 45))
+            : await _client.get(uri, headers: headers)
+                .timeout(const Duration(seconds: 30));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
-      throw StateError('Respuesta inválida del navegador.');
+      throw StateError('Respuesta invÃ¡lida del navegador.');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'] is String
@@ -158,7 +171,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     final current = data['url'];
     if (id is! String || live is! String ||
         !live.startsWith('https://live.browser.run/')) {
-      throw StateError('El servidor no entregó una sesión Live View válida.');
+      throw StateError('El servidor no entregÃ³ una sesiÃ³n Live View vÃ¡lida.');
     }
     setState(() {
       _sessionId = id;
@@ -172,7 +185,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     if (_busy) return;
     final task = _task.text.trim();
     if (task.isEmpty) {
-      setState(() => _error = 'Describe qué necesitas hacer en este sitio.');
+      setState(() => _error = 'Describe quÃ© necesitas hacer en este sitio.');
       return;
     }
     setState(() { _busy = true; _error = null; });
@@ -200,7 +213,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
       final data = await _request('/v1/browser/sessions/$id/mode',
           method: 'POST', body: {'mode': mode});
       final confirmed = data['mode'];
-      if (confirmed != mode) throw StateError('El servidor no confirmó el cambio de modo.');
+      if (confirmed != mode) throw StateError('El servidor no confirmÃ³ el cambio de modo.');
       if (mounted) setState(() => _mode = mode);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
@@ -241,7 +254,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
     if (value == null) return;
     final uri = Uri.tryParse(value);
     if (uri == null || uri.scheme != 'https' || uri.host != 'live.browser.run') {
-      setState(() => _error = 'El enlace Live View no es válido.');
+      setState(() => _error = 'El enlace Live View no es vÃ¡lido.');
       return;
     }
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -262,8 +275,8 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
           : status == 'review_required'
               ? data['reason']
               : status == 'step_executed'
-                  ? 'Sara completó un paso seguro. Revisa el navegador antes de continuar.'
-                  : 'Sara no realizó cambios.';
+                  ? 'Sara completÃ³ un paso seguro. Revisa el navegador antes de continuar.'
+                  : 'Sara no realizÃ³ cambios.';
       if (mounted) setState(() => _stepMessage = message is String ? message : 'Revisa el navegador.');
       if (status == 'step_executed' && mounted) {
         final result = data['result'];
@@ -291,12 +304,12 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
           data['label'] is! String) {
         if (mounted) {
           setState(() => _stepMessage =
-              '$_signupProviderLabel todavía no muestra una señal verificable de cuenta creada. Revisa Live View y completa cualquier paso pendiente.');
+              '$_signupProviderLabel todavÃ­a no muestra una seÃ±al verificable de cuenta creada. Revisa Live View y completa cualquier paso pendiente.');
         }
         return;
       }
       final user = FirebaseAuth.instance.currentUser;
-      if (user == null) throw StateError('Inicia sesión para continuar.');
+      if (user == null) throw StateError('Inicia sesiÃ³n para continuar.');
       final saved = await showSaraVerifiedSignupSaveDialog(
         context,
         uid: user.uid,
@@ -305,7 +318,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
         origin: data['origin'] as String,
       );
       if (mounted && saved == true) {
-        setState(() => _stepMessage = 'Credenciales guardadas en la bóveda cifrada.');
+        setState(() => _stepMessage = 'Credenciales guardadas en la bÃ³veda cifrada.');
       }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
@@ -343,14 +356,36 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           const Text(
-            'Sara puede abrir un sitio en un navegador remoto. Tú puedes verlo y tomar el control desde Live View.',
+            'Sara puede abrir un sitio en un navegador remoto. TÃº puedes verlo y tomar el control desde Live View.',
           ),
+          if (_canManageProviders)
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SaraProviderManagerScreen(
+                              baseUri: _baseUri,
+                              client: _client,
+                              tokenProvider: widget.tokenProvider,
+                            ),
+                          ),
+                        );
+                        if (mounted) await _loadSignupProviders();
+                      },
+                icon: const Icon(Icons.admin_panel_settings_outlined),
+                label: const Text('Sara Provider Manager'),
+              ),
+            ),
           const SizedBox(height: 16),
           TextField(
             controller: _url,
             keyboardType: TextInputType.url,
             decoration: const InputDecoration(
-              labelText: 'Dirección HTTPS del sitio',
+              labelText: 'DirecciÃ³n HTTPS del sitio',
               hintText: 'https://example.com',
               prefixIcon: Icon(Icons.language),
               border: OutlineInputBorder(),
@@ -363,15 +398,15 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
             maxLines: 3,
             decoration: const InputDecoration(
               labelText: 'Tarea que quieres realizar',
-              hintText: 'Ej. Ayúdame a crear una cuenta',
+              hintText: 'Ej. AyÃºdame a crear una cuenta',
               border: OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 12),
           SegmentedButton<String>(
             segments: const [
-              ButtonSegment(value: 'guide', label: Text('Guíame'), icon: Icon(Icons.assistant)),
-              ButtonSegment(value: 'do_it_for_me', label: Text('Hazlo por mí'), icon: Icon(Icons.auto_awesome)),
+              ButtonSegment(value: 'guide', label: Text('GuÃ­ame'), icon: Icon(Icons.assistant)),
+              ButtonSegment(value: 'do_it_for_me', label: Text('Hazlo por mÃ­'), icon: Icon(Icons.auto_awesome)),
             ],
             selected: {_mode},
             onSelectionChanged: _busy
@@ -386,7 +421,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
           ),
           const SizedBox(height: 8),
           const Text(
-            'El modo se aplica al iniciar la sesión. Los envíos sensibles y las verificaciones de seguridad siguen requiriendo tu intervención.',
+            'El modo se aplica al iniciar la sesiÃ³n. Los envÃ­os sensibles y las verificaciones de seguridad siguen requiriendo tu intervenciÃ³n.',
             style: TextStyle(fontSize: 12),
           ),
           const SizedBox(height: 16),
@@ -402,7 +437,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.public),
-                title: Text(_currentUrl ?? 'Sesión activa'),
+                title: Text(_currentUrl ?? 'SesiÃ³n activa'),
                 subtitle: Text('Tarea: ${_task.text.trim()}'),
                 trailing: const Icon(Icons.circle, color: Colors.green, size: 12),
               ),
@@ -424,7 +459,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('No se pudo cargar el catálogo: $_providerCatalogError'),
+                  Text('No se pudo cargar el catÃ¡logo: $_providerCatalogError'),
                   TextButton.icon(
                     onPressed: _busy ? null : _loadSignupProviders,
                     icon: const Icon(Icons.refresh),
@@ -433,7 +468,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
                 ],
               )
             else if (_signupProviders.isEmpty)
-              const Text('Todavía no hay proveedores habilitados en el catálogo de Sara.')
+              const Text('TodavÃ­a no hay proveedores habilitados en el catÃ¡logo de Sara.')
             else ...[
               DropdownButtonFormField<String>(
                 value: _signupProvider.isEmpty ? null : _signupProvider,
@@ -446,9 +481,9 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
                   final verification = provider['verification_available'] == true;
                   final status = provider['verification_status'];
                   final suffix = !verification
-                      ? ' · modo guiado'
+                      ? ' Â· modo guiado'
                       : status == 'candidate'
-                          ? ' · experimental'
+                          ? ' Â· experimental'
                           : '';
                   return DropdownMenuItem<String>(
                     value: provider['id'] as String,
@@ -474,7 +509,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    'Este proveedor está disponible en modo guiado. Sara no confirmará la creación ni guardará credenciales hasta validar su adaptador.',
+                    'Este proveedor estÃ¡ disponible en modo guiado. Sara no confirmarÃ¡ la creaciÃ³n ni guardarÃ¡ credenciales hasta validar su adaptador.',
                     style: TextStyle(fontSize: 12),
                   ),
                 ),
@@ -483,7 +518,7 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
                 child: TextButton.icon(
                   onPressed: _busy ? null : _loadSignupProviders,
                   icon: const Icon(Icons.sync),
-                  label: const Text('Actualizar catálogo'),
+                  label: const Text('Actualizar catÃ¡logo'),
                 ),
               ),
             ],
@@ -497,17 +532,17 @@ class _SaraBrowserSessionScreenState extends State<SaraBrowserSessionScreen> {
             OutlinedButton.icon(
               onPressed: _busy ? null : _refresh,
               icon: const Icon(Icons.refresh),
-              label: const Text('Actualizar sesión'),
+              label: const Text('Actualizar sesiÃ³n'),
             ),
             OutlinedButton.icon(
               onPressed: _busy ? null : _navigate,
               icon: const Icon(Icons.navigation),
-              label: const Text('Ir a otra dirección permitida'),
+              label: const Text('Ir a otra direcciÃ³n permitida'),
             ),
             TextButton.icon(
               onPressed: _busy ? null : _close,
               icon: const Icon(Icons.close),
-              label: const Text('Cerrar sesión'),
+              label: const Text('Cerrar sesiÃ³n'),
             ),
           ],
           if (_error != null) ...[
