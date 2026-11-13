@@ -36,7 +36,7 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
   @override
   void initState() { super.initState(); _refresh(); _refreshFunctions(); _refreshEdgeAudit(); }
   @override
-  void dispose() { _tabs.dispose(); if (widget.client == null) _client.close(); super.dispose(); }
+  void dispose() { _tabs.dispose(); _functionSlug.dispose(); _functionSource.dispose(); if (widget.client == null) _client.close(); super.dispose(); }
 
   Future<String> _token() async {
     if (widget.tokenProvider != null) {
