@@ -18,6 +18,7 @@ class SaraTasksScreen extends StatefulWidget {
     this.client,
     this.tokenProvider,
     this.enablePushNotifications = true,
+    this.initialExecutionMode = 'guide',
   });
 
   /// Optional API override for tests and explicitly configured Staging builds.
@@ -25,6 +26,7 @@ class SaraTasksScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
   final bool enablePushNotifications;
+  final String initialExecutionMode;
 
   @override
   State<SaraTasksScreen> createState() => _SaraTasksScreenState();
@@ -33,13 +35,15 @@ class SaraTasksScreen extends StatefulWidget {
 class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingObserver {
   static const String _configuredBaseUrl = String.fromEnvironment(
     'SARA_API_BASE_URL',
-    defaultValue: 'https://ai-agent-ultimate.gonzalez24029.workers.dev',
+    defaultValue: 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
   );
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(_configuredBaseUrl);
   final _promptController = TextEditingController();
   final _targetUrlController = TextEditingController();
   final Map<String, TextEditingController> _continuationControllers = {};
-  String _executionMode = 'guide';
+  late String _executionMode = widget.initialExecutionMode == 'do_it_for_me'
+      ? 'do_it_for_me'
+      : 'guide';
   late final http.Client _client = widget.client ?? http.Client();
   final Map<String, Future<Map<String, dynamic>>> _stepRequests = {};
   bool _ownsClient = false;
