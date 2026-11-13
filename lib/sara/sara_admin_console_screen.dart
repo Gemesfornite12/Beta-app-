@@ -24,14 +24,12 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
   Map<String, dynamic> _stats = {};
   List<Map<String, dynamic>> _providers = [];
   List<Map<String, dynamic>> _audit = [];
-  List<Map<String, dynamic>> _edgeAudit = [];
   List<Map<String, dynamic>> _functions = [];
+  List<Map<String, dynamic>> _edgeAudit = [];
   String? _functionsError;
   bool _deploying = false;
   final _functionSlug = TextEditingController();
-  final _functionSource = TextEditingController(
-    text: 'Deno.serve(async (_request: Request) => {\n  return new Response("Hello from Sara Staging");\n});',
-  );
+  final _functionSource = TextEditingController(text: 'Deno.serve(async (_request: Request) => {\n  return new Response("Hello from Sara Staging");\n});');
 
   @override
   void initState() { super.initState(); _refresh(); _refreshFunctions(); _refreshEdgeAudit(); }
@@ -100,19 +98,14 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
     }
   }
 
-
   Future<void> _refreshFunctions() async {
     try {
       final result = await _request('/v1/admin/edge-functions');
       final rows = result['functions'];
       if (rows is! List) throw StateError('Lista de funciones inválida.');
-      if (!mounted) return;
-      setState(() {
-        _functions = rows.whereType<Map<String,dynamic>>().toList();
-        _functionsError = null;
-      });
-    } catch (error) {
-      if (mounted) setState(() => _functionsError = error.toString().replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() { _functions = rows.whereType<Map<String,dynamic>>().toList(); _functionsError = null; });
+    } catch (e) {
+      if (mounted) setState(() => _functionsError = e.toString().replaceFirst('Bad state: ', ''));
     }
   }
 
@@ -120,12 +113,8 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
     try {
       final result = await _request('/v1/admin/edge-functions/audit');
       final rows = result['audit'];
-      if (rows is List && mounted) {
-        setState(() => _edgeAudit = rows.whereType<Map<String,dynamic>>().toList());
-      }
-    } catch (_) {
-      // The separate audit feed is optional while the staging migration is pending.
-    }
+      if (rows is List && mounted) setState(() => _edgeAudit = rows.whereType<Map<String,dynamic>>().toList());
+    } catch (_) {}
   }
 
   Future<void> _deployFunction() async {
@@ -229,52 +218,33 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
       Expanded(child: Text('Supabase · Sara-Staging', style: Theme.of(context).textTheme.titleLarge)),
       IconButton(tooltip: 'Actualizar funciones', onPressed: _refreshFunctions, icon: const Icon(Icons.refresh)),
     ]),
-    if (_functionsError != null)
-      Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(_functionsError!, style: const TextStyle(color: Colors.orangeAccent)))),
-    if (_functions.isEmpty)
-      const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('No hay funciones visibles o falta configurar SUPABASE_MANAGEMENT_TOKEN en el Worker de staging.'))),
+    if (_functionsError != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(_functionsError!, style: const TextStyle(color: Colors.orangeAccent)))),
+    if (_functions.isEmpty) const Card(child: Padding(padding: EdgeInsets.all(12), child: Text('No hay funciones visibles o falta configurar SUPABASE_MANAGEMENT_TOKEN en Cloudflare Staging.'))),
     ..._functions.map((fn) => Card(child: ListTile(
       leading: const Icon(Icons.functions),
       title: Text((fn['name'] ?? fn['slug'] ?? 'Edge Function').toString()),
-      subtitle: Text('Estado: ' + (fn['status'] ?? 'desconocido').toString() + ' · versión ' + (fn['version'] ?? '—').toString()),
+      subtitle: Text('Estado: ' + (fn['status'] ?? 'desconocido').toString()),
       onTap: () => setState(() => _functionSlug.text = (fn['slug'] ?? '').toString()),
     ))),
     const SizedBox(height: 12),
     Text('Crear o actualizar función', style: Theme.of(context).textTheme.titleMedium),
     TextField(controller: _functionSlug, decoration: const InputDecoration(labelText: 'Nombre / slug')),
     const SizedBox(height: 8),
-    TextField(
-      controller: _functionSource,
-      minLines: 10,
-      maxLines: 18,
-      autocorrect: false,
-      enableSuggestions: false,
-      keyboardType: TextInputType.multiline,
+    TextField(controller: _functionSource, minLines: 10, maxLines: 18, autocorrect: false,
+      enableSuggestions: false, keyboardType: TextInputType.multiline,
       style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-      decoration: const InputDecoration(
-        labelText: 'Código TypeScript · index.ts',
-        alignLabelWithHint: true,
-        border: OutlineInputBorder(),
-      ),
-    ),
+      decoration: const InputDecoration(labelText: 'Código TypeScript · index.ts', alignLabelWithHint: true, border: OutlineInputBorder())),
     const SizedBox(height: 8),
-    FilledButton.icon(
-      onPressed: _deploying ? null : _deployFunction,
+    FilledButton.icon(onPressed: _deploying ? null : _deployFunction,
       icon: _deploying ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.rocket_launch),
-      label: Text(_deploying ? 'Desplegando…' : 'Revisar y desplegar'),
-    ),
-    const Text(
-      'Solo despliega un archivo index.ts autocontenido en el proyecto de staging. No admite imports relativos ni secretos desde el editor. JWT obligatorio. Cada despliegue requiere confirmación.',
-      style: TextStyle(color: Colors.white70),
-    ),
+      label: Text(_deploying ? 'Desplegando…' : 'Revisar y desplegar')),
+    const Text('Solo un index.ts autocontenido en staging. Sin imports relativos ni gestión de secretos. JWT obligatorio y confirmación antes de desplegar.',
+      style: TextStyle(color: Colors.white70)),
     const SizedBox(height: 16),
     const Text('Auditoría de despliegues', style: TextStyle(fontWeight: FontWeight.w700)),
-    ..._edgeAudit.map((e) => ListTile(
-      dense: true,
-      leading: const Icon(Icons.history),
+    ..._edgeAudit.map((e) => ListTile(dense: true, leading: const Icon(Icons.history),
       title: Text((e['function_slug'] ?? '').toString() + ' · ' + (e['result_status'] ?? '').toString()),
-      subtitle: Text((e['actor_uid'] ?? '').toString() + ' · SHA-256 ' + (e['source_sha256'] ?? '').toString() + ' · ' + (e['created_at'] ?? '').toString()),
-    )),
+      subtitle: Text((e['actor_uid'] ?? '').toString() + ' · SHA-256 ' + (e['source_sha256'] ?? '').toString() + ' · ' + (e['created_at'] ?? '').toString()))),
   ]);
 
   @override
@@ -308,30 +278,25 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
       setState(() => _functionsError = 'Incluye una función Deno.serve() válida.');
       return;
     }
-    final approved = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Confirmar despliegue'),
-        content: Text('Vas a desplegar "$slug" en el proyecto Supabase Sara-Staging. Si ya existe, se actualizará. La verificación JWT seguirá activada.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Desplegar')),
-        ],
-      ),
-    );
+    final approved = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
+      title: const Text('Confirmar despliegue'),
+      content: Text('Vas a desplegar "$slug" en Supabase Sara-Staging. Si ya existe, se actualizará. JWT seguirá activado.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Desplegar')),
+      ],
+    ));
     if (approved != true) return;
     setState(() { _deploying = true; _functionsError = null; });
     try {
       await _request('/v1/admin/edge-functions/deploy', method: 'POST', body: {
-        'slug': slug,
-        'source': source,
-        'confirm_deploy': true,
+        'slug': slug, 'source': source, 'confirm_deploy': true,
       });
       await _refreshFunctions();
       await _refreshEdgeAudit();
       if (mounted) _notice('Despliegue completado en Sara-Staging.');
-    } catch (error) {
-      if (mounted) setState(() => _functionsError = error.toString().replaceFirst('Bad state: ', ''));
+    } catch (e) {
+      if (mounted) setState(() => _functionsError = e.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => _deploying = false);
     }
