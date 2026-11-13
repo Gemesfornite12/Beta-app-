@@ -75,6 +75,8 @@ android_preview_build:
     - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
+    - printf '%s\\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
+    - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); start=s.index("buildTypes {"); pos=s.index("release {", start)+len("release {"); s=s[:pos] + "\\n            proguardFiles getDefaultProguardFile(" + chr(34) + "proguard-android-optimize.txt" + chr(34) + "), " + chr(34) + "proguard-rules.pro" + chr(34) + s[pos:]; p.write_text(s)'
     - flutter build apk --release
   artifacts:
     name: "OmniStudio-Android-release-$CI_COMMIT_SHORT_SHA"
