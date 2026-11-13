@@ -24,6 +24,7 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
   Map<String, dynamic> _stats = {};
   List<Map<String, dynamic>> _providers = [];
   List<Map<String, dynamic>> _audit = [];
+  List<Map<String, dynamic>> _edgeAudit = [];
   List<Map<String, dynamic>> _functions = [];
   String? _functionsError;
   bool _deploying = false;
@@ -33,7 +34,7 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
   );
 
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() { super.initState(); _refresh(); _refreshFunctions(); _refreshEdgeAudit(); }
   @override
   void dispose() { _tabs.dispose(); if (widget.client == null) _client.close(); super.dispose(); }
 
@@ -112,6 +113,18 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
       });
     } catch (error) {
       if (mounted) setState(() => _functionsError = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  Future<void> _refreshEdgeAudit() async {
+    try {
+      final result = await _request('/v1/admin/edge-functions/audit');
+      final rows = result['audit'];
+      if (rows is List && mounted) {
+        setState(() => _edgeAudit = rows.whereType<Map<String,dynamic>>().toList());
+      }
+    } catch (_) {
+      // The separate audit feed is optional while the staging migration is pending.
     }
   }
 
@@ -255,12 +268,12 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
       style: TextStyle(color: Colors.white70),
     ),
     const SizedBox(height: 16),
-    const Text('Auditoría de proveedores y navegación', style: TextStyle(fontWeight: FontWeight.w700)),
-    ..._audit.map((e) => ListTile(
+    const Text('Auditoría de despliegues', style: TextStyle(fontWeight: FontWeight.w700)),
+    ..._edgeAudit.map((e) => ListTile(
       dense: true,
       leading: const Icon(Icons.history),
-      title: Text((e['action'] ?? 'acción').toString() + ' · ' + (e['provider_id'] ?? '').toString()),
-      subtitle: Text((e['actor_uid'] ?? '').toString() + ' · ' + (e['created_at'] ?? '').toString()),
+      title: Text((e['function_slug'] ?? '').toString() + ' · ' + (e['result_status'] ?? '').toString()),
+      subtitle: Text((e['actor_uid'] ?? '').toString() + ' · SHA-256 ' + (e['source_sha256'] ?? '').toString() + ' · ' + (e['created_at'] ?? '').toString()),
     )),
   ]);
 
@@ -315,6 +328,7 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
         'confirm_deploy': true,
       });
       await _refreshFunctions();
+      await _refreshEdgeAudit();
       if (mounted) _notice('Despliegue completado en Sara-Staging.');
     } catch (error) {
       if (mounted) setState(() => _functionsError = error.toString().replaceFirst('Bad state: ', ''));
