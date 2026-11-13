@@ -106,8 +106,8 @@ android_release_build:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - source tool/configure_android_release_signing.sh
-    - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
-    - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); start=s.index("buildTypes {"); pos=s.index("release {", start)+len("release {"); s=s[:pos] + "\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"" + s[pos:]; p.write_text(s)'
+    - printf '%s\\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
+    - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); start=s.index("buildTypes {"); pos=s.index("release {", start)+len("release {"); s=s[:pos] + "\\n            proguardFiles getDefaultProguardFile(\\"proguard-android-optimize.txt\\"), \\"proguard-rules.pro\\"" + s[pos:]; p.write_text(s)'
     - flutter build apk --release
     - flutter build appbundle --release
   artifacts:
@@ -120,3 +120,25 @@ android_release_build:
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_BRANCH == "fix/android-ios-build-pipeline"'
+
+codemagic_ios_cloud_build:
+  stage: build
+  image: curlimages/curl:8.10.1
+  timeout: 5m
+  script:
+    - |
+      set -eu
+      : "${CM_API_TOKEN:?Add CM_API_TOKEN as a masked GitLab CI/CD variable}"
+      : "${CM_APP_ID:?Add CM_APP_ID as a GitLab CI/CD variable}"
+      : "${CM_WORKFLOW_ID:=ios-cloud-preview}"
+      printf 'Requesting Codemagic iOS build for branch: %s\\n' "$CI_COMMIT_REF_NAME"
+      curl --fail-with-body --silent --show-error \\
+        --request POST \\
+        --header "Content-Type: application/json" \\
+        --header "x-auth-token: $CM_API_TOKEN" \\
+        --data "{\\"appId\\":\\"$CM_APP_ID\\",\\"workflowId\\":\\"$CM_WORKFLOW_ID\\",\\"branch\\":\\"$CI_COMMIT_REF_NAME\\"}" \\
+        https://api.codemagic.io/builds
+  rules:
+    - if: '$CI_COMMIT_REF_NAME == "feat/sara-interactive-browser-assistance"'
+      when: manual
+      allow_failure: true
