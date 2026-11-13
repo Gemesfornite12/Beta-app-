@@ -630,6 +630,13 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                         icon: const Icon(Icons.open_in_browser),
                         label: const Text('Abrir navegador seguro de Sara'),
                       ),
+                      const SizedBox(height: 6),
+                      OutlinedButton.icon(
+                        key: ValueKey('sara-enter-otp-$id'),
+                        onPressed: () => _enterBrowserOtp(task),
+                        icon: const Icon(Icons.password),
+                        label: const Text('Introducir código de verificación'),
+                      ),
                     ],
                     if (awaitingUserInput) ...[
                       const SizedBox(height: 10),
