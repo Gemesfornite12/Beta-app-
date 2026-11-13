@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'sara_video_analysis_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 /// Sara tasks execute in Cloudflare, independently of this mobile process.
 /// Reopening the screen reloads the signed-in user's server-side task history.
@@ -36,6 +37,9 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   );
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(_configuredBaseUrl);
   final _promptController = TextEditingController();
+  final _targetUrlController = TextEditingController();
+  final Map<String, TextEditingController> _continuationControllers = {};
+  String _executionMode = 'guide';
   late final http.Client _client = widget.client ?? http.Client();
   final Map<String, Future<Map<String, dynamic>>> _stepRequests = {};
   bool _ownsClient = false;
@@ -89,6 +93,10 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     _tokenRefreshSubscription?.cancel();
     _messageSubscription?.cancel();
     _promptController.dispose();
+    _targetUrlController.dispose();
+    for (final controller in _continuationControllers.values) {
+      controller.dispose();
+    }
     if (_ownsClient) _client.close();
     super.dispose();
   }
@@ -214,10 +222,19 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   Future<void> _createTask() async {
     final prompt = _promptController.text.trim();
+    final targetUrl = _targetUrlController.text.trim();
     if (prompt.isEmpty || _submitting) return;
+    if (_executionMode == 'do_it_for_me' && targetUrl.isEmpty) {
+      setState(() => _error = 'Indica el sitio HTTPS donde Sara debe trabajar.');
+      return;
+    }
     setState(() { _submitting = true; _error = null; });
     try {
-      await _request('/v1/tasks', method: 'POST', body: {'prompt': prompt});
+      await _request('/v1/tasks', method: 'POST', body: {
+        'prompt': prompt,
+        'execution_mode': _executionMode,
+        if (_executionMode == 'do_it_for_me') 'target_url': targetUrl,
+      });
       _promptController.clear();
       await _loadTasks(silent: true);
       if (mounted) {
@@ -279,6 +296,50 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     }
   }
 
+  Future<void> _continueTask(Map<String, dynamic> task, {bool confirmComplete = false}) async {
+    final taskId = task['id']?.toString() ?? '';
+    if (taskId.isEmpty) return;
+    final controller = _continuationControllers.putIfAbsent(taskId, TextEditingController.new);
+    final message = controller.text.trim();
+    if (!confirmComplete && message.isEmpty) return;
+    try {
+      await _request('/v1/tasks/$taskId/continue', method: 'POST', body: {
+        if (!confirmComplete) 'message': message,
+        if (confirmComplete) 'confirm_complete': true,
+      });
+      controller.clear();
+      await _loadTasks(silent: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(confirmComplete
+              ? 'Sara recibió tu confirmación.'
+              : 'Sara continuará con la tarea.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  Future<void> _openBrowser(Map<String, dynamic> task) async {
+    final result = task['result'];
+    final sessionId = result is Map ? result['browser_session_id']?.toString() : null;
+    if (sessionId == null || sessionId.isEmpty) return;
+    try {
+      final data = await _request('/v1/browser/sessions/$sessionId');
+      final rawUrl = data['live_view_url'];
+      final uri = rawUrl is String ? Uri.tryParse(rawUrl) : null;
+      if (uri == null || uri.scheme != 'https' || uri.host != 'live.browser.run') {
+        throw StateError('La vista segura del navegador no está disponible.');
+      }
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        throw StateError('No se pudo abrir el navegador seguro.');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
   Color _statusColor(String status) => switch (status) {
     'completed' => Colors.greenAccent,
     'failed' || 'cancelled' => Colors.redAccent,
@@ -328,6 +389,40 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        DropdownButtonFormField<String>(
+          key: const ValueKey('sara-task-mode'),
+          value: _executionMode,
+          decoration: const InputDecoration(
+            labelText: 'Modo de trabajo',
+            border: OutlineInputBorder(),
+          ),
+          items: const [
+            DropdownMenuItem(value: 'guide', child: Text('Guíame')),
+            DropdownMenuItem(value: 'do_it_for_me', child: Text('Sara, hazlo por mí')),
+          ],
+          onChanged: _submitting ? null : (value) {
+            if (value != null) setState(() { _executionMode = value; });
+          },
+        ),
+        if (_executionMode == 'do_it_for_me') ...[
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('sara-task-target-url'),
+            controller: _targetUrlController,
+            keyboardType: TextInputType.url,
+            decoration: const InputDecoration(
+              labelText: 'Sitio web HTTPS',
+              hintText: 'https://gmail.com',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Sara trabaja en segundo plano. Si necesita una contraseña, MFA o una acción sensible, te pedirá intervenir.',
+            style: TextStyle(color: Colors.white70, fontSize: 12),
+          ),
+        ],
+        const SizedBox(height: 8),
         TextField(
           key: const ValueKey('sara-task-prompt'),
           controller: _promptController,
@@ -335,7 +430,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
           maxLines: 5,
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(
-            hintText: 'Ejemplo: Investiga las noticias de tecnología y prepara un informe.',
+            hintText: 'Ejemplo: Revisa este sitio y completa los pasos que puedas.',
             border: OutlineInputBorder(),
           ),
         ),
@@ -372,7 +467,11 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                 final status = task['status']?.toString() ?? 'unknown';
                 final prompt = task['prompt']?.toString() ?? 'Tarea de Sara';
                 final result = task['result'];
-                final answer = result is Map ? result['answer']?.toString() : null;
+                final taskResult = result is Map ? Map<String, dynamic>.from(result) : <String, dynamic>{};
+                final answer = taskResult['answer']?.toString();
+                final awaitingUserInput = taskResult['awaiting_user_input'] == true;
+                final browserSessionId = taskResult['browser_session_id']?.toString();
+                final continuationController = _continuationControllers.putIfAbsent(id, TextEditingController.new);
                 return Card(child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -437,6 +536,48 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                     if (answer != null && answer.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Text(answer, maxLines: 8, overflow: TextOverflow.ellipsis),
+                    ],
+                    if (browserSessionId != null && browserSessionId.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: ValueKey('sara-open-browser-$id'),
+                        onPressed: () => _openBrowser(task),
+                        icon: const Icon(Icons.open_in_browser),
+                        label: const Text('Abrir navegador seguro de Sara'),
+                      ),
+                    ],
+                    if (awaitingUserInput) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        taskResult['question']?.toString() ?? 'Sara necesita tu ayuda para continuar.',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        key: ValueKey('sara-task-continuation-$id'),
+                        controller: continuationController,
+                        maxLength: 120,
+                        decoration: const InputDecoration(
+                          hintText: 'Indica cómo debe continuar Sara (sin contraseñas ni códigos)',
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                      const Text(
+                        'No escribas contraseñas, códigos MFA/OTP ni datos de pago aquí. Introdúcelos directamente en el sitio web.',
+                        style: TextStyle(color: Colors.orangeAccent, fontSize: 11),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        Expanded(child: FilledButton(
+                          onPressed: () => _continueTask(task),
+                          child: const Text('Continuar tarea'),
+                        )),
+                        const SizedBox(width: 8),
+                        Expanded(child: OutlinedButton(
+                          onPressed: () => _continueTask(task, confirmComplete: true),
+                          child: const Text('Confirmar finalización'),
+                        )),
+                      ]),
                     ],
                     if (status == 'waiting_approval') ...[
                       const SizedBox(height: 10),

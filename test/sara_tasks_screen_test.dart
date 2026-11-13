@@ -135,4 +135,96 @@ void main() {
     await tester.pump(const Duration(seconds: 65));
     expect(taskRequests, 1);
   });
+
+  testWidgets('do-it-for-me mode submits the public HTTPS target to Sara', (tester) async {
+    Map<String, dynamic>? submitted;
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/tasks' && request.method == 'GET') {
+        return http.Response(jsonEncode({'tasks': []}), 200);
+      }
+      if (request.url.path == '/v1/tasks' && request.method == 'POST') {
+        submitted = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({'task_id': taskId, 'status': 'queued'}), 202);
+      }
+      return http.Response(jsonEncode({'error': 'not_found'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraTasksScreen(
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+          enablePushNotifications: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('sara-task-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sara, hazlo por mí').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('sara-task-target-url')), 'https://example.com');
+    await tester.enterText(find.byKey(const ValueKey('sara-task-prompt')), 'Revisa esta página y completa los pasos permitidos.');
+    await tester.tap(find.byKey(const ValueKey('sara-submit-task')));
+    await tester.pumpAndSettle();
+
+    expect(submitted?['execution_mode'], 'do_it_for_me');
+    expect(submitted?['target_url'], 'https://example.com');
+    expect(submitted?['prompt'], contains('completa los pasos'));
+  });
+
+  testWidgets('mobile task screen can resume a browser task after user handoff', (tester) async {
+    var continuedMessage = '';
+    var taskReads = 0;
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/tasks' && request.method == 'GET') {
+        taskReads++;
+        return http.Response(jsonEncode({
+          'tasks': [
+            {
+              'id': taskId,
+              'prompt': 'Completa el registro en el sitio.',
+              'status': 'running',
+              'result': {
+                'execution_mode': 'do_it_for_me',
+                'browser_session_id': '22222222-2222-4222-8222-222222222222',
+                'awaiting_user_input': true,
+                'question': 'Introduce el nombre que debe usar Sara.',
+              },
+            },
+          ],
+        }), 200);
+      }
+      if (request.url.path == '/v1/tasks/$taskId/steps') {
+        return http.Response(jsonEncode({'task_id': taskId, 'steps': []}), 200);
+      }
+      if (request.url.path == '/v1/tasks/$taskId/continue' && request.method == 'POST') {
+        continuedMessage = (jsonDecode(request.body) as Map<String, dynamic>)['message'] as String;
+        return http.Response(jsonEncode({'task_id': taskId, 'status': 'continuation_sent'}), 202);
+      }
+      return http.Response(jsonEncode({'error': 'not_found'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraTasksScreen(
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+          enablePushNotifications: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Introduce el nombre que debe usar Sara.'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('sara-task-continuation-$taskId')), 'Usa Ana');
+    await tester.tap(find.text('Continuar tarea'));
+    await tester.pumpAndSettle();
+
+    expect(continuedMessage, 'Usa Ana');
+    expect(taskReads, greaterThanOrEqualTo(2));
+  });
 }
