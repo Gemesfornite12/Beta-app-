@@ -231,7 +231,6 @@ class _SaraBrowserAssistanceScreenState
     await _run(() async {
       await _request('/v1/browser/sessions/$id/close', method: 'POST');
       _sessionId = null;
-      _liveViewUrl = null;
       _web = null;
       _status = 'Sesión cerrada.';
     });
