@@ -220,7 +220,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Introduce el nombre que debe usar Sara.'), findsOneWidget);
-    await tester.enterText(find.byKey(ValueKey('sara-task-continuation-$taskId')), 'Usa Ana');
+    await tester.enterText(find.byKey(const ValueKey('sara-task-continuation-$taskId')), 'Usa Ana');
     await tester.tap(find.text('Continuar tarea'));
     await tester.pumpAndSettle();
 
