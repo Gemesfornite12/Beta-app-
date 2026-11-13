@@ -33,6 +33,7 @@ flutter_quality:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_BRANCH == "fix/android-ios-build-pipeline"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-interactive-browser-assistance"'
 
 production_worker_health:
   stage: test
@@ -42,6 +43,7 @@ production_worker_health:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-interactive-browser-assistance"'
 
 android_keystore_verify:
   stage: test
