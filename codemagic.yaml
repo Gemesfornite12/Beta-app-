@@ -1,0 +1,54 @@
+workflows:
+  ios-cloud-preview:
+    name: OmniStudio iOS Cloud Preview
+    max_build_duration: 60
+    instance_type: mac_mini_m2
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: feat/sara-interactive-browser-assistance
+          include: true
+          source: true
+    environment:
+      flutter: 3.24.0
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - name: Show build tool versions
+        script: |
+          flutter --version
+          xcodebuild -version
+          pod --version
+      - name: Generate canonical Flutter platform scaffolds
+        script: |
+          set -euo pipefail
+          flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          python3 tool/prepare_platforms.py
+          rm -rf android ios
+          cp -R .ci_scaffold/android ./android
+          cp -R .ci_scaffold/ios ./ios
+          rm -rf .ci_scaffold
+      - name: Prepare MediaPipe iOS model
+        script: |
+          set -euo pipefail
+          mkdir -p packages/mediapipe_face_tracker/ios/Resources
+          curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+          echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | shasum -a 256 --check
+      - name: Install Flutter dependencies
+        script: flutter pub get
+      - name: Install CocoaPods dependencies
+        script: |
+          set -euo pipefail
+          cd ios
+          pod install
+      - name: Analyze Flutter code
+        script: flutter analyze
+      - name: Run Flutter tests
+        script: flutter test
+      - name: Build unsigned iOS app
+        script: flutter build ios --release --no-codesign
+    artifacts:
+      - build/ios/iphoneos/*.app
+      - build/ios/iphoneos/*.dSYM
+      - /tmp/xcodebuild_logs/*.log
