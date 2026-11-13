@@ -19,7 +19,7 @@ class SaraTasksScreen extends StatefulWidget {
     this.enablePushNotifications = true,
   });
 
-  /// Override for tests only. This production build is pinned to the production Worker.
+  /// Optional API override for tests and explicitly configured Staging builds.
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
@@ -112,10 +112,17 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   }
 
   Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
+    const allowedHosts = {
+      'ai-agent-ultimate.gonzalez24029.workers.dev',
+      'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
+    };
     if (_baseUri.scheme != 'https' ||
-        _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
-        _baseUri.userInfo.isNotEmpty) {
-      throw StateError('Esta versión de Sara solo puede conectarse al Worker de producción.');
+        !allowedHosts.contains(_baseUri.host) ||
+        _baseUri.port != 443 ||
+        _baseUri.userInfo.isNotEmpty ||
+        _baseUri.query.isNotEmpty ||
+        _baseUri.fragment.isNotEmpty) {
+      throw StateError('La dirección de Sara no está permitida. Usa el Worker HTTPS oficial de Staging o Producción.');
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);
