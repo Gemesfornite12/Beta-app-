@@ -22,6 +22,12 @@ CI runs Flutter 3.24.0, regenerates platform scaffolds, downloads/verifies the p
 Google sign-in requests only the `email` scope; it does not request extra Google API access. Firebase Authentication's Google provider must be enabled in the project. Android also depends on the registered Android app's Google Services client config and matching signing certificate fingerprints. Real Google account-picker behavior, Firebase account access, and camera behavior still require physical-device testing. Chat and Social are partial increments, not Beta parity. Maps, Sara, Documents, Music, and Downloads/settings remain unported placeholders.
 
 
+## Sara Admin Console — staging only
+
+The administrator console is available from Sara only when the app is built with `--dart-define=SARA_STAGING_ADMIN_ENABLED=true`. It calls only `https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev`; the default is disabled, so ordinary production builds do not show the entry point. The Worker verifies the Firebase ID token and checks the server-side staging UID allowlist.
+
+The console manages the staging provider catalog and, after `SUPABASE_MANAGEMENT_TOKEN` is added as a Cloudflare secret to the staging Worker, can list and deploy single-file TypeScript Edge Functions to the fixed Supabase staging project. It does not target production. Relative imports, multiple source files, function deletion, and function-secret editing are not supported in this first increment.
+
 ## Sara autonomous tasks — production
 
 All Sara mobile screens (chat, image/video analysis, credentials, and autonomous tasks) are configured to call the production AI Agent Ultimate Worker:
