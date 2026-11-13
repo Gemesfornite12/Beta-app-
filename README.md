@@ -24,9 +24,9 @@ Google sign-in requests only the `email` scope; it does not request extra Google
 
 ## Sara autonomous tasks — production
 
-All Sara mobile screens (chat, image/video analysis, credentials, and autonomous tasks) are configured to call the production AI Agent Ultimate Worker:
-`https://ai-agent-ultimate.gonzalez24029.workers.dev`.
-The screen validates the exact HTTPS host to prevent accidental calls to staging or an arbitrary endpoint. The optional `SARA_API_BASE_URL` compile-time define is retained for build tooling but cannot override the production host validation.
+All Sara mobile screens (chat, browser assistance, image/video analysis, credentials, and autonomous tasks) are configured to call the designated Staging Worker, which serves as the app's primary backend:
+`https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev`.
+The screen validates the exact HTTPS host so all Sara mobile features use the designated Staging Worker as the app's primary backend. The optional `SARA_API_BASE_URL` compile-time define is retained for build tooling but cannot override the production host validation.
 
 Task history refreshes every 30 seconds only while at least one task is queued or running. Concurrent history requests are coalesced, and per-task step requests are cached so ordinary widget rebuilds do not fan out duplicate HTTP requests. Pull-to-refresh and returning to the foreground remain available.
 

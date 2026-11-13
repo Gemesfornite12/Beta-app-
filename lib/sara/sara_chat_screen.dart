@@ -28,7 +28,7 @@ class SaraChatScreen extends StatefulWidget {
   final Future<String> Function()? tokenProvider;
 
   static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
 
   @override
   State<SaraChatScreen> createState() => _SaraChatScreenState();
@@ -88,7 +88,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     Map<String, dynamic>? body,
   }) async {
     if (_baseUri.scheme != 'https' ||
-        _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
+        _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
         _baseUri.userInfo.isNotEmpty) {
       throw StateError('Sara estÃ¡ configurada para el entorno de producciÃ³n.');
     }

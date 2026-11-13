@@ -21,7 +21,7 @@ class SaraWebCredentialsScreen extends StatefulWidget {
   final Future<String> Function()? tokenProvider;
 
   static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
 
   @override
   State<SaraWebCredentialsScreen> createState() => _SaraWebCredentialsScreenState();
@@ -112,7 +112,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     Map<String, dynamic>? body,
   }) async {
     if (_baseUri.scheme != 'https' ||
-        _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
+        _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
         _baseUri.userInfo.isNotEmpty) {
       throw StateError('La configuración está limitada al entorno de producción.');
     }

@@ -9,7 +9,7 @@ import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 
 /// Extracts a maximum of eight frames on-device and sends only those frames
-/// to the staging Sara Worker. The source video and frames are not uploaded
+/// to Sara's designated primary Worker. The source video and frames are not uploaded
 /// to storage or persisted by this screen.
 class SaraVideoAnalysisScreen extends StatefulWidget {
   SaraVideoAnalysisScreen({
@@ -21,7 +21,7 @@ class SaraVideoAnalysisScreen extends StatefulWidget {
   }) : picker = picker ?? ImagePicker();
 
   static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
 
   final Uri? baseUri;
   final http.Client? client;
@@ -137,7 +137,7 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
     });
     try {
       if (_baseUri.scheme != 'https' ||
-          _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
+          _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
           _baseUri.userInfo.isNotEmpty) {
         throw StateError('El análisis de vídeo está limitado al Worker de producción de Sara.');
       }

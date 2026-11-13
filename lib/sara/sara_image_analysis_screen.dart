@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
-/// Sends one resized image to Sara production for visual analysis.
+/// Sends one resized image to Sara's designated primary Worker for visual analysis.
 /// The selected image is processed in memory and is not uploaded to storage.
 class SaraImageAnalysisScreen extends StatefulWidget {
   SaraImageAnalysisScreen({
@@ -17,7 +17,7 @@ class SaraImageAnalysisScreen extends StatefulWidget {
   }) : picker = picker ?? ImagePicker();
 
   static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+      'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
 
   final Uri? baseUri;
   final http.Client? client;
@@ -91,7 +91,7 @@ class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
     });
     try {
       if (_baseUri.scheme != 'https' ||
-          _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
+          _baseUri.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ||
           _baseUri.userInfo.isNotEmpty) {
         throw StateError('El análisis de imágenes está limitado al Worker de producción de Sara.');
       }
