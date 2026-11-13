@@ -406,9 +406,20 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         _renameConversation();
                         break;
                       case 'tasks':
-                        _open(const Scaffold(
-                          appBar: null,
-                          body: SaraTasksScreen(),
+                      case 'guide':
+                      case 'do_it_for_me':
+                        _open(Scaffold(
+                          appBar: AppBar(
+                            title: Text(value == 'do_it_for_me'
+                                ? 'Sara · Hazlo por mí'
+                                : value == 'guide' ? 'Sara · Guíame' : 'Tareas autónomas'),
+                          ),
+                          body: SaraTasksScreen(
+                            baseUri: _baseUri,
+                            initialExecutionMode: value == 'do_it_for_me'
+                                ? 'do_it_for_me'
+                                : 'guide',
+                          ),
                         ));
                         break;
                     }
@@ -424,6 +435,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       leading: Icon(Icons.image_outlined), title: Text('Analizar imagen'), dense: true)),
                     PopupMenuItem(value: 'video', child: ListTile(
                       leading: Icon(Icons.video_library_outlined), title: Text('Analizar vídeo'), dense: true)),
+                    PopupMenuItem(value: 'guide', child: ListTile(
+                      leading: Icon(Icons.assistant_outlined), title: Text('Guiarme paso a paso'), dense: true)),
+                    PopupMenuItem(value: 'do_it_for_me', child: ListTile(
+                      leading: Icon(Icons.auto_awesome), title: Text('Hacerlo por mí'), dense: true)),
                     PopupMenuItem(value: 'tasks', child: ListTile(
                       leading: Icon(Icons.checklist_outlined), title: Text('Tareas autónomas'), dense: true)),
                   ],
