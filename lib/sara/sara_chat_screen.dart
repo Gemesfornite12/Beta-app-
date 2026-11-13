@@ -368,13 +368,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   child: Icon(Icons.auto_awesome, color: colorScheme.onPrimaryContainer),
                 ),
                 const SizedBox(width: 12),
-                const Expanded(
+                Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Sara', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-                      Text('Asistente de OmniStudio · ${widget.baseUri == null ? SaraChatScreen.environmentLabel : (_baseUri.host.startsWith('ai-agent-ultimate-sara-staging.') ? 'Staging' : 'Producción')}',
-                          style: TextStyle(fontSize: 11, color: Colors.white60)),
+                      const Text('Sara', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+                      Text(
+                        'Asistente de OmniStudio · ${_baseUri.host == 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ? 'Staging' : 'Producción'}',
+                        style: const TextStyle(fontSize: 11, color: Colors.white60),
+                      ),
                     ],
                   ),
                 ),
