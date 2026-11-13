@@ -624,19 +624,21 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                     ],
                     if (browserSessionId != null && browserSessionId.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        key: ValueKey('sara-open-browser-$id'),
-                        onPressed: () => _openBrowser(task),
-                        icon: const Icon(Icons.open_in_browser),
-                        label: const Text('Abrir navegador seguro de Sara'),
-                      ),
-                      const SizedBox(height: 6),
-                      OutlinedButton.icon(
-                        key: ValueKey('sara-enter-otp-$id'),
-                        onPressed: () => _enterBrowserOtp(task),
-                        icon: const Icon(Icons.password),
-                        label: const Text('Introducir código de verificación'),
-                      ),
+                      Row(children: [
+                        Expanded(child: OutlinedButton.icon(
+                          key: ValueKey('sara-open-browser-$id'),
+                          onPressed: () => _openBrowser(task),
+                          icon: const Icon(Icons.open_in_browser),
+                          label: const Text('Abrir navegador seguro de Sara'),
+                        )),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          key: ValueKey('sara-enter-otp-$id'),
+                          tooltip: 'Introducir código de verificación',
+                          onPressed: () => _enterBrowserOtp(task),
+                          icon: const Icon(Icons.password),
+                        ),
+                      ]),
                     ],
                     if (awaitingUserInput) ...[
                       const SizedBox(height: 10),
