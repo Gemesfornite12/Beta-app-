@@ -78,6 +78,11 @@ android_preview_build:
     - echo '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
     - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); start=s.index("buildTypes {"); pos=s.index("release {", start)+len("release {"); insertion=chr(10)+"            proguardFiles getDefaultProguardFile("+chr(34)+"proguard-android-optimize.txt"+chr(34)+"), "+chr(34)+"proguard-rules.pro"+chr(34); s=s[:pos]+insertion+s[pos:]; p.write_text(s)'
     - flutter build apk --release
+    - APK="build/app/outputs/flutter-apk/app-release.apk"
+    - test -s "$APK"
+    - APKSIGNER="$(find "${ANDROID_HOME:-/opt/android-sdk-linux}/build-tools" -type f -name apksigner -print | sort -V | tail -n 1)"
+    - test -n "$APKSIGNER"
+    - "$APKSIGNER" verify --verbose --print-certs "$APK"
   artifacts:
     name: "OmniStudio-Android-release-$CI_COMMIT_SHORT_SHA"
     when: on_success
