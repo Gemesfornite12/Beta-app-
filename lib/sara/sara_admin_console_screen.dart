@@ -137,7 +137,7 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
           'allowed_hosts':hostList,'success_markers':markerList,'enabled':enabled,
           'verification_enabled':verification,'adapter_status':status,'sort_order':sort,
         };
-        final path = current == null ? '/v1/admin/signup-providers' : '/v1/admin/signup-providers/' + Uri.encodeComponent(id.text.trim());
+        final path = current == null ? '/v1/admin/signup-providers' : '/v1/admin/signup-providers/${Uri.encodeComponent(id.text.trim())}';
         await _request(path,method:current == null ? 'POST':'PATCH',body:payload);
         await _refresh();
         if (mounted) _notice('Catálogo actualizado.');
@@ -170,7 +170,7 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
       return Card(child:ListTile(
         leading:Icon(active?Icons.public:Icons.public_off,color:active?Colors.greenAccent:Colors.white54),
         title:Text((p['label'] as String?) ?? 'Sitio'),
-        subtitle:Text(domains + '\n' + (p['category'] ?? 'website').toString() + ' · ' + (p['adapter_status'] ?? 'guided_only').toString()),
+        subtitle:Text('$domains\n${p['category'] ?? 'website'} · ${p['adapter_status'] ?? 'guided_only'}'),
         isThreeLine:true,
         trailing:IconButton(tooltip:'Editar',icon:const Icon(Icons.edit_outlined),onPressed:()=>_edit(current:p)),
       ));
@@ -180,8 +180,8 @@ class _SaraAdminConsoleScreenState extends State<SaraAdminConsoleScreen> with Si
     Text('Registro de actividad',style:Theme.of(context).textTheme.titleMedium),
     ..._audit.map((e)=>ListTile(
       leading:const Icon(Icons.history),
-      title:Text((e['action'] ?? 'acción').toString() + ' · ' + (e['provider_id'] ?? '').toString()),
-      subtitle:Text((e['actor_uid'] ?? 'admin').toString() + ' · ' + (e['created_at'] ?? '').toString()),
+      title:Text('${e['action'] ?? 'acción'} · ${e['provider_id'] ?? ''}'),
+      subtitle:Text('${e['actor_uid'] ?? 'admin'} · ${e['created_at'] ?? ''}'),
     )),
   ]);
 
