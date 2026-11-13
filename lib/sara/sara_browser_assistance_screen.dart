@@ -404,11 +404,11 @@ class _SaraBrowserAssistanceScreenState
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                 child: Text(_status!, style: TextStyle(
-                  color: Theme.of(context).col          ],
+                  color: Theme.of(context).colorScheme.error,
                 ),
               ),
-            );
-          },
+            ],
+          ),
         ),
       ),
     );
