@@ -57,11 +57,6 @@ workflows:
       - build/ios/iphonesimulator/**/*.app
       - /tmp/xcodebuild_logs/*.log
       - flutter_drive.log
-    publishing:
-      email:
-        notify:
-          success: true
-          failure: true
 
   sara-ios-testflight-release:
     name: Sara iOS TestFlight (manual release)
