@@ -135,8 +135,6 @@ void main() {
     await tester.pump(const Duration(seconds: 65));
     expect(taskRequests, 1);
   });
-}
-
 
   testWidgets('do-it-for-me mode submits the public HTTPS target to Sara', (tester) async {
     Map<String, dynamic>? submitted;
@@ -229,3 +227,4 @@ void main() {
     expect(continuedMessage, 'Usa Ana');
     expect(taskReads, greaterThanOrEqualTo(2));
   });
+}
