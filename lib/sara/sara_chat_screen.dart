@@ -9,6 +9,12 @@ import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
 import 'sara_web_credentials_screen.dart';
+import 'sara_admin_console_screen.dart';
+
+const bool _saraStagingAdminEnabled = bool.fromEnvironment(
+  'SARA_STAGING_ADMIN_ENABLED',
+  defaultValue: false,
+);
 
 /// Conversational Sara interface for Android and iOS.
 /// Conversations are persisted by the authenticated Cloudflare Worker.
@@ -369,6 +375,13 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   onPressed: _sending ? null : _newConversation,
                   icon: const Icon(Icons.add_comment_outlined),
                 ),
+                if (_saraStagingAdminEnabled)
+                  IconButton(
+                    key: const ValueKey('sara-staging-admin'),
+                    tooltip: 'Administración de Sara Staging',
+                    onPressed: () => _open(SaraAdminConsoleScreen(uid: widget.uid)),
+                    icon: const Icon(Icons.admin_panel_settings_outlined),
+                  ),
                 PopupMenuButton<String>(
                   tooltip: 'Herramientas de Sara',
                   onSelected: (value) {
