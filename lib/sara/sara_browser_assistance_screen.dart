@@ -39,7 +39,6 @@ class _SaraBrowserAssistanceScreenState
   final _scope = TextEditingController();
   WebViewController? _web;
   String? _sessionId;
-  String? _liveViewUrl;
   String? _pageTitle;
   String _mode = 'guide';
   String? _status;
@@ -133,7 +132,6 @@ class _SaraBrowserAssistanceScreenState
   }
 
   void _setLiveView(String url) {
-    _liveViewUrl = url;
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(NavigationDelegate(
