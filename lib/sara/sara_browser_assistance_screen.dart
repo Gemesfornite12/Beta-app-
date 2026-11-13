@@ -275,7 +275,17 @@ class _SaraBrowserAssistanceScreenState
         ],
       ),
       body: SafeArea(
-        child: Column(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Keep the browser comfortable on wide iPad layouts while
+            // allowing the phone layout to use the full available width.
+            final contentWidth = constraints.maxWidth > 1200
+                ? 1200.0
+                : constraints.maxWidth;
+            return Center(
+              child: SizedBox(
+                width: contentWidth,
+                child: Column(
           children: [
             if (!active) ...[
               Padding(
@@ -394,18 +404,11 @@ class _SaraBrowserAssistanceScreenState
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
                 child: Text(_status!, style: TextStyle(
-                  color: Theme.of(context).colorScheme.secondary,
-                )),
+                  color: Theme.of(context).col          ],
+                ),
               ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(14, 4, 14, 12),
-              child: Text(
-                'OTP, CAPTCHA, contraseñas y códigos de recuperación los completas tú directamente en el navegador. Sara nunca debe pedirlos por chat.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11),
-              ),
-            ),
-          ],
+            );
+          },
         ),
       ),
     );
