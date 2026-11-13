@@ -21,6 +21,7 @@ dependencies:
   mime: 1.0.6
   video_thumbnail: ^0.5.6
   video_player: ^2.9.2
+  webview_flutter: ^4.10.0
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
 

@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
+import 'sara_browser_assistance_screen.dart';
 import 'sara_web_credentials_screen.dart';
 
 /// Conversational Sara interface for Android and iOS.
@@ -69,15 +70,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   Future<String> _token() async {
     if (widget.tokenProvider != null) {
       final value = await widget.tokenProvider!();
-      if (value.isEmpty) throw StateError('No se pudo validar tu sesión.');
+      if (value.isEmpty) throw StateError('No se pudo validar tu sesiÃ³n.');
       return value;
     }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || user.uid != widget.uid) {
-      throw StateError('Inicia sesión para conversar con Sara.');
+      throw StateError('Inicia sesiÃ³n para conversar con Sara.');
     }
     final value = await user.getIdToken();
-    if (value == null || value.isEmpty) throw StateError('No se pudo validar tu sesión.');
+    if (value == null || value.isEmpty) throw StateError('No se pudo validar tu sesiÃ³n.');
     return value;
   }
 
@@ -89,7 +90,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     if (_baseUri.scheme != 'https' ||
         _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
         _baseUri.userInfo.isNotEmpty) {
-      throw StateError('Sara está configurada para el entorno de producción.');
+      throw StateError('Sara estÃ¡ configurada para el entorno de producciÃ³n.');
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);
@@ -107,11 +108,11 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
             : await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
-      throw StateError('Sara devolvió una respuesta inválida.');
+      throw StateError('Sara devolviÃ³ una respuesta invÃ¡lida.');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
-      throw StateError('Sara respondió: $code (${response.statusCode}).');
+      throw StateError('Sara respondiÃ³: $code (${response.statusCode}).');
     }
     return decoded;
   }
@@ -136,7 +137,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       if (result['status'] == 'approval_required') {
         if (mounted) {
           setState(() => _messages.add(const _SaraChatMessage(
-            text: 'Esta solicitud requiere autorización adicional. No he ejecutado ninguna acción.',
+            text: 'Esta solicitud requiere autorizaciÃ³n adicional. No he ejecutado ninguna acciÃ³n.',
             fromSara: true,
           )));
         }
@@ -144,7 +145,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         final answer = result['answer'];
         final conversationId = result['conversation_id'];
         if (answer is! String || answer.trim().isEmpty) {
-          throw StateError('Sara no devolvió una respuesta.');
+          throw StateError('Sara no devolviÃ³ una respuesta.');
         }
         if (conversationId is String && conversationId.isNotEmpty) {
           _conversationId = conversationId;
@@ -179,13 +180,13 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     try {
       final result = await _request('/v1/conversations');
       final rawItems = result['conversations'];
-      if (rawItems is! List) throw StateError('La lista de conversaciones no es válida.');
+      if (rawItems is! List) throw StateError('La lista de conversaciones no es vÃ¡lida.');
       final conversations = rawItems.whereType<Map<String, dynamic>>().map((item) {
         return _SaraConversation(
           id: item['id'] as String,
           title: (item['title'] as String?)?.trim().isNotEmpty == true
               ? (item['title'] as String).trim()
-              : 'Conversación sin título',
+              : 'ConversaciÃ³n sin tÃ­tulo',
           createdAt: item['created_at'] as String? ?? '',
         );
       }).toList();
@@ -208,7 +209,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                 ),
                 Expanded(
                   child: conversations.isEmpty
-                      ? const Center(child: Text('Todavía no tienes conversaciones guardadas.'))
+                      ? const Center(child: Text('TodavÃ­a no tienes conversaciones guardadas.'))
                       : ListView.separated(
                           itemCount: conversations.length,
                           separatorBuilder: (_, __) => const Divider(height: 1),
@@ -218,7 +219,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                             return ListTile(
                               leading: Icon(selected ? Icons.chat : Icons.chat_bubble_outline),
                               title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                              subtitle: Text(item.createdAt.isEmpty ? 'Conversación guardada' : item.createdAt),
+                              subtitle: Text(item.createdAt.isEmpty ? 'ConversaciÃ³n guardada' : item.createdAt),
                               trailing: selected ? const Icon(Icons.check_circle_outline) : null,
                               onTap: () {
                                 Navigator.of(sheetContext).pop();
@@ -249,7 +250,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       final conversation = result['conversation'];
       final rawMessages = result['messages'];
       if (conversation is! Map<String, dynamic> || rawMessages is! List) {
-        throw StateError('No se pudo recuperar esta conversación.');
+        throw StateError('No se pudo recuperar esta conversaciÃ³n.');
       }
       final restored = <_SaraChatMessage>[];
       for (final item in rawMessages.whereType<Map<String, dynamic>>()) {
@@ -281,7 +282,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   Future<void> _renameConversation() async {
     final id = _conversationId;
     if (id == null || _sending) {
-      setState(() => _error = 'Primero abre o inicia una conversación para cambiar su nombre.');
+      setState(() => _error = 'Primero abre o inicia una conversaciÃ³n para cambiar su nombre.');
       return;
     }
     final controller = TextEditingController(text: _conversationTitle == 'Sara' ? '' : _conversationTitle);
@@ -294,7 +295,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           autofocus: true,
           maxLength: 120,
           textCapitalization: TextCapitalization.sentences,
-          decoration: const InputDecoration(hintText: 'Nombre de la conversación'),
+          decoration: const InputDecoration(hintText: 'Nombre de la conversaciÃ³n'),
           onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
         ),
         actions: [
@@ -358,14 +359,14 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text('Sara', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-                      Text('Asistente de OmniStudio · Producción',
+                      Text('Asistente de OmniStudio Â· ProducciÃ³n',
                           style: TextStyle(fontSize: 11, color: Colors.white60)),
                     ],
                   ),
                 ),
                 IconButton(
                   key: const ValueKey('sara-new-chat'),
-                  tooltip: 'Nueva conversación',
+                  tooltip: 'Nueva conversaciÃ³n',
                   onPressed: _sending ? null : _newConversation,
                   icon: const Icon(Icons.add_comment_outlined),
                 ),
@@ -373,6 +374,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   tooltip: 'Herramientas de Sara',
                   onSelected: (value) {
                     switch (value) {
+                      case 'browser':
+                        _open(SaraBrowserAssistanceScreen(uid: widget.uid));
+                        break;
                       case 'image':
                         _open(SaraImageAnalysisScreen());
                         break;
@@ -397,6 +401,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     }
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'browser', child: ListTile(
+                      leading: Icon(Icons.language), title: Text('Navegador interactivo de Sara'), dense: true)),
                     PopupMenuItem(value: 'web', child: ListTile(
                       leading: Icon(Icons.vpn_key_outlined), title: Text('API web y credenciales'), dense: true)),
                     PopupMenuItem(value: 'history', child: ListTile(
@@ -406,9 +412,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     PopupMenuItem(value: 'image', child: ListTile(
                       leading: Icon(Icons.image_outlined), title: Text('Analizar imagen'), dense: true)),
                     PopupMenuItem(value: 'video', child: ListTile(
-                      leading: Icon(Icons.video_library_outlined), title: Text('Analizar vídeo'), dense: true)),
+                      leading: Icon(Icons.video_library_outlined), title: Text('Analizar vÃ­deo'), dense: true)),
                     PopupMenuItem(value: 'tasks', child: ListTile(
-                      leading: Icon(Icons.checklist_outlined), title: Text('Tareas autónomas'), dense: true)),
+                      leading: Icon(Icons.checklist_outlined), title: Text('Tareas autÃ³nomas'), dense: true)),
                   ],
                 ),
               ],
@@ -465,7 +471,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       icon: const Icon(Icons.image_outlined),
                     ),
                     IconButton(
-                      tooltip: 'Analizar vídeo',
+                      tooltip: 'Analizar vÃ­deo',
                       onPressed: _sending ? null : () => _open(SaraVideoAnalysisScreen()),
                       icon: const Icon(Icons.video_library_outlined),
                     ),
@@ -492,7 +498,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         keyboardType: TextInputType.multiline,
                         textInputAction: TextInputAction.newline,
                         decoration: InputDecoration(
-                          hintText: 'Escribe a Sara…',
+                          hintText: 'Escribe a Saraâ¦',
                           filled: true,
                           fillColor: const Color(0xFF242132),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
@@ -553,10 +559,10 @@ class _WelcomePanel extends StatelessWidget {
                 child: const Icon(Icons.auto_awesome, size: 38, color: Color(0xFFB6A9FF)),
               ),
               const SizedBox(height: 18),
-              const Text('¿En qué te ayudo hoy?',
+              const Text('Â¿En quÃ© te ayudo hoy?',
                   style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
-              const Text('Habla con Sara, analiza contenido y consulta información.',
+              const Text('Habla con Sara, analiza contenido y consulta informaciÃ³n.',
                   textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
               const SizedBox(height: 22),
               Wrap(
@@ -566,18 +572,18 @@ class _WelcomePanel extends StatelessWidget {
                 children: [
                   ActionChip(
                     avatar: const Icon(Icons.lightbulb_outline, size: 17),
-                    label: const Text('Explícame algo'),
-                    onPressed: () => onSuggestion('Explícame cómo funciona la inteligencia artificial.'),
+                    label: const Text('ExplÃ­came algo'),
+                    onPressed: () => onSuggestion('ExplÃ­came cÃ³mo funciona la inteligencia artificial.'),
                   ),
                   ActionChip(
                     avatar: const Icon(Icons.code, size: 17),
-                    label: const Text('Ayúdame con código'),
-                    onPressed: () => onSuggestion('Ayúdame a revisar y mejorar este código.'),
+                    label: const Text('AyÃºdame con cÃ³digo'),
+                    onPressed: () => onSuggestion('AyÃºdame a revisar y mejorar este cÃ³digo.'),
                   ),
                   ActionChip(
                     avatar: const Icon(Icons.search, size: 17),
                     label: const Text('Investiga un tema'),
-                    onPressed: () => onSuggestion('Investiga las novedades de tecnología más importantes.'),
+                    onPressed: () => onSuggestion('Investiga las novedades de tecnologÃ­a mÃ¡s importantes.'),
                   ),
                 ],
               ),
@@ -594,7 +600,7 @@ class _WelcomePanel extends StatelessWidget {
                   OutlinedButton.icon(
                     onPressed: onVideo,
                     icon: const Icon(Icons.video_library_outlined),
-                    label: const Text('Vídeo'),
+                    label: const Text('VÃ­deo'),
                   ),
                 ],
               ),
