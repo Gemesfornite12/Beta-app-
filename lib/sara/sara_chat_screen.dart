@@ -134,17 +134,17 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
-    if (RegExp(r'^(?:sara[, ]+)?(?:crear|crea|haz|hacer|realiza|abre|entra|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica)\\b').hasMatch(value)) {
+    if (RegExp(r'^(?:sara[, ]+)?(?:crear|crea|haz|hacer|realiza|abre|entra|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica)\b').hasMatch(value)) {
       return true;
     }
-    return RegExp(r'^sara[, ]+.*\\b(?:crear|crea|haz|hacer|realiza|abre|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica)\\b').hasMatch(value);
+    return RegExp(r'^sara[, ]+.*\b(?:crear|crea|haz|hacer|realiza|abre|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica)\b').hasMatch(value);
   }
 
   bool _isGoogleAccountCreation(String prompt) {
     final value = prompt.toLowerCase();
     return (value.contains('google') || value.contains('gmail')) &&
-        RegExp(r'\\b(?:crear|crea|registra|abrir|abre)\\b').hasMatch(value) &&
-        RegExp(r'\\b(?:cuenta|account|gmail)\\b').hasMatch(value);
+        RegExp(r'\b(?:crear|crea|registra|abrir|abre)\b').hasMatch(value) &&
+        RegExp(r'\b(?:cuenta|account|gmail)\b').hasMatch(value);
   }
 
   Future<void> _send() async {
