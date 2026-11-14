@@ -15,6 +15,7 @@ import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'sara/sara_chat_screen.dart';
+import 'maps/omnistudio_maps_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -159,7 +160,7 @@ class _FirebaseLoadingScreen extends StatelessWidget {
               children: [
                 CircularProgressIndicator(),
                 SizedBox(height: 20),
-                Text('Iniciando OmniStudio…', textAlign: TextAlign.center),
+                Text('Iniciando OmniStudioâ¦', textAlign: TextAlign.center),
               ],
             ),
           ),
@@ -196,12 +197,12 @@ class _FirebaseStartupErrorScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'No pudimos iniciar los servicios de la aplicación. Comprueba tu conexión e inténtalo de nuevo.',
+                    'No pudimos iniciar los servicios de la aplicaciÃ³n. Comprueba tu conexiÃ³n e intÃ©ntalo de nuevo.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'Diagnóstico: $diagnostic',
+                    'DiagnÃ³stico: $diagnostic',
                     key: const ValueKey('startup-diagnostic'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white70),
@@ -272,7 +273,7 @@ class AuthGate extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const Scaffold(
-              body: Center(child: Text('No se pudo comprobar la sesión. Intenta de nuevo.')),
+              body: Center(child: Text('No se pudo comprobar la sesiÃ³n. Intenta de nuevo.')),
             );
           }
           if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
@@ -322,7 +323,7 @@ class _SignInScreenState extends State<SignInScreen> {
     } on SignInCancelled {
       // Canceling the provider's account picker leaves the login gate unchanged.
     } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo iniciar sesión. Revisa tus datos o inténtalo de nuevo.');
+      if (mounted) setState(() => _error = 'No se pudo iniciar sesiÃ³n. Revisa tus datos o intÃ©ntalo de nuevo.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -341,7 +342,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 children: [
                   const Icon(Icons.auto_awesome, size: 52, color: Color(0xFFB6A9FF)),
                   const SizedBox(height: 16),
-                  const Text('Iniciar sesión en OmniStudio', textAlign: TextAlign.center,
+                  const Text('Iniciar sesiÃ³n en OmniStudio', textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   const Text('Usa tu cuenta existente de OmniStudio.', textAlign: TextAlign.center,
@@ -354,7 +355,7 @@ class _SignInScreenState extends State<SignInScreen> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.username, AutofillHints.email],
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Correo electrónico'),
+                    decoration: const InputDecoration(labelText: 'Correo electrÃ³nico'),
                   ),
                   const SizedBox(height: 12),
                   TextField(
@@ -367,7 +368,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         ? null
                         : _run(() => widget.authGateway.signInWithEmail(
                             _emailController.text, _passwordController.text)),
-                    decoration: const InputDecoration(labelText: 'Contraseña'),
+                    decoration: const InputDecoration(labelText: 'ContraseÃ±a'),
                   ),
                   if (_error != null) ...[
                     const SizedBox(height: 12),
@@ -381,7 +382,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         ? null
                         : () => _run(() => widget.authGateway.signInWithEmail(
                             _emailController.text, _passwordController.text)),
-                    child: _busy ? const CircularProgressIndicator() : const Text('Iniciar sesión'),
+                    child: _busy ? const CircularProgressIndicator() : const Text('Iniciar sesiÃ³n'),
                   ),
                   const SizedBox(height: 12),
                   OutlinedButton.icon(
@@ -405,7 +406,7 @@ enum BetaSection {
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
   documentos('documentos', 'Documentos', Icons.description_outlined),
-  musica('musica', 'Música', Icons.music_note_outlined),
+  musica('musica', 'MÃºsica', Icons.music_note_outlined),
   descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined);
 
   const BetaSection(this.id, this.label, this.icon);
@@ -453,22 +454,19 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             email: widget.user.email,
             repository: widget.chatRepository ?? FirebaseChatRepository(),
           ),
-        BetaSection.mapas => const _PendingPage(
-            section: BetaSection.mapas,
-            description: 'La navegación y las rutas se integrarán en una fase posterior.',
-          ),
+        BetaSection.mapas => const OmniStudioMapsScreen(),
         BetaSection.sara => SaraChatScreen(uid: widget.user.uid),
         BetaSection.documentos => const _PendingPage(
             section: BetaSection.documentos,
-            description: 'La creación y sincronización de documentos están pendientes.',
+            description: 'La creaciÃ³n y sincronizaciÃ³n de documentos estÃ¡n pendientes.',
           ),
         BetaSection.musica => const _PendingPage(
             section: BetaSection.musica,
-            description: 'El estudio y los proyectos musicales todavía no están disponibles.',
+            description: 'El estudio y los proyectos musicales todavÃ­a no estÃ¡n disponibles.',
           ),
         BetaSection.descargasAjustes => const _PendingPage(
             section: BetaSection.descargasAjustes,
-            description: 'Las descargas y los ajustes de la app se añadirán en próximas fases.',
+            description: 'Las descargas y los ajustes de la app se aÃ±adirÃ¡n en prÃ³ximas fases.',
           ),
       };
 
@@ -479,7 +477,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
           leading: Builder(
             builder: (context) => IconButton(
               key: const ValueKey('open-navigation-menu'),
-              tooltip: 'Abrir menú',
+              tooltip: 'Abrir menÃº',
               icon: const Icon(Icons.menu),
               onPressed: () => Scaffold.of(context).openDrawer(),
             ),
@@ -488,7 +486,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
           actions: [
             IconButton(
               key: const ValueKey('sign-out'),
-              tooltip: 'Cerrar sesión',
+              tooltip: 'Cerrar sesiÃ³n',
               icon: const Icon(Icons.logout),
               onPressed: () => widget.authGateway.signOut(),
             ),
@@ -535,7 +533,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
                 ),
                 const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Text('Prototipo Flutter · migración incremental',
+                  child: Text('Prototipo Flutter Â· migraciÃ³n incremental',
                       style: TextStyle(fontSize: 12, color: Colors.white60)),
                 ),
               ],
@@ -558,7 +556,7 @@ class _HomePage extends StatelessWidget {
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           const Text(
-            'Migración Flutter incremental. Chat ofrece conversaciones directas y grupos, mensajes en tiempo real, texto y adjuntos de fotos, videos y GIFs. Social ofrece feed, publicaciones de texto, Me gusta y cámara/filtros locales. Notas de voz, llamadas, reacciones adicionales, administración de grupos, historias, comentarios y seguimiento siguen pendientes.',
+            'MigraciÃ³n Flutter incremental. Chat ofrece conversaciones directas y grupos, mensajes en tiempo real, texto y adjuntos de fotos, videos y GIFs. Social ofrece feed, publicaciones de texto, Me gusta y cÃ¡mara/filtros locales. Notas de voz, llamadas, reacciones adicionales, administraciÃ³n de grupos, historias, comentarios y seguimiento siguen pendientes.',
             style: TextStyle(color: Colors.white70, height: 1.45),
           ),
           const SizedBox(height: 20),
@@ -569,9 +567,9 @@ class _HomePage extends StatelessWidget {
                 leading: Icon(section.icon, color: const Color(0xFFB6A9FF)),
                 title: Text(section.label),
                 subtitle: Text(switch (section) {
-                  BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
-                  BetaSection.chat => 'Chat · texto, fotos, videos y GIFs en tiempo real',
-                  _ => 'Siguiente fase · aún no conectado',
+                  BetaSection.socialCamera => 'Feed, texto y Me gusta Â· cÃ¡mara local',
+                  BetaSection.chat => 'Chat Â· texto, fotos, videos y GIFs en tiempo real',
+                  _ => 'Siguiente fase Â· aÃºn no conectado',
                 }),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => onOpenSection(section),
@@ -598,7 +596,7 @@ class _PendingPage extends StatelessWidget {
               Text(section.label, textAlign: TextAlign.center,
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
               const SizedBox(height: 14),
-              const Chip(label: Text('Siguiente fase · aún no conectado')),
+              const Chip(label: Text('Siguiente fase Â· aÃºn no conectado')),
               const SizedBox(height: 12),
               Text(description, textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white70, height: 1.5)),
@@ -645,7 +643,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
       if (mounted) {
         setState(() {
           _starting = false;
-          _cameraError = 'No se pudo iniciar el seguimiento/cámara. Verifica el permiso.';
+          _cameraError = 'No se pudo iniciar el seguimiento/cÃ¡mara. Verifica el permiso.';
         });
       }
     }
@@ -771,9 +769,9 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                               decoration: BoxDecoration(color: Colors.black54,
                                   borderRadius: BorderRadius.circular(20)),
                               child: Text(_capturedPhotoPath != null
-                                  ? 'Vista previa de la foto · local'
+                                  ? 'Vista previa de la foto Â· local'
                                   : points == null
-                                      ? 'Seguimiento local · busca un rostro'
+                                      ? 'Seguimiento local Â· busca un rostro'
                                       : 'Filtro anclado: $_filterLabel'),
                             ),
                           ),
@@ -789,7 +787,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                             child: Text(
                               _capturedPhotoPath == null
                                   ? 'Seguimiento facial local. No identifica ni guarda rostros.'
-                                  : 'Foto temporal local para revisar. No se sube ni se guarda en la galería.',
+                                  : 'Foto temporal local para revisar. No se sube ni se guarda en la galerÃ­a.',
                               textAlign: TextAlign.center,
                               style: const TextStyle(fontSize: 12),
                             ),
@@ -808,11 +806,11 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _FilterChoice(label: 'Orejas', emoji: '🐰', selected: _filter == PrototypeFilter.ears,
+                _FilterChoice(label: 'Orejas', emoji: 'ð°', selected: _filter == PrototypeFilter.ears,
                     onTap: () => setState(() => _filter = PrototypeFilter.ears)),
-                _FilterChoice(label: 'Gafas', emoji: '🕶️', selected: _filter == PrototypeFilter.glasses,
+                _FilterChoice(label: 'Gafas', emoji: 'ð¶ï¸', selected: _filter == PrototypeFilter.glasses,
                     onTap: () => setState(() => _filter = PrototypeFilter.glasses)),
-                _FilterChoice(label: 'Corona', emoji: '👑', selected: _filter == PrototypeFilter.crown,
+                _FilterChoice(label: 'Corona', emoji: 'ð', selected: _filter == PrototypeFilter.crown,
                     onTap: () => setState(() => _filter = PrototypeFilter.crown)),
               ],
             ),
@@ -849,7 +847,7 @@ class CapturedPhotoPreview extends StatelessWidget {
         key: const ValueKey('captured-photo-preview'),
         fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) => const Center(
-          child: Text('La vista previa local no está disponible'),
+          child: Text('La vista previa local no estÃ¡ disponible'),
         ),
       );
 }
@@ -895,7 +893,7 @@ class _FaceAccessory extends StatelessWidget {
       child: Transform.rotate(
         angle: angle,
         child: FittedBox(fit: BoxFit.contain,
-          child: Text(filter == PrototypeFilter.glasses ? '🕶️' : filter == PrototypeFilter.ears ? '🐰' : '👑',
+          child: Text(filter == PrototypeFilter.glasses ? 'ð¶ï¸' : filter == PrototypeFilter.ears ? 'ð°' : 'ð',
               style: TextStyle(fontSize: fontSize))),
       ),
     );
