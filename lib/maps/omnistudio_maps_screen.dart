@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator_android/geolocator_android.dart' as geo_android;
+import 'package:geolocator_apple/geolocator_apple.dart' as geo_apple;
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:http/http.dart' as http;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mbx;
@@ -299,7 +301,7 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
 
 
   Future<void> _startBackgroundNavigation() async {
-    if (!Platform.isAndroid || _backgroundNavigationActive || _maneuvers.isEmpty) return;
+    if ((!Platform.isAndroid && !Platform.isIOS) || _backgroundNavigationActive || _maneuvers.isEmpty) return;
     final consent = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -351,27 +353,47 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
       await _turnNotifications.initialize(
         const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          ),
         ),
       );
-      final androidNotifications = _turnNotifications.resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin>();
-      await androidNotifications?.requestNotificationsPermission();
+      if (Platform.isAndroid) {
+        final androidNotifications = _turnNotifications.resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin>();
+        await androidNotifications?.requestNotificationsPermission();
+      } else if (Platform.isIOS) {
+        final iosNotifications = _turnNotifications.resolvePlatformSpecificImplementation<
+            DarwinFlutterLocalNotificationsPlugin>();
+        await iosNotifications?.requestPermissions(alert: true, badge: true, sound: true);
+      }
 
       await _backgroundPositionSubscription?.cancel();
       _nextManeuverIndex = 0;
       _lastAlertStage = 0;
-      final settings = geo_android.AndroidSettings(
-        accuracy: geo.LocationAccuracy.high,
-        distanceFilter: 8,
-        intervalDuration: const Duration(seconds: 3),
-        foregroundNotificationConfig: const geo_android.ForegroundNotificationConfig(
-          notificationTitle: 'OmniStudio · navegación activa',
-          notificationText: 'La guía continúa aunque apagues la pantalla.',
-          notificationChannelName: 'Navegación en segundo plano',
-          enableWakeLock: true,
-          setOngoing: true,
-        ),
-      );
+      final geo.LocationSettings settings = Platform.isAndroid
+          ? geo_android.AndroidSettings(
+              accuracy: geo.LocationAccuracy.high,
+              distanceFilter: 8,
+              intervalDuration: const Duration(seconds: 3),
+              foregroundNotificationConfig: const geo_android.ForegroundNotificationConfig(
+                notificationTitle: 'OmniStudio · navegación activa',
+                notificationText: 'La guía continúa aunque apagues la pantalla.',
+                notificationChannelName: 'Navegación en segundo plano',
+                enableWakeLock: true,
+                setOngoing: true,
+              ),
+            )
+          : geo_apple.AppleSettings(
+              accuracy: geo.LocationAccuracy.high,
+              activityType: geo_apple.ActivityType.navigation,
+              distanceFilter: 8,
+              pauseLocationUpdatesAutomatically: false,
+              showBackgroundLocationIndicator: true,
+              allowBackgroundLocationUpdates: true,
+            );
       _backgroundPositionSubscription = geo.Geolocator.getPositionStream(
         locationSettings: settings,
       ).listen(
@@ -428,6 +450,11 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
           importance: Importance.high,
           priority: Priority.high,
           playSound: true,
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
         ),
       ),
     );
