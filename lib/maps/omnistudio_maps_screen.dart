@@ -295,7 +295,7 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
     if (!_hasToken) {
       return Scaffold(
         appBar: AppBar(title: const Text('Mapbox Navigation')),
-        body: const Center(
+        body: Center(
           child: Padding(
             padding: EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
