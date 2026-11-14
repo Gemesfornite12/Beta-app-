@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
 
 import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
@@ -19,6 +20,10 @@ import 'maps/omnistudio_maps_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  const mapboxAccessToken = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
+  if (mapboxAccessToken.isNotEmpty) {
+    MapboxOptions.setAccessToken(mapboxAccessToken);
+  }
   runApp(FirebaseBootstrapApp(
     initializeFirebase: () async {
       // Use client options parsed from the registered Android Firebase config.
