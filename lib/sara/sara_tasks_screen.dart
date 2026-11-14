@@ -19,6 +19,9 @@ class SaraTasksScreen extends StatefulWidget {
     this.tokenProvider,
     this.enablePushNotifications = true,
     this.initialExecutionMode = 'guide',
+    this.initialPrompt,
+    this.initialTargetUrl,
+    this.autoStartTask = false,
   });
 
   /// Optional API override for tests and explicitly configured Staging builds.
@@ -27,6 +30,9 @@ class SaraTasksScreen extends StatefulWidget {
   final Future<String> Function()? tokenProvider;
   final bool enablePushNotifications;
   final String initialExecutionMode;
+  final String? initialPrompt;
+  final String? initialTargetUrl;
+  final bool autoStartTask;
 
   @override
   State<SaraTasksScreen> createState() => _SaraTasksScreenState();
@@ -61,7 +67,14 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _ownsClient = widget.client == null;
+    _promptController.text = widget.initialPrompt ?? '';
+    _targetUrlController.text = widget.initialTargetUrl ?? '';
     _loadTasks();
+    if (widget.autoStartTask && (widget.initialPrompt?.trim().isNotEmpty ?? false)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _createTask();
+      });
+    }
     if (widget.enablePushNotifications) {
       _registerPushNotifications();
       _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(_registerDeviceToken);
