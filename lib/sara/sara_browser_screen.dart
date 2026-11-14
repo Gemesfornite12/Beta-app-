@@ -54,16 +54,16 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
   Future<String> _token() async {
     if (widget.tokenProvider != null) {
       final value = await widget.tokenProvider!();
-      if (value.isEmpty) throw StateError('No se pudo validar tu sesión.');
+      if (value.isEmpty) throw StateError('No se pudo validar tu sesiÃ³n.');
       return value;
     }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null || user.uid != widget.uid) {
-      throw StateError('Inicia sesión para usar la navegación de Sara.');
+      throw StateError('Inicia sesiÃ³n para usar la navegaciÃ³n de Sara.');
     }
     final value = await user.getIdToken();
     if (value == null || value.isEmpty) {
-      throw StateError('No se pudo validar tu sesión.');
+      throw StateError('No se pudo validar tu sesiÃ³n.');
     }
     return value;
   }
@@ -78,7 +78,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
         _baseUri.userInfo.isNotEmpty ||
         _baseUri.hasQuery ||
         _baseUri.hasFragment) {
-      throw StateError('La navegación está limitada al servidor Sara Staging.');
+      throw StateError('La navegaciÃ³n estÃ¡ limitada al servidor Sara Staging.');
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);
@@ -94,11 +94,11 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
         : await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
-      throw StateError('Sara devolvió una respuesta inválida.');
+      throw StateError('Sara devolviÃ³ una respuesta invÃ¡lida.');
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
-      throw StateError('Sara respondió: $code (${response.statusCode}).');
+      throw StateError('Sara respondiÃ³: $code (${response.statusCode}).');
     }
     return decoded;
   }
@@ -126,12 +126,12 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
         target.scheme != 'https' ||
         target.host.isEmpty ||
         target.userInfo.isNotEmpty) {
-      setState(() => _error = 'Escribe una dirección HTTPS válida.');
+      setState(() => _error = 'Escribe una direcciÃ³n HTTPS vÃ¡lida.');
       return;
     }
     final scope = _scopeController.text.trim();
     if (scope.isEmpty || scope.length > 300) {
-      setState(() => _error = 'Describe la tarea que Sara debe realizar (máximo 300 caracteres).');
+      setState(() => _error = 'Describe la tarea que Sara debe realizar (mÃ¡ximo 300 caracteres).');
       return;
     }
     await _run(() async {
@@ -141,7 +141,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
         body: {'url': target.toString(), 'mode': _mode, 'task_scope': scope},
       );
       final id = result['session_id'];
-      if (id is! String || id.isEmpty) throw StateError('Sara no devolvió el identificador de la sesión.');
+      if (id is! String || id.isEmpty) throw StateError('Sara no devolviÃ³ el identificador de la sesiÃ³n.');
       if (!mounted) return;
       setState(() {
         _sessionId = id;
@@ -149,8 +149,8 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
         _currentUrl = result['url'] as String?;
         _pageTitle = result['title'] as String?;
         _message = _mode == 'guide'
-            ? 'Sesión abierta. Sara te guiará y tú controlarás los pasos.'
-            : 'Sesión abierta. Sara puede avanzar en pasos limitados; revisa la vista antes de confirmar acciones importantes.';
+            ? 'SesiÃ³n abierta. Sara te guiarÃ¡ y tÃº controlarÃ¡s los pasos.'
+            : 'SesiÃ³n abierta. Sara puede avanzar en pasos limitados; revisa la vista antes de confirmar acciones importantes.';
       });
     });
   }
@@ -177,7 +177,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
     }
     final uri = Uri.tryParse(link);
     if (uri == null || uri.scheme != 'https' || uri.host != 'live.browser.run') {
-      setState(() => _error = 'El enlace de visualización de Sara no es válido.');
+      setState(() => _error = 'El enlace de visualizaciÃ³n de Sara no es vÃ¡lido.');
       return;
     }
     final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -198,13 +198,18 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
       } else if (status == 'review_required') {
         message = (result['reason'] as String?) ?? 'Revisa el resultado antes de continuar.';
       } else if (status == 'step_executed') {
-        message = 'Sara completó un paso. Revisa la página antes del siguiente.';
+        message = 'Sara completÃ³ un paso. Revisa la pÃ¡gina antes del siguiente.';
       } else {
-        message = 'Sara respondió con un estado que debes revisar.';
+        message = 'Sara respondiÃ³ con un estado que debes revisar.';
       }
+      final refreshed = await _request('/v1/browser/sessions/$id');
       if (!mounted) return;
-      setState(() => _message = message);
-      await _refreshSession();
+      setState(() {
+        _message = message;
+        _liveViewUrl = refreshed['live_view_url'] as String?;
+        _currentUrl = refreshed['url'] as String?;
+        _pageTitle = refreshed['title'] as String?;
+      });
     });
   }
 
@@ -215,10 +220,10 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
-          title: const Text('¿Sara debe hacerlo por ti?'),
+          title: const Text('Â¿Sara debe hacerlo por ti?'),
           content: Text(
-            'Sara podrá realizar pasos ordinarios dentro de esta tarea: "${_scopeController.text.trim()}". '
-            'Las contraseñas, códigos de verificación, pagos y acciones definitivas quedan bajo tu control.',
+            'Sara podrÃ¡ realizar pasos ordinarios dentro de esta tarea: "${_scopeController.text.trim()}". '
+            'Las contraseÃ±as, cÃ³digos de verificaciÃ³n, pagos y acciones definitivas quedan bajo tu control.',
           ),
           actions: [
             TextButton(
@@ -241,8 +246,8 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
         setState(() {
           _mode = nextMode;
           _message = nextMode == 'guide'
-              ? 'Modo Guíame activado. Tú realizarás las acciones.'
-              : 'Modo Hacerlo por mí activado para esta tarea.';
+              ? 'Modo GuÃ­ame activado. TÃº realizarÃ¡s las acciones.'
+              : 'Modo Hacerlo por mÃ­ activado para esta tarea.';
         });
       }
     });
@@ -259,7 +264,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
         _liveViewUrl = null;
         _currentUrl = null;
         _pageTitle = null;
-        _message = 'Sesión de navegación cerrada.';
+        _message = 'SesiÃ³n de navegaciÃ³n cerrada.';
       });
     });
   }
@@ -281,11 +286,11 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Sara · Navegación web'),
+        title: const Text('Sara Â· NavegaciÃ³n web'),
         actions: [
           if (_sessionActive)
             IconButton(
-              tooltip: 'Actualizar página',
+              tooltip: 'Actualizar pÃ¡gina',
               onPressed: _busy ? null : _refreshSession,
               icon: const Icon(Icons.refresh),
             ),
@@ -301,7 +306,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
             ),
             const SizedBox(height: 8),
             const Text(
-              'La sesión es privada y temporal. No escribas contraseñas ni códigos en el chat: introdúcelos directamente en la vista segura del navegador.',
+              'La sesiÃ³n es privada y temporal. No escribas contraseÃ±as ni cÃ³digos en el chat: introdÃºcelos directamente en la vista segura del navegador.',
               style: TextStyle(color: Colors.white70),
             ),
             const SizedBox(height: 18),
@@ -326,15 +331,15 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
               maxLines: 3,
               textCapitalization: TextCapitalization.sentences,
               decoration: const InputDecoration(
-                labelText: '¿Qué quieres que haga Sara?',
+                labelText: 'Â¿QuÃ© quieres que haga Sara?',
                 hintText: 'Ej.: revisar el estado de mi solicitud en este sitio',
                 prefixIcon: Icon(Icons.task_alt),
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 6),
-            _modeChoice('guide', 'Guiarme', 'Sara explica los pasos; tú controlas el sitio.', Icons.assistant_outlined),
-            _modeChoice('do_it_for_me', 'Hacerlo por mí', 'Sara realiza pasos ordinarios y te pide intervención cuando sea necesario.', Icons.auto_awesome),
+            _modeChoice('guide', 'Guiarme', 'Sara explica los pasos; tÃº controlas el sitio.', Icons.assistant_outlined),
+            _modeChoice('do_it_for_me', 'Hacerlo por mÃ­', 'Sara realiza pasos ordinarios y te pide intervenciÃ³n cuando sea necesario.', Icons.auto_awesome),
             if (!_sessionActive) ...[
               const SizedBox(height: 12),
               FilledButton.icon(
@@ -342,7 +347,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
                 icon: _busy
                     ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.travel_explore),
-                label: const Text('Iniciar navegación'),
+                label: const Text('Iniciar navegaciÃ³n'),
               ),
             ],
             if (_sessionActive) ...[
@@ -359,7 +364,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              _pageTitle?.isNotEmpty == true ? _pageTitle! : 'Sesión activa',
+                              _pageTitle?.isNotEmpty == true ? _pageTitle! : 'SesiÃ³n activa',
                               style: const TextStyle(fontWeight: FontWeight.w700),
                             ),
                           ),
@@ -393,13 +398,13 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
                       OutlinedButton.icon(
                         onPressed: _busy ? null : () => _changeMode(_mode == 'guide' ? 'do_it_for_me' : 'guide'),
                         icon: const Icon(Icons.swap_horiz),
-                        label: Text(_mode == 'guide' ? 'Cambiar a Hacerlo por mí' : 'Cambiar a Guiarme'),
+                        label: Text(_mode == 'guide' ? 'Cambiar a Hacerlo por mÃ­' : 'Cambiar a Guiarme'),
                       ),
                       const SizedBox(height: 8),
                       TextButton.icon(
                         onPressed: _busy ? null : _closeSession,
                         icon: const Icon(Icons.stop_circle_outlined),
-                        label: const Text('Cerrar sesión'),
+                        label: const Text('Cerrar sesiÃ³n'),
                       ),
                     ],
                   ),
