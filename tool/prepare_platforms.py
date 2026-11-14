@@ -519,25 +519,6 @@ if platform_line:
 else:
     podfile = static_frameworks + "\n" + podfile
 ios_podfile.write_text(podfile, encoding="utf-8")
-,
-            r'\\1ndkVersion = "26.1.10909125"',
-            text,
-            count=1,
-        )
-        if ndk_count == 0:
-            text = text.replace("android {", 'android {\\n    ndkVersion = "26.1.10909125"', 1)
-    else:
-        text, ndk_count = re.subn(
-            r'(?m)^(\\s*)ndkVersion(?:\\s*=\\s*|\\s+).*
-    if ANDROID_CONFIG.exists():
-        validate_android_config()
-        shutil.copy2(ANDROID_CONFIG, ".ci_scaffold/android/app/google-services.json")
-        if gradle_path.suffix == ".kts":
-            text = add_to_gradle_plugin_block(text, 'id("com.google.gms.google-services")')
-        else:
-            text = add_to_gradle_plugin_block(text, "id 'com.google.gms.google-services'")
-    text = add_stable_test_debug_signing(text, kotlin_dsl=gradle_path.suffix == ".kts")
-    gradle_path.write_text(text, encoding="utf-8")
 
 # Declare the Google Services plugin only when the user's registered Android client config is present.
 if ANDROID_CONFIG.exists():
@@ -781,15 +762,8 @@ if platform_line:
 else:
     podfile = static_frameworks + "\n" + podfile
 ios_podfile.write_text(podfile, encoding="utf-8")
-,
-            r'\\1ndkVersion "26.1.10909125"',
-            text,
-            count=1,
-        )
-        if ndk_count == 0:
-            text = text.replace("android {", 'android {\\n    ndkVersion "26.1.10909125"', 1)
 
-    # flutter_local_notifications requires core library desugaring and its dependency.
+# flutter_local_notifications requires core library desugaring and its dependency.
     if gradle_path.suffix == ".kts":
         if "isCoreLibraryDesugaringEnabled" not in text:
             if "compileOptions {" not in text:
