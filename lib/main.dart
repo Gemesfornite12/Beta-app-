@@ -17,6 +17,7 @@ import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'sara/sara_chat_screen.dart';
 import 'maps/omnistudio_maps_screen.dart';
+import 'notifications/omni_push_notifications.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -78,6 +79,9 @@ class _FirebaseBootstrapAppState extends State<FirebaseBootstrapApp> {
     });
     try {
       await widget.initializeFirebase().timeout(widget.timeout);
+      // Notification setup is best-effort: missing APNs/FCM configuration must
+      // never block sign-in or the rest of the app from starting.
+      unawaited(OmniPushNotifications.initialize().catchError((Object _) {}));
       if (!mounted || attempt != _attempt) return;
       // This factory must only run after Firebase.initializeApp completes successfully.
       final gateway = widget.authGatewayFactory();
