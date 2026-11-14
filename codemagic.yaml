@@ -4,7 +4,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 120
     integrations:
-      app_store_connect: Codemagic
+      app_store_connect: OmniStudio Codemagic iOS
     environment:
       flutter: 3.24.0
       xcode: latest
@@ -73,7 +73,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 120
     integrations:
-      app_store_connect: Codemagic
+      app_store_connect: OmniStudio Codemagic iOS
     environment:
       flutter: 3.24.0
       xcode: latest
