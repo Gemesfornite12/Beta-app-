@@ -58,7 +58,7 @@ workflows:
           xcode-project use-profiles
       - name: Build signed iOS IPA
         script: |
-          flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+          flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN --export-options-plist=/Users/builder/export_options.plist
       - name: Build iOS simulator app
         script: |
           flutter build ios --simulator --debug --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
@@ -111,7 +111,7 @@ workflows:
           xcode-project use-profiles
       - name: Build signed IPA
         script: |
-          flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+          flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN --export-options-plist=/Users/builder/export_options.plist
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
