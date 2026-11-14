@@ -39,6 +39,16 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
   bool get _hasToken => _accessToken.startsWith('pk.');
 
   @override
+  void initState() {
+    super.initState();
+    // Opening the Maps screen is an explicit location-use context: request
+    // permission immediately instead of requiring the user to discover the icon.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _locateMe();
+    });
+  }
+
+  @override
   void dispose() {
     _searchController.dispose();
     if (widget.client == null) _client.close();
@@ -90,16 +100,18 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
     if (_locating) return;
     setState(() { _locating = true; _error = null; });
     try {
-      if (!await geo.Geolocator.isLocationServiceEnabled()) {
-        throw StateError('Activa el servicio de ubicación del teléfono.');
-      }
+      // Ask for runtime permission first. A disabled GPS service must not
+      // prevent Android from showing the permission prompt.
       var permission = await geo.Geolocator.checkPermission();
       if (permission == geo.LocationPermission.denied) {
         permission = await geo.Geolocator.requestPermission();
       }
       if (permission == geo.LocationPermission.denied ||
           permission == geo.LocationPermission.deniedForever) {
-        throw StateError('Concede permiso de ubicación en los ajustes del teléfono.');
+        throw StateError('El permiso de ubicación está denegado. Actívalo en Ajustes > Aplicaciones > OmniStudio > Permisos > Ubicación.');
+      }
+      if (!await geo.Geolocator.isLocationServiceEnabled()) {
+        throw StateError('Permiso concedido. Ahora activa la ubicación (GPS) del teléfono.');
       }
       final position = await geo.Geolocator.getCurrentPosition(
         locationSettings: const geo.LocationSettings(
@@ -292,8 +304,26 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
               Text('Mapbox está preparado, pero falta el token público de Staging.',
                 textAlign: TextAlign.center, style: TextStyle(fontSize: 17)),
               SizedBox(height: 8),
-              Text('Configura MAPBOX_ACCESS_TOKEN como variable protegida de CI/CD y vuelve a compilar.',
+              Text('Puedes comprobar el permiso GPS aunque el mapa requiera configurar MAPBOX_ACCESS_TOKEN.',
                 textAlign: TextAlign.center),
+              SizedBox(height: 16),
+              // Keep the location-permission action available even when the
+              // Mapbox token is missing, rather than hiding the GPS feature.
+              ElevatedButton.icon(
+                onPressed: _locating ? null : _locateMe,
+                icon: _locating
+                    ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.my_location),
+                label: const Text('Permitir acceso a mi ubicación'),
+              ),
+              if (_error != null) ...[
+                SizedBox(height: 12),
+                Text(_error!, textAlign: TextAlign.center),
+              ],
+              if (_current != null) ...[
+                SizedBox(height: 12),
+                Text('Ubicación detectada correctamente.', textAlign: TextAlign.center),
+              ],
             ]),
           ),
         ),
