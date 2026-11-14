@@ -7,7 +7,7 @@ import re
 import shutil
 
 ANDROID_APPLICATION_ID = "com.omnistudio.omnistudioFlutterPrototype"
-IOS_BUNDLE_ID = "com.omnistudio.omnistudioF"
+IOS_BUNDLE_ID = "com.omnistudio.omnistudioFlutterPrototype"
 ANDROID_CONFIG = Path("config/firebase/google-services.json")
 IOS_CONFIG = Path("config/firebase/GoogleService-Info.plist")
 
