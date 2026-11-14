@@ -134,10 +134,20 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
-    if (RegExp(r'^(?:sara[, ]+)?(?:crear|crea|haz|hacer|realiza|abre|entra|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica)\b').hasMatch(value)) {
-      return true;
-    }
-    return RegExp(r'^sara[, ]+.*\b(?:crear|crea|haz|hacer|realiza|abre|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica)\b').hasMatch(value);
+    final action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|instala|conecta|inicia sesi[oó]n)';
+    if (RegExp('^(?:sara[, ]+)?$action\\b').hasMatch(value)) return true;
+    if (RegExp('^(?:sara[, ]+)?(?:puedes|podr[ií]as|quiero que|necesito que|ay[uú]dame a|me ayudas a|por favor)\\b.*\\b$action\\b').hasMatch(value)) return true;
+    return RegExp('^haz que sara\\b.*\\b$action\\b').hasMatch(value);
+  }
+
+  String? _explicitTaskTargetUrl(String prompt) {
+    final match = RegExp(r'https://[^\\s<>"\\']+', caseSensitive: false).firstMatch(prompt);
+    if (match == null) return null;
+    final raw = match.group(0)!.replaceFirst(RegExp(r'[),.]+$'), '');
+    final uri = Uri.tryParse(raw);
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) return null;
+    return uri.toString();
   }
 
   bool _isGoogleAccountCreation(String prompt) {
@@ -159,21 +169,25 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     _jumpToBottom();
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
+      final targetUrl = googleSignup
+          ? 'https://accounts.google.com/signup'
+          : _explicitTaskTargetUrl(prompt);
+      final canStartInBrowser = targetUrl != null;
       if (mounted) {
         setState(() => _messages.add(_SaraChatMessage(
-          text: googleSignup
-              ? 'Voy a preparar esta tarea en el navegador seguro. Google puede pedirte que completes verificaciones y confirmes la creación.'
-              : 'Voy a preparar tu solicitud en Tareas de Sara. Revisa el destino y el modo de ejecución antes de iniciarla.',
+          text: canStartInBrowser
+              ? 'He reconocido una tarea para el navegador. La enviaré a Tareas autónomas; Sara te pedirá intervenir si aparece una verificación o una acción sensible.'
+              : 'He reconocido una tarea. Para que Sara pueda navegar automáticamente, indica el enlace HTTPS del sitio. Mientras tanto puedes prepararla en Tareas de Sara.',
           fromSara: true,
         )));
         _open(Scaffold(
           appBar: AppBar(title: const Text('Sara · Ejecutar tarea')),
           body: SaraTasksScreen(
             baseUri: _baseUri,
-            initialExecutionMode: googleSignup ? 'do_it_for_me' : 'guide',
+            initialExecutionMode: canStartInBrowser ? 'do_it_for_me' : 'guide',
             initialPrompt: prompt,
-            initialTargetUrl: googleSignup ? 'https://accounts.google.com/signup' : null,
-            autoStartTask: googleSignup,
+            initialTargetUrl: targetUrl,
+            autoStartTask: canStartInBrowser,
           ),
         ));
       }
