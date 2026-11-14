@@ -165,7 +165,7 @@ class _FirebaseLoadingScreen extends StatelessWidget {
               children: [
                 CircularProgressIndicator(),
                 SizedBox(height: 20),
-                Text('Iniciando OmniStudioâ¦', textAlign: TextAlign.center),
+                Text('Iniciando OmniStudio…', textAlign: TextAlign.center),
               ],
             ),
           ),
@@ -202,12 +202,12 @@ class _FirebaseStartupErrorScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   const Text(
-                    'No pudimos iniciar los servicios de la aplicaciÃ³n. Comprueba tu conexiÃ³n e intÃ©ntalo de nuevo.',
+                    'No pudimos iniciar los servicios de la aplicación. Comprueba tu conexión e inténtalo de nuevo.',
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    'DiagnÃ³stico: $diagnostic',
+                    'Diagnóstico: $diagnostic',
                     key: const ValueKey('startup-diagnostic'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white70),
