@@ -572,7 +572,7 @@ class _HomePage extends StatelessWidget {
                 leading: Icon(section.icon, color: const Color(0xFFB6A9FF)),
                 title: Text(section.label),
                 subtitle: Text(switch (section) {
-                  BetaSection.socialCamera => 'Feed, texto y Me gusta Â· cÃ¡mara local',
+                  BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
                   BetaSection.chat => 'Chat · texto, fotos, videos y GIFs en tiempo real',
                   _ => 'Siguiente fase · aún no conectado',
                 }),
