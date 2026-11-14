@@ -236,8 +236,29 @@ for gradle_path in (
 
     # Firebase/MediaPipe/notification plugins require this Android NDK version.
     if gradle_path.suffix == ".kts":
-        if re.search(r"(?m)^\\s*ndkVersion\\s*=", text):
-            text = re.sub(r'(?m)^(\\s*ndkVersion\\s*=\\s*).+
+        if re.search(r"(?m)^\s*ndkVersion\s*=", text):
+            text = re.sub(r'(?m)^(\s*ndkVersion\s*=\s*).+$', r'\g<1>"26.1.10909125"', text, count=1)
+        else:
+            text = text.replace("android {", 'android {\n    ndkVersion = "26.1.10909125"', 1)
+        if "isCoreLibraryDesugaringEnabled" not in text:
+            if "compileOptions {" in text:
+                text = text.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true", 1)
+            else:
+                text = text.replace("android {", "android {\n    compileOptions { isCoreLibraryDesugaringEnabled = true }", 1)
+        if "coreLibraryDesugaring(" not in text and "dependencies {" in text:
+            text = text.replace("dependencies {", 'dependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")', 1)
+    else:
+        if re.search(r"(?m)^\s*ndkVersion\b", text):
+            text = re.sub(r'(?m)^(\s*ndkVersion\s*(?:=\s*)?).+$', r'\g<1>"26.1.10909125"', text, count=1)
+        else:
+            text = text.replace("android {", 'android {\n    ndkVersion "26.1.10909125"', 1)
+        if "coreLibraryDesugaringEnabled true" not in text:
+            if "compileOptions {" in text:
+                text = text.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true", 1)
+            else:
+                text = text.replace("android {", "android {\n    compileOptions { coreLibraryDesugaringEnabled true }", 1)
+        if "coreLibraryDesugaring " not in text and "dependencies {" in text:
+            text = text.replace("dependencies {", "dependencies {\n    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'", 1)
     if ANDROID_CONFIG.exists():
         validate_android_config()
         shutil.copy2(ANDROID_CONFIG, ".ci_scaffold/android/app/google-services.json")
