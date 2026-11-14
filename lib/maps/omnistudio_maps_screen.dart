@@ -501,16 +501,16 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
         appBar: AppBar(title: const Text('Mapbox Navigation')),
         body: Center(
           child: Padding(
-            padding: EdgeInsets.all(24),
+            padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.map_outlined, size: 56),
-              SizedBox(height: 16),
+              const Icon(Icons.map_outlined, size: 56),
+              const SizedBox(height: 16),
               Text('Mapbox está preparado, pero falta el token público de Staging.',
-                textAlign: TextAlign.center, style: TextStyle(fontSize: 17)),
-              SizedBox(height: 8),
+                textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
+              const SizedBox(height: 8),
               Text('Puedes comprobar el permiso GPS aunque el mapa requiera configurar MAPBOX_ACCESS_TOKEN.',
                 textAlign: TextAlign.center),
-              SizedBox(height: 16),
+              const SizedBox(height: 16),
               // Keep the location-permission action available even when the
               // Mapbox token is missing, rather than hiding the GPS feature.
               ElevatedButton.icon(
@@ -521,12 +521,12 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
                 label: const Text('Permitir acceso a mi ubicación'),
               ),
               if (_error != null) ...[
-                SizedBox(height: 12),
+                const SizedBox(height: 12),
                 Text(_error!, textAlign: TextAlign.center),
               ],
               if (_current != null) ...[
                 SizedBox(height: 12),
-                Text('Ubicación detectada correctamente.', textAlign: TextAlign.center),
+                const Text('Ubicación detectada correctamente.', textAlign: TextAlign.center),
               ],
             ]),
           ),
