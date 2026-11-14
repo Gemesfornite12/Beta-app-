@@ -329,7 +329,9 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
             builder: (dialogContext) => AlertDialog(
               title: const Text('Permiso de ubicación en segundo plano'),
               content: const Text(
-                'Para mantener la guía cuando OmniStudio no esté visible, Android necesita que configures Ubicación como “Permitir siempre” en los ajustes de la aplicación. La ubicación solo se seguirá usando mientras la navegación esté activa.',
+                Platform.isIOS
+                  ? 'Para mantener la guía cuando OmniStudio no esté visible, permite el acceso a la ubicación como “Siempre” en Ajustes del iPhone. La ubicación solo se seguirá usando mientras la navegación esté activa.'
+                  : 'Para mantener la guía cuando OmniStudio no esté visible, Android necesita que configures Ubicación como “Permitir siempre” en los ajustes de la aplicación. La ubicación solo se seguirá usando mientras la navegación esté activa.',
               ),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
