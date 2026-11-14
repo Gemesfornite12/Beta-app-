@@ -235,9 +235,38 @@ for gradle_path in (
         raise RuntimeError("Could not set API 24 in generated Android Gradle file")
 
     # Firebase/MediaPipe plugins require Android NDK 26.1.10909125.
+    gradle_lines = text.splitlines()
+    ndk_line = next((i for i, line in enumerate(gradle_lines) if line.strip().startswith("ndkVersion")), None)
+    ndk_value = 'ndkVersion = "26.1.10909125"' if gradle_path.suffix == ".kts" else 'ndkVersion "26.1.10909125"'
+    if ndk_line is None:
+        android_line = next((i for i, line in enumerate(gradle_lines) if line.strip() == "android {"), None)
+        if android_line is None:
+            raise RuntimeError("Could not find Android block to set NDK version")
+        gradle_lines.insert(android_line + 1, "    " + ndk_value)
+    else:
+        indent = gradle_lines[ndk_line][:len(gradle_lines[ndk_line]) - len(gradle_lines[ndk_line].lstrip())]
+        gradle_lines[ndk_line] = indent + ndk_value
+    text = chr(10).join(gradle_lines) + chr(10)
+
+    # flutter_local_notifications requires core library desugaring and its dependency.
     if gradle_path.suffix == ".kts":
-        text, ndk_count = re.subn(
-            r'(?m)^(\\s*)ndkVersion\\s*=\\s*.*
+        enabled_line = "        isCoreLibraryDesugaringEnabled = true"
+        dependency_line = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")'
+    else:
+        enabled_line = "        coreLibraryDesugaringEnabled true"
+        dependency_line = "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'"
+
+    if "isCoreLibraryDesugaringEnabled" not in text and "coreLibraryDesugaringEnabled true" not in text:
+        if "compileOptions {" not in text:
+            raise RuntimeError("Could not find Android compileOptions block for desugaring")
+        text = text.replace("compileOptions {", "compileOptions {" + chr(10) + enabled_line, 1)
+
+    if "desugar_jdk_libs" not in text:
+        if "dependencies {" in text:
+            text = text.replace("dependencies {", "dependencies {" + chr(10) + dependency_line, 1)
+        else:
+            text += chr(10) + "dependencies {" + chr(10) + dependency_line + chr(10) + "}" + chr(10)
+
     if ANDROID_CONFIG.exists():
         validate_android_config()
         shutil.copy2(ANDROID_CONFIG, ".ci_scaffold/android/app/google-services.json")
