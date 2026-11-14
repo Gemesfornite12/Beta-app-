@@ -70,7 +70,7 @@ workflows:
       cocoapods: default
       ios_signing:
         distribution_type: app_store
-        bundle_identifier: com.omnistudio.omnistudioF
+        bundle_identifier: com.omnistudio.omnistudioFlutterPrototype
       vars:
         SARA_API_BASE_URL: "https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev"
     scripts:
@@ -96,7 +96,7 @@ workflows:
       - name: Configure Apple code signing
         script: |
           keychain initialize
-          app-store-connect fetch-signing-files com.omnistudio.omnistudioF --type IOS_APP_STORE --create
+          app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype --type IOS_APP_STORE --create
           keychain add-certificates
           xcode-project use-profiles
       - name: Build signed IPA
