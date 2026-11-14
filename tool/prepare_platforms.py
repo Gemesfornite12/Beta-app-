@@ -346,6 +346,11 @@ if IOS_CONFIG.exists():
         raise RuntimeError("The provided iOS Firebase config has no reversed OAuth client ID")
     shutil.copy2(IOS_CONFIG, ".ci_scaffold/ios/Runner/GoogleService-Info.plist")
     plist_values = plistlib.loads(plist_text.encode("utf-8"))
+    plist_values["NSLocationWhenInUseUsageDescription"] = "OmniStudio usa tu ubicación para mostrar dónde estás y calcular las rutas que solicites."
+    plist_values["NSLocationAlwaysAndWhenInUseUsageDescription"] = "Durante una navegación que actives, OmniStudio usa tu ubicación en segundo plano para avisarte de las próximas maniobras, incluso con la pantalla apagada."
+    background_modes = set(plist_values.get("UIBackgroundModes", []))
+    background_modes.add("location")
+    plist_values["UIBackgroundModes"] = sorted(background_modes)
     url_types = plist_values.setdefault("CFBundleURLTypes", [])
     if not any(reversed_client_id in entry.get("CFBundleURLSchemes", []) for entry in url_types):
         url_types.append({"CFBundleTypeRole": "Editor", "CFBundleURLSchemes": [reversed_client_id]})
