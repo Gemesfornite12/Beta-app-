@@ -181,6 +181,12 @@ if "android.permission.CAMERA" not in manifest:
 notification_permission = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
 if "android.permission.POST_NOTIFICATIONS" not in manifest:
     manifest = manifest.replace(permission, permission + notification_permission, 1)
+background_location_permission = '    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />\n'
+foreground_service_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+foreground_location_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />\n'
+for extra_permission in (background_location_permission, foreground_service_permission, foreground_location_permission):
+    if extra_permission.strip() not in manifest:
+        manifest = manifest.replace("<application", extra_permission + "    <application", 1)
 android_manifest.write_text(manifest, encoding="utf-8")
 
 # MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.

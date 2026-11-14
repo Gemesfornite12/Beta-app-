@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:geolocator_android/geolocator_android.dart' as geo_android;
 import 'package:geolocator/geolocator.dart' as geo;
 import 'package:http/http.dart' as http;
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mbx;
@@ -32,6 +35,12 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
   String? _durationLabel;
   String? _error;
   List<String> _steps = const [];
+  List<_NavigationManeuver> _maneuvers = const [];
+  StreamSubscription<geo.Position>? _backgroundPositionSubscription;
+  final FlutterLocalNotificationsPlugin _turnNotifications = FlutterLocalNotificationsPlugin();
+  int _nextManeuverIndex = 0;
+  int _lastAlertStage = 0;
+  bool _backgroundNavigationActive = false;
   bool _locating = false;
   bool _searching = false;
   bool _routing = false;
@@ -50,6 +59,8 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
 
   @override
   void dispose() {
+    _backgroundPositionSubscription?.cancel();
+    _turnNotifications.cancelAll();
     _searchController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
@@ -172,6 +183,9 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
         _distanceLabel = null;
         _durationLabel = null;
         _steps = const [];
+        _maneuvers = const [];
+        _nextManeuverIndex = 0;
+        _lastAlertStage = 0;
       });
       await _refreshPoints();
       if (_current == null) {
@@ -235,12 +249,24 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
           ? legs.first as Map : null;
       final rawSteps = firstLeg?['steps'];
       final instructions = <String>[];
+      final maneuvers = <_NavigationManeuver>[];
       if (rawSteps is List) {
         for (final item in rawSteps) {
           if (item is! Map) continue;
           final maneuver = item['maneuver'];
           final instruction = maneuver is Map ? maneuver['instruction'] : null;
-          if (instruction is String && instruction.isNotEmpty) instructions.add(instruction);
+          final location = maneuver is Map ? maneuver['location'] : null;
+          if (instruction is String && instruction.isNotEmpty) {
+            instructions.add(instruction);
+            if (location is List && location.length >= 2 &&
+                location[0] is num && location[1] is num) {
+              maneuvers.add(_NavigationManeuver(
+                instruction: instruction,
+                longitude: (location[0] as num).toDouble(),
+                latitude: (location[1] as num).toDouble(),
+              ));
+            }
+          }
         }
       }
       final manager = _routeManager;
@@ -260,12 +286,158 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
             ? '${(meters / 1000).toStringAsFixed(1)} km' : '${meters.round()} m';
         _durationLabel = seconds == null ? null : _formatDuration(seconds);
         _steps = instructions;
+        _maneuvers = maneuvers;
+        _nextManeuverIndex = 0;
+        _lastAlertStage = 0;
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => _routing = false);
     }
+  }
+
+
+  Future<void> _startBackgroundNavigation() async {
+    if (!Platform.isAndroid || _backgroundNavigationActive || _maneuvers.isEmpty) return;
+    final consent = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Guía con pantalla apagada'),
+        content: const Text(
+          'Mientras la navegación esté activa, OmniStudio usará tu ubicación en segundo plano para calcular la próxima maniobra y mostrar avisos. Android mostrará una notificación permanente. Puedes detenerlo aquí cuando quieras.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Ahora no')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Aceptar y continuar')),
+        ],
+      ),
+    );
+    if (consent != true || !mounted) return;
+
+    try {
+      var permission = await geo.Geolocator.checkPermission();
+      if (permission == geo.LocationPermission.denied) {
+        permission = await geo.Geolocator.requestPermission();
+      }
+      if (permission != geo.LocationPermission.always) {
+        if (mounted) {
+          await showDialog<void>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('Permiso de ubicación en segundo plano'),
+              content: const Text(
+                'Para mantener la guía cuando OmniStudio no esté visible, Android necesita que configures Ubicación como “Permitir siempre” en los ajustes de la aplicación. La ubicación solo se seguirá usando mientras la navegación esté activa.',
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+                FilledButton(
+                  onPressed: () async {
+                    Navigator.pop(dialogContext);
+                    await geo.Geolocator.openAppSettings();
+                  },
+                  child: const Text('Abrir ajustes'),
+                ),
+              ],
+            ),
+          );
+        }
+        return;
+      }
+      if (!await geo.Geolocator.isLocationServiceEnabled()) {
+        throw StateError('Activa el GPS del teléfono antes de iniciar la guía.');
+      }
+
+      await _turnNotifications.initialize(
+        const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        ),
+      );
+      final androidNotifications = _turnNotifications.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await androidNotifications?.requestNotificationsPermission();
+
+      await _backgroundPositionSubscription?.cancel();
+      _nextManeuverIndex = 0;
+      _lastAlertStage = 0;
+      final settings = geo_android.AndroidSettings(
+        accuracy: geo.LocationAccuracy.high,
+        distanceFilter: 8,
+        intervalDuration: const Duration(seconds: 3),
+        foregroundNotificationConfig: const geo_android.ForegroundNotificationConfig(
+          notificationTitle: 'OmniStudio · navegación activa',
+          notificationText: 'La guía continúa aunque apagues la pantalla.',
+          notificationChannelName: 'Navegación en segundo plano',
+          enableWakeLock: true,
+          setOngoing: true,
+        ),
+      );
+      _backgroundPositionSubscription = geo.Geolocator.getPositionStream(
+        locationSettings: settings,
+      ).listen(
+        _onBackgroundPosition,
+        onError: (Object error) {
+          if (mounted) setState(() => _error = 'La guía en segundo plano se interrumpió. Abre Mapas para reanudarla.');
+          _stopBackgroundNavigation();
+        },
+      );
+      if (mounted) setState(() => _backgroundNavigationActive = true);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  void _onBackgroundPosition(geo.Position position) {
+    if (!mounted || !_backgroundNavigationActive || _nextManeuverIndex >= _maneuvers.length) return;
+    final maneuver = _maneuvers[_nextManeuverIndex];
+    final meters = geo.Geolocator.distanceBetween(
+      position.latitude, position.longitude,
+      maneuver.latitude, maneuver.longitude,
+    );
+    if (meters <= 25) {
+      _nextManeuverIndex++;
+      _lastAlertStage = 0;
+      if (_nextManeuverIndex < _maneuvers.length) {
+        _showTurnNotification('Próxima maniobra', _maneuvers[_nextManeuverIndex].instruction);
+      } else {
+        _showTurnNotification('Destino cercano', 'Has llegado al final de la ruta.');
+        _stopBackgroundNavigation();
+      }
+      return;
+    }
+    final stage = meters <= 80 ? 2 : meters <= 300 ? 1 : 0;
+    if (stage > _lastAlertStage && stage > 0) {
+      _lastAlertStage = stage;
+      _showTurnNotification(
+        stage == 2 ? 'En breve' : 'Próxima maniobra',
+        '${maneuver.instruction} · ${meters.round()} m',
+      );
+    }
+  }
+
+  Future<void> _showTurnNotification(String title, String body) async {
+    await _turnNotifications.show(
+      7314,
+      title,
+      body,
+      const NotificationDetails(
+        android: AndroidNotificationDetails(
+          'omnistudio_navigation_turns',
+          'Indicaciones de navegación',
+          channelDescription: 'Avisos de maniobras durante una ruta activa.',
+          importance: Importance.high,
+          priority: Priority.high,
+          playSound: true,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _stopBackgroundNavigation() async {
+    await _backgroundPositionSubscription?.cancel();
+    _backgroundPositionSubscription = null;
+    if (mounted) setState(() => _backgroundNavigationActive = false);
+    await _turnNotifications.cancelAll();
   }
 
   String _formatDuration(double seconds) {
@@ -284,6 +456,9 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
       _distanceLabel = null;
       _durationLabel = null;
       _steps = const [];
+      _maneuvers = const [];
+      _nextManeuverIndex = 0;
+      _lastAlertStage = 0;
       _error = null;
     });
     _routeManager?.deleteAll();
@@ -418,6 +593,21 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
                       Text('$_distanceLabel · $_durationLabel · estimación de tráfico',
                         style: const TextStyle(fontWeight: FontWeight.w600)),
                     if (_routing) const LinearProgressIndicator(),
+                    if (Platform.isAndroid && _maneuvers.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      if (_backgroundNavigationActive)
+                        OutlinedButton.icon(
+                          onPressed: _stopBackgroundNavigation,
+                          icon: const Icon(Icons.stop_circle_outlined),
+                          label: const Text('Detener guía en segundo plano'),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: _startBackgroundNavigation,
+                          icon: const Icon(Icons.notifications_active_outlined),
+                          label: const Text('Continuar con pantalla apagada'),
+                        ),
+                    ],
                     if (_steps.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       const Text('Indicaciones de la ruta', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -442,4 +632,16 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
       ]),
     );
   }
+}
+
+
+class _NavigationManeuver {
+  const _NavigationManeuver({
+    required this.instruction,
+    required this.longitude,
+    required this.latitude,
+  });
+  final String instruction;
+  final double longitude;
+  final double latitude;
 }
