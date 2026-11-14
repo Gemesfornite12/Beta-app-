@@ -132,6 +132,21 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return decoded;
   }
 
+  bool _isDirectTaskRequest(String prompt) {
+    final value = prompt.trim().toLowerCase();
+    if (RegExp(r'^(?:sara[, ]+)?(?:crear|crea|haz|hacer|realiza|abre|entra|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica)\\b').hasMatch(value)) {
+      return true;
+    }
+    return RegExp(r'^sara[, ]+.*\\b(?:crear|crea|haz|hacer|realiza|abre|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica)\\b').hasMatch(value);
+  }
+
+  bool _isGoogleAccountCreation(String prompt) {
+    final value = prompt.toLowerCase();
+    return (value.contains('google') || value.contains('gmail')) &&
+        RegExp(r'\\b(?:crear|crea|registra|abrir|abre)\\b').hasMatch(value) &&
+        RegExp(r'\\b(?:cuenta|account|gmail)\\b').hasMatch(value);
+  }
+
   Future<void> _send() async {
     final prompt = _composer.text.trim();
     if (prompt.isEmpty || _sending) return;
@@ -142,6 +157,30 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
+    if (_isDirectTaskRequest(prompt)) {
+      final googleSignup = _isGoogleAccountCreation(prompt);
+      if (mounted) {
+        setState(() => _messages.add(_SaraChatMessage(
+          text: googleSignup
+              ? 'Voy a preparar esta tarea en el navegador seguro. Google puede pedirte que completes verificaciones y confirmes la creación.'
+              : 'Voy a preparar tu solicitud en Tareas de Sara. Revisa el destino y el modo de ejecución antes de iniciarla.',
+          fromSara: true,
+        )));
+        _open(Scaffold(
+          appBar: AppBar(title: const Text('Sara · Ejecutar tarea')),
+          body: SaraTasksScreen(
+            baseUri: _baseUri,
+            initialExecutionMode: googleSignup ? 'do_it_for_me' : 'guide',
+            initialPrompt: prompt,
+            initialTargetUrl: googleSignup ? 'https://accounts.google.com/signup' : null,
+            autoStartTask: googleSignup,
+          ),
+        ));
+      }
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+      return;
+    }
     try {
       final payload = <String, dynamic>{
         'prompt': prompt,
