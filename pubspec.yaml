@@ -32,5 +32,10 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: 4.0.0
 
+# Flutter 3.24.0 in CI is incompatible with geolocator_android 4.6.2's
+# Flutter Gradle extension usage. Pin the compatible 4.6.1 patch release.
+dependency_overrides:
+  geolocator_android: 4.6.1
+
 flutter:
   uses-material-design: true
