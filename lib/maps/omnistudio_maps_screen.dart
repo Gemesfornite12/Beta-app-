@@ -505,7 +505,7 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.map_outlined, size: 56),
               const SizedBox(height: 16),
-              const Text('Mapbox está preparado, pero falta el token público de Staging.',
+              Text('Mapbox está preparado, pero falta el token público de Staging.',
                 textAlign: TextAlign.center, style: const TextStyle(fontSize: 17)),
               const SizedBox(height: 8),
               const Text('Puedes comprobar el permiso GPS aunque el mapa requiera configurar MAPBOX_ACCESS_TOKEN.',
