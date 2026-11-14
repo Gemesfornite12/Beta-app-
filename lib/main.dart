@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart';
+import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mapbox;
 
 import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
@@ -23,7 +22,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   const mapboxAccessToken = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
   if (mapboxAccessToken.isNotEmpty) {
-    MapboxOptions.setAccessToken(mapboxAccessToken);
+    mapbox.MapboxOptions.setAccessToken(mapboxAccessToken);
   }
   runApp(FirebaseBootstrapApp(
     initializeFirebase: () async {
@@ -733,7 +732,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                 borderRadius: BorderRadius.circular(28),
                 child: LayoutBuilder(
                   builder: (context, constraints) {
-                    final viewport = ui.Size(constraints.maxWidth, constraints.maxHeight);
+                    final viewport = Size(constraints.maxWidth, constraints.maxHeight);
                     return Stack(
                       fit: StackFit.expand,
                       children: [
