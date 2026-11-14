@@ -342,7 +342,7 @@ class _SignInScreenState extends State<SignInScreen> {
                 children: [
                   const Icon(Icons.auto_awesome, size: 52, color: Color(0xFFB6A9FF)),
                   const SizedBox(height: 16),
-                  const Text('Iniciar sesiÃ³n en OmniStudio', textAlign: TextAlign.center,
+                  const Text('Iniciar sesión en OmniStudio', textAlign: TextAlign.center,
                       style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   const Text('Usa tu cuenta existente de OmniStudio.', textAlign: TextAlign.center,
