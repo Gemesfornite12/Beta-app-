@@ -1,18 +1,22 @@
 workflows:
   sara-ios-cloud-build:
-    name: Sara iOS Cloud Build (Staging)
+    name: Sara iOS Signed Build (Staging)
     instance_type: mac_mini_m2
     max_build_duration: 120
+    integrations:
+      app_store_connect: Codemagic
     environment:
       flutter: 3.24.0
       xcode: latest
       cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.omnistudio.omnistudioFlutterPrototype
       vars:
         SARA_API_BASE_URL: "https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev"
     triggering:
       events:
         - push
-        - pull_request
       branch_patterns:
         - pattern: "ci/codemagic-ios-cloud-build-staging-2026-11-13"
           include: true
@@ -46,14 +50,20 @@ workflows:
         script: flutter analyze
       - name: Run Flutter tests
         script: flutter test
-      - name: Build iOS device app without signing
+      - name: Configure Apple code signing
         script: |
-          flutter build ios --debug --no-codesign --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL
+          keychain initialize
+          app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build signed iOS IPA
+        script: |
+          flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL
       - name: Build iOS simulator app
         script: |
           flutter build ios --simulator --debug --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL
     artifacts:
-      - build/ios/iphoneos/**/*.app
+      - build/ios/ipa/*.ipa
       - build/ios/iphonesimulator/**/*.app
       - /tmp/xcodebuild_logs/*.log
       - flutter_drive.log
