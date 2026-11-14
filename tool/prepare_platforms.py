@@ -350,6 +350,7 @@ if IOS_CONFIG.exists():
     plist_values["NSLocationAlwaysAndWhenInUseUsageDescription"] = "Durante una navegación que actives, OmniStudio usa tu ubicación en segundo plano para avisarte de las próximas maniobras, incluso con la pantalla apagada."
     background_modes = set(plist_values.get("UIBackgroundModes", []))
     background_modes.add("location")
+    background_modes.add("remote-notification")
     plist_values["UIBackgroundModes"] = sorted(background_modes)
     url_types = plist_values.setdefault("CFBundleURLTypes", [])
     if not any(reversed_client_id in entry.get("CFBundleURLSchemes", []) for entry in url_types):
