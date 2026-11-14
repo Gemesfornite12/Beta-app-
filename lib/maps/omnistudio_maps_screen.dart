@@ -328,7 +328,7 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
             context: context,
             builder: (dialogContext) => AlertDialog(
               title: const Text('Permiso de ubicación en segundo plano'),
-              content: const Text(
+              content: Text(
                 Platform.isIOS
                   ? 'Para mantener la guía cuando OmniStudio no esté visible, permite el acceso a la ubicación como “Siempre” en Ajustes del iPhone. La ubicación solo se seguirá usando mientras la navegación esté activa.'
                   : 'Para mantener la guía cuando OmniStudio no esté visible, Android necesita que configures Ubicación como “Permitir siempre” en los ajustes de la aplicación. La ubicación solo se seguirá usando mientras la navegación esté activa.',
@@ -368,7 +368,7 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
         await androidNotifications?.requestNotificationsPermission();
       } else if (Platform.isIOS) {
         final iosNotifications = _turnNotifications.resolvePlatformSpecificImplementation<
-            DarwinFlutterLocalNotificationsPlugin>();
+            IOSFlutterLocalNotificationsPlugin>();
         await iosNotifications?.requestPermissions(alert: true, badge: true, sound: true);
       }
 
@@ -390,7 +390,7 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
             )
           : geo_apple.AppleSettings(
               accuracy: geo.LocationAccuracy.high,
-              activityType: geo_apple.ActivityType.navigation,
+              activityType: geo_apple.ActivityType.automotiveNavigation,
               distanceFilter: 8,
               pauseLocationUpdatesAutomatically: false,
               showBackgroundLocationIndicator: true,
