@@ -50,7 +50,7 @@ class OmniPushNotifications {
         _tokenSubscription?.cancel();
         _tokenSubscription = null;
       } else {
-        unawaited(_enableForSignedInUser(user));
+        unawaited(_enableForSignedInUser(user).catchError((Object _) {}));
       }
     });
   }
@@ -71,11 +71,12 @@ class OmniPushNotifications {
     }
     await _tokenSubscription?.cancel();
     _tokenSubscription = messaging.onTokenRefresh.listen((newToken) {
-      unawaited(_registerToken(user, newToken));
+      unawaited(_registerToken(user, newToken).catchError((Object _) {}));
     });
   }
 
   static Future<void> _registerToken(User user, String token) async {
+    if (FirebaseAuth.instance.currentUser?.uid != user.uid) return;
     final idToken = await user.getIdToken();
     if (idToken == null || idToken.isEmpty) return;
     final response = await http.post(
