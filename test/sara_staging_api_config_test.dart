@@ -94,6 +94,9 @@ void main() {
     expect(paths, containsAll([
       '/v1/integrations/github',
       '/v1/integrations/gitlab',
+      '/v1/integrations/slack',
+      '/v1/integrations/google',
+      '/v1/integrations/microsoft',
     ]));
     await tester.scrollUntilVisible(
       find.text('Conexiones oficiales OAuth'),
@@ -103,7 +106,9 @@ void main() {
     expect(find.text('Conexiones oficiales OAuth'), findsOneWidget);
     expect(find.text('GitHub'), findsOneWidget);
     expect(find.text('GitLab'), findsOneWidget);
-    expect(find.text('Conectar'), findsNWidgets(2));
+    expect(find.text('Google Workspace · Drive, Gmail y Calendar'), findsOneWidget);
+    expect(find.text('Microsoft 365 · OneDrive, Outlook y Calendar'), findsOneWidget);
+    expect(find.text('Conectar'), findsNWidgets(5));
     await tester.scrollUntilVisible(
       find.text('Solicitudes de proveedores API'),
       400,
