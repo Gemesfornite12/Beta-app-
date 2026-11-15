@@ -143,9 +143,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   // Known GitLab project operations use the official provider API, not browser navigation.
   bool _isGitLabApiTask(String prompt) {
     final value = prompt.toLowerCase();
-    final mentionsGitLab = RegExp(r'\\bgitlab\\b').hasMatch(value);
-    final createsResource = RegExp(r'\\b(?:crear|crea|creame|créame|haz|hacer|nuevo|nueva)\\b').hasMatch(value);
-    final projectResource = RegExp(r'\\b(?:repostarios?|repositorios?|repo|proyectos?|proyecto|project)\\b').hasMatch(value);
+    final mentionsGitLab = RegExp(r'\bgitlab\b').hasMatch(value);
+    final createsResource = RegExp(r'\b(?:crear|crea|creame|créame|haz|hacer|nuevo|nueva)\b').hasMatch(value);
+    final projectResource = RegExp(r'\b(?:repostarios?|repositorios?|repo|proyectos?|proyecto|project)\b').hasMatch(value);
     return mentionsGitLab && createsResource && projectResource;
   }
 
