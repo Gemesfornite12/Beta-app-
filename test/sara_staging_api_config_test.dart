@@ -56,7 +56,6 @@ void main() {
     expect(requests, 0);
     expect(find.textContaining('Worker HTTPS oficial'), findsOneWidget);
   });
-}
 
   testWidgets('Sara API credentials use the Staging Worker and load provider requests',
       (tester) async {
@@ -92,3 +91,4 @@ void main() {
     ]));
     expect(find.text('Solicitudes de proveedores API'), findsOneWidget);
   });
+}
