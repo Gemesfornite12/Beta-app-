@@ -173,7 +173,7 @@ void main() {
     ));
     await tester.tap(find.byKey(const ValueKey('sara-provider-action-provider')));
     await tester.pump();
-    await tester.tap(find.text('Discord · Enviar mensaje').last);
+    await tester.tap(find.text('Discord · Servidor').last);
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('sara-discord-action')));
     await tester.pump();
