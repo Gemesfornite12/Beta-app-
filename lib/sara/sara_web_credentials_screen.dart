@@ -72,6 +72,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   List<Map<String, dynamic>> _sites = [];
   List<Map<String, dynamic>> _apis = [];
   Map<String, String> _approvedProviders = {};
+  List<Map<String, dynamic>> _integrationCatalog = [];
 
   @override
   void initState() {
@@ -160,7 +161,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       final apiRows = results[1]['integrations'];
       final hostRows = results[2]['requests'];
       final providerRows = results[3]['providers'];
-      if (siteRows is! List || apiRows is! List || hostRows is! List || providerRows is! List) {
+      final catalogRows = results[3]['catalog'];
+      if (siteRows is! List || apiRows is! List || hostRows is! List || providerRows is! List || (catalogRows != null && catalogRows is! List)) {
         throw StateError('El servidor devolvió listas inválidas.');
       }
       if (!mounted) return;
@@ -168,6 +170,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _sites = siteRows.whereType<Map<String, dynamic>>().toList();
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
         _hostRequests = hostRows.whereType<Map<String, dynamic>>().toList();
+        _integrationCatalog = (catalogRows is List ? catalogRows : const <dynamic>[]).whereType<Map<String, dynamic>>().toList();
         _approvedProviders = {
           for (final row in providerRows.whereType<Map<String, dynamic>>())
             if (row['provider_name'] is String && row['host'] is String)
@@ -350,6 +353,45 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               )),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _integrationCatalogPanel() {
+    String statusLabel(String status) => switch (status) {
+      'configured_in_staging' => 'Configurado en Staging',
+      'partial' => 'Parcial',
+      'planned' => 'Planificado',
+      _ => 'Reconocido; falta conectar',
+    };
+    Color statusColor(String status) => switch (status) {
+      'configured_in_staging' => Colors.greenAccent,
+      'partial' => Colors.amberAccent,
+      'planned' => Colors.blueGrey,
+      _ => Colors.white60,
+    };
+    final rows = [..._integrationCatalog]
+      ..sort((a, b) => (a['name'] as String? ?? '').compareTo(b['name'] as String? ?? ''));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Catálogo de integraciones de Sara', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text('El estado indica el avance del código, no que tu cuenta externa esté conectada.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+          if (rows.isEmpty)
+            const Padding(padding: EdgeInsets.only(top: 8), child: Text('Catálogo no disponible en esta versión del servidor.', style: TextStyle(color: Colors.white60)))
+          else ...rows.map((item) {
+            final status = item['status'] as String? ?? 'recognized_only';
+            final capabilities = (item['capabilities'] as List?)?.whereType<String>().toList() ?? const <String>[];
+            return ListTile(
+              key: ValueKey('provider-catalog-${item['id']}'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(item['name'] as String? ?? item['id'] as String? ?? 'Proveedor'),
+              subtitle: Text('${statusLabel(status)}${capabilities.isEmpty ? '' : ' · ${capabilities.join(', ')}'}'),
+              trailing: Icon(Icons.circle, size: 10, color: statusColor(status)),
+            );
+          }),
+        ]),
       ),
     );
   }
@@ -544,6 +586,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _savingApi ? null : _requestApiProvider, icon: const Icon(Icons.approval_outlined), label: const Text('Solicitar aprobación del proveedor'))),
         const SizedBox(height: 10),
         _savedList('APIs guardadas', 'Todavía no hay conectores API.', _apis, 'name', 'base_url', '/v1/integrations/api'),
+        const SizedBox(height: 12),
+        _integrationCatalogPanel(),
         const SizedBox(height: 12),
         _approvedApiProvidersPanel(),
         const SizedBox(height: 12),
