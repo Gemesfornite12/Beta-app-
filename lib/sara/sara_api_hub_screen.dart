@@ -24,7 +24,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   final queryJson = TextEditingController(text:'{}'), headersJson = TextEditingController(text:'{}'), bodyJson = TextEditingController(text:'{}');
   String auth = 'api_key', method = 'GET';
   List<Map<String,dynamic>> history = [];
-  bool loading = true, saving = false;
+  bool loading = true, saving = false, executing = false;
   String? error;
   List<Map<String,dynamic>> apis = [];
   @override
@@ -98,6 +98,8 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     if(id.isEmpty || route.isEmpty || route.startsWith('/') || route.contains('..')) {
       setState(() { error='Ruta relativa no válida.'; }); return;
     }
+    if(executing) return;
+    setState(()=>executing=true);
     try {
       final query=jsonDecode(queryJson.text.isEmpty?'{}':queryJson.text);
       final customHeaders=jsonDecode(headersJson.text.isEmpty?'{}':headersJson.text);
@@ -135,6 +137,8 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       await loadHistory(api);
     } catch(e) {
       if(mounted) setState(() { error=e.toString().replaceFirst('Bad state: ',''); });
+    } finally {
+      if(mounted) setState(()=>executing=false);
     }
   }
   Future<void> loadHistory(Map<String,dynamic> api) async {
