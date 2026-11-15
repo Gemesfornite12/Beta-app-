@@ -132,6 +132,8 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'C1234567890');
     await tester.enterText(find.byType(TextField).at(1), '1731672000.000100');
     await tester.enterText(find.byType(TextField).at(2), 'Respuesta aprobada');
+    await tester.ensureVisible(find.byKey(const ValueKey('sara-provider-action-run')));
+    await tester.pump();
     await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
