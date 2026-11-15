@@ -147,6 +147,55 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       if(mounted) setState(() { error=e.toString().replaceFirst('Bad state: ',''); });
     }
   }
+  Future<void> rotateCredential(Map<String,dynamic> api) async {
+    final id=api['id']?.toString() ?? '';
+    if(id.isEmpty) return;
+    final secretController=TextEditingController();
+    final headerController=TextEditingController(text:'x-api-key');
+    var nextAuth='bearer';
+    try {
+      final accepted=await showDialog<bool>(context:context,builder:(context)=>StatefulBuilder(
+        builder:(context,setDialogState)=>AlertDialog(
+          title:const Text('Actualizar credencial'),
+          content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
+            const Text('La credencial nueva sustituirá la anterior. Nunca se mostrará la credencial guardada.'),
+            DropdownButtonFormField<String>(value:nextAuth,decoration:const InputDecoration(labelText:'Tipo de autenticación'),
+              items:const [
+                DropdownMenuItem(value:'none',child:Text('Sin autenticación')),
+                DropdownMenuItem(value:'bearer',child:Text('Bearer Token')),
+                DropdownMenuItem(value:'api_key',child:Text('API Key')),
+              ],onChanged:(v){if(v!=null)setDialogState(()=>nextAuth=v);}),
+            if(nextAuth=='api_key') TextField(controller:headerController,decoration:const InputDecoration(labelText:'Header de API Key')),
+            if(nextAuth!='none') TextField(controller:secretController,obscureText:true,autocorrect:false,
+              enableSuggestions:false,decoration:const InputDecoration(labelText:'Nueva credencial')),
+          ])),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
+            FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Guardar')),
+          ],
+        )));
+      if(accepted!=true) return;
+      if(nextAuth!='none' && secretController.text.trim().isEmpty) {
+        if(mounted) setState(()=>error='Introduce la nueva credencial.');
+        return;
+      }
+      await call('/v1/integrations/api/'+id+'/credentials',method:'PUT',body:{
+        'auth_type':nextAuth,
+        if(nextAuth!='none') 'secret':secretController.text,
+        if(nextAuth=='api_key') 'auth_header':headerController.text.trim().isEmpty?'x-api-key':headerController.text.trim(),
+      });
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content:Text('Credencial actualizada y cifrada en el backend.')));
+      await load();
+    } catch(e) {
+      if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
+    } finally {
+      secretController.clear();
+      secretController.dispose();
+      headerController.dispose();
+    }
+  }
+
   Future<void> remove(Map<String,dynamic> api) async {
     final id=api['id']?.toString() ?? '';
     final yes=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
@@ -208,6 +257,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
           Row(children:[
             TextButton.icon(onPressed:()=>test(api),icon:const Icon(Icons.play_arrow),label:Text('Ejecutar '+method)),
             TextButton.icon(onPressed:()=>loadHistory(api),icon:const Icon(Icons.history),label:const Text('Historial')),
+            TextButton.icon(onPressed:()=>rotateCredential(api),icon:const Icon(Icons.key),label:const Text('Credencial')),
             const Spacer(),
             IconButton(onPressed:()=>remove(api),icon:const Icon(Icons.delete_outline)),
           ]),
