@@ -211,8 +211,21 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     }
   }
 
+  bool _isApiHostApproved(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || uri.host.isEmpty) return false;
+    return _approvedProviders.values.any((approved) {
+      final approvedUri = Uri.tryParse(approved);
+      return approvedUri != null && approvedUri.host.toLowerCase() == uri.host.toLowerCase();
+    });
+  }
+
   Future<void> _saveApi() async {
     if (!_apiForm.currentState!.validate() || _savingApi) return;
+    if (!_isApiHostApproved(_apiUrl.text)) {
+      await _submitApiProviderRequest();
+      return;
+    }
     setState(() { _savingApi = true; _error = null; });
     try {
       final result = await _request('/v1/integrations/api', method: 'POST', body: {
@@ -228,15 +241,18 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       } else {
         _apiName.clear();
         _apiUrl.clear();
-        if (mounted) _notice('Credenciales API guardadas cifradas.');
+        _apiPurpose.clear();
+        if (mounted) _notice('API guardada. La credencial se cifra en el servidor.');
       }
     } catch (error) {
       final message = error.toString().replaceFirst('Bad state: ', '');
       if (mounted) {
         setState(() => _error = message.contains('api_connector_host_not_allowlisted')
-            ? 'Este dominio aún no está aprobado. Usa “Solicitar aprobación del proveedor”. La clave no se guardó.'
+            ? 'Este dominio aún no está aprobado. No se guardó ninguna clave. Vuelve a pulsar Guardar para enviar la solicitud al administrador.'
             : message);
       }
+    } finally {
+      if (mounted) setState(() => _savingApi = false);
     }
   }
 
@@ -263,19 +279,73 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   }
 
 
-  Future<void> _requestApiProvider() async {
+  Future<void> _submitApiProviderRequest() async {
     if (_savingApi) return;
-    if (_required(_apiName.text) != null || _https(_apiUrl.text) != null) { _notice('Completa el nombre y una dirección HTTPS válida.'); return; }
-    if (_apiPurpose.text.trim().isEmpty) { _notice('Explica para qué necesitas conectar este proveedor.'); return; }
+    if (_required(_apiName.text) != null || _https(_apiUrl.text) != null) {
+      _notice('Completa el nombre y una dirección HTTPS válida.');
+      return;
+    }
+    if (_apiPurpose.text.trim().isEmpty) {
+      _notice('Explica para qué necesitas conectar este proveedor.');
+      return;
+    }
     setState(() { _savingApi = true; _error = null; });
     try {
+      // Only metadata is submitted while a provider is pending. The API secret
+      // stays in the form and is cleared; it is never sent or stored pre-approval.
       final result = await _request('/v1/integrations/api-requests', method: 'POST', body: {
-        'provider_name': _apiName.text.trim(), 'base_url': _apiUrl.text.trim(), 'purpose': _apiPurpose.text.trim(),
+        'provider_name': _apiName.text.trim(),
+        'base_url': _apiUrl.text.trim(),
+        'purpose': _apiPurpose.text.trim(),
       });
+      _apiSecret.clear();
       await _refresh();
-      if (mounted) _notice(result['duplicate'] == true ? 'Ya existe una solicitud pendiente para este dominio.' : 'Solicitud enviada. No se compartió ninguna clave API.');
-    } catch (error) { if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', '')); }
-    finally { if (mounted) setState(() => _savingApi = false); }
+      if (mounted) {
+        _notice(result['duplicate'] == true
+            ? 'Ya existe una solicitud pendiente para este dominio.'
+            : 'Solicitud enviada automáticamente al panel admin. No se compartió ninguna clave API.');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _savingApi = false);
+    }
+  }
+
+  Future<void> _requestApiProvider() => _submitApiProviderRequest();
+
+  Widget _approvedApiProvidersPanel() {
+    final entries = _approvedProviders.entries.toList()
+      ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Lista permanente de APIs aprobadas',
+                style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('Estos dominios están autorizados por el administrador y se conservan en el servidor.',
+                style: TextStyle(color: Colors.white60, fontSize: 12)),
+            if (entries.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('Todavía no hay proveedores aprobados.',
+                    style: TextStyle(color: Colors.white60)),
+              )
+            else
+              ...entries.map((entry) => ListTile(
+                key: ValueKey('approved-api-${entry.key}'),
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.verified, color: Colors.greenAccent),
+                title: Text(entry.key),
+                subtitle: Text(entry.value),
+                trailing: const Text('Aprobada'),
+              )),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _apiProviderRequestsPanel() => Card(
@@ -415,9 +485,16 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               },
             ),
             const SizedBox(height: 10),
-            TextFormField(controller: _apiName, decoration: _field('Nombre de la API'), validator: _required),
+            TextFormField(key: const ValueKey('api-name'), controller: _apiName, decoration: _field('Nombre de la API'), validator: _required),
             const SizedBox(height: 10),
-            TextFormField(controller: _apiUrl, decoration: _field('Dirección base', hint: 'https://api.ejemplo.com'), keyboardType: TextInputType.url, validator: _https),
+            TextFormField(
+              key: const ValueKey('api-base-url'),
+              controller: _apiUrl,
+              decoration: _field('Dirección base', hint: 'https://api.ejemplo.com'),
+              keyboardType: TextInputType.url,
+              validator: _https,
+              onChanged: (_) => setState(() {}),
+            ),
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               value: _authType,
@@ -432,27 +509,37 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
             if (_authType != 'none') ...[
               const SizedBox(height: 10),
               TextFormField(
+                key: const ValueKey('api-secret'),
                 controller: _apiSecret,
                 decoration: _field(_authType == 'api_key' ? 'API Key' : 'Bearer token'),
                 obscureText: true,
-                validator: _required,
+                validator: (value) => _isApiHostApproved(_apiUrl.text) ? _required(value) : null,
               ),
             ],
             const SizedBox(height: 12),
             SizedBox(width: double.infinity, child: FilledButton.icon(
               onPressed: _savingApi ? null : _saveApi,
               icon: _savingApi ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.key),
-              label: const Text('Guardar credenciales API'),
+              label: Text(_isApiHostApproved(_apiUrl.text)
+                ? 'Guardar credenciales API'
+                : 'Enviar API a aprobación'),
             )),
           ]),
         ),
         const SizedBox(height: 10),
         const SizedBox(height: 10),
-        TextFormField(controller: _apiPurpose, decoration: _field('Motivo para solicitar este proveedor', hint: 'Ej.: conectar GitLab para consultar mis repositorios'), maxLines: 2),
+        TextFormField(
+          key: const ValueKey('api-purpose'),
+          controller: _apiPurpose,
+          decoration: _field('Motivo para solicitar este proveedor', hint: 'Ej.: conectar GitLab para consultar mis repositorios'),
+          maxLines: 2,
+        ),
         const SizedBox(height: 10),
         SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _savingApi ? null : _requestApiProvider, icon: const Icon(Icons.approval_outlined), label: const Text('Solicitar aprobación del proveedor'))),
         const SizedBox(height: 10),
         _savedList('APIs guardadas', 'Todavía no hay conectores API.', _apis, 'name', 'base_url', '/v1/integrations/api'),
+        const SizedBox(height: 12),
+        _approvedApiProvidersPanel(),
         const SizedBox(height: 12),
         _apiProviderRequestsPanel(),
         const SizedBox(height: 18),
