@@ -141,7 +141,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
-      throw StateError('Error: $code (\${response.statusCode}).');
+      throw StateError('Error: $code (${response.statusCode}).');
     }
     return decoded;
   }
