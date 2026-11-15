@@ -41,15 +41,21 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'Crear repositorio en GitLab');
     await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
-    await tester.pumpAndSettle();
+    // The sending indicator is intentionally active while the name dialog is open,
+    // so pumpAndSettle would wait forever for its repeating animation.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.byKey(const ValueKey('sara-gitlab-project-name')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('sara-gitlab-project-name')), 'proyecto-prueba');
     await tester.tap(find.text('Continuar'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
 
     expect(find.text('Confirmar creación en GitLab'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('sara-confirm-gitlab-project')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pumpAndSettle();
 
     expect(paths, [
