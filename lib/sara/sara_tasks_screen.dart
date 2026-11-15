@@ -6,7 +6,6 @@ import 'package:flutter/material.dart';
 
 import 'sara_video_analysis_screen.dart';
 import 'sara_image_analysis_screen.dart';
-import 'sara_api_config.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
