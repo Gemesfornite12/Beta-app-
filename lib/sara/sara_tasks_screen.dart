@@ -18,7 +18,7 @@ class SaraTasksScreen extends StatefulWidget {
     this.client,
     this.tokenProvider,
     this.enablePushNotifications = true,
-    this.initialExecutionMode = 'guide',
+    this.initialExecutionMode = 'auto',
     this.initialPrompt,
     this.initialTargetUrl,
     this.autoStartTask = false,
@@ -47,9 +47,9 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   final _promptController = TextEditingController();
   final _targetUrlController = TextEditingController();
   final Map<String, TextEditingController> _continuationControllers = {};
-  late String _executionMode = widget.initialExecutionMode == 'do_it_for_me'
-      ? 'do_it_for_me'
-      : 'guide';
+  late String _executionMode = const {'auto', 'guide', 'do_it_for_me'}.contains(widget.initialExecutionMode)
+      ? widget.initialExecutionMode
+      : 'auto';
   late final http.Client _client = widget.client ?? http.Client();
   final Map<String, Future<Map<String, dynamic>>> _stepRequests = {};
   bool _ownsClient = false;
@@ -241,16 +241,13 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
     final prompt = _promptController.text.trim();
     final targetUrl = _targetUrlController.text.trim();
     if (prompt.isEmpty || _submitting) return;
-    if (_executionMode == 'do_it_for_me' && targetUrl.isEmpty) {
-      setState(() => _error = 'Indica el sitio HTTPS donde Sara debe trabajar.');
-      return;
-    }
     setState(() { _submitting = true; _error = null; });
     try {
       await _request('/v1/tasks', method: 'POST', body: {
         'prompt': prompt,
-        'execution_mode': _executionMode,
-        if (_executionMode == 'do_it_for_me') 'target_url': targetUrl,
+        // The Worker infers API vs browser from the prompt in automatic mode.
+        'execution_mode': _executionMode == 'auto' ? 'guide' : _executionMode,
+        if (targetUrl.isNotEmpty) 'target_url': targetUrl,
       });
       _promptController.clear();
       await _loadTasks(silent: true);
@@ -495,6 +492,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
             border: OutlineInputBorder(),
           ),
           items: const [
+            DropdownMenuItem(value: 'auto', child: Text('Automático · Sara decide')),
             DropdownMenuItem(value: 'guide', child: Text('Guíame')),
             DropdownMenuItem(value: 'do_it_for_me', child: Text('Sara, hazlo por mí')),
           ],
@@ -502,22 +500,25 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
             if (value != null) setState(() { _executionMode = value; });
           },
         ),
-        if (_executionMode == 'do_it_for_me') ...[
+        if (_executionMode != 'guide') ...[
           const SizedBox(height: 8),
           TextField(
             key: const ValueKey('sara-task-target-url'),
             controller: _targetUrlController,
             keyboardType: TextInputType.url,
             decoration: const InputDecoration(
-              labelText: 'Sitio web HTTPS',
-              hintText: 'https://gmail.com',
+              labelText: 'Sitio web HTTPS (opcional)',
+              hintText: 'https://gitlab.com',
+              helperText: 'Sara puede detectar servicios conocidos. Añade una URL solo si el sitio no queda claro.',
               border: OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 4),
-          const Text(
-            'Sara trabaja en segundo plano. Si necesita una contraseña, MFA o una acción sensible, te pedirá intervenir.',
-            style: TextStyle(color: Colors.white70, fontSize: 12),
+          Text(
+            _executionMode == 'auto'
+                ? 'Sara elegirá API oficial cuando exista; usará el navegador cuando la tarea requiera interactuar con una web.'
+                : 'Sara navegará por el sitio indicado o detectado. Si necesita contraseña o MFA, te pedirá intervenir.',
+            style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
         ],
         const SizedBox(height: 8),
@@ -567,6 +568,12 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                 final result = task['result'];
                 final taskResult = result is Map ? Map<String, dynamic>.from(result) : <String, dynamic>{};
                 final answer = taskResult['answer']?.toString();
+                final executionMode = taskResult['execution_mode']?.toString();
+                final provider = taskResult['provider']?.toString();
+                final methodLabel = executionMode == 'api'
+                    ? 'API oficial${provider == null ? '' : ' · $provider'}'
+                    : executionMode == 'do_it_for_me' ? 'Navegador seguro'
+                    : executionMode == 'guide' ? 'Guía de Sara' : null;
                 final awaitingUserInput = taskResult['awaiting_user_input'] == true;
                 final browserSessionId = taskResult['browser_session_id']?.toString();
                 final continuationController = _continuationControllers.putIfAbsent(id, TextEditingController.new);
@@ -579,6 +586,14 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                       const SizedBox(width: 8),
                       Text(_statusLabel(status), style: TextStyle(color: _statusColor(status), fontSize: 12)),
                     ]),
+                    if (methodLabel != null) ...[
+                      const SizedBox(height: 6),
+                      Row(children: [
+                        Icon(executionMode == 'api' ? Icons.api : Icons.language, size: 15, color: Colors.lightBlueAccent),
+                        const SizedBox(width: 6),
+                        Text('Método: $methodLabel', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                      ]),
+                    ],
                     FutureBuilder<Map<String, dynamic>>(
                       future: id.isEmpty ? null : _stepsFor(id),
                       builder: (context, snapshot) {
