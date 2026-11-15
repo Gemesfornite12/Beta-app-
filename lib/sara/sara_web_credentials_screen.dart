@@ -50,7 +50,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
   String? _selectedProvider;
 
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.productionUrl);
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev');
   late final http.Client _client = widget.client ?? http.Client();
 
   final _websiteForm = GlobalKey<FormState>();
@@ -163,6 +163,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _request('/v1/integrations/api-providers'),
         _request('/v1/integrations/github'),
         _request('/v1/integrations/gitlab'),
+        _request('/v1/integrations/slack'),
       ]);
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
@@ -180,6 +181,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _integrationCatalog = (catalogRows is List ? catalogRows : const <dynamic>[]).whereType<Map<String, dynamic>>().toList();
         _oauthConnections['github'] = results[4];
         _oauthConnections['gitlab'] = results[5];
+        _oauthConnections['slack'] = results[6];
         _approvedProviders = {
           for (final row in providerRows.whereType<Map<String, dynamic>>())
             if (row['provider_name'] is String && row['host'] is String)
@@ -263,10 +265,12 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         padding: const EdgeInsets.all(12),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Conexiones oficiales OAuth', style: TextStyle(fontWeight: FontWeight.w700)),
-          const Text('La autorización se abre en GitHub o GitLab. Sara guarda los tokens cifrados y asociados a tu cuenta.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+          const Text('La autorización se abre en el proveedor oficial. Sara guarda los tokens cifrados y asociados a tu cuenta.', style: TextStyle(color: Colors.white60, fontSize: 12)),
           row('github', 'GitHub'),
           const Divider(height: 1),
           row('gitlab', 'GitLab'),
+          const Divider(height: 1),
+          row('slack', 'Slack'),
         ]),
       ),
     );
