@@ -16,6 +16,7 @@ import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'sara/sara_chat_screen.dart';
+import 'sara/sara_provider_connections_screen.dart';
 import 'maps/omnistudio_maps_screen.dart';
 import 'notifications/omni_push_notifications.dart';
 
@@ -414,6 +415,7 @@ enum BetaSection {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
+  providerConnections('provider-connections', 'Conectar proyectos', Icons.hub_outlined),
   documentos('documentos', 'Documentos', Icons.description_outlined),
   musica('musica', 'MÃºsica', Icons.music_note_outlined),
   descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined);
@@ -465,6 +467,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
         BetaSection.sara => SaraChatScreen(uid: widget.user.uid),
+        BetaSection.providerConnections => SaraProviderConnectionsScreen(uid: widget.user.uid),
         BetaSection.documentos => const _PendingPage(
             section: BetaSection.documentos,
             description: 'La creaciÃ³n y sincronizaciÃ³n de documentos estÃ¡n pendientes.',
