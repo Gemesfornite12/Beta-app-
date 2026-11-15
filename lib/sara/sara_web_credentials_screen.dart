@@ -362,7 +362,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         final status = item['status'] as String? ?? 'pending';
         final label = status == 'pending' ? 'Pendiente de revisión' : status == 'approved' ? 'Aprobada' : 'Rechazada';
         return ListTile(contentPadding: EdgeInsets.zero, leading: Icon(status == 'approved' ? Icons.verified_outlined : status == 'rejected' ? Icons.cancel_outlined : Icons.hourglass_top),
-          title: Text((item['provider_name'] ?? 'Proveedor').toString() + ' · ' + (item['host'] ?? '').toString()),
+          title: Text('${item['provider_name'] ?? 'Proveedor'} · ${item['host'] ?? ''}'),
           subtitle: Text(label + (item['review_note'] is String ? '\nNota: ${item['review_note']}' : '')));
       }),
     ])),
