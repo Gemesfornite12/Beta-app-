@@ -1,0 +1,88 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_provider_actions_screen.dart';
+
+void main() {
+  testWidgets('Google Calendar write shows a preview and requires separate confirmation',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.host != 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev') {
+        return http.Response('{}', 400);
+      }
+      if (request.url.path.endsWith('/approvals')) {
+        return http.Response(jsonEncode({
+          'approval_id': '11111111-2222-3333-4444-555555555555',
+          'event_preview': {'summary': 'Demo', 'start': {'dateTime': '2026-11-16T10:00:00-06:00'}},
+        }), 201);
+      }
+      if (request.url.path.endsWith('/confirm')) {
+        return http.Response(jsonEncode({'confirmed': true}), 200);
+      }
+      return http.Response(jsonEncode({'created': true, 'id': 'event-1'}), 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraProviderActionsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+
+    await tester.enterText(find.byKey(const ValueKey('sara-provider-action-provider')), 'google');
+    await tester.enterText(find.widgetWithText(TextField, 'Título del evento'), 'Demo');
+    await tester.enterText(find.widgetWithText(TextField, 'Inicio (ISO 8601)'), '2026-11-16T10:00:00-06:00');
+    await tester.enterText(find.widgetWithText(TextField, 'Fin (ISO 8601)'), '2026-11-16T11:00:00-06:00');
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Confirmar: Crear evento en Google Calendar'), findsOneWidget);
+    expect(paths, contains('/v1/integrations/google/calendar/events/approvals'));
+    expect(paths, isNot(contains('/v1/integrations/google/calendar/events')));
+
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-confirm')));
+    await tester.pumpAndSettle();
+
+    expect(paths, contains('/v1/integrations/google/calendar/events/approvals/11111111-2222-3333-4444-555555555555/confirm'));
+    expect(paths, contains('/v1/integrations/google/calendar/events'));
+    expect(find.text('Acción completada y confirmada por el proveedor.'), findsOneWidget);
+  });
+
+  testWidgets('Canceling the preview never confirms or executes a write', (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      return http.Response(jsonEncode({
+        'approval_id': '11111111-2222-3333-4444-555555555555',
+        'event_preview': {'summary': 'Demo'},
+      }), 201);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraProviderActionsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.enterText(find.widgetWithText(TextField, 'Título del evento'), 'Demo');
+    await tester.enterText(find.widgetWithText(TextField, 'Inicio (ISO 8601)'), '2026-11-16T10:00:00-06:00');
+    await tester.enterText(find.widgetWithText(TextField, 'Fin (ISO 8601)'), '2026-11-16T11:00:00-06:00');
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-cancel')));
+    await tester.pumpAndSettle();
+
+    expect(paths, hasLength(1));
+    expect(paths.single, '/v1/integrations/google/calendar/events/approvals');
+    expect(find.text('Cancelado. No se ejecutó ninguna escritura.'), findsOneWidget);
+  });
+}
