@@ -268,6 +268,29 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
     }
   }
+  Future<void> showWebhookHistory(Map<String,dynamic> hook) async {
+    final id=hook['id']?.toString() ?? '';
+    if(id.isEmpty) return;
+    try {
+      final direction=hook['direction']=='incoming'?'events':'deliveries';
+      final result=await call('/v1/integrations/api/webhooks/'+id+'/'+direction);
+      final entries=parse(result[direction]);
+      if(!mounted) return;
+      await showDialog<void>(context:context,builder:(context)=>AlertDialog(
+        title:Text('Historial · '+(hook['name']?.toString() ?? 'Webhook')),
+        content:SizedBox(width:420,child:entries.isEmpty
+          ? const Text('Todavía no hay eventos.')
+          : ListView(shrinkWrap:true,children:entries.take(20).map((entry)=>ListTile(
+              dense:true,
+              title:Text(entry['event_type']?.toString() ?? entry['event_id']?.toString() ?? 'Evento'),
+              subtitle:Text(entry['created_at']?.toString() ?? entry['received_at']?.toString() ?? ''),
+            )).toList())),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Cerrar'))],
+      ));
+    } catch(e) {
+      if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
+    }
+  }
   Future<void> removeWebhook(Map<String,dynamic> hook) async {
     final id=hook['id']?.toString() ?? '';
     if(id.isEmpty) return;
@@ -346,6 +369,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
             title:Text(hook['name']?.toString() ?? 'Webhook'),
             subtitle:Text((hook['direction']=='incoming'?'Entrante':'Saliente')+' · '+(hook['target_url']?.toString() ?? 'URL de recepción protegida')),
             trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+              IconButton(tooltip:'Ver historial',onPressed:()=>showWebhookHistory(hook),icon:const Icon(Icons.history)),
               if(hook['direction']=='outgoing') IconButton(tooltip:'Enviar evento de prueba',onPressed:()=>dispatchWebhook(hook),icon:const Icon(Icons.send)),
               IconButton(tooltip:'Desactivar',onPressed:()=>removeWebhook(hook),icon:const Icon(Icons.delete_outline)),
             ]),
