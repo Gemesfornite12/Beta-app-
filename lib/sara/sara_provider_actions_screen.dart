@@ -34,12 +34,14 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
   final _end = TextEditingController();
   final _description = TextEditingController();
   final _parentId = TextEditingController();
+  final _search = TextEditingController();
   final _guildId = TextEditingController();
   final _channelId = TextEditingController();
   final _threadTs = TextEditingController();
   final _message = TextEditingController();
 
   String _provider = 'google';
+  String _gitlabResource = 'issues';
   String _notionAction = 'create';
   String _discordAction = 'send';
   String _slackAction = 'read';
@@ -54,6 +56,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     _end.dispose();
     _description.dispose();
     _parentId.dispose();
+    _search.dispose();
     _guildId.dispose();
     _channelId.dispose();
     _threadTs.dispose();
@@ -169,6 +172,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
           ? {'parent': {'page_id': _parentId.text.trim()}, 'properties': properties}
           : {'page_id': _parentId.text.trim(), 'properties': properties};
     }
+    if (_provider == 'gitlab') return {};
     if (_provider == 'slack') {
       if (_channelId.text.trim().isEmpty) {
         throw StateError('Indica el ID del canal de Slack.');
@@ -242,6 +246,28 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     setState(() { _busy = true; _error = null; _result = null; });
     try {
       final payload = _payload();
+      if (_provider == 'gitlab') {
+        final route = _gitlabResource == 'issues'
+            ? '/v1/integrations/gitlab/issues'
+            : '/v1/integrations/gitlab/merge_requests';
+        final query = Uri(
+          path: route,
+          queryParameters: {
+            'scope': 'assigned_to_me',
+            'state': 'opened',
+            'page': '1',
+            'per_page': '30',
+            if (_search.text.trim().isNotEmpty) 'search': _search.text.trim(),
+          },
+        ).toString();
+        final result = await _request(query, method: 'GET');
+        if (mounted) {
+          setState(() {
+            _result = const JsonEncoder.withIndent('  ').convert(result['items'] ?? []);
+          });
+        }
+        return;
+      }
       if (_provider == 'slack' && _slackAction == 'read') {
         final query = Uri(
           path: '/v1/integrations/slack/channels/${payload['channel_id']}/messages',
@@ -361,6 +387,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
               DropdownMenuItem(value: 'google', child: Text('Google Calendar')),
               DropdownMenuItem(value: 'microsoft', child: Text('Microsoft 365 Calendar')),
               DropdownMenuItem(value: 'notion', child: Text('Notion · Páginas')),
+              DropdownMenuItem(value: 'gitlab', child: Text('GitLab · Incidencias y MRs')),
               DropdownMenuItem(value: 'slack', child: Text('Slack · Leer mensajes')),
               DropdownMenuItem(value: 'discord', child: Text('Discord · Servidor')),
             ],
@@ -387,6 +414,20 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
             _field(_parentId, _notionAction == 'create' ? 'ID de la página padre' : 'ID de la página que actualizarás'),
             _field(_title, _notionAction == 'create' ? 'Título de la página' : 'Nuevo título de la página'),
             const Text('La integración de Notion debe tener acceso a la página padre o página objetivo.'),
+          ] else if (_provider == 'gitlab') ...[
+            DropdownButtonFormField<String>(
+              key: const ValueKey('sara-gitlab-resource'),
+              value: _gitlabResource,
+              decoration: const InputDecoration(labelText: 'Tipo de consulta', border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(value: 'issues', child: Text('Incidencias')),
+                DropdownMenuItem(value: 'merge_requests', child: Text('Merge requests')),
+              ],
+              onChanged: _busy ? null : (value) => setState(() { _gitlabResource = value ?? 'issues'; _error = null; _result = null; }),
+            ),
+            const SizedBox(height: 12),
+            _field(_search, 'Buscar (opcional)'),
+            const Text('Consulta de solo lectura. Usa tu conexión OAuth de GitLab.'),
           ] else if (_provider == 'slack') ...[
             DropdownButtonFormField<String>(
               key: const ValueKey('sara-slack-action'),
@@ -437,9 +478,11 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
                 ? 'Procesando…'
                 : _provider == 'discord' && _discordAction == 'read'
                     ? 'Leer mensajes'
-                    : _provider == 'slack' && _slackAction == 'read'
+                    : (_provider == 'slack' && _slackAction == 'read')
                         ? 'Consultar mensajes de Slack'
-                        : 'Revisar y confirmar acción'),
+                        : _provider == 'gitlab'
+                            ? 'Consultar GitLab'
+                            : 'Revisar y confirmar acción'),
           ),
         ],
       ),
