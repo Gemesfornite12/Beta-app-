@@ -62,6 +62,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   final _apiName = TextEditingController();
   final _apiUrl = TextEditingController();
   final _apiSecret = TextEditingController();
+  final _apiHeader = TextEditingController(text: 'x-api-key');
   final _apiPurpose = TextEditingController();
 
   String _authType = 'bearer';
@@ -92,6 +93,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     _apiName.dispose();
     _apiUrl.dispose();
     _apiSecret.dispose();
+    _apiHeader.dispose();
     _apiPurpose.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
@@ -325,6 +327,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         'name': _apiName.text.trim(),
         'base_url': _apiUrl.text.trim(),
         'auth_type': _authType,
+        if (_authType == 'api_key') 'auth_header': _apiHeader.text.trim(),
         'secret': _authType == 'none' ? '' : _apiSecret.text,
       });
       _apiSecret.clear();
@@ -335,6 +338,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _apiName.clear();
         _apiUrl.clear();
         _apiPurpose.clear();
+        _apiHeader.text = 'x-api-key';
         if (mounted) _notice('API guardada. La credencial se cifra en el servidor.');
       }
     } catch (error) {
@@ -638,6 +642,22 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               ],
               onChanged: (value) { if (value != null) setState(() => _authType = value); },
             ),
+            if (_authType == 'api_key') ...[
+              const SizedBox(height: 10),
+              TextFormField(
+                key: const ValueKey('api-key-header'),
+                controller: _apiHeader,
+                decoration: _field('Nombre del encabezado HTTP', hint: 'x-api-key, api-key, X-Auth-Token'),
+                validator: (value) {
+                  final header = value?.trim() ?? '';
+                  if (!RegExp(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,80}$").hasMatch(header) ||
+                      RegExp(r"^(authorization|host|content-length|connection|transfer-encoding|cookie|set-cookie|proxy-|sec-|cf-)", caseSensitive: false).hasMatch(header)) {
+                    return 'Escribe un encabezado HTTP válido y permitido.';
+                  }
+                  return null;
+                },
+              ),
+            ],
             if (_authType != 'none') ...[
               const SizedBox(height: 10),
               TextFormField(
