@@ -168,11 +168,11 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _sites = siteRows.whereType<Map<String, dynamic>>().toList();
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
         _hostRequests = hostRows.whereType<Map<String, dynamic>>().toList();
-        _approvedProviders = { for (final row in providerRows.whereType<Map<String, dynamic>>()) if (row['provider_name'] is String && row['host'] is String) row['provider_name'] as String : 'https://' + (row['host'] as String) };
-      });
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
-    } finally {
+        _approvedProviders = {
+          for (final row in providerRows.whereType<Map<String, dynamic>>())
+            if (row['provider_name'] is String && row['host'] is String)
+              row['provider_name'] as String: 'https://${row['host']}',
+        };
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -232,11 +232,11 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       }
     } catch (error) {
       final message = error.toString().replaceFirst('Bad state: ', '');
-      if (mounted) setState(() => _error = message.contains('api_connector_host_not_allowlisted')
-          ? 'Este dominio aún no está aprobado. Usa “Solicitar aprobación del proveedor”. La clave no se guardó.'
-          : message);
-    } finally {
-      if (mounted) setState(() => _savingApi = false);
+      if (mounted) {
+        setState(() => _error = message.contains('api_connector_host_not_allowlisted')
+            ? 'Este dominio aún no está aprobado. Usa “Solicitar aprobación del proveedor”. La clave no se guardó.'
+            : message);
+      }
     }
   }
 
@@ -287,7 +287,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         final label = status == 'pending' ? 'Pendiente de revisión' : status == 'approved' ? 'Aprobada' : 'Rechazada';
         return ListTile(contentPadding: EdgeInsets.zero, leading: Icon(status == 'approved' ? Icons.verified_outlined : status == 'rejected' ? Icons.cancel_outlined : Icons.hourglass_top),
           title: Text((item['provider_name'] ?? 'Proveedor').toString() + ' · ' + (item['host'] ?? '').toString()),
-          subtitle: Text(label + (item['review_note'] is String ? '\\nNota: ' + item['review_note'] as String : '')));
+          subtitle: Text(label + (item['review_note'] is String ? '\nNota: ${item['review_note']}' : '')));
       }),
     ])),
   );
