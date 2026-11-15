@@ -93,6 +93,65 @@ void main() {
     expect(find.textContaining('Mensaje de Slack'), findsOneWidget);
   });
 
+
+  testWidgets('Slack thread replies show a preview and execute only after confirmation',
+      (tester) async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path.endsWith('/approvals')) {
+        return http.Response(jsonEncode({
+          'approval_id': '11111111-2222-3333-4444-555555555555',
+          'details': {
+            'action': 'thread_reply',
+            'channel': 'C1234567890',
+            'thread_ts': '1731672000.000100',
+            'text': 'Respuesta aprobada',
+          },
+        }), 201);
+      }
+      return http.Response(jsonEncode({'ok': true, 'action': 'thread_reply'}), 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraProviderActionsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-provider')));
+    await tester.pump();
+    await tester.tap(find.text('Slack · Leer mensajes').last);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sara-slack-action')));
+    await tester.pump();
+    await tester.tap(find.text('Responder en un hilo').last);
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).at(0), 'C1234567890');
+    await tester.enterText(find.byType(TextField).at(1), '1731672000.000100');
+    await tester.enterText(find.byType(TextField).at(2), 'Respuesta aprobada');
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(requests, hasLength(1));
+    expect(requests.first.url.path, '/v1/integrations/slack/actions/approvals');
+    expect(find.text('Confirmar: Responder en hilo de Slack'), findsOneWidget);
+    expect(find.textContaining('Respuesta aprobada'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(requests, hasLength(2));
+    expect(requests.last.url.path, '/v1/integrations/slack/actions/execute');
+    expect(requests.last.headers['Idempotency-Key'], startsWith('sara-slack-'));
+    expect(jsonDecode(requests.last.body)['approval_id'], '11111111-2222-3333-4444-555555555555');
+    expect(find.text('Acción completada y confirmada por el proveedor.'), findsOneWidget);
+  });
+
   testWidgets('Discord channel reads use the read route without asking for write approval',
       (tester) async {
     final requests = <http.Request>[];
