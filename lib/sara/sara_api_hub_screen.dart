@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -24,6 +25,13 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   final queryJson = TextEditingController(text:'{}'), headersJson = TextEditingController(text:'{}'), bodyJson = TextEditingController(text:'{}');
   String auth = 'api_key', method = 'GET';
   List<Map<String,dynamic>> history = [];
+  final webhookName = TextEditingController();
+  final webhookTarget = TextEditingController();
+  final webhookPayload = TextEditingController(text:'{"test":true}');
+  final webhookEvent = TextEditingController(text:'test.ping');
+  String webhookDirection = 'incoming';
+  List<Map<String,dynamic>> webhooks = [];
+  bool webhookLoading = false;
   bool loading = true, saving = false, executing = false;
   String? error;
   List<Map<String,dynamic>> apis = [];
@@ -31,7 +39,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   void initState() { super.initState(); load(); }
   @override
   void dispose() {
-    name.dispose(); endpoint.dispose(); secret.dispose(); header.dispose(); path.dispose(); queryJson.dispose(); headersJson.dispose(); bodyJson.dispose();
+    name.dispose(); endpoint.dispose(); secret.dispose(); header.dispose(); path.dispose(); queryJson.dispose(); headersJson.dispose(); bodyJson.dispose(); webhookName.dispose(); webhookTarget.dispose(); webhookPayload.dispose(); webhookEvent.dispose();
     if(widget.client==null) client.close();
     super.dispose();
   }
@@ -70,6 +78,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     try {
       final result=await call('/v1/integrations/api');
       if(mounted) setState(() { apis=parse(result['integrations']); loading=false; });
+      await loadWebhooks();
     } catch(e) {
       if(mounted) setState(() { loading=false; error=e.toString().replaceFirst('Bad state: ',''); });
     }
@@ -200,6 +209,80 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     }
   }
 
+  String newWebhookSecret() {
+    final bytes=List<int>.generate(48, (_) => math.Random.secure().nextInt(256));
+    return base64Url.encode(bytes).replaceAll('=', '');
+  }
+  Future<void> loadWebhooks() async {
+    if(mounted) setState(()=>webhookLoading=true);
+    try {
+      final result=await call('/v1/integrations/api/webhooks');
+      if(mounted) setState(()=>webhooks=parse(result['webhooks']));
+    } catch(e) {
+      if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
+    } finally {
+      if(mounted) setState(()=>webhookLoading=false);
+    }
+  }
+  Future<void> addWebhook() async {
+    final label=webhookName.text.trim();
+    final target=webhookTarget.text.trim();
+    if(label.isEmpty || (webhookDirection=='outgoing' && target.isEmpty)) {
+      setState(()=>error='Completa el nombre y la URL destino para webhooks salientes.'); return;
+    }
+    final signingSecret=newWebhookSecret();
+    try {
+      final result=await call('/v1/integrations/api/webhooks',method:'POST',body:{
+        'name':label,'direction':webhookDirection,'secret':signingSecret,
+        if(webhookDirection=='outgoing') 'target_url':target,
+      });
+      webhookName.clear(); webhookTarget.clear();
+      await loadWebhooks();
+      if(!mounted) return;
+      final incomingUrl=result['incoming_url']?.toString();
+      await showDialog<void>(context:context,builder:(context)=>AlertDialog(
+        title:const Text('Webhook creado'),
+        content:SingleChildScrollView(child:SelectableText([
+          if(incomingUrl!=null) 'URL de recepción:\n'+incomingUrl,
+          'Secreto de firma (se muestra una sola vez):\n'+signingSecret,
+          'Guarda estos datos en un lugar seguro. Sara no volverá a mostrar el secreto.',
+        ].join('\n\n'))),
+        actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Entendido'))],
+      ));
+    } catch(e) {
+      if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
+    }
+  }
+  Future<void> dispatchWebhook(Map<String,dynamic> hook) async {
+    final id=hook['id']?.toString() ?? '';
+    if(id.isEmpty) return;
+    try {
+      final payload=jsonDecode(webhookPayload.text.isEmpty?'{}':webhookPayload.text);
+      if(payload is! Map) throw const FormatException('El payload debe ser un objeto JSON.');
+      final result=await call('/v1/integrations/api/webhooks/'+id+'/dispatch',method:'POST',
+        body:{'event_type':webhookEvent.text.trim(),'payload':payload});
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:Text(result['delivered']==true?'Webhook enviado.':'Entrega: '+(result['status']?.toString() ?? 'desconocida'))));
+      await loadWebhooks();
+    } catch(e) {
+      if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
+    }
+  }
+  Future<void> removeWebhook(Map<String,dynamic> hook) async {
+    final id=hook['id']?.toString() ?? '';
+    if(id.isEmpty) return;
+    final accepted=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Desactivar webhook'),
+      content:Text('¿Desactivar '+(hook['name']?.toString() ?? 'este webhook')+'?'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Desactivar')),
+      ]));
+    if(accepted!=true) return;
+    try { await call('/v1/integrations/api/webhooks/'+id,method:'DELETE'); await loadWebhooks(); }
+    catch(e) { if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ','')); }
+  }
+
   Future<void> remove(Map<String,dynamic> api) async {
     final id=api['id']?.toString() ?? '';
     final yes=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
@@ -240,6 +323,37 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
             label:Text(saving?'Guardando…':'Agregar API')),
           const Text('El host debe estar autorizado por el backend. Las llamadas de escritura requieren aprobación.',
             style:TextStyle(fontSize:12,color:Colors.white60)),
+        ]))),
+      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('Webhooks',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600)),
+          const Text('Recibe eventos de otros servicios o envía eventos desde Sara a destinos HTTPS aprobados.'),
+          TextField(controller:webhookName,decoration:const InputDecoration(labelText:'Nombre del webhook')),
+          DropdownButtonFormField<String>(value:webhookDirection,decoration:const InputDecoration(labelText:'Dirección'),
+            items:const [
+              DropdownMenuItem(value:'incoming',child:Text('Entrante · servicio → Sara')),
+              DropdownMenuItem(value:'outgoing',child:Text('Saliente · Sara → servicio')),
+            ],onChanged:(v){if(v!=null)setState(()=>webhookDirection=v);}),
+          if(webhookDirection=='outgoing') TextField(controller:webhookTarget,keyboardType:TextInputType.url,
+            decoration:const InputDecoration(labelText:'URL destino HTTPS')),
+          const SizedBox(height:8),
+          FilledButton.icon(onPressed:addWebhook,icon:const Icon(Icons.add),label:const Text('Crear webhook')),
+          Row(children:[const Expanded(child:Text('Webhooks configurados')),IconButton(onPressed:loadWebhooks,icon:const Icon(Icons.refresh))]),
+          if(webhookLoading) const LinearProgressIndicator(),
+          if(!webhookLoading && webhooks.isEmpty) const Text('No hay webhooks configurados.'),
+          for(final hook in webhooks) ListTile(
+            contentPadding:EdgeInsets.zero,
+            title:Text(hook['name']?.toString() ?? 'Webhook'),
+            subtitle:Text((hook['direction']=='incoming'?'Entrante':'Saliente')+' · '+(hook['target_url']?.toString() ?? 'URL de recepción protegida')),
+            trailing:Row(mainAxisSize:MainAxisSize.min,children:[
+              if(hook['direction']=='outgoing') IconButton(tooltip:'Enviar evento de prueba',onPressed:()=>dispatchWebhook(hook),icon:const Icon(Icons.send)),
+              IconButton(tooltip:'Desactivar',onPressed:()=>removeWebhook(hook),icon:const Icon(Icons.delete_outline)),
+            ]),
+          ),
+          if(webhooks.any((h)=>h['direction']=='outgoing')) ...[
+            TextField(controller:webhookEvent,decoration:const InputDecoration(labelText:'Tipo de evento para prueba')),
+            TextField(controller:webhookPayload,decoration:const InputDecoration(labelText:'Payload JSON'),maxLines:2),
+          ],
         ]))),
       if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,
         child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
