@@ -322,7 +322,8 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
         setState(() {
           _result = result['created'] == true ||
                   result['sent'] == true ||
-                  result['updated'] == true
+                  result['updated'] == true ||
+                  result['ok'] == true
               ? 'Acción completada y confirmada por el proveedor.'
               : 'El proveedor respondió, pero no confirmó la operación.';
         });
