@@ -89,6 +89,11 @@ void main() {
       '/v1/integrations/api-requests',
       '/v1/integrations/api-providers',
     ]));
+    await tester.scrollUntilVisible(
+      find.text('Solicitudes de proveedores API'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('Solicitudes de proveedores API'), findsOneWidget);
   });
 }
