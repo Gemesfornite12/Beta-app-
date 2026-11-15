@@ -134,7 +134,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
-    final action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|instala|conecta|inicia sesi[oó]n)';
+    const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|instala|conecta|inicia sesi[oó]n)';
     if (RegExp('^(?:sara[, ]+)?$action\\b').hasMatch(value)) return true;
     if (RegExp('^(?:sara[, ]+)?(?:puedes|podr[ií]as|quiero que|necesito que|ay[uú]dame a|me ayudas a|por favor)\\b.*\\b$action\\b').hasMatch(value)) return true;
     return RegExp('^haz que sara\\b.*\\b$action\\b').hasMatch(value);
