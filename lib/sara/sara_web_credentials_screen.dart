@@ -165,6 +165,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _request('/v1/integrations/gitlab'),
         _request('/v1/integrations/slack'),
         _request('/v1/integrations/google'),
+        _request('/v1/integrations/microsoft'),
       ]);
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
@@ -184,6 +185,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _oauthConnections['gitlab'] = results[5];
         _oauthConnections['slack'] = results[6];
         _oauthConnections['google'] = results[7];
+        _oauthConnections['microsoft'] = results[8];
         _approvedProviders = {
           for (final row in providerRows.whereType<Map<String, dynamic>>())
             if (row['provider_name'] is String && row['host'] is String)
@@ -275,6 +277,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
           row('slack', 'Slack'),
           const Divider(height: 1),
           row('google', 'Google Workspace · Drive, Gmail y Calendar'),
+          const Divider(height: 1),
+          row('microsoft', 'Microsoft 365 · OneDrive, Outlook y Calendar'),
         ]),
       ),
     );
