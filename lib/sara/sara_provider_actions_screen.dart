@@ -40,6 +40,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
 
   String _provider = 'google';
   String _notionAction = 'create';
+  String _discordAction = 'send';
   bool _busy = false;
   String? _error;
   String? _result;
@@ -92,9 +93,11 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
       'content-type': 'application/json',
     };
     final uri = _baseUri.resolve(path);
-    final response = await (method == 'PATCH'
-        ? _client.patch(uri, headers: headers, body: jsonEncode(body))
-        : _client.post(uri, headers: headers, body: jsonEncode(body)))
+    final response = await (method == 'GET'
+        ? _client.get(uri, headers: headers)
+        : method == 'PATCH'
+            ? _client.patch(uri, headers: headers, body: jsonEncode(body))
+            : _client.post(uri, headers: headers, body: jsonEncode(body)))
         .timeout(const Duration(seconds: 30));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) throw StateError('Respuesta inválida del servidor.');
@@ -162,9 +165,14 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
           ? {'parent': {'page_id': _parentId.text.trim()}, 'properties': properties}
           : {'page_id': _parentId.text.trim(), 'properties': properties};
     }
-    if (_guildId.text.trim().isEmpty || _channelId.text.trim().isEmpty ||
-        _message.text.trim().isEmpty || _message.text.length > 2000) {
-      throw StateError('Completa servidor, canal y mensaje (máximo 2000 caracteres).');
+    if (_guildId.text.trim().isEmpty || _channelId.text.trim().isEmpty) {
+      throw StateError('Completa el ID del servidor y del canal.');
+    }
+    if (_discordAction == 'read') {
+      return {'guild_id': _guildId.text.trim(), 'channel_id': _channelId.text.trim()};
+    }
+    if (_message.text.trim().isEmpty || _message.text.length > 2000) {
+      throw StateError('Escribe un mensaje de hasta 2000 caracteres.');
     }
     return {
       'guild_id': _guildId.text.trim(),
@@ -202,7 +210,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     'google' => 'Crear evento en Google Calendar',
     'microsoft' => 'Crear evento en Microsoft 365',
     'notion' => _notionAction == 'create' ? 'Crear página en Notion' : 'Actualizar página en Notion',
-    _ => 'Enviar mensaje de Discord',
+    _ => _discordAction == 'read' ? 'Leer mensajes de Discord' : 'Enviar mensaje de Discord',
   };
 
   Future<void> _run() async {
@@ -210,6 +218,22 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     setState(() { _busy = true; _error = null; _result = null; });
     try {
       final payload = _payload();
+      if (_provider == 'discord' && _discordAction == 'read') {
+        final query = Uri(
+          path: '/v1/integrations/discord/channels/${payload['channel_id']}/messages',
+          queryParameters: {
+            'guild_id': payload['guild_id'] as String,
+            'limit': '50',
+          },
+        ).toString();
+        final result = await _request(query, method: 'GET');
+        if (mounted) {
+          setState(() {
+            _result = const JsonEncoder.withIndent('  ').convert(result['messages'] ?? []);
+          });
+        }
+        return;
+      }
       final approval = await _request(_approvalPath(), body: payload);
       final id = approval['approval_id'];
       if (id is! String || id.isEmpty) throw StateError('No se recibió una aprobación válida.');
@@ -321,10 +345,23 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
             _field(_title, _notionAction == 'create' ? 'Título de la página' : 'Nuevo título de la página'),
             const Text('La integración de Notion debe tener acceso a la página padre o página objetivo.'),
           ] else ...[
+            DropdownButtonFormField<String>(
+              key: const ValueKey('sara-discord-action'),
+              value: _discordAction,
+              decoration: const InputDecoration(labelText: 'Acción', border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(value: 'read', child: Text('Leer mensajes del canal')),
+                DropdownMenuItem(value: 'send', child: Text('Enviar mensaje')),
+              ],
+              onChanged: _busy ? null : (value) => setState(() { _discordAction = value ?? 'send'; _error = null; _result = null; }),
+            ),
+            const SizedBox(height: 12),
             _field(_guildId, 'ID del servidor (guild)'),
             _field(_channelId, 'ID del canal'),
-            _field(_message, 'Mensaje', maxLines: 4),
-            const Text('El bot debe estar invitado al servidor y tener permiso para enviar mensajes.'),
+            if (_discordAction == 'send') _field(_message, 'Mensaje', maxLines: 4),
+            Text(_discordAction == 'read'
+                ? 'El bot necesita permiso para ver el canal y leer el historial.'
+                : 'El bot debe estar invitado al servidor y tener permiso para enviar mensajes.'),
           ],
           if (_error != null)
             Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_error!, style: const TextStyle(color: Colors.redAccent))),
@@ -334,7 +371,11 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
             key: const ValueKey('sara-provider-action-run'),
             onPressed: _busy ? null : _run,
             icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.verified_user_outlined),
-            label: Text(_busy ? 'Procesando…' : 'Revisar y confirmar acción'),
+            label: Text(_busy
+                ? 'Procesando…'
+                : _provider == 'discord' && _discordAction == 'read'
+                    ? 'Leer mensajes'
+                    : 'Revisar y confirmar acción'),
           ),
         ],
       ),
