@@ -56,6 +56,48 @@ void main() {
     expect(find.text('Acción completada y confirmada por el proveedor.'), findsOneWidget);
   });
 
+
+  testWidgets('Discord channel reads use the read route without asking for write approval',
+      (tester) async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      return http.Response(jsonEncode({
+        'provider_id': 'discord',
+        'messages': [{'id': 'message-1', 'content': 'Hola'}],
+      }), 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraProviderActionsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-provider')));
+    await tester.pump();
+    await tester.tap(find.text('Discord · Enviar mensaje').last);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sara-discord-action')));
+    await tester.pump();
+    await tester.tap(find.text('Leer mensajes del canal').last);
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).at(0), '123456789012345');
+    await tester.enterText(find.byType(TextField).at(1), '123456789012346');
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'GET');
+    expect(requests.single.url.path, '/v1/integrations/discord/channels/123456789012346/messages');
+    expect(requests.single.url.queryParameters['guild_id'], '123456789012345');
+    expect(find.textContaining('message-1'), findsOneWidget);
+    expect(find.textContaining('Hola'), findsOneWidget);
+  });
+
   testWidgets('Canceling the preview never confirms or executes a write', (tester) async {
     final paths = <String>[];
     final client = MockClient((request) async {
