@@ -40,14 +40,16 @@ void main() {
     await tester.enterText(find.byType(TextField).at(1), '2026-11-16T10:00:00-06:00');
     await tester.enterText(find.byType(TextField).at(2), '2026-11-16T11:00:00-06:00');
     await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('Confirmar: Crear evento en Google Calendar'), findsOneWidget);
     expect(paths, contains('/v1/integrations/google/calendar/events/approvals'));
     expect(paths, isNot(contains('/v1/integrations/google/calendar/events')));
 
     await tester.tap(find.byKey(const ValueKey('sara-provider-action-confirm')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(paths, contains('/v1/integrations/google/calendar/events/approvals/11111111-2222-3333-4444-555555555555/confirm'));
     expect(paths, contains('/v1/integrations/google/calendar/events'));
@@ -76,9 +78,11 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, 'Inicio (ISO 8601)'), '2026-11-16T10:00:00-06:00');
     await tester.enterText(find.widgetWithText(TextField, 'Fin (ISO 8601)'), '2026-11-16T11:00:00-06:00');
     await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.tap(find.byKey(const ValueKey('sara-provider-action-cancel')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(paths, hasLength(1));
     expect(paths.single, '/v1/integrations/google/calendar/events/approvals');
