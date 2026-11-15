@@ -180,6 +180,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         ),
       );
     } finally {
+      // showDialog completes as the reverse route transition begins. Keep the
+      // controller alive until the dialog's TextField has left the widget tree.
+      await Future<void>.delayed(const Duration(milliseconds: 300));
       controller.dispose();
     }
   }
