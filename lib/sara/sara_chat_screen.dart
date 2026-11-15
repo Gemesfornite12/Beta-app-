@@ -134,18 +134,18 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
   bool _isExplicitBrowserRequest(String prompt) {
     final value = prompt.toLowerCase();
-    return RegExp(r'\\b(?:navega|navegar|visita|visitar|abre la p[aá]gina|abre el sitio|p[aá]gina web|sitio web|haz clic|pulsa|rellena el formulario)\\b')
+    return RegExp(r'\b(?:navega|navegar|visita|visitar|abre la p[aá]gina|abre el sitio|p[aá]gina web|sitio web|haz clic|pulsa|rellena el formulario)\b')
         .hasMatch(value);
   }
 
   bool _isProviderApiRequest(String prompt) {
     if (_isExplicitBrowserRequest(prompt)) return false;
     final value = prompt.toLowerCase();
-    final provider = RegExp(r'\\b(?:gitlab|github|cloudflare|supabase|notion|slack|google drive|gmail|outlook)\\b')
+    final provider = RegExp(r'\b(?:gitlab|github|cloudflare|supabase|notion|slack|google drive|gmail|outlook)\b')
         .hasMatch(value);
-    final object = RegExp(r'\\b(?:api|endpoint|integraci[oó]n|repositorio|repositorios|proyecto|proyectos|rama|branch|commit|pipeline|issue|webhook|credencial)\\b')
+    final object = RegExp(r'\b(?:api|endpoint|integraci[oó]n|repositorio|repositorios|proyecto|proyectos|rama|branch|commit|pipeline|issue|webhook|credencial)\b')
         .hasMatch(value);
-    final action = RegExp(r'\\b(?:crear|crea|lista|listar|consultar|consulta|revisar|revisa|ver|mostrar|muestra|actualizar|actualiza|modificar|modifica|eliminar|elimina|borrar|borra)\\b')
+    final action = RegExp(r'\b(?:crear|crea|lista|listar|consultar|consulta|revisar|revisa|ver|mostrar|muestra|actualizar|actualiza|modificar|modifica|eliminar|elimina|borrar|borra)\b')
         .hasMatch(value);
     return provider && object && action;
   }
@@ -153,9 +153,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   bool _isGitLabProjectCreation(String prompt) {
     if (_isExplicitBrowserRequest(prompt)) return false;
     final value = prompt.toLowerCase();
-    return RegExp(r'\\bgitlab\\b').hasMatch(value) &&
-        RegExp(r'\\b(?:crear|crea|nuevo|nueva)\\b').hasMatch(value) &&
-        RegExp(r'\\b(?:repositorio|repositorios|proyecto|proyectos)\\b').hasMatch(value);
+    return RegExp(r'\bgitlab\b').hasMatch(value) &&
+        RegExp(r'\b(?:crear|crea|nuevo|nueva)\b').hasMatch(value) &&
+        RegExp(r'\b(?:repositorio|repositorios|proyecto|proyectos)\b').hasMatch(value);
   }
 
   Future<String?> _askGitLabProjectName() async {
