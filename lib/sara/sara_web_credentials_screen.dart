@@ -29,23 +29,43 @@ class SaraWebCredentialsScreen extends StatefulWidget {
 }
 
 class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
-  // Official public API base URLs for common providers. Custom providers remain supported below.
+  // Known public API roots. Empty values intentionally require a provider-specific URL.
   static const Map<String, String> _providerCatalog = {
-    'OpenAI': 'https://api.openai.com/v1',
-    'Anthropic': 'https://api.anthropic.com/v1',
-    'Google Gemini': 'https://generativelanguage.googleapis.com/v1beta',
-    'GitHub': 'https://api.github.com',
-    'GitLab': 'https://gitlab.com/api/v4',
-    'Cloudflare': 'https://api.cloudflare.com/client/v4',
-    'Microsoft Graph': 'https://graph.microsoft.com/v1.0',
-    'Slack': 'https://slack.com/api',
-    'Discord': 'https://discord.com/api/v10',
-    'Telegram Bot API': 'https://api.telegram.org',
-    'Stripe': 'https://api.stripe.com/v1',
-    'PayPal': 'https://api-m.paypal.com',
-    'Notion': 'https://api.notion.com/v1',
-    'Trello': 'https://api.trello.com/1',
-    'Firebase Firestore': 'https://firestore.googleapis.com/v1',
+    'cloudflare': 'https://api.cloudflare.com/client/v4',
+    'supabase': '',
+    'gitlab': 'https://gitlab.com/api/v4',
+    'github': 'https://api.github.com',
+    'openai': 'https://api.openai.com/v1',
+    'anthropic': 'https://api.anthropic.com/v1',
+    'google_generative_language': 'https://generativelanguage.googleapis.com/v1beta',
+    'groq': 'https://api.groq.com/openai/v1',
+    'felo_ai': '',
+    'firebase': 'https://firestore.googleapis.com/v1',
+    'google': 'https://www.googleapis.com',
+    'microsoft_graph': 'https://graph.microsoft.com/v1.0',
+    'slack': 'https://slack.com/api',
+    'discord': 'https://discord.com/api/v10',
+    'telegram': 'https://api.telegram.org',
+    'notion': 'https://api.notion.com/v1',
+    'trello': 'https://api.trello.com/1',
+    'stripe': 'https://api.stripe.com/v1',
+    'paypal': 'https://api-m.paypal.com',
+    'shopify': '',
+    'aws': '',
+    'vercel': 'https://api.vercel.com',
+    'netlify': 'https://api.netlify.com/api/v1',
+    'sentry': 'https://sentry.io/api/0',
+    'resend': 'https://api.resend.com',
+    'twilio': 'https://api.twilio.com/2010-04-01',
+    'cloudinary': '',
+    'google_maps': 'https://maps.googleapis.com/maps/api',
+    'zapier': '',
+    'linear': 'https://api.linear.app',
+    'jira': '',
+    'airtable': 'https://api.airtable.com/v0',
+    'asana': 'https://app.asana.com/api/1.0',
+    'dropbox': 'https://api.dropboxapi.com/2',
+    'zoom': 'https://api.zoom.us/v2',
   };
 
   String? _selectedProvider;
@@ -345,6 +365,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     try {
       final result = await _request('/v1/integrations/api', method: 'POST', body: {
         'name': _apiName.text.trim(),
+        if (_selectedProvider != null) 'provider_id': _selectedProvider,
         'base_url': _apiUrl.text.trim(),
         'auth_type': _authType,
         if (_authType == 'api_key') 'auth_header': _apiHeader.text.trim(),
@@ -625,17 +646,19 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               isExpanded: true,
               items: [
                 const DropdownMenuItem<String>(value: null, child: Text('API personalizada')),
-                ...{..._providerCatalog.keys, ..._approvedProviders.keys}.map((provider) => DropdownMenuItem<String>(
-                  value: provider,
-                  child: Text(provider),
+                ..._integrationCatalog.map((provider) => DropdownMenuItem<String>(
+                  value: provider['id'] as String,
+                  child: Text(provider['name'] as String),
                 )),
               ],
-              onChanged: (provider) {
+              onChanged: (providerId) {
                 setState(() {
-                  _selectedProvider = provider;
-                  if (provider != null) {
-                    _apiName.text = provider;
-                    _apiUrl.text = _providerCatalog[provider] ?? _approvedProviders[provider] ?? ''; 
+                  _selectedProvider = providerId;
+                  if (providerId != null) {
+                    final provider = _integrationCatalog.firstWhere((item) => item['id'] == providerId);
+                    final providerName = provider['name'] as String;
+                    _apiName.text = providerName;
+                    _apiUrl.text = _providerCatalog[providerId] ?? _approvedProviders[providerName] ?? '';
                   }
                 });
               },
