@@ -132,6 +132,107 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return decoded;
   }
 
+  bool _isExplicitBrowserRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    return RegExp(r'\\b(?:navega|navegar|visita|visitar|abre la p[aá]gina|abre el sitio|p[aá]gina web|sitio web|haz clic|pulsa|rellena el formulario)\\b')
+        .hasMatch(value);
+  }
+
+  bool _isProviderApiRequest(String prompt) {
+    if (_isExplicitBrowserRequest(prompt)) return false;
+    final value = prompt.toLowerCase();
+    final provider = RegExp(r'\\b(?:gitlab|github|cloudflare|supabase|notion|slack|google drive|gmail|outlook)\\b')
+        .hasMatch(value);
+    final object = RegExp(r'\\b(?:api|endpoint|integraci[oó]n|repositorio|repositorios|proyecto|proyectos|rama|branch|commit|pipeline|issue|webhook|credencial)\\b')
+        .hasMatch(value);
+    final action = RegExp(r'\\b(?:crear|crea|lista|listar|consultar|consulta|revisar|revisa|ver|mostrar|muestra|actualizar|actualiza|modificar|modifica|eliminar|elimina|borrar|borra)\\b')
+        .hasMatch(value);
+    return provider && object && action;
+  }
+
+  bool _isGitLabProjectCreation(String prompt) {
+    if (_isExplicitBrowserRequest(prompt)) return false;
+    final value = prompt.toLowerCase();
+    return RegExp(r'\\bgitlab\\b').hasMatch(value) &&
+        RegExp(r'\\b(?:crear|crea|nuevo|nueva)\\b').hasMatch(value) &&
+        RegExp(r'\\b(?:repositorio|repositorios|proyecto|proyectos)\\b').hasMatch(value);
+  }
+
+  Future<String?> _askGitLabProjectName() async {
+    final controller = TextEditingController();
+    try {
+      return await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Nombre del repositorio'),
+          content: TextField(
+            key: const ValueKey('sara-gitlab-project-name'),
+            controller: controller,
+            autofocus: true,
+            maxLength: 100,
+            decoration: const InputDecoration(labelText: 'Nombre', hintText: 'Por ejemplo: proyecto-prueba'),
+            onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(controller.text.trim()), child: const Text('Continuar')),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+  }
+
+  Future<void> _createGitLabProject(String prompt) async {
+    final nameMatch = RegExp(
+      r'\\b(?:llamado|llamada|denominado|denominada|nombre)\\s*[:=]?\\s*["“]?([a-zA-Z0-9_.-]{1,100})',
+      caseSensitive: false,
+    ).firstMatch(prompt);
+    final name = nameMatch?.group(1) ?? await _askGitLabProjectName();
+    if (!mounted || name == null || name.trim().isEmpty) return;
+    final payload = <String, dynamic>{
+      'name': name.trim(),
+      'visibility': 'private',
+      'description': 'Repositorio creado por Sara mediante autorización explícita del usuario.',
+    };
+    final approval = await _request('/v1/integrations/gitlab/projects/approvals', method: 'POST', body: payload);
+    final approvalId = approval['approval_id'];
+    if (approvalId is! String || approvalId.isEmpty) throw StateError('GitLab no devolvió una autorización válida.');
+    final confirmed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Confirmar creación en GitLab'),
+        content: Text('Sara creará el repositorio privado "$name" en tu cuenta de GitLab. Esta acción modificará tu cuenta. ¿Autorizas crear exactamente este repositorio?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancelar')),
+          FilledButton(
+            key: const ValueKey('sara-confirm-gitlab-project'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sí, crear repositorio'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      if (mounted) setState(() => _messages.add(const _SaraChatMessage(text: 'No se creó el repositorio. La autorización fue cancelada.', fromSara: true)));
+      return;
+    }
+    await _request('/v1/integrations/gitlab/projects/approvals/$approvalId/confirm', method: 'POST', body: const {});
+    final result = await _request('/v1/integrations/gitlab/projects', method: 'POST', body: {...payload, 'approval_id': approvalId});
+    final project = result['project'];
+    final webUrl = project is Map ? project['web_url']?.toString() : null;
+    if (mounted) {
+      setState(() => _messages.add(_SaraChatMessage(
+        text: result['created'] == true
+            ? 'Repositorio privado creado correctamente en GitLab: ${webUrl ?? name}.'
+            : 'GitLab no confirmó la creación del repositorio.',
+        fromSara: true,
+      )));
+    }
+  }
+
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
     const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|instala|conecta|inicia sesi[oó]n)';
@@ -167,7 +268,23 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
-    if (_isDirectTaskRequest(prompt)) {
+    if (_isGitLabProjectCreation(prompt)) {
+      try {
+        await _createGitLabProject(prompt);
+      } catch (error) {
+        if (mounted) {
+          setState(() => _messages.add(_SaraChatMessage(
+            text: 'No se pudo completar la operación de GitLab: ${error.toString().replaceFirst('Bad state: ', '')}',
+            fromSara: true,
+          )));
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+      }
+      return;
+    }
+    if (_isDirectTaskRequest(prompt) && !_isProviderApiRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
       final targetUrl = googleSignup
           ? 'https://accounts.google.com/signup'
