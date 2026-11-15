@@ -126,10 +126,10 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
   Future<void> verifyAndDiscover(String id) async {
     await request('/v1/control-plane/connections/$id/verify',method:'POST',body:{});
     final result=await request('/v1/control-plane/available-projects?connection_id=$id');
-    if(mounted) setState(()=>{activeConnectionId=id,candidates=rows(result['projects'])});
+    if(mounted) setState(() { activeConnectionId = id; candidates = rows(result['projects']); });
   }
   Future<void> showProjects(String id) async {
-    setState(()=>{activeConnectionId=id,candidates=[],error=null});
+    setState(() { activeConnectionId = id; candidates = []; error = null; });
     try { await verifyAndDiscover(id); }
     catch(e) { if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ','')); }
   }
@@ -199,9 +199,9 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
         Expanded(child:Text(connection['label']?.toString() ?? name,style:const TextStyle(fontWeight:FontWeight.w600))),
         Chip(label:Text(status))]),
       Text(name,style:const TextStyle(color:Colors.white70)),
-      if(connection['account_subject'] is String) Text('Cuenta: '+connection['account_subject'].toString(),
+      if(connection['account_subject'] is String) Text('Cuenta: ${connection['account_subject']}',
         style:const TextStyle(fontSize:12,color:Colors.white60)),
-      Text('Proyectos seleccionados: '+selectedFor(id).length.toString(),style:const TextStyle(fontSize:12)),
+      Text('Proyectos seleccionados: ${selectedFor(id).length}',style:const TextStyle(fontSize:12)),
       Align(alignment:Alignment.centerRight,child:TextButton.icon(
         onPressed:id.isEmpty?null:()=>showProjects(id),icon:const Icon(Icons.folder_open),label:const Text('Ver proyectos'))),
     ])));
