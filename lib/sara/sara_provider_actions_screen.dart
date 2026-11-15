@@ -111,7 +111,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     if (match == null) {
       throw StateError('Usa fecha y hora ISO 8601, por ejemplo 2026-11-16T10:00:00-06:00.');
     }
-    // Microsoft Graph expects a wall-clock time paired with an IANA time zone,
+    // Microsoft Graph expects a wall-clock time paired with an Windows time-zone identifier,
     // not an offset-bearing timestamp plus a separate timeZone field.
     return match.group(1)!;
   }
@@ -138,7 +138,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
         'subject': _title.text.trim(),
         if (_description.text.trim().isNotEmpty)
           'body': {'contentType': 'text', 'content': _description.text.trim()},
-        'start': {'dateTime': _microsoftLocalDateTime(_start.text), 'timeZone': 'America/Costa_Rica'},
+        'start': {'dateTime': _microsoftLocalDateTime(_start.text), 'timeZone': 'Central America Standard Time'},
         'end': {'dateTime': _microsoftLocalDateTime(_end.text), 'timeZone': 'America/Costa_Rica'},
       };
     }
