@@ -138,8 +138,8 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
         'subject': _title.text.trim(),
         if (_description.text.trim().isNotEmpty)
           'body': {'contentType': 'text', 'content': _description.text.trim()},
-        'start': {'dateTime': _start.text.trim(), 'timeZone': 'America/Costa_Rica'},
-        'end': {'dateTime': _end.text.trim(), 'timeZone': 'America/Costa_Rica'},
+        'start': {'dateTime': _microsoftLocalDateTime(_start.text), 'timeZone': 'America/Costa_Rica'},
+        'end': {'dateTime': _microsoftLocalDateTime(_end.text), 'timeZone': 'America/Costa_Rica'},
       };
     }
     if (_provider == 'notion') {
