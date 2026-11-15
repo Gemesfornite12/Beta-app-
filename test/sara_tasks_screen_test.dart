@@ -53,7 +53,7 @@ void main() {
     expect(find.text('Autorizar ejecución de Sara'), findsOneWidget);
     // The prompt is shown in both the task card and the read-only confirmation field.
     expect(find.text(prompt), findsNWidgets(2));
-    expect(find.textContaining('no proporciona todavía un desglose estructurado'), findsOneWidget);
+    expect(find.textContaining('Esta decisión autoriza o rechaza la tarea completa'), findsOneWidget);
     expect(decisionRequests, 0);
 
     await tester.tap(find.text('Confirmar autorización'));
