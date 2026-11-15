@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 /// Credential settings shared by Sara on Android and iOS.
 /// Secrets are submitted to the authenticated Worker and are never stored locally.
@@ -73,6 +74,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   List<Map<String, dynamic>> _apis = [];
   Map<String, String> _approvedProviders = {};
   List<Map<String, dynamic>> _integrationCatalog = [];
+  final Map<String, Map<String, dynamic>> _oauthConnections = {};
+  final Set<String> _connectingProviders = {};
 
   @override
   void initState() {
@@ -156,6 +159,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _request('/v1/integrations/api'),
         _request('/v1/integrations/api-requests'),
         _request('/v1/integrations/api-providers'),
+        _request('/v1/integrations/github'),
+        _request('/v1/integrations/gitlab'),
       ]);
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
@@ -171,6 +176,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
         _hostRequests = hostRows.whereType<Map<String, dynamic>>().toList();
         _integrationCatalog = (catalogRows is List ? catalogRows : const <dynamic>[]).whereType<Map<String, dynamic>>().toList();
+        _oauthConnections['github'] = results[4];
+        _oauthConnections['gitlab'] = results[5];
         _approvedProviders = {
           for (final row in providerRows.whereType<Map<String, dynamic>>())
             if (row['provider_name'] is String && row['host'] is String)
@@ -184,6 +191,83 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _connectOAuthProvider(String provider) async {
+    if (_connectingProviders.contains(provider)) return;
+    setState(() { _connectingProviders.add(provider); _error = null; });
+    try {
+      final result = await _request('/v1/integrations/$provider/connect', method: 'POST');
+      final rawUrl = result['authorization_url'];
+      final uri = rawUrl is String ? Uri.tryParse(rawUrl) : null;
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+        throw StateError('El servidor no devolvió un enlace OAuth válido.');
+      }
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        throw StateError('No se pudo abrir la autorización de $provider.');
+      }
+      if (mounted) _notice('Autoriza $provider en la página oficial y vuelve aquí. Después actualiza el estado.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _connectingProviders.remove(provider));
+    }
+  }
+
+  Future<void> _disconnectOAuthProvider(String provider) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Desconectar proveedor'),
+        content: Text('¿Quieres revocar la conexión guardada de $provider en Sara?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Desconectar')),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await _request('/v1/integrations/$provider', method: 'DELETE');
+      await _refresh();
+      if (mounted) _notice('$provider desconectado de Sara.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    }
+  }
+
+  Widget _oauthConnectionsPanel() {
+    Widget row(String provider, String title) {
+      final connection = _oauthConnections[provider] ?? const <String, dynamic>{};
+      final connected = connection['connected'] == true;
+      final account = connection['account'] ?? connection['workspace'];
+      final busy = _connectingProviders.contains(provider);
+      return ListTile(
+        key: ValueKey('oauth-provider-$provider'),
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(connected ? Icons.link : Icons.link_off, color: connected ? Colors.greenAccent : Colors.white60),
+        title: Text(title),
+        subtitle: Text(connected ? 'Conectado${account is String && account.isNotEmpty ? ' · $account' : ''}' : 'Sin conectar'),
+        trailing: connected
+          ? TextButton(onPressed: () => _disconnectOAuthProvider(provider), child: const Text('Desconectar'))
+          : OutlinedButton(
+              onPressed: busy ? null : () => _connectOAuthProvider(provider),
+              child: busy ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Conectar'),
+            ),
+      );
+    }
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Conexiones oficiales OAuth', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text('La autorización se abre en GitHub o GitLab. Sara guarda los tokens cifrados y asociados a tu cuenta.', style: TextStyle(color: Colors.white60, fontSize: 12)),
+          row('github', 'GitHub'),
+          const Divider(height: 1),
+          row('gitlab', 'GitLab'),
+        ]),
+      ),
+    );
   }
 
   String? _required(String? value) =>
@@ -586,6 +670,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _savingApi ? null : _requestApiProvider, icon: const Icon(Icons.approval_outlined), label: const Text('Solicitar aprobación del proveedor'))),
         const SizedBox(height: 10),
         _savedList('APIs guardadas', 'Todavía no hay conectores API.', _apis, 'name', 'base_url', '/v1/integrations/api'),
+        const SizedBox(height: 12),
+        _oauthConnectionsPanel(),
         const SizedBox(height: 12),
         _integrationCatalogPanel(),
         const SizedBox(height: 12),
