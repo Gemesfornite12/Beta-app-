@@ -98,6 +98,27 @@ void main() {
     expect(find.textContaining('Hola'), findsOneWidget);
   });
 
+
+  testWidgets('provider actions refuse the production Worker host', (tester) async {
+    final client = MockClient((request) async => http.Response('{}', 200));
+    await tester.pumpWidget(MaterialApp(
+      home: SaraProviderActionsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.enterText(find.byType(TextField).at(0), 'Demo');
+    await tester.enterText(find.byType(TextField).at(1), '2026-11-16T10:00:00-06:00');
+    await tester.enterText(find.byType(TextField).at(2), '2026-11-16T11:00:00-06:00');
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.textContaining('Solo se permiten los Workers oficiales de Sara.'), findsOneWidget);
+  });
+
   testWidgets('Canceling the preview never confirms or executes a write', (tester) async {
     final paths = <String>[];
     final client = MockClient((request) async {
