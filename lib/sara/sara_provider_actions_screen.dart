@@ -39,6 +39,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
   final _message = TextEditingController();
 
   String _provider = 'google';
+  String _notionAction = 'create';
   bool _busy = false;
   String? _error;
   String? _result;
@@ -144,16 +145,18 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     }
     if (_provider == 'notion') {
       if (_parentId.text.trim().isEmpty || _title.text.trim().isEmpty) {
-        throw StateError('Indica el ID de la página padre y el título.');
+        throw StateError(_notionAction == 'create'
+            ? 'Indica el ID de la página padre y el título.'
+            : 'Indica el ID de la página y el nuevo título.');
       }
-      return {
-        'parent': {'page_id': _parentId.text.trim()},
-        'properties': {
-          'title': {
-            'title': [{'text': {'content': _title.text.trim()}}],
-          },
+      final properties = {
+        'title': {
+          'title': [{'text': {'content': _title.text.trim()}}],
         },
       };
+      return _notionAction == 'create'
+          ? {'parent': {'page_id': _parentId.text.trim()}, 'properties': properties}
+          : {'page_id': _parentId.text.trim(), 'properties': properties};
     }
     if (_guildId.text.trim().isEmpty || _channelId.text.trim().isEmpty ||
         _message.text.trim().isEmpty || _message.text.length > 2000) {
@@ -169,7 +172,9 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
   String _approvalPath() => switch (_provider) {
     'google' => '/v1/integrations/google/calendar/events/approvals',
     'microsoft' => '/v1/integrations/microsoft/calendar/events/approvals',
-    'notion' => '/v1/integrations/notion/pages/approvals/create',
+    'notion' => _notionAction == 'create'
+        ? '/v1/integrations/notion/pages/approvals/create'
+        : '/v1/integrations/notion/pages/approvals/update',
     _ => '/v1/integrations/discord/messages/approvals',
   };
 
@@ -180,17 +185,19 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     _ => '/v1/integrations/discord/messages/approvals/$id/confirm',
   };
 
-  String _executePath() => switch (_provider) {
+  String _executePath(Map<String, dynamic> payload) => switch (_provider) {
     'google' => '/v1/integrations/google/calendar/events',
     'microsoft' => '/v1/integrations/microsoft/calendar/events',
-    'notion' => '/v1/integrations/notion/pages',
+    'notion' => _notionAction == 'create'
+        ? '/v1/integrations/notion/pages'
+        : '/v1/integrations/notion/pages/${payload['page_id']}',
     _ => '/v1/integrations/discord/messages',
   };
 
   String _actionLabel() => switch (_provider) {
     'google' => 'Crear evento en Google Calendar',
     'microsoft' => 'Crear evento en Microsoft 365',
-    'notion' => 'Crear página en Notion',
+    'notion' => _notionAction == 'create' ? 'Crear página en Notion' : 'Actualizar página en Notion',
     _ => 'Enviar mensaje de Discord',
   };
 
@@ -232,7 +239,14 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
         return;
       }
       await _request(_confirmPath(id), body: const {});
-      final result = await _request(_executePath(), body: {...payload, 'approval_id': id});
+      final notionUpdate = _provider == 'notion' && _notionAction == 'update';
+      final result = await _request(
+        _executePath(payload),
+        method: notionUpdate ? 'PATCH' : 'POST',
+        body: notionUpdate
+            ? {'properties': payload['properties'], 'approval_id': id}
+            : {...payload, 'approval_id': id},
+      );
       if (mounted) setState(() => _result = result['created'] == true ||
           result['sent'] == true || result['updated'] == true
           ? 'Acción completada y confirmada por el proveedor.'
@@ -271,7 +285,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
             items: const [
               DropdownMenuItem(value: 'google', child: Text('Google Calendar')),
               DropdownMenuItem(value: 'microsoft', child: Text('Microsoft 365 Calendar')),
-              DropdownMenuItem(value: 'notion', child: Text('Notion · Crear página')),
+              DropdownMenuItem(value: 'notion', child: Text('Notion · Páginas')),
               DropdownMenuItem(value: 'discord', child: Text('Discord · Enviar mensaje')),
             ],
             onChanged: _busy ? null : (value) => setState(() { _provider = value ?? 'google'; _error = null; _result = null; }),
@@ -283,9 +297,20 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
             _field(_end, 'Fin (ISO 8601)', hint: '2026-11-16T11:00:00-06:00'),
             _field(_description, 'Descripción (opcional)', maxLines: 3),
           ] else if (_provider == 'notion') ...[
-            _field(_parentId, 'ID de la página padre'),
-            _field(_title, 'Título de la página'),
-            const Text('La integración de Notion debe tener acceso a la página padre.'),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('sara-notion-action'),
+              value: _notionAction,
+              decoration: const InputDecoration(labelText: 'Acción', border: OutlineInputBorder()),
+              items: const [
+                DropdownMenuItem(value: 'create', child: Text('Crear página')),
+                DropdownMenuItem(value: 'update', child: Text('Actualizar título de página')),
+              ],
+              onChanged: _busy ? null : (value) => setState(() { _notionAction = value ?? 'create'; _error = null; _result = null; }),
+            ),
+            const SizedBox(height: 12),
+            _field(_parentId, _notionAction == 'create' ? 'ID de la página padre' : 'ID de la página que actualizarás'),
+            _field(_title, _notionAction == 'create' ? 'Título de la página' : 'Nuevo título de la página'),
+            const Text('La integración de Notion debe tener acceso a la página padre o página objetivo.'),
           ] else ...[
             _field(_guildId, 'ID del servidor (guild)'),
             _field(_channelId, 'ID del canal'),
