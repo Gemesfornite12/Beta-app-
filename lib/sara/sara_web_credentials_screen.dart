@@ -227,7 +227,10 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         if (mounted) _notice('Credenciales API guardadas cifradas.');
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      final message = error.toString().replaceFirst('Bad state: ', '');
+      if (mounted) setState(() => _error = message.contains('api_connector_host_not_allowlisted')
+          ? 'Este dominio aún no está aprobado. Usa “Solicitar aprobación del proveedor”. La clave no se guardó.'
+          : message);
     } finally {
       if (mounted) setState(() => _savingApi = false);
     }
@@ -257,7 +260,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
 
   Future<void> _requestApiProvider() async {
-    if (!_apiForm.currentState!.validate() || _savingApi) return;
+    if (_savingApi) return;
+    if (_required(_apiName.text) != null || _https(_apiUrl.text) != null) { _notice('Completa el nombre y una dirección HTTPS válida.'); return; }
     if (_apiPurpose.text.trim().isEmpty) { _notice('Explica para qué necesitas conectar este proveedor.'); return; }
     setState(() { _savingApi = true; _error = null; });
     try {
