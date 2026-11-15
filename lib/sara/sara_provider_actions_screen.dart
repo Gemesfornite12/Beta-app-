@@ -164,6 +164,12 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
           ? {'parent': {'page_id': _parentId.text.trim()}, 'properties': properties}
           : {'page_id': _parentId.text.trim(), 'properties': properties};
     }
+    if (_provider == 'slack') {
+      if (_channelId.text.trim().isEmpty) {
+        throw StateError('Indica el ID del canal de Slack.');
+      }
+      return {'channel_id': _channelId.text.trim()};
+    }
     if (_guildId.text.trim().isEmpty || _channelId.text.trim().isEmpty) {
       throw StateError('Completa el ID del servidor y del canal.');
     }
@@ -217,6 +223,19 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     setState(() { _busy = true; _error = null; _result = null; });
     try {
       final payload = _payload();
+      if (_provider == 'slack') {
+        final query = Uri(
+          path: '/v1/integrations/slack/channels/${payload['channel_id']}/messages',
+          queryParameters: {'limit': '50'},
+        ).toString();
+        final result = await _request(query, method: 'GET');
+        if (mounted) {
+          setState(() {
+            _result = const JsonEncoder.withIndent('  ').convert(result['messages'] ?? []);
+          });
+        }
+        return;
+      }
       if (_provider == 'discord' && _discordAction == 'read') {
         final query = Uri(
           path: '/v1/integrations/discord/channels/${payload['channel_id']}/messages',
@@ -318,7 +337,8 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
               DropdownMenuItem(value: 'google', child: Text('Google Calendar')),
               DropdownMenuItem(value: 'microsoft', child: Text('Microsoft 365 Calendar')),
               DropdownMenuItem(value: 'notion', child: Text('Notion · Páginas')),
-              DropdownMenuItem(value: 'discord', child: Text('Discord · Enviar mensaje')),
+              DropdownMenuItem(value: 'slack', child: Text('Slack · Leer mensajes')),
+              DropdownMenuItem(value: 'discord', child: Text('Discord · Servidor')),
             ],
             onChanged: _busy ? null : (value) => setState(() { _provider = value ?? 'google'; _error = null; _result = null; }),
           ),
@@ -343,6 +363,9 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
             _field(_parentId, _notionAction == 'create' ? 'ID de la página padre' : 'ID de la página que actualizarás'),
             _field(_title, _notionAction == 'create' ? 'Título de la página' : 'Nuevo título de la página'),
             const Text('La integración de Notion debe tener acceso a la página padre o página objetivo.'),
+          ] else if (_provider == 'slack') ...[
+            _field(_channelId, 'ID del canal de Slack'),
+            const Text('La conexión OAuth de Slack necesita el permiso de historial del canal.'),
           ] else ...[
             DropdownButtonFormField<String>(
               key: const ValueKey('sara-discord-action'),
@@ -374,7 +397,9 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
                 ? 'Procesando…'
                 : _provider == 'discord' && _discordAction == 'read'
                     ? 'Leer mensajes'
-                    : 'Revisar y confirmar acción'),
+                    : _provider == 'slack'
+                        ? 'Consultar mensajes de Slack'
+                        : 'Revisar y confirmar acción'),
           ),
         ],
       ),
