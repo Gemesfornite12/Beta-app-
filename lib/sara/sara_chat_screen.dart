@@ -141,9 +141,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   bool _isProviderApiRequest(String prompt) {
     if (_isExplicitBrowserRequest(prompt)) return false;
     final value = prompt.toLowerCase();
-    final provider = RegExp(r'\b(?:gitlab|github|cloudflare|supabase|notion|slack|google drive|gmail|outlook)\b')
+    final provider = RegExp(r'\b(?:gitlab|github|cloudflare|workers ai|supabase|anthropic|claude|openai|chatgpt|paypal|stripe|telegram|telegram bot api|trello|discord|firestore|firebase|google generative language|generative language api|gemini|google ai studio|google apis?|google drive|gmail|google calendar|google workspace|microsoft graph|microsoft 365|onedrive|outlook|groq|felo(?:\s+ai)?|notion|slack)\b')
         .hasMatch(value);
-    final object = RegExp(r'\b(?:api|endpoint|integraci[oó]n|repositorio|repositorios|proyecto|proyectos|rama|branch|commit|pipeline|issue|webhook|credencial)\b')
+    final object = RegExp(r'\b(?:api|apis|endpoint|integraci[oó]n|repositorio|repositorios|repo|proyecto|proyectos|rama|branch|commit|pipeline|issue|webhook|credencial|modelo|modelos|mensaje|mensajes|usuario|usuarios|cuenta|cuentas|archivo|archivos|carpeta|carpetas|documento|documentos|base de datos|tabla|tablas|colecci[oó]n|colecciones|pago|pagos|cliente|clientes|suscripci[oó]n|suscripciones|factura|facturas|canal|canales|bot|bots|chat|chats|board|boards|card|cards|lista|listas|miembro|miembros|worker|workers|funci[oó]n|funciones|secreto|secretos|bucket|buckets|autenticaci[oó]n|evento|eventos)\b')
         .hasMatch(value);
     final action = RegExp(r'\b(?:crear|crea|lista|listar|consultar|consulta|revisar|revisa|ver|mostrar|muestra|actualizar|actualiza|modificar|modifica|eliminar|elimina|borrar|borra)\b')
         .hasMatch(value);
@@ -199,6 +199,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     final approval = await _request('/v1/integrations/gitlab/projects/approvals', method: 'POST', body: payload);
     final approvalId = approval['approval_id'];
     if (approvalId is! String || approvalId.isEmpty) throw StateError('GitLab no devolvió una autorización válida.');
+    if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
