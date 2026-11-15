@@ -81,7 +81,6 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
   }) async {
     const hosts = {
       'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
-      'ai-agent-ultimate.gonzalez24029.workers.dev',
     };
     if (_baseUri.scheme != 'https' || !hosts.contains(_baseUri.host) ||
         _baseUri.userInfo.isNotEmpty || _baseUri.hasQuery || _baseUri.hasFragment) {
