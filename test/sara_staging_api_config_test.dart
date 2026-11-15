@@ -97,6 +97,8 @@ void main() {
       '/v1/integrations/slack',
       '/v1/integrations/google',
       '/v1/integrations/microsoft',
+      '/v1/integrations/notion',
+      '/v1/integrations/discord',
     ]));
     await tester.scrollUntilVisible(
       find.text('Conexiones oficiales OAuth'),
@@ -108,7 +110,9 @@ void main() {
     expect(find.text('GitLab'), findsOneWidget);
     expect(find.text('Google Workspace · Drive, Gmail y Calendar'), findsOneWidget);
     expect(find.text('Microsoft 365 · OneDrive, Outlook y Calendar'), findsOneWidget);
-    expect(find.text('Conectar'), findsNWidgets(5));
+    expect(find.text('Notion'), findsOneWidget);
+    expect(find.text('Discord · Servidores'), findsOneWidget);
+    expect(find.text('Conectar'), findsNWidgets(7));
     await tester.scrollUntilVisible(
       find.text('Solicitudes de proveedores API'),
       400,
