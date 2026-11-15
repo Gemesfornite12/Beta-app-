@@ -47,7 +47,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   String oauthTokenAuthMethod = 'client_secret_post';
   String oauthTokenResponseFormat = 'auto';
   static const Map<String,Map<String,dynamic>> oauthPresets = {
-    'github': {'authorization_url':'https://github.com/login/oauth/authorize','token_url':'https://github.com/login/oauth/access_token','auth':'client_secret_post','format':'json','scopes':'read:user, user:email'},
+    'github': {'authorization_url':'https://github.com/login/oauth/authorize','token_url':'https://github.com/login/oauth/access_token','auth':'client_secret_post','format':'json','scopes':'read:user, user:email, offline_access'},
     'gitlab': {'authorization_url':'https://gitlab.com/oauth/authorize','token_url':'https://gitlab.com/oauth/token','auth':'client_secret_post','format':'json','scopes':'read_user, read_api'},
     'cloudflare': {'authorization_url':'https://dash.cloudflare.com/oauth2/auth','token_url':'https://dash.cloudflare.com/oauth2/token','auth':'client_secret_basic','format':'json','scopes':''},
     'supabase': {'authorization_url':'https://api.supabase.com/v1/oauth/authorize','token_url':'https://api.supabase.com/v1/oauth/token','auth':'client_secret_basic','format':'json','scopes':''},
@@ -66,9 +66,9 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   Future<String> token() async {
     if(widget.tokenProvider!=null) return widget.tokenProvider!();
     final user=FirebaseAuth.instance.currentUser;
-    if(user==null || user.uid!=widget.uid) throw StateError('Inicia sesiÃÂÃÂ³n.');
+    if(user==null || user.uid!=widget.uid) throw StateError('Inicia sesiÃÂÃÂÃÂÃÂ³n.');
     final value=await user.getIdToken();
-    if(value==null || value.isEmpty) throw StateError('SesiÃÂÃÂ³n no vÃÂÃÂ¡lida.');
+    if(value==null || value.isEmpty) throw StateError('SesiÃÂÃÂÃÂÃÂ³n no vÃÂÃÂÃÂÃÂ¡lida.');
     return value;
   }
   Future<Map<String,dynamic>> call(String route,{String method='GET',Map<String,dynamic>? body,Map<String,String> extraHeaders=const {}}) async {
@@ -84,7 +84,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     final streamed=await client.send(request).timeout(const Duration(seconds:45));
     final response=await http.Response.fromStream(streamed);
     final data=jsonDecode(response.body);
-    if(data is! Map<String,dynamic>) throw StateError('Respuesta invÃÂÃÂ¡lida.');
+    if(data is! Map<String,dynamic>) throw StateError('Respuesta invÃÂÃÂÃÂÃÂ¡lida.');
     if(response.statusCode<200 || response.statusCode>=300) {
       throw StateError(data['error']?.toString() ?? 'request_failed');
     }
@@ -125,7 +125,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   Future<void> test(Map<String,dynamic> api) async {
     final id=api['id']?.toString() ?? '', route=path.text.trim();
     if(id.isEmpty || route.isEmpty || route.startsWith('/') || route.contains('..')) {
-      setState(() { error='Ruta relativa no vÃÂÃÂ¡lida.'; }); return;
+      setState(() { error='Ruta relativa no vÃÂÃÂÃÂÃÂ¡lida.'; }); return;
     }
     if(executing) return;
     setState(()=>executing=true);
@@ -134,7 +134,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       final customHeaders=jsonDecode(headersJson.text.isEmpty?'{}':headersJson.text);
       final requestBody=jsonDecode(bodyJson.text.isEmpty?'{}':bodyJson.text);
       if(query is! Map || customHeaders is! Map || requestBody is! Map) {
-        throw const FormatException('ParÃÂÃÂ¡metros, headers y cuerpo deben ser objetos JSON.');
+        throw const FormatException('ParÃÂÃÂÃÂÃÂ¡metros, headers y cuerpo deben ser objetos JSON.');
       }
       final operation=<String,dynamic>{
         'method':method,'path':route,
@@ -146,9 +146,9 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       if(['POST','PUT','PATCH','DELETE'].contains(method)) {
         final approval=await call('/v1/integrations/api/'+id+'/approvals',method:'POST',body:operation);
         approvalId=approval['approval_id']?.toString();
-        if(approvalId==null || approvalId.isEmpty) throw StateError('No se recibiÃÂÃÂ³ aprobaciÃÂÃÂ³n.');
+        if(approvalId==null || approvalId.isEmpty) throw StateError('No se recibiÃÂÃÂÃÂÃÂ³ aprobaciÃÂÃÂÃÂÃÂ³n.');
         final accepted=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
-          title:const Text('Confirmar operaciÃÂÃÂ³n'),
+          title:const Text('Confirmar operaciÃÂÃÂÃÂÃÂ³n'),
           content:Text('Vas a ejecutar '+method+' en '+(api['name']?.toString() ?? 'tu API')+' en la ruta '+route+'. Puede modificar o eliminar datos externos.'),
           actions:[
             TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
@@ -191,10 +191,10 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
         builder:(context,setDialogState)=>AlertDialog(
           title:const Text('Actualizar credencial'),
           content:SingleChildScrollView(child:Column(mainAxisSize:MainAxisSize.min,children:[
-            const Text('La credencial nueva sustituirÃÂÃÂ¡ la anterior. Nunca se mostrarÃÂÃÂ¡ la credencial guardada.'),
-            DropdownButtonFormField<String>(value:nextAuth,decoration:const InputDecoration(labelText:'Tipo de autenticaciÃÂÃÂ³n'),
+            const Text('La credencial nueva sustituirÃÂÃÂÃÂÃÂ¡ la anterior. Nunca se mostrarÃÂÃÂÃÂÃÂ¡ la credencial guardada.'),
+            DropdownButtonFormField<String>(value:nextAuth,decoration:const InputDecoration(labelText:'Tipo de autenticaciÃÂÃÂÃÂÃÂ³n'),
               items:const [
-                DropdownMenuItem(value:'none',child:Text('Sin autenticaciÃÂÃÂ³n')),
+                DropdownMenuItem(value:'none',child:Text('Sin autenticaciÃÂÃÂÃÂÃÂ³n')),
                 DropdownMenuItem(value:'bearer',child:Text('Bearer Token')),
                 DropdownMenuItem(value:'api_key',child:Text('API Key')),
               ],onChanged:(v){if(v!=null)setDialogState(()=>nextAuth=v);}),
@@ -264,9 +264,9 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       await showDialog<void>(context:context,builder:(context)=>AlertDialog(
         title:const Text('Webhook creado'),
         content:SingleChildScrollView(child:SelectableText([
-          if(incomingUrl!=null) 'URL de recepciÃÂÃÂ³n:\n'+incomingUrl,
+          if(incomingUrl!=null) 'URL de recepciÃÂÃÂÃÂÃÂ³n:\n'+incomingUrl,
           'Secreto de firma (se muestra una sola vez):\n'+signingSecret,
-          'Guarda estos datos en un lugar seguro. Sara no volverÃÂÃÂ¡ a mostrar el secreto.',
+          'Guarda estos datos en un lugar seguro. Sara no volverÃÂÃÂÃÂÃÂ¡ a mostrar el secreto.',
         ].join('\n\n'))),
         actions:[TextButton(onPressed:()=>Navigator.pop(context),child:const Text('Entendido'))],
       ));
@@ -279,7 +279,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     if(id.isEmpty) return;
     final confirmed=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Enviar evento externo'),
-      content:Text('Sara enviarÃÂÃÂ¡ el evento "'+webhookEvent.text.trim()+'" al destino configurado.'),
+      content:Text('Sara enviarÃÂÃÂÃÂÃÂ¡ el evento "'+webhookEvent.text.trim()+'" al destino configurado.'),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
         FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Enviar')),
@@ -306,9 +306,9 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       final entries=parse(result[direction]);
       if(!mounted) return;
       await showDialog<void>(context:context,builder:(context)=>AlertDialog(
-        title:Text('Historial ÃÂÃÂ· '+(hook['name']?.toString() ?? 'Webhook')),
+        title:Text('Historial ÃÂÃÂÃÂÃÂ· '+(hook['name']?.toString() ?? 'Webhook')),
         content:SizedBox(width:420,child:entries.isEmpty
-          ? const Text('TodavÃÂÃÂ­a no hay eventos.')
+          ? const Text('TodavÃÂÃÂÃÂÃÂ­a no hay eventos.')
           : ListView(shrinkWrap:true,children:entries.take(20).map((entry)=>ListTile(
               dense:true,
               title:Text(entry['event_type']?.toString() ?? entry['event_id']?.toString() ?? 'Evento'),
@@ -325,7 +325,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     if(id.isEmpty) return;
     final accepted=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Desactivar webhook'),
-      content:Text('ÃÂÃÂ¿Desactivar '+(hook['name']?.toString() ?? 'este webhook')+'?'),
+      content:Text('ÃÂÃÂÃÂÃÂ¿Desactivar '+(hook['name']?.toString() ?? 'este webhook')+'?'),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
         FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Desactivar')),
@@ -391,7 +391,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       });
       oauthClientSecret.clear();
       await loadOAuth(api);
-      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ConfiguraciÃÂ³n OAuth guardada.')));
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('ConfiguraciÃÂÃÂ³n OAuth guardada.')));
     } catch(e) {
       oauthClientSecret.clear();
       if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
@@ -405,7 +405,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       final result=await call('/v1/integrations/api/'+id+'/oauth2/connect',method:'POST',body:{});
       final uri=Uri.tryParse(result['authorization_url']?.toString() ?? '');
       if(uri==null || uri.scheme!='https' || !await launchUrl(uri,mode:LaunchMode.externalApplication)) {
-        throw StateError('No se pudo abrir la pÃÂ¡gina de autorizaciÃÂ³n.');
+        throw StateError('No se pudo abrir la pÃÂÃÂ¡gina de autorizaciÃÂÃÂ³n.');
       }
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Autoriza el acceso en el proveedor y vuelve a OmniStudio.')));
     } catch(e) {
@@ -417,7 +417,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     if(id.isEmpty) return;
     final accepted=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Desconectar OAuth'),
-      content:const Text('Se eliminarÃÂ¡n los tokens guardados para esta API.'),
+      content:const Text('Se eliminarÃÂÃÂ¡n los tokens guardados para esta API.'),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
         FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Desconectar')),
@@ -431,7 +431,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     final id=api['id']?.toString() ?? '';
     final yes=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
       title:const Text('Eliminar API'),
-      content:Text('ÃÂÃÂ¿Eliminar '+(api['name']?.toString() ?? 'esta API')+' de tu cuenta?'),
+      content:Text('ÃÂÃÂÃÂÃÂ¿Eliminar '+(api['name']?.toString() ?? 'esta API')+' de tu cuenta?'),
       actions:[
         TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
         FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Eliminar')),
@@ -453,9 +453,9 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
           TextField(controller:name,decoration:const InputDecoration(labelText:'Nombre')),
           TextField(controller:endpoint,keyboardType:TextInputType.url,
             decoration:const InputDecoration(labelText:'URL base HTTPS',hintText:'https://api.example.com/v1/')),
-          DropdownButtonFormField<String>(value:auth,decoration:const InputDecoration(labelText:'AutenticaciÃÂÃÂ³n'),
+          DropdownButtonFormField<String>(value:auth,decoration:const InputDecoration(labelText:'AutenticaciÃÂÃÂÃÂÃÂ³n'),
             items:const [
-              DropdownMenuItem(value:'none',child:Text('Sin autenticaciÃÂÃÂ³n')),
+              DropdownMenuItem(value:'none',child:Text('Sin autenticaciÃÂÃÂÃÂÃÂ³n')),
               DropdownMenuItem(value:'bearer',child:Text('Bearer Token')),
               DropdownMenuItem(value:'api_key',child:Text('API Key')),
             ],onChanged:saving?null:(v){if(v!=null)setState(() { auth=v; });}),
@@ -464,19 +464,19 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
             enableSuggestions:false,decoration:const InputDecoration(labelText:'Token / API Key')),
           const SizedBox(height:12),
           FilledButton.icon(onPressed:saving?null:add,icon:const Icon(Icons.add_link),
-            label:Text(saving?'GuardandoÃÂ¢ÃÂÃÂ¦':'Agregar API')),
-          const Text('El host debe estar autorizado por el backend. Las llamadas de escritura requieren aprobaciÃÂÃÂ³n.',
+            label:Text(saving?'GuardandoÃÂÃÂ¢ÃÂÃÂÃÂÃÂ¦':'Agregar API')),
+          const Text('El host debe estar autorizado por el backend. Las llamadas de escritura requieren aprobaciÃÂÃÂÃÂÃÂ³n.',
             style:TextStyle(fontSize:12,color:Colors.white60)),
         ]))),
       Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           const Text('Webhooks',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600)),
-          const Text('Recibe eventos de otros servicios o envÃÂÃÂ­a eventos desde Sara a destinos HTTPS aprobados.'),
+          const Text('Recibe eventos de otros servicios o envÃÂÃÂÃÂÃÂ­a eventos desde Sara a destinos HTTPS aprobados.'),
           TextField(controller:webhookName,decoration:const InputDecoration(labelText:'Nombre del webhook')),
-          DropdownButtonFormField<String>(value:webhookDirection,decoration:const InputDecoration(labelText:'DirecciÃÂÃÂ³n'),
+          DropdownButtonFormField<String>(value:webhookDirection,decoration:const InputDecoration(labelText:'DirecciÃÂÃÂÃÂÃÂ³n'),
             items:const [
-              DropdownMenuItem(value:'incoming',child:Text('Entrante ÃÂÃÂ· servicio ÃÂ¢ÃÂÃÂ Sara')),
-              DropdownMenuItem(value:'outgoing',child:Text('Saliente ÃÂÃÂ· Sara ÃÂ¢ÃÂÃÂ servicio')),
+              DropdownMenuItem(value:'incoming',child:Text('Entrante ÃÂÃÂÃÂÃÂ· servicio ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ Sara')),
+              DropdownMenuItem(value:'outgoing',child:Text('Saliente ÃÂÃÂÃÂÃÂ· Sara ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ servicio')),
             ],onChanged:(v){if(v!=null)setState(()=>webhookDirection=v);}),
           if(webhookDirection=='outgoing') TextField(controller:webhookTarget,keyboardType:TextInputType.url,
             decoration:const InputDecoration(labelText:'URL destino HTTPS')),
@@ -488,7 +488,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
           for(final hook in webhooks) ListTile(
             contentPadding:EdgeInsets.zero,
             title:Text(hook['name']?.toString() ?? 'Webhook'),
-            subtitle:Text((hook['direction']=='incoming'?'Entrante':'Saliente')+' ÃÂÃÂ· '+(hook['target_url']?.toString() ?? 'URL de recepciÃÂÃÂ³n protegida')),
+            subtitle:Text((hook['direction']=='incoming'?'Entrante':'Saliente')+' ÃÂÃÂÃÂÃÂ· '+(hook['target_url']?.toString() ?? 'URL de recepciÃÂÃÂÃÂÃÂ³n protegida')),
             trailing:Row(mainAxisSize:MainAxisSize.min,children:[
               IconButton(tooltip:'Ver historial',onPressed:()=>showWebhookHistory(hook),icon:const Icon(Icons.history)),
               if(hook['direction']=='outgoing') IconButton(tooltip:'Enviar evento de prueba',onPressed:()=>dispatchWebhook(hook),icon:const Icon(Icons.send)),
@@ -505,22 +505,22 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       Row(children:[const Expanded(child:Text('Mis APIs',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600))),
         IconButton(onPressed:loading?null:load,icon:const Icon(Icons.refresh))]),
       if(loading) const Center(child:CircularProgressIndicator()),
-      if(!loading && apis.isEmpty) const Text('TodavÃÂÃÂ­a no has agregado APIs.'),
+      if(!loading && apis.isEmpty) const Text('TodavÃÂÃÂÃÂÃÂ­a no has agregado APIs.'),
       for(final api in apis) Card(child:Padding(padding:const EdgeInsets.all(12),child:Column(
         crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(api['name']?.toString() ?? 'API',style:const TextStyle(fontWeight:FontWeight.w600)),
           Text(api['base_url']?.toString() ?? '',style:const TextStyle(fontSize:12,color:Colors.white70)),
-          DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'MÃÂÃÂ©todo HTTP'),
+          DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'MÃÂÃÂÃÂÃÂ©todo HTTP'),
             items:const ['GET','HEAD','POST','PUT','PATCH','DELETE'].map((m)=>DropdownMenuItem(value:m,child:Text(m))).toList(),
             onChanged:executing?null:(v){if(v!=null)setState(() { method=v; });}),
           TextField(controller:path,decoration:const InputDecoration(labelText:'Ruta relativa',hintText:'health')),
-          TextField(controller:queryJson,decoration:const InputDecoration(labelText:'ParÃÂÃÂ¡metros JSON',hintText:'{"page":1}'),maxLines:2),
+          TextField(controller:queryJson,decoration:const InputDecoration(labelText:'ParÃÂÃÂÃÂÃÂ¡metros JSON',hintText:'{"page":1}'),maxLines:2),
           TextField(controller:headersJson,decoration:const InputDecoration(labelText:'Headers personalizados JSON',hintText:'{"x-client":"mobile"}'),maxLines:2),
           if(method!='GET' && method!='HEAD') TextField(controller:bodyJson,decoration:const InputDecoration(labelText:'Cuerpo JSON',hintText:'{"name":"ejemplo"}'),maxLines:3),
           ExpansionTile(
             tilePadding:EdgeInsets.zero,
-            title:const Text('OAuth 2.0 ÃÂ· Authorization Code + PKCE'),
-            subtitle:Text(oauthStates[api['id']?.toString()]?['connected']==true?'Conectada':'Configurar o revisar conexiÃÂ³n'),
+            title:const Text('OAuth 2.0 ÃÂÃÂ· Authorization Code + PKCE'),
+            subtitle:Text(oauthStates[api['id']?.toString()]?['connected']==true?'Conectada':'Configurar o revisar conexiÃÂÃÂ³n'),
             onExpansionChanged:(open){if(open) loadOAuth(api);},
             children:[
               DropdownButtonFormField<String>(
@@ -583,8 +583,8 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
             IconButton(onPressed:()=>remove(api),icon:const Icon(Icons.delete_outline)),
           ]),
           for(final item in history.take(5)) ListTile(dense:true,contentPadding:EdgeInsets.zero,
-            title:Text((item['method']?.toString() ?? '')+' ÃÂÃÂ· '+(item['outcome']?.toString() ?? '')),
-            subtitle:Text((item['request_path']?.toString() ?? '')+' ÃÂÃÂ· HTTP '+(item['http_status']?.toString() ?? 'ÃÂ¢ÃÂÃÂ'))),
+            title:Text((item['method']?.toString() ?? '')+' ÃÂÃÂÃÂÃÂ· '+(item['outcome']?.toString() ?? '')),
+            subtitle:Text((item['request_path']?.toString() ?? '')+' ÃÂÃÂÃÂÃÂ· HTTP '+(item['http_status']?.toString() ?? 'ÃÂÃÂ¢ÃÂÃÂÃÂÃÂ'))),
         ]))),
     ]));
 }
