@@ -36,10 +36,9 @@ void main() {
       ),
     ));
 
-    await tester.enterText(find.byKey(const ValueKey('sara-provider-action-provider')), 'google');
-    await tester.enterText(find.widgetWithText(TextField, 'Título del evento'), 'Demo');
-    await tester.enterText(find.widgetWithText(TextField, 'Inicio (ISO 8601)'), '2026-11-16T10:00:00-06:00');
-    await tester.enterText(find.widgetWithText(TextField, 'Fin (ISO 8601)'), '2026-11-16T11:00:00-06:00');
+    await tester.enterText(find.byType(TextField).at(0), 'Demo');
+    await tester.enterText(find.byType(TextField).at(1), '2026-11-16T10:00:00-06:00');
+    await tester.enterText(find.byType(TextField).at(2), '2026-11-16T11:00:00-06:00');
     await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
     await tester.pumpAndSettle();
 
