@@ -294,6 +294,8 @@ void main() {
 
     expect(find.text('Introduce el nombre que debe usar Sara.'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('sara-task-continuation-$taskId')), 'Usa Ana');
+    await tester.ensureVisible(find.text('Continuar tarea'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar tarea'));
     await tester.pumpAndSettle();
 
