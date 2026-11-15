@@ -140,6 +140,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return RegExp('^haz que sara\\b.*\\b$action\\b').hasMatch(value);
   }
 
+  // Known GitLab project operations use the official provider API, not browser navigation.
+  bool _isGitLabApiTask(String prompt) {
+    final value = prompt.toLowerCase();
+    final mentionsGitLab = RegExp(r'\\bgitlab\\b').hasMatch(value);
+    final createsResource = RegExp(r'\\b(?:crear|crea|creame|créame|haz|hacer|nuevo|nueva)\\b').hasMatch(value);
+    final projectResource = RegExp(r'\\b(?:repostarios?|repositorios?|repo|proyectos?|proyecto|project)\\b').hasMatch(value);
+    return mentionsGitLab && createsResource && projectResource;
+  }
+
   String? _explicitTaskTargetUrl(String prompt) {
     final match = RegExp(r'''https://[^\s<>"']+''', caseSensitive: false).firstMatch(prompt);
     if (match == null) return null;
@@ -169,25 +178,32 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     _jumpToBottom();
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
+      final gitLabApiTask = _isGitLabApiTask(prompt);
       final targetUrl = googleSignup
           ? 'https://accounts.google.com/signup'
           : _explicitTaskTargetUrl(prompt);
-      final canStartInBrowser = targetUrl != null;
+      final canStartInBrowser = targetUrl != null && !gitLabApiTask;
+      final canStartAutomatically = canStartInBrowser || gitLabApiTask;
+      final initialMode = gitLabApiTask
+          ? 'auto'
+          : canStartInBrowser ? 'do_it_for_me' : 'guide';
       if (mounted) {
         setState(() => _messages.add(_SaraChatMessage(
-          text: canStartInBrowser
-              ? 'He reconocido una tarea para el navegador. La enviaré a Tareas autónomas; Sara te pedirá intervenir si aparece una verificación o una acción sensible.'
-              : 'He reconocido una tarea. Para que Sara pueda navegar automáticamente, indica el enlace HTTPS del sitio. Mientras tanto puedes prepararla en Tareas de Sara.',
+          text: gitLabApiTask
+              ? 'He reconocido una operación de GitLab. La enviaré mediante la API oficial, sin pedirte una URL. Sara solicitará tu autorización antes de crear el repositorio.'
+              : canStartInBrowser
+                  ? 'He reconocido una tarea para el navegador. La enviaré a Tareas autónomas; Sara te pedirá intervenir si aparece una verificación o una acción sensible.'
+                  : 'He reconocido una tarea. Para que Sara pueda navegar automáticamente, indica el enlace HTTPS del sitio. Mientras tanto puedes prepararla en Tareas de Sara.',
           fromSara: true,
         )));
         _open(Scaffold(
           appBar: AppBar(title: const Text('Sara · Ejecutar tarea')),
           body: SaraTasksScreen(
             baseUri: _baseUri,
-            initialExecutionMode: canStartInBrowser ? 'do_it_for_me' : 'guide',
+            initialExecutionMode: initialMode,
             initialPrompt: prompt,
-            initialTargetUrl: targetUrl,
-            autoStartTask: canStartInBrowser,
+            initialTargetUrl: gitLabApiTask ? null : targetUrl,
+            autoStartTask: canStartAutomatically,
           ),
         ));
       }
