@@ -173,6 +173,12 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
             if (row['provider_name'] is String && row['host'] is String)
               row['provider_name'] as String: 'https://${row['host']}',
         };
+      });
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      }
+    } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
