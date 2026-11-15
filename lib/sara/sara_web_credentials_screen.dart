@@ -550,7 +550,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _apiProviderRequestsPanel(),
         const SizedBox(height: 18),
         const Text(
-          'Catálogo inicial de proveedores conocidos y modo API personalizada. Los dominios nuevos quedan pendientes hasta que un administrador los autorice aquí. La clave API no se guarda mientras la solicitud esté pendiente. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
+          'Catálogo inicial de proveedores conocidos y modo API personalizada. Las lecturas (GET/HEAD) no requieren aprobación. Toda operación que modifique datos (POST/PUT/PATCH/DELETE) requiere tu aprobación individual antes de ejecutarse, vinculada a la operación exacta. Los dominios nuevos quedan pendientes hasta que un administrador los autorice aquí; la clave API no se guarda mientras la solicitud esté pendiente. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
           style: TextStyle(fontSize: 12, height: 1.45, color: Colors.white70),
         ),
       ]),
