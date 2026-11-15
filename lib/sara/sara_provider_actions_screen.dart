@@ -215,7 +215,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
     'google' => '/v1/integrations/google/calendar/events/approvals/$id/confirm',
     'microsoft' => '/v1/integrations/microsoft/calendar/events/approvals/$id/confirm',
     'notion' => '/v1/integrations/notion/pages/approvals/$id/confirm',
-    'slack' => '',
+    'slack' => '/v1/integrations/slack/actions/approvals/$id/confirm',
     _ => '/v1/integrations/discord/messages/approvals/$id/confirm',
   };
 
@@ -303,9 +303,7 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
         setState(() => _result = 'Cancelado. No se ejecutó ninguna escritura.');
         return;
       }
-      if (_provider != 'slack') {
-        await _request(_confirmPath(id), body: const {});
-      }
+      await _request(_confirmPath(id), body: const {});
       final notionUpdate = _provider == 'notion' && _notionAction == 'update';
       final slackIdempotency = 'sara-slack-${DateTime.now().microsecondsSinceEpoch}';
       final result = await _request(
