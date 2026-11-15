@@ -21,7 +21,9 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   final name = TextEditingController(), endpoint = TextEditingController();
   final secret = TextEditingController(), header = TextEditingController(text:'x-api-key');
   final path = TextEditingController(text:'health');
-  String auth = 'api_key';
+  final queryJson = TextEditingController(text:'{}'), headersJson = TextEditingController(text:'{}'), bodyJson = TextEditingController(text:'{}');
+  String auth = 'api_key', method = 'GET';
+  List<Map<String,dynamic>> history = [];
   bool loading = true, saving = false;
   String? error;
   List<Map<String,dynamic>> apis = [];
@@ -29,7 +31,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   void initState() { super.initState(); load(); }
   @override
   void dispose() {
-    name.dispose(); endpoint.dispose(); secret.dispose(); header.dispose(); path.dispose();
+    name.dispose(); endpoint.dispose(); secret.dispose(); header.dispose(); path.dispose(); queryJson.dispose(); headersJson.dispose(); bodyJson.dispose();
     if(widget.client==null) client.close();
     super.dispose();
   }
@@ -41,20 +43,18 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
     if(value==null || value.isEmpty) throw StateError('Sesión no válida.');
     return value;
   }
-  Future<Map<String,dynamic>> call(String route,{String method='GET',Map<String,dynamic>? body}) async {
+  Future<Map<String,dynamic>> call(String route,{String method='GET',Map<String,dynamic>? body,Map<String,String> extraHeaders=const {}}) async {
     const hosts={'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev','ai-agent-ultimate.gonzalez24029.workers.dev'};
     if(baseUri.scheme!='https' || !hosts.contains(baseUri.host) || baseUri.port!=443 ||
        baseUri.userInfo.isNotEmpty || baseUri.hasQuery || baseUri.hasFragment) {
       throw StateError('Servidor de Sara no permitido.');
     }
-    final headers={'accept':'application/json','authorization':'Bearer '+await token(),
-      if(body!=null) 'content-type':'application/json'};
-    final uri=baseUri.resolve(route);
-    final response=method=='POST'
-      ? await client.post(uri,headers:headers,body:jsonEncode(body)).timeout(const Duration(seconds:45))
-      : method=='DELETE'
-        ? await client.delete(uri,headers:headers).timeout(const Duration(seconds:30))
-        : await client.get(uri,headers:headers).timeout(const Duration(seconds:30));
+    final headers=<String,String>{'accept':'application/json','authorization':'Bearer '+await token(),
+      ...extraHeaders,if(body!=null) 'content-type':'application/json'};
+    final request=http.Request(method,baseUri.resolve(route))..headers.addAll(headers);
+    if(body!=null) request.body=jsonEncode(body);
+    final streamed=await client.send(request).timeout(const Duration(seconds:45));
+    final response=await http.Response.fromStream(streamed);
     final data=jsonDecode(response.body);
     if(data is! Map<String,dynamic>) throw StateError('Respuesta inválida.');
     if(response.statusCode<200 || response.statusCode>=300) {
@@ -99,10 +99,50 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       setState(() { error='Ruta relativa no válida.'; }); return;
     }
     try {
+      final query=jsonDecode(queryJson.text.isEmpty?'{}':queryJson.text);
+      final customHeaders=jsonDecode(headersJson.text.isEmpty?'{}':headersJson.text);
+      final requestBody=jsonDecode(bodyJson.text.isEmpty?'{}':bodyJson.text);
+      if(query is! Map || customHeaders is! Map || requestBody is! Map) {
+        throw const FormatException('Parámetros, headers y cuerpo deben ser objetos JSON.');
+      }
+      final operation=<String,dynamic>{
+        'method':method,'path':route,
+        if(query.isNotEmpty) 'query':query,
+        if(customHeaders.isNotEmpty) 'headers':customHeaders,
+        if(method!='GET' && method!='HEAD' && requestBody.isNotEmpty) 'body':requestBody,
+      };
+      String? approvalId;
+      if(['POST','PUT','PATCH','DELETE'].contains(method)) {
+        final approval=await call('/v1/integrations/api/'+id+'/approvals',method:'POST',body:operation);
+        approvalId=approval['approval_id']?.toString();
+        if(approvalId==null || approvalId.isEmpty) throw StateError('No se recibió aprobación.');
+        final accepted=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+          title:const Text('Confirmar operación'),
+          content:Text('Vas a ejecutar '+method+' en '+(api['name']?.toString() ?? 'tu API')+' en la ruta '+route+'. Puede modificar o eliminar datos externos.'),
+          actions:[
+            TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
+            FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Confirmar')),
+          ]));
+        if(accepted!=true) return;
+        await call('/v1/integrations/api/'+id+'/approvals/'+approvalId+'/confirm',method:'POST',body:{});
+      }
+      final idem='api-hub-'+DateTime.now().microsecondsSinceEpoch.toString()+'-'+widget.uid.hashCode.abs().toString();
       final result=await call('/v1/integrations/api/'+id+'/execute',method:'POST',
-        body:{'method':'GET','path':route});
+        body:{...operation,if(approvalId!=null) 'approval_id':approvalId},
+        extraHeaders:{if(approvalId!=null) 'idempotency-key':idem});
       if(mounted) ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content:Text('Respuesta HTTP '+(result['status']?.toString() ?? '?'))));
+      await loadHistory(api);
+    } catch(e) {
+      if(mounted) setState(() { error=e.toString().replaceFirst('Bad state: ',''); });
+    }
+  }
+  Future<void> loadHistory(Map<String,dynamic> api) async {
+    final id=api['id']?.toString() ?? '';
+    if(id.isEmpty) return;
+    try {
+      final result=await call('/v1/integrations/api/'+id+'/history');
+      if(mounted) setState(() { history=parse(result['history']); });
     } catch(e) {
       if(mounted) setState(() { error=e.toString().replaceFirst('Bad state: ',''); });
     }
@@ -158,12 +198,22 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
         crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(api['name']?.toString() ?? 'API',style:const TextStyle(fontWeight:FontWeight.w600)),
           Text(api['base_url']?.toString() ?? '',style:const TextStyle(fontSize:12,color:Colors.white70)),
-          TextField(controller:path,decoration:const InputDecoration(labelText:'Ruta de prueba GET',hintText:'health')),
+          DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'Método HTTP'),
+            items:const ['GET','HEAD','POST','PUT','PATCH','DELETE'].map((m)=>DropdownMenuItem(value:m,child:Text(m))).toList(),
+            onChanged:executing?null:(v){if(v!=null)setState(() { method=v; });}),
+          TextField(controller:path,decoration:const InputDecoration(labelText:'Ruta relativa',hintText:'health')),
+          TextField(controller:queryJson,decoration:const InputDecoration(labelText:'Parámetros JSON',hintText:'{"page":1}'),maxLines:2),
+          TextField(controller:headersJson,decoration:const InputDecoration(labelText:'Headers personalizados JSON',hintText:'{"x-client":"mobile"}'),maxLines:2),
+          if(method!='GET' && method!='HEAD') TextField(controller:bodyJson,decoration:const InputDecoration(labelText:'Cuerpo JSON',hintText:'{"name":"ejemplo"}'),maxLines:3),
           Row(children:[
-            TextButton.icon(onPressed:()=>test(api),icon:const Icon(Icons.play_arrow),label:const Text('Probar lectura')),
+            TextButton.icon(onPressed:()=>test(api),icon:const Icon(Icons.play_arrow),label:Text('Ejecutar '+method)),
+            TextButton.icon(onPressed:()=>loadHistory(api),icon:const Icon(Icons.history),label:const Text('Historial')),
             const Spacer(),
             IconButton(onPressed:()=>remove(api),icon:const Icon(Icons.delete_outline)),
           ]),
+          for(final item in history.take(5)) ListTile(dense:true,contentPadding:EdgeInsets.zero,
+            title:Text((item['method']?.toString() ?? '')+' · '+(item['outcome']?.toString() ?? '')),
+            subtitle:Text((item['request_path']?.toString() ?? '')+' · HTTP '+(item['http_status']?.toString() ?? '—'))),
         ]))),
     ]));
 }
