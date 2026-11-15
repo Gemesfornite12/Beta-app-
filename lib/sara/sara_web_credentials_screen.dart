@@ -71,6 +71,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   String? _error;
   List<Map<String, dynamic>> _sites = [];
   List<Map<String, dynamic>> _apis = [];
+  Map<String, String> _approvedProviders = {};
 
   @override
   void initState() {
@@ -153,11 +154,13 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _request('/v1/credentials'),
         _request('/v1/integrations/api'),
         _request('/v1/integrations/api-requests'),
+        _request('/v1/integrations/api-providers'),
       ]);
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
       final hostRows = results[2]['requests'];
-      if (siteRows is! List || apiRows is! List || hostRows is! List) {
+      final providerRows = results[3]['providers'];
+      if (siteRows is! List || apiRows is! List || hostRows is! List || providerRows is! List) {
         throw StateError('El servidor devolvió listas inválidas.');
       }
       if (!mounted) return;
@@ -165,6 +168,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _sites = siteRows.whereType<Map<String, dynamic>>().toList();
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
         _hostRequests = hostRows.whereType<Map<String, dynamic>>().toList();
+        _approvedProviders = { for (final row in providerRows.whereType<Map<String, dynamic>>()) if (row['provider_name'] is String && row['host'] is String) row['provider_name'] as String : 'https://' + (row['host'] as String) };
       });
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
@@ -395,7 +399,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               isExpanded: true,
               items: [
                 const DropdownMenuItem<String>(value: null, child: Text('API personalizada')),
-                ..._providerCatalog.keys.map((provider) => DropdownMenuItem<String>(
+                ...{..._providerCatalog.keys, ..._approvedProviders.keys}.map((provider) => DropdownMenuItem<String>(
                   value: provider,
                   child: Text(provider),
                 )),
@@ -405,7 +409,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
                   _selectedProvider = provider;
                   if (provider != null) {
                     _apiName.text = provider;
-                    _apiUrl.text = _providerCatalog[provider]!;
+                    _apiUrl.text = _providerCatalog[provider] ?? _approvedProviders[provider] ?? ''; 
                   }
                 });
               },
