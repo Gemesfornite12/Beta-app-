@@ -141,7 +141,7 @@ void main() {
     expect(requests, hasLength(1));
     expect(requests.first.url.path, '/v1/integrations/slack/actions/approvals');
     expect(find.text('Confirmar: Responder en hilo de Slack'), findsOneWidget);
-    expect(find.textContaining('Respuesta aprobada'), findsOneWidget);
+    expect(find.textContaining('"thread_ts"'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('sara-provider-action-confirm')));
     await tester.pump();
