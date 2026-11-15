@@ -454,7 +454,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         _open(SaraVideoAnalysisScreen());
                         break;
                       case 'web':
-                        _open(SaraWebCredentialsScreen(uid: widget.uid));
+                        _open(SaraWebCredentialsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
                         break;
                       case 'history':
                         _showHistory();
