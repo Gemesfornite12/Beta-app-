@@ -67,7 +67,9 @@ void main() {
         '/v1/credentials' => {'credentials': <dynamic>[]},
         '/v1/integrations/api' => {'integrations': <dynamic>[]},
         '/v1/integrations/api-requests' => {'requests': <dynamic>[]},
-        '/v1/integrations/api-providers' => {'providers': <dynamic>[]},
+        '/v1/integrations/api-providers' => {'providers': <dynamic>[], 'catalog': <dynamic>[]},
+        '/v1/integrations/github' => {'connected': false},
+        '/v1/integrations/gitlab' => {'connected': false},
         _ => <String, dynamic>{},
       };
       return http.Response(jsonEncode(payload), 200);
@@ -89,6 +91,19 @@ void main() {
       '/v1/integrations/api-requests',
       '/v1/integrations/api-providers',
     ]));
+    expect(paths, containsAll([
+      '/v1/integrations/github',
+      '/v1/integrations/gitlab',
+    ]));
+    await tester.scrollUntilVisible(
+      find.text('Conexiones oficiales OAuth'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Conexiones oficiales OAuth'), findsOneWidget);
+    expect(find.text('GitHub'), findsOneWidget);
+    expect(find.text('GitLab'), findsOneWidget);
+    expect(find.text('Conectar'), findsNWidgets(2));
     await tester.scrollUntilVisible(
       find.text('Solicitudes de proveedores API'),
       400,
