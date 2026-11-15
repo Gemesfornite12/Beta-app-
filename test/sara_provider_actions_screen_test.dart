@@ -145,7 +145,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(requests, hasLength(2));
+    expect(requests, hasLength(3));
+    expect(requests[1].url.path, '/v1/integrations/slack/actions/approvals/11111111-2222-3333-4444-555555555555/confirm');
     expect(requests.last.url.path, '/v1/integrations/slack/actions/execute');
     expect(requests.last.headers['Idempotency-Key'], startsWith('sara-slack-'));
     expect(jsonDecode(requests.last.body)['approval_id'], '11111111-2222-3333-4444-555555555555');
