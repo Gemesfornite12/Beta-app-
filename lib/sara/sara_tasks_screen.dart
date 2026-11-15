@@ -265,6 +265,12 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   Future<void> _decide(Map<String, dynamic> task, String decision) async {
     final prompt = task['prompt']?.toString().trim() ?? '';
+    final rawResult = task['result'];
+    final taskResult = rawResult is Map ? Map<String, dynamic>.from(rawResult) : <String, dynamic>{};
+    final providerLabel = taskResult['provider_label']?.toString() ?? taskResult['provider']?.toString();
+    final providerAction = taskResult['provider_action']?.toString();
+    final providerActionLabel = providerAction == 'create_project' ? 'crear un repositorio/proyecto' : 'ejecutar la acción solicitada';
+    final providerMethod = taskResult['provider_method']?.toString();
     final approved = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -277,13 +283,22 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
               const Text('Solicitud completa:', style: TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               SelectableText(prompt.isEmpty ? 'No hay descripción disponible.' : prompt),
-              const SizedBox(height: 12),
-              const Text(
-                'Esta decisión autoriza o rechaza la tarea completa. Revisa que la solicitud '
-                'coincida exactamente con lo que quieres que Sara haga. El servidor no proporciona '
-                'todavía un desglose estructurado del recurso o destino afectado.',
-                style: TextStyle(fontSize: 12),
-              ),
+              if (providerLabel != null && providerMethod == 'official_api') ...[
+                const SizedBox(height: 12),
+                Text('Proveedor detectado: $providerLabel', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('Método previsto: API oficial de $providerLabel'),
+                Text('Acción: $providerActionLabel'),
+                const SizedBox(height: 6),
+                Text(decision == 'approve'
+                    ? 'Al confirmar, Sara ejecutará esta acción mediante la API oficial de $providerLabel.'
+                    : 'Si rechazas, Sara no ejecutará esta acción.'),
+              ] else ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Esta decisión autoriza o rechaza la tarea completa. Revisa que la solicitud coincida exactamente con lo que quieres que Sara haga.',
+                  style: TextStyle(fontSize: 12),
+                ),
+              ],
             ],
           ),
         ),
@@ -569,7 +584,10 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                 final taskResult = result is Map ? Map<String, dynamic>.from(result) : <String, dynamic>{};
                 final answer = taskResult['answer']?.toString();
                 final executionMode = taskResult['execution_mode']?.toString();
-                final provider = taskResult['provider']?.toString();
+                final provider = taskResult['provider_label']?.toString() ?? taskResult['provider']?.toString();
+                final providerMethod = taskResult['provider_method']?.toString();
+                final providerAction = taskResult['provider_action']?.toString();
+                final providerActionLabel = providerAction == 'create_project' ? 'crear un repositorio/proyecto' : 'ejecutar la acción solicitada';
                 final methodLabel = executionMode == 'api'
                     ? 'API oficial${provider == null ? '' : ' · $provider'}'
                     : executionMode == 'do_it_for_me' ? 'Navegador seguro'
@@ -592,6 +610,17 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
                         Icon(executionMode == 'api' ? Icons.api : Icons.language, size: 15, color: Colors.lightBlueAccent),
                         const SizedBox(width: 6),
                         Text('Método: $methodLabel', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+                      ]),
+                    ],
+                    if (status == 'waiting_approval' && provider != null && providerMethod == 'official_api') ...[
+                      const SizedBox(height: 8),
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        const Icon(Icons.verified_user_outlined, size: 17, color: Colors.orangeAccent),
+                        const SizedBox(width: 7),
+                        Expanded(child: Text(
+                          'Lista para tu aprobación. Al aprobar, Sara usará la API oficial de $provider para $providerActionLabel.',
+                          style: const TextStyle(fontSize: 12, color: Colors.orangeAccent),
+                        )),
                       ]),
                     ],
                     FutureBuilder<Map<String, dynamic>>(
