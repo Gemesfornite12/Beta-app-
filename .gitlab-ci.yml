@@ -127,3 +127,17 @@ android_staging_debug_build:
       when: manual
     - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
       when: on_success
+
+sara_staging_live_endpoint_contract:
+  stage: test
+  image: python:3.12-slim
+  variables:
+    SARA_STAGING_API_BASE_URL: "https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev"
+  script:
+    - python3 tool/check_sara_staging_endpoints.py
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "test/sara-staging-live-endpoint-contract-2026-11-15"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - tool/check_sara_staging_endpoints.py
+        - .gitlab-ci.yml
