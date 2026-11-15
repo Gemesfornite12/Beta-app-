@@ -210,7 +210,8 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   }
 
   String newWebhookSecret() {
-    final bytes=List<int>.generate(48, (_) => math.Random.secure().nextInt(256));
+    final random=math.Random.secure();
+    final bytes=List<int>.generate(48, (_) => random.nextInt(256));
     return base64Url.encode(bytes).replaceAll('=', '');
   }
   Future<void> loadWebhooks() async {
@@ -256,6 +257,14 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   Future<void> dispatchWebhook(Map<String,dynamic> hook) async {
     final id=hook['id']?.toString() ?? '';
     if(id.isEmpty) return;
+    final confirmed=await showDialog<bool>(context:context,builder:(context)=>AlertDialog(
+      title:const Text('Enviar evento externo'),
+      content:Text('Sara enviará el evento "'+webhookEvent.text.trim()+'" al destino configurado.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(context,false),child:const Text('Cancelar')),
+        FilledButton(onPressed:()=>Navigator.pop(context,true),child:const Text('Enviar')),
+      ]));
+    if(confirmed!=true) return;
     try {
       final payload=jsonDecode(webhookPayload.text.isEmpty?'{}':webhookPayload.text);
       if(payload is! Map) throw const FormatException('El payload debe ser un objeto JSON.');
