@@ -5,9 +5,18 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_tasks_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_api_config.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_web_credentials_screen.dart';
 
 void main() {
+  test('Sara API config permits only official Staging and Production HTTPS Workers', () {
+    expect(SaraApiConfig.isAllowedWorkerUri(Uri.parse(SaraApiConfig.stagingUrl)), isTrue);
+    expect(SaraApiConfig.isAllowedWorkerUri(Uri.parse(SaraApiConfig.productionUrl)), isTrue);
+    expect(SaraApiConfig.isAllowedWorkerUri(Uri.parse('https://example.com')), isFalse);
+    expect(SaraApiConfig.isAllowedWorkerUri(Uri.parse('http://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev')), isFalse);
+    expect(SaraApiConfig.isAllowedWorkerUri(Uri.parse('https://user@ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev')), isFalse);
+  });
+
   testWidgets('Sara tasks can use the exact Staging Worker on Android and iOS builds',
       (tester) async {
     Uri? requestedUri;

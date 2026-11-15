@@ -8,8 +8,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 
+import 'sara_api_config.dart';
+
 /// Extracts a maximum of eight frames on-device and sends only those frames
-/// to the staging Sara Worker. The source video and frames are not uploaded
+/// to the configured Sara Worker. The source video and frames are not uploaded
 /// to storage or persisted by this screen.
 class SaraVideoAnalysisScreen extends StatefulWidget {
   SaraVideoAnalysisScreen({
@@ -20,8 +22,7 @@ class SaraVideoAnalysisScreen extends StatefulWidget {
     ImagePicker? picker,
   }) : picker = picker ?? ImagePicker();
 
-  static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+  static const String productionUrl = SaraApiConfig.productionUrl;
 
   final Uri? baseUri;
   final http.Client? client;
@@ -33,7 +34,7 @@ class SaraVideoAnalysisScreen extends StatefulWidget {
 }
 
 class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraVideoAnalysisScreen.productionUrl);
+  late final Uri _baseUri = widget.baseUri ?? SaraApiConfig.configuredBaseUri;
   late final http.Client _client = widget.client ?? http.Client();
   final _instructions = TextEditingController(
     text: 'Describe el vídeo en orden cronológico y resume las escenas y acciones importantes.',
@@ -136,10 +137,8 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
       _analysis = null;
     });
     try {
-      if (_baseUri.scheme != 'https' ||
-          _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
-          _baseUri.userInfo.isNotEmpty) {
-        throw StateError('El análisis de vídeo está limitado al Worker de producción de Sara.');
+      if (!SaraApiConfig.isAllowedWorkerUri(_baseUri)) {
+        throw StateError('La dirección de Sara no está permitida. Usa el Worker HTTPS oficial de Staging o Producción.');
       }
       final frames = await _extractFrames(video);
       final token = await _token();

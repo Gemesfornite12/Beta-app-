@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'sara_video_analysis_screen.dart';
 import 'sara_image_analysis_screen.dart';
+import 'sara_api_config.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
@@ -470,14 +471,14 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
         IconButton(
           tooltip: 'Analizar imagen',
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => SaraImageAnalysisScreen()),
+            MaterialPageRoute<void>(builder: (_) => SaraImageAnalysisScreen(baseUri: _baseUri, tokenProvider: widget.tokenProvider, client: widget.client)),
           ),
           icon: const Icon(Icons.image_outlined),
         ),
         IconButton(
           tooltip: 'Analizar vídeo',
           onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => SaraVideoAnalysisScreen()),
+            MaterialPageRoute<void>(builder: (_) => SaraVideoAnalysisScreen(baseUri: _baseUri, tokenProvider: widget.tokenProvider, client: widget.client)),
           ),
           icon: const Icon(Icons.video_library_outlined),
         ),

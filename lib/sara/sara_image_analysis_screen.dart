@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
-/// Sends one resized image to Sara production for visual analysis.
+import 'sara_api_config.dart';
+
+/// Sends one resized image to the configured Sara Worker for visual analysis.
 /// The selected image is processed in memory and is not uploaded to storage.
 class SaraImageAnalysisScreen extends StatefulWidget {
   SaraImageAnalysisScreen({
@@ -16,8 +18,7 @@ class SaraImageAnalysisScreen extends StatefulWidget {
     ImagePicker? picker,
   }) : picker = picker ?? ImagePicker();
 
-  static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+  static const String productionUrl = SaraApiConfig.productionUrl;
 
   final Uri? baseUri;
   final http.Client? client;
@@ -29,7 +30,7 @@ class SaraImageAnalysisScreen extends StatefulWidget {
 }
 
 class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraImageAnalysisScreen.productionUrl);
+  late final Uri _baseUri = widget.baseUri ?? SaraApiConfig.configuredBaseUri;
   late final http.Client _client = widget.client ?? http.Client();
   final _instructions = TextEditingController(
     text: 'Describe lo que aparece en la imagen y destaca los detalles importantes.',
@@ -90,10 +91,8 @@ class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
       _analysis = null;
     });
     try {
-      if (_baseUri.scheme != 'https' ||
-          _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
-          _baseUri.userInfo.isNotEmpty) {
-        throw StateError('El análisis de imágenes está limitado al Worker de producción de Sara.');
+      if (!SaraApiConfig.isAllowedWorkerUri(_baseUri)) {
+        throw StateError('La dirección de Sara no está permitida. Usa el Worker HTTPS oficial de Staging o Producción.');
       }
       final bytes = await selected.readAsBytes();
       if (bytes.isEmpty || bytes.length > 950000) {

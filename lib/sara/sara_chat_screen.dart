@@ -9,6 +9,7 @@ import 'sara_browser_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
+import 'sara_api_config.dart';
 import 'sara_web_credentials_screen.dart';
 
 /// Conversational Sara interface for Android and iOS.
@@ -448,10 +449,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
                         break;
                       case 'image':
-                        _open(SaraImageAnalysisScreen());
+                        _open(SaraImageAnalysisScreen(baseUri: _baseUri));
                         break;
                       case 'video':
-                        _open(SaraVideoAnalysisScreen());
+                        _open(SaraVideoAnalysisScreen(baseUri: _baseUri));
                         break;
                       case 'web':
                         _open(SaraWebCredentialsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
@@ -513,8 +514,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       _composer.text = text;
                       _send();
                     },
-                    onImage: () => _open(SaraImageAnalysisScreen()),
-                    onVideo: () => _open(SaraVideoAnalysisScreen()),
+                    onImage: () => _open(SaraImageAnalysisScreen(baseUri: _baseUri)),
+                    onVideo: () => _open(SaraVideoAnalysisScreen(baseUri: _baseUri)),
                   )
                 : ListView.builder(
                     key: const ValueKey('sara-chat-messages'),
@@ -552,12 +553,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   children: [
                     IconButton(
                       tooltip: 'Analizar imagen',
-                      onPressed: _sending ? null : () => _open(SaraImageAnalysisScreen()),
+                      onPressed: _sending ? null : () => _open(SaraImageAnalysisScreen(baseUri: _baseUri)),
                       icon: const Icon(Icons.image_outlined),
                     ),
                     IconButton(
                       tooltip: 'Analizar vÃ­deo',
-                      onPressed: _sending ? null : () => _open(SaraVideoAnalysisScreen()),
+                      onPressed: _sending ? null : () => _open(SaraVideoAnalysisScreen(baseUri: _baseUri)),
                       icon: const Icon(Icons.video_library_outlined),
                     ),
                     const Spacer(),
