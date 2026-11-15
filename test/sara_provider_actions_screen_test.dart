@@ -153,6 +153,46 @@ void main() {
     expect(find.text('Acción completada y confirmada por el proveedor.'), findsOneWidget);
   });
 
+
+  testWidgets('GitLab issue searches call the read-only OAuth endpoint', (tester) async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      return http.Response(jsonEncode({
+        'resource': 'issues',
+        'items': [
+          {'iid': 42, 'title': 'Login bug', 'state': 'opened'},
+        ],
+      }), 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraProviderActionsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-provider')));
+    await tester.pump();
+    await tester.tap(find.text('GitLab · Incidencias y MRs').last);
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).at(0), 'login');
+    await tester.tap(find.byKey(const ValueKey('sara-provider-action-run')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(requests, hasLength(1));
+    expect(requests.single.method, 'GET');
+    expect(requests.single.url.path, '/v1/integrations/gitlab/issues');
+    expect(requests.single.url.queryParameters['scope'], 'assigned_to_me');
+    expect(requests.single.url.queryParameters['state'], 'opened');
+    expect(requests.single.url.queryParameters['per_page'], '30');
+    expect(requests.single.url.queryParameters['search'], 'login');
+    expect(find.textContaining('Login bug'), findsOneWidget);
+  });
+
   testWidgets('Discord channel reads use the read route without asking for write approval',
       (tester) async {
     final requests = <http.Request>[];
