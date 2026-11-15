@@ -251,10 +251,15 @@ class _SaraProviderActionsScreenState extends State<SaraProviderActionsScreen> {
             ? {'properties': payload['properties'], 'approval_id': id}
             : {...payload, 'approval_id': id},
       );
-      if (mounted) setState(() => _result = result['created'] == true ||
-          result['sent'] == true || result['updated'] == true
-          ? 'Acción completada y confirmada por el proveedor.'
-          : 'El proveedor respondió, pero no confirmó la operación.');
+      if (mounted) {
+        setState(() {
+          _result = result['created'] == true ||
+                  result['sent'] == true ||
+                  result['updated'] == true
+              ? 'Acción completada y confirmada por el proveedor.'
+              : 'El proveedor respondió, pero no confirmó la operación.';
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
