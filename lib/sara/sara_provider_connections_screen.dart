@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 /// User-owned provider connections. Secrets are sent over HTTPS and never persisted locally.
 class SaraProviderConnectionsScreen extends StatefulWidget {
@@ -25,13 +26,14 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
   final label = TextEditingController();
   final secret = TextEditingController();
   String provider = 'supabase';
-  bool loading = true, saving = false;
+  bool loading = true, saving = false, mailLoading = false;
+  final Map<String,Map<String,dynamic>> mailAccounts = {};
   String? error, activeConnectionId;
   List<Map<String, dynamic>> connections = [], projects = [], candidates = [];
   final Set<String> savingProjects = {};
 
   @override
-  void initState() { super.initState(); load(); }
+  void initState() { super.initState(); load(); loadMail(); }
   @override
   void dispose() {
     label.dispose(); secret.dispose();
@@ -62,9 +64,11 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
     final headers = {'accept':'application/json','authorization':'Bearer $token',
       if (body != null) 'content-type':'application/json'};
     final uri = baseUri.resolve(path);
-    final response = method == 'POST'
-      ? await client.post(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds:45))
-      : await client.get(uri, headers: headers).timeout(const Duration(seconds:30));
+    final response = switch (method) {
+      'POST' => await client.post(uri, headers: headers, body: jsonEncode(body)).timeout(const Duration(seconds:45)),
+      'DELETE' => await client.delete(uri, headers: headers).timeout(const Duration(seconds:30)),
+      _ => await client.get(uri, headers: headers).timeout(const Duration(seconds:30)),
+    };
     dynamic value;
     try { value = jsonDecode(response.body); } on FormatException {
       throw StateError('Sara devolvió una respuesta inválida.');
@@ -148,6 +152,87 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
     } catch(e) { if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ','')); }
     finally { if(mounted) setState(()=>savingProjects.remove(external)); }
   }
+  Future<void> loadMail() async {
+    if (mounted) setState(() => mailLoading = true);
+    try {
+      final results = await Future.wait([
+        request('/v1/mail/gmail'), request('/v1/mail/outlook'),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        mailAccounts['gmail'] = results[0];
+        mailAccounts['outlook'] = results[1];
+        mailLoading = false;
+      });
+    } catch (e) {
+      if (mounted) setState(() {
+        mailLoading = false;
+        error = e.toString().replaceFirst('Bad state: ','');
+      });
+    }
+  }
+
+  Future<void> connectMail(String provider) async {
+    try {
+      final result = await request('/v1/mail/$provider/connect', method:'POST', body:{});
+      final raw = result['authorization_url'];
+      if (raw is! String) throw StateError('Sara no devolvió el enlace de autorización.');
+      final uri = Uri.tryParse(raw);
+      if (uri == null || uri.scheme != 'https') throw StateError('El enlace de autorización no es válido.');
+      if (!await launchUrl(uri, mode:LaunchMode.externalApplication)) {
+        throw StateError('No se pudo abrir la autorización oficial.');
+      }
+      if (mounted) notice('Completa la autorización en Google o Microsoft y vuelve a Sara.');
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString().replaceFirst('Bad state: ',''));
+    }
+  }
+
+  Future<void> disconnectMail(String provider) async {
+    try {
+      await request('/v1/mail/$provider', method:'DELETE');
+      await loadMail();
+      if (mounted) notice('Cuenta de correo desconectada.');
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString().replaceFirst('Bad state: ',''));
+    }
+  }
+
+  Future<void> openMailSignup(String provider) async {
+    final uri = Uri.parse(provider == 'gmail'
+      ? 'https://accounts.google.com/signup'
+      : 'https://signup.live.com/');
+    if (!await launchUrl(uri, mode:LaunchMode.externalApplication) && mounted) {
+      setState(() => error = 'No se pudo abrir el registro oficial.');
+    }
+  }
+
+  Widget mailCard(String provider, String title) {
+    final account = mailAccounts[provider] ?? const <String,dynamic>{};
+    final connected = account['connected'] == true;
+    final email = account['account']?.toString();
+    return Card(child:Padding(padding:const EdgeInsets.all(14),child:Column(
+      crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[
+          const Icon(Icons.email_outlined), const SizedBox(width:8),
+          Expanded(child:Text(title,style:const TextStyle(fontWeight:FontWeight.w600))),
+          Chip(label:Text(connected ? 'Conectado' : 'No conectado')),
+        ]),
+        if (connected && email != null) Text(email,style:const TextStyle(color:Colors.white70)),
+        const SizedBox(height:8),
+        Wrap(spacing:8,runSpacing:4,children:[
+          OutlinedButton.icon(
+            onPressed:mailLoading ? null : () => connectMail(provider),
+            icon:const Icon(Icons.link),label:Text(connected ? 'Volver a autorizar' : 'Conectar')),
+          if (connected) TextButton(
+            onPressed:() => disconnectMail(provider),child:const Text('Desconectar')),
+          TextButton.icon(
+            onPressed:() => openMailSignup(provider),
+            icon:const Icon(Icons.open_in_new),label:const Text('Crear cuenta')),
+        ]),
+      ])));
+  }
+
   void notice(String value) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(value)));
   List<Map<String,dynamic>> selectedFor(String id) => projects.where((p)=>p['connection_id']==id).toList();
 
@@ -182,6 +267,16 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
       ]))),
       if(error!=null) Card(color:Theme.of(context).colorScheme.errorContainer,
         child:Padding(padding:const EdgeInsets.all(12),child:Text(error!))),
+      const Text('Correo electrónico',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600)),
+      const SizedBox(height:6),
+      const Text('Conecta una cuenta existente o abre el registro oficial. Sara solo leerá mensajes con tu autorización.',
+        style:TextStyle(fontSize:12,color:Colors.white60)),
+      if(mailLoading) const LinearProgressIndicator(),
+      mailCard('gmail','Gmail'),
+      mailCard('outlook','Outlook'),
+      Align(alignment:Alignment.centerRight,child:TextButton.icon(
+        onPressed:mailLoading?null:loadMail,icon:const Icon(Icons.refresh),label:const Text('Actualizar correo'))),
+      const Divider(height:24),
       Row(children:[const Expanded(child:Text('Cuentas conectadas',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600))),
         IconButton(onPressed:loading?null:()=>load(),icon:const Icon(Icons.refresh))]),
       if(loading) const Center(child:Padding(padding:EdgeInsets.all(20),child:CircularProgressIndicator())),
