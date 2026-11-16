@@ -153,6 +153,38 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       if(mounted) setState(() { error=e.toString().replaceFirst('Bad state: ',''); });
     } finally { if(mounted) setState(() { saving=false; }); }
   }
+  Future<void> showOpenApiOperations(Map<String,dynamic> api) async {
+    final id=api['id']?.toString() ?? '';
+    if(id.isEmpty) return;
+    try {
+      final result=await call('/v1/integrations/api/'+id+'/openapi');
+      final operations=parse(result['operations']);
+      if(!mounted) return;
+      await showDialog<void>(context:context,builder:(dialogContext)=>AlertDialog(
+        title:Text(result['title']?.toString() ?? 'Operaciones OpenAPI'),
+        content:SizedBox(width:420,height:420,child:operations.isEmpty
+          ? const Center(child:Text('No hay operaciones disponibles.'))
+          : ListView.builder(itemCount:operations.length,itemBuilder:(context,index){
+              final operation=operations[index];
+              final operationMethod=operation['method']?.toString() ?? 'GET';
+              final operationPath=operation['path']?.toString() ?? '';
+              final summary=operation['summary']?.toString() ?? '';
+              return ListTile(
+                dense:true,
+                title:Text(operationMethod+' '+operationPath,style:const TextStyle(fontSize:12)),
+                subtitle:summary.isEmpty?null:Text(summary,maxLines:2,overflow:TextOverflow.ellipsis),
+                onTap:(){
+                  setState(()=>{method=operationMethod,path.text=operationPath});
+                  Navigator.of(dialogContext).pop();
+                },
+              );
+            })),
+        actions:[TextButton(onPressed:()=>Navigator.of(dialogContext).pop(),child:const Text('Cerrar'))],
+      ));
+    } catch(e) {
+      if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
+    }
+  }
   Future<void> test(Map<String,dynamic> api) async {
     final id=api['id']?.toString() ?? '', route=path.text.trim();
     if(id.isEmpty || route.isEmpty || route.startsWith('/') || route.contains('..')) {
@@ -559,6 +591,9 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
           if(api['openapi_title']!=null)
             Text('OpenAPI · '+api['openapi_title'].toString()+' · '+(api['openapi_operation_count']?.toString() ?? '0')+' operaciones',
               style:const TextStyle(fontSize:12,color:Colors.lightBlueAccent)),
+          if(api['openapi_title']!=null)
+            TextButton.icon(onPressed:()=>showOpenApiOperations(api),
+              icon:const Icon(Icons.list_alt),label:const Text('Ver operaciones importadas')),
           DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'MÃÂÃÂÃÂÃÂ©todo HTTP'),
             items:const ['GET','HEAD','POST','PUT','PATCH','DELETE'].map((m)=>DropdownMenuItem(value:m,child:Text(m))).toList(),
             onChanged:executing?null:(v){if(v!=null)setState(() { method=v; });}),
