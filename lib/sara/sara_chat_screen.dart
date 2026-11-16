@@ -197,7 +197,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
             )));
             _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
           }
-        } else if (onOpenModule != null &&
+        } else if (widget.onOpenModule != null &&
             const {'inicio', 'social', 'chat', 'mapas', 'documentos',
               'musica', 'descargas_ajustes', 'sara'}.contains(module)) {
           if (mounted) {
@@ -205,7 +205,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               text: 'Abriendo el módulo $module mediante la API de Sara.',
               fromSara: true,
             )));
-            onOpenModule!(module);
+            widget.onOpenModule!(module);
           }
         } else {
           throw StateError('El módulo solicitado no está disponible.');
@@ -214,16 +214,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         _jumpToBottom();
         return;
       }
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _error = error.toString().replaceFirst('Bad state: ', '');
-          _messages.removeLast();
-          _composer.text = prompt;
-          _sending = false;
-        });
-      }
-      return;
+    } catch (_) {
+      // The app-action API is additive: if it is unavailable, keep normal chat
+      // and task routing available instead of blocking the conversation.
     }
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
