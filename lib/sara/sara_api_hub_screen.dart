@@ -176,7 +176,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
                 onTap:(){
                   setState(() {
                     method=operationMethod;
-                    path.text=operationPath;
+                    path.text=operationPath.replaceFirst(RegExp(r'^/'), '');
                   });
                   Navigator.of(dialogContext).pop();
                 },
