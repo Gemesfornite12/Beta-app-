@@ -30,9 +30,11 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   final webhookTarget = TextEditingController();
   final webhookPayload = TextEditingController(text:'{"test":true}');
   final webhookEvent = TextEditingController(text:'test.ping');
+  final openApiUrl = TextEditingController();
   String webhookDirection = 'incoming';
   List<Map<String,dynamic>> webhooks = [];
   bool webhookLoading = false;
+  bool openApiImporting = false;
   bool loading = true, saving = false, executing = false;
   String? error;
   List<Map<String,dynamic>> apis = [];
@@ -59,7 +61,7 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
   void initState() { super.initState(); load(); }
   @override
   void dispose() {
-    name.dispose(); endpoint.dispose(); secret.dispose(); header.dispose(); path.dispose(); queryJson.dispose(); headersJson.dispose(); bodyJson.dispose(); webhookName.dispose(); webhookTarget.dispose(); webhookPayload.dispose(); webhookEvent.dispose(); oauthAuthorizationUrl.dispose(); oauthTokenUrl.dispose(); oauthClientId.dispose(); oauthClientSecret.dispose(); oauthScopes.dispose();
+    name.dispose(); endpoint.dispose(); secret.dispose(); header.dispose(); path.dispose(); queryJson.dispose(); headersJson.dispose(); bodyJson.dispose(); webhookName.dispose(); webhookTarget.dispose(); webhookPayload.dispose(); webhookEvent.dispose(); oauthAuthorizationUrl.dispose(); oauthTokenUrl.dispose(); oauthClientId.dispose(); oauthClientSecret.dispose(); oauthScopes.dispose(); openApiUrl.dispose();
     if(widget.client==null) client.close();
     super.dispose();
   }
@@ -101,6 +103,35 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       await loadWebhooks();
     } catch(e) {
       if(mounted) setState(() { loading=false; error=e.toString().replaceFirst('Bad state: ',''); });
+    }
+  }
+  Future<void> openOfficialApiDirectory() async {
+    final uri=Uri.parse('https://hub.openapihub.com/');
+    try {
+      final opened=await launchUrl(uri,mode:LaunchMode.externalApplication);
+      if(!opened && mounted) setState(()=>error='No se pudo abrir OpenAPIHub.');
+    } catch(e) {
+      if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
+    }
+  }
+  Future<void> importOpenApi() async {
+    final source=openApiUrl.text.trim();
+    if(source.isEmpty || openApiImporting) {
+      if(source.isEmpty) setState(()=>error='Introduce la URL directa del archivo OpenAPI JSON.');
+      return;
+    }
+    setState(()=>openApiImporting=true);
+    try {
+      final result=await call('/v1/integrations/api/openapi/import',method:'POST',body:{'spec_url':source});
+      openApiUrl.clear();
+      await load();
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content:Text('Importada: '+(result['title']?.toString() ?? 'API')+' · '+(result['operation_count']?.toString() ?? '0')+' operaciones. Configura autenticación antes de usar endpoints protegidos.'),
+      ));
+    } catch(e) {
+      if(mounted) setState(()=>error=e.toString().replaceFirst('Bad state: ',''));
+    } finally {
+      if(mounted) setState(()=>openApiImporting=false);
     }
   }
   Future<void> add() async {
@@ -447,6 +478,21 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
       const SizedBox(height:8),
       const Text('Agrega APIs HTTPS. Las credenciales se cifran en el backend y quedan aisladas por cuenta.',
         style:TextStyle(color:Colors.white70)),
+      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('Descubrir e importar APIs',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600)),
+          const Text('Busca APIs en el directorio oficial y pega la URL directa de una especificación OpenAPI JSON. El host del archivo y el servidor API deben estar aprobados por seguridad.'),
+          const SizedBox(height:8),
+          OutlinedButton.icon(onPressed:openOfficialApiDirectory,icon:const Icon(Icons.travel_explore),
+            label:const Text('Descubrir APIs en OpenAPIHub')),
+          TextField(controller:openApiUrl,keyboardType:TextInputType.url,
+            decoration:const InputDecoration(labelText:'URL directa OpenAPI JSON',hintText:'https://api.example.com/openapi.json')),
+          const SizedBox(height:8),
+          FilledButton.icon(onPressed:openApiImporting?null:importOpenApi,
+            icon:const Icon(Icons.file_download_outlined),
+            label:Text(openApiImporting?'Importando…':'Importar especificación')),
+          const Text('Se admiten OpenAPI 3.x JSON y Swagger 2.0 JSON. La importación no conecta cuentas ni ejecuta operaciones.',style:TextStyle(fontSize:12,color:Colors.white60)),
+        ]))),
       Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           const Text('Agregar API personalizada',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600)),
