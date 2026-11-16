@@ -28,6 +28,8 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
   String provider = 'supabase';
   bool loading = true, saving = false, mailLoading = false;
   final Map<String,Map<String,dynamic>> mailAccounts = {};
+  final Map<String,List<Map<String,dynamic>>> mailMessages = {};
+  final Set<String> mailMessagesLoading = {};
   String? error, activeConnectionId;
   List<Map<String, dynamic>> connections = [], projects = [], candidates = [];
   final Set<String> savingProjects = {};
@@ -188,6 +190,25 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
     }
   }
 
+  Future<void> loadMailMessages(String provider) async {
+    if (!mounted || mailMessagesLoading.contains(provider)) return;
+    setState(() => mailMessagesLoading.add(provider));
+    try {
+      final result = await request('/v1/mail/$provider/messages');
+      final value = result['messages'];
+      if (!mounted) return;
+      setState(() {
+        mailMessages[provider] = value is List
+          ? value.whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList()
+          : <Map<String,dynamic>>[];
+      });
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString().replaceFirst('Bad state: ',''));
+    } finally {
+      if (mounted) setState(() => mailMessagesLoading.remove(provider));
+    }
+  }
+
   Future<void> disconnectMail(String provider) async {
     try {
       await request('/v1/mail/$provider', method:'DELETE');
@@ -226,10 +247,28 @@ class _SaraProviderConnectionsScreenState extends State<SaraProviderConnectionsS
             icon:const Icon(Icons.link),label:Text(connected ? 'Volver a autorizar' : 'Conectar')),
           if (connected) TextButton(
             onPressed:() => disconnectMail(provider),child:const Text('Desconectar')),
+          if (connected) OutlinedButton.icon(
+            onPressed:mailMessagesLoading.contains(provider)?null:() => loadMailMessages(provider),
+            icon:mailMessagesLoading.contains(provider)
+              ? const SizedBox(width:16,height:16,child:CircularProgressIndicator(strokeWidth:2))
+              : const Icon(Icons.mark_email_unread_outlined),
+            label:const Text('Ver correos recientes')),
           TextButton.icon(
             onPressed:() => openMailSignup(provider),
             icon:const Icon(Icons.open_in_new),label:const Text('Crear cuenta')),
         ]),
+        for (final message in (mailMessages[provider] ?? const <Map<String,dynamic>>[]))
+          ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:const Icon(Icons.mail_outline),
+            title:Text(message['subject']?.toString().isNotEmpty == true
+              ? message['subject'].toString() : 'Sin asunto',maxLines:2,overflow:TextOverflow.ellipsis),
+            subtitle:Text([
+              if (message['from'] is String) message['from'].toString(),
+              if (message['snippet'] is String) message['snippet'].toString(),
+              if (message['date'] is String) message['date'].toString(),
+            ].join(' · '),maxLines:3,overflow:TextOverflow.ellipsis),
+          ),
       ])));
   }
 
