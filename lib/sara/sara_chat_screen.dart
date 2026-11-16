@@ -132,38 +132,29 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return decoded;
   }
 
-  bool _isDirectTaskRequest(String prompt) {
+  // Browser navigation is an explicit fallback, never the default route for an action.
+  bool _looksLikeExternalAction(String prompt) {
     final value = prompt.trim().toLowerCase();
-    const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|instala|conecta|inicia sesi[oó]n)';
-    if (RegExp('^(?:sara[, ]+)?$action\\b').hasMatch(value)) return true;
-    if (RegExp('^(?:sara[, ]+)?(?:puedes|podr[ií]as|quiero que|necesito que|ay[uú]dame a|me ayudas a|por favor)\\b.*\\b$action\\b').hasMatch(value)) return true;
-    return RegExp('^haz que sara\\b.*\\b$action\\b').hasMatch(value);
+    return RegExp(r'\\b(?:crear|crea|haz|hacer|realiza|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|conecta|desconecta|env[ií]ar|borrar)\\b').hasMatch(value);
   }
 
-  // Known GitLab project operations use the official provider API, not browser navigation.
-  bool _isGitLabApiTask(String prompt) {
+  bool _isExplicitBrowserRequest(String prompt) {
+    final value = prompt.trim().toLowerCase();
+    return RegExp(r'\\b(?:abre|abrir|usa|utiliza|inicia)\\s+(?:el\\s+)?(?:navegador|navegaci[oó]n web|browser)\\b').hasMatch(value) ||
+        RegExp(r'\\b(?:navega|navegar)\\s+(?:por|en|hasta)\\b').hasMatch(value) ||
+        RegExp(r'\\b(?:hazlo|hazlo por m[ií])\\s+(?:desde|usando)\\s+(?:el\\s+)?navegador\\b').hasMatch(value);
+  }
+
+  bool _isEmailAccountSignup(String prompt) {
     final value = prompt.toLowerCase();
-    final mentionsGitLab = RegExp(r'\bgitlab\b').hasMatch(value);
-    final createsResource = RegExp(r'\b(?:crear|crea|creame|créame|haz|hacer|nuevo|nueva)\b').hasMatch(value);
-    final projectResource = RegExp(r'\b(?:repostarios?|repositorios?|repo|proyectos?|proyecto|project)\b').hasMatch(value);
-    return mentionsGitLab && createsResource && projectResource;
-  }
-
-  String? _explicitTaskTargetUrl(String prompt) {
-    final match = RegExp(r'''https://[^\s<>"']+''', caseSensitive: false).firstMatch(prompt);
-    if (match == null) return null;
-    final raw = match.group(0)!.replaceFirst(RegExp(r'[),.]+$'), '');
-    final uri = Uri.tryParse(raw);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty) return null;
-    return uri.toString();
-  }
-
-  bool _isGoogleAccountCreation(String prompt) {
-    final value = prompt.toLowerCase();
-    return (value.contains('google') || value.contains('gmail')) &&
-        RegExp(r'\b(?:crear|crea|registra|abrir|abre)\b').hasMatch(value) &&
-        RegExp(r'\b(?:cuenta|account|gmail)\b').hasMatch(value);
+    final provider = value.contains('gmail') || value.contains('google')
+        ? 'google'
+        : value.contains('outlook') || value.contains('hotmail') || value.contains('microsoft')
+            ? 'microsoft'
+            : '';
+    return provider.isNotEmpty &&
+        RegExp(r'\\b(?:crear|crea|registra|registrar|abrir|abre)\\b').hasMatch(value) &&
+        RegExp(r'\\b(?:cuenta|correo|email|gmail|outlook)\\b').hasMatch(value);
   }
 
   Future<void> _send() async {
@@ -176,34 +167,44 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
-    if (_isDirectTaskRequest(prompt)) {
-      final googleSignup = _isGoogleAccountCreation(prompt);
-      final gitLabApiTask = _isGitLabApiTask(prompt);
-      final targetUrl = googleSignup
-          ? 'https://accounts.google.com/signup'
+    // Only launch the browser when the user explicitly asks for browser navigation,
+    // or when account signup has no public provider API and requires the official website.
+    final explicitBrowser = _isExplicitBrowserRequest(prompt);
+    final emailSignup = _isEmailAccountSignup(prompt);
+    if (explicitBrowser || emailSignup) {
+      final targetUrl = emailSignup
+          ? (prompt.toLowerCase().contains('outlook') ||
+              prompt.toLowerCase().contains('hotmail') ||
+              prompt.toLowerCase().contains('microsoft')
+              ? 'https://signup.live.com/'
+              : 'https://accounts.google.com/signup')
           : _explicitTaskTargetUrl(prompt);
-      final canStartInBrowser = targetUrl != null && !gitLabApiTask;
-      final canStartAutomatically = canStartInBrowser || gitLabApiTask;
-      final initialMode = gitLabApiTask
-          ? 'auto'
-          : canStartInBrowser ? 'do_it_for_me' : 'guide';
+      if (targetUrl == null) {
+        if (mounted) setState(() {
+          _messages.add(const _SaraChatMessage(
+            text: 'Para usar el navegador necesito que indiques el enlace HTTPS del sitio.',
+            fromSara: true,
+          ));
+          _sending = false;
+        });
+        _jumpToBottom();
+        return;
+      }
       if (mounted) {
         setState(() => _messages.add(_SaraChatMessage(
-          text: gitLabApiTask
-              ? 'He reconocido una operación de GitLab. La enviaré mediante la API oficial, sin pedirte una URL. Sara solicitará tu autorización antes de crear el repositorio.'
-              : canStartInBrowser
-                  ? 'He reconocido una tarea para el navegador. La enviaré a Tareas autónomas; Sara te pedirá intervenir si aparece una verificación o una acción sensible.'
-                  : 'He reconocido una tarea. Para que Sara pueda navegar automáticamente, indica el enlace HTTPS del sitio. Mientras tanto puedes prepararla en Tareas de Sara.',
+          text: emailSignup
+              ? 'Este registro no dispone de una API pública para crear cuentas personales. Abriré la página oficial; tú completarás las verificaciones y confirmarás la creación.'
+              : 'Has solicitado expresamente el navegador. Abriré la tarea web; las acciones sensibles requerirán tu confirmación.',
           fromSara: true,
         )));
         _open(Scaffold(
-          appBar: AppBar(title: const Text('Sara · Ejecutar tarea')),
+          appBar: AppBar(title: const Text('Sara · Navegación web')),
           body: SaraTasksScreen(
             baseUri: _baseUri,
-            initialExecutionMode: initialMode,
+            initialExecutionMode: 'do_it_for_me',
             initialPrompt: prompt,
-            initialTargetUrl: gitLabApiTask ? null : targetUrl,
-            autoStartTask: canStartAutomatically,
+            initialTargetUrl: targetUrl,
+            autoStartTask: true,
           ),
         ));
       }
@@ -230,6 +231,20 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         final conversationId = result['conversation_id'];
         if (answer is! String || answer.trim().isEmpty) {
           throw StateError('Sara no devolviÃ³ una respuesta.');
+        }
+        // The chat endpoint currently reports the tools it really executed.
+        // Never let model text imply that an external action was completed when
+        // no matching API/browser tool was actually invoked.
+        if (_looksLikeExternalAction(prompt)) {
+          final tools = result['tools_executed'];
+          final executed = tools is List && tools.isNotEmpty;
+          if (!executed) {
+            if (mounted) setState(() => _messages.add(const _SaraChatMessage(
+              text: 'No ejecuté ninguna acción externa ni abrí el navegador. En este momento esta solicitud no tiene una herramienta API conectada y habilitada para ejecutarla. Puedo explicarte los pasos, o podemos integrar la API oficial correspondiente.',
+              fromSara: true,
+            )));
+            return;
+          }
         }
         if (conversationId is String && conversationId.isNotEmpty) {
           _conversationId = conversationId;
