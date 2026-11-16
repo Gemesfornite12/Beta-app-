@@ -310,7 +310,26 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
               style: TextStyle(color: Colors.white70),
             ),
             const SizedBox(height: 18),
+            OutlinedButton.icon(
+              onPressed: _sessionActive || _busy
+                  ? null
+                  : () {
+                      setState(() {
+                        _urlController.text = 'https://accounts.google.com/signup';
+                        _scopeController.text =
+                            'Ayúdame a crear una cuenta de Google para Gmail. Usa únicamente los datos que te proporcione para este registro. No introduzcas contraseñas ni códigos; detente para que yo los escriba. Antes del envío final, detente y pídeme autorización explícita.';
+                        _mode = 'do_it_for_me';
+                        _message =
+                            'Registro de Gmail preparado. Sara puede completar pasos ordinarios; tú controlarás la contraseña, verificaciones y el envío final.';
+                        _error = null;
+                      });
+                    },
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('Preparar registro de Gmail'),
+            ),
+            const SizedBox(height: 12),
             TextField(
+              key: const ValueKey('sara-browser-url'),
               controller: _urlController,
               enabled: !_sessionActive && !_busy,
               keyboardType: TextInputType.url,
@@ -324,6 +343,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
             ),
             const SizedBox(height: 12),
             TextField(
+              key: const ValueKey('sara-browser-scope'),
               controller: _scopeController,
               enabled: !_sessionActive && !_busy,
               maxLength: 300,
