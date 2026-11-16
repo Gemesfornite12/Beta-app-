@@ -159,9 +159,17 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
     });
   }
 
+  _SignupProvider? _providerFor(String? id) {
+    if (id == null) return null;
+    for (final provider in _providers) {
+      if (provider.id == id) return provider;
+    }
+    return null;
+  }
+
   Future<void> _startRegistration() async {
     final id = _selectedId;
-    final provider = _providers.where((item) => item.id == id).firstOrNull;
+    final provider = _providerFor(id);
     final target = id == null ? null : _signupUrls[id];
     if (provider == null || target == null) {
       setState(() => _error = 'Esta plataforma aún no tiene un enlace oficial configurado.');
@@ -248,7 +256,7 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final selected = _providers.where((item) => item.id == _selectedId).firstOrNull;
+    final selected = _providerFor(_selectedId);
     return Scaffold(
       appBar: AppBar(
         title: const Text('Sara · Gestor de cuentas'),
