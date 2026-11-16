@@ -39,6 +39,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
   String? _pageTitle;
   String? _message;
   String? _error;
+  String? _signupApprovalId;
   bool _busy = false;
 
   bool get _sessionActive => _sessionId != null;
@@ -253,6 +254,48 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
     });
   }
 
+
+  Future<void> _approveSignupSubmission() async {
+    final id = _sessionId;
+    if (id == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Aprobar envío final de la cuenta'),
+        content: Text(
+          'Vas a autorizar un único envío para el registro abierto en: ${_currentUrl ?? "sitio web"}. '
+          'Revisa todos los datos en el navegador en vivo. Esta aprobación no pulsa el botón ni crea la cuenta; '
+          'tú debes realizar el envío final. Contraseña, códigos y CAPTCHA siguen bajo tu control.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Volver a revisar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Aprobar este envío'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _run(() async {
+      final result = await _request(
+        '/v1/browser/sessions/$id/approve-signup',
+        method: 'POST',
+        body: {'provider': 'google', 'confirmation': 'CREAR CUENTA'},
+      );
+      if (!mounted) return;
+      setState(() {
+        _signupApprovalId = result['approval_id'] as String?;
+        _message = result['status'] == 'approved_for_manual_submission'
+            ? 'Aprobación registrada. Revisa la vista en vivo y pulsa tú mismo el botón final para crear la cuenta.'
+            : 'Sara devolvió un estado de aprobación que debes revisar.';
+      });
+    });
+  }
+
   Future<void> _closeSession() async {
     final id = _sessionId;
     if (id == null) return;
@@ -261,6 +304,7 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
       if (!mounted) return;
       setState(() {
         _sessionId = null;
+        _signupApprovalId = null;
         _liveViewUrl = null;
         _currentUrl = null;
         _pageTitle = null;
@@ -412,6 +456,23 @@ class _SaraBrowserScreenState extends State<SaraBrowserScreen> {
                             onPressed: _busy ? null : _runStep,
                             icon: const Icon(Icons.play_arrow),
                             label: const Text('Sara: siguiente paso'),
+                          ),
+                        ),
+                      if (_mode == 'do_it_for_me' &&
+                          (_currentUrl?.contains('accounts.google.com') ?? false) &&
+                          (_scopeController.text.toLowerCase().contains('gmail') ||
+                           _scopeController.text.toLowerCase().contains('crear una cuenta')))
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: _busy ? null : _approveSignupSubmission,
+                              icon: const Icon(Icons.verified_user_outlined),
+                              label: Text(_signupApprovalId == null
+                                  ? 'Revisar y aprobar envío final'
+                                  : 'Aprobación registrada'),
+                            ),
                           ),
                         ),
                       const SizedBox(height: 8),
