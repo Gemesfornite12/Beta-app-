@@ -55,7 +55,7 @@ class _SignupProvider {
       );
 }
 
-class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
+class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> with WidgetsBindingObserver {
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraAccountManagerScreen.stagingApiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
   static const Map<String, String> _signupUrls = {
@@ -81,11 +81,33 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadProviders();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Fail closed whenever the app leaves the foreground. The owner must
+    // unlock again after returning; do not leave the vault key resident.
+    if (state != AppLifecycleState.resumed) {
+      _lockVault();
+    }
+  }
+
+  void _lockVault({bool showMessage = false}) {
+    _vaultKey = null;
+    _vaultRecords = [];
+    if (mounted) {
+      setState(() {
+        if (showMessage) _statusMessage = 'Bóveda bloqueada. Vuelve a desbloquearla para ver tus credenciales.';
+      });
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _lockVault();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -339,7 +361,7 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
         }
       }
     }
-    if (!mounted) return;
+    if (!mounted || !identical(_vaultKey, key)) return;
     setState(() => _vaultRecords = records);
   }
 
@@ -447,6 +469,9 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
           'secret': secret,
           'notes': notesController.text.trim(),
         })), key);
+        if (!mounted || !identical(_vaultKey, key)) {
+          throw StateError('La bóveda se bloqueó; vuelve a desbloquearla antes de guardar.');
+        }
         await _request('/v1/credentials/e2e', method: 'POST', body: {
           'encrypted_payload': _b64(encrypted),
           'crypto_version': 1,
@@ -544,7 +569,11 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
             Row(
               children: [
                 const Expanded(child: Text('Bóveda cifrada en la nube', style: TextStyle(fontWeight: FontWeight.w700))),
-                IconButton(onPressed: _busy ? null : () => _run(_loadVault), icon: const Icon(Icons.sync), tooltip: 'Sincronizar'),
+                if (_vaultKey != null)
+                  IconButton(onPressed: _busy ? null : () => _lockVault(showMessage: true),
+                      icon: const Icon(Icons.lock), tooltip: 'Bloquear bóveda'),
+                IconButton(onPressed: _busy || _vaultKey == null ? null : () => _run(_loadVault),
+                    icon: const Icon(Icons.sync), tooltip: 'Sincronizar'),
               ],
             ),
             if (!_vaultConfigured || _vaultKey == null)
