@@ -18,6 +18,7 @@ dependencies:
   google_sign_in: 6.2.1
   http: 1.2.2
   url_launcher: 6.3.1
+  flutter_secure_storage: ^9.2.2
   mapbox_maps_flutter: 2.4.1
   geolocator: ^13.0.2
   geolocator_android: 4.6.1
