@@ -107,7 +107,9 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> wit
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _lockVault();
+    // Do not call setState while disposing; drop UI references directly.
+    _vaultKey = null;
+    _vaultRecords = [];
     if (widget.client == null) _client.close();
     super.dispose();
   }
