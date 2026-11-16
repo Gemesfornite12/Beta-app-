@@ -515,6 +515,27 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
         style:TextStyle(color:Colors.white70)),
       Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
         crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+          const Text('Gestor central de autenticación',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600)),
+          Text('${apis.length} conexiones · credenciales protegidas por cuenta'),
+          const SizedBox(height:8),
+          if(apis.isEmpty) const Text('Agrega una API para administrar aquí su método de autenticación.'),
+          for(final api in apis) ListTile(
+            contentPadding:EdgeInsets.zero,
+            leading:Icon(api['oauth_configured']==true ? Icons.vpn_key : Icons.key_outlined),
+            title:Text(api['name']?.toString() ?? 'API'),
+            subtitle:Text(api['oauth_configured']==true
+              ? (api['oauth_connected']==true ? 'OAuth 2.0 · Conectada' : 'OAuth 2.0 · Configurada, falta autorizar')
+              : (api['auth_type']=='bearer' ? 'Bearer Token'
+                : api['auth_type']=='api_key' ? 'API Key · '+(api['auth_header']?.toString() ?? 'x-api-key')
+                : 'Sin autenticación')),
+            trailing:Icon(api['oauth_configured']==true && api['oauth_connected']==true
+              ? Icons.verified_outlined : Icons.settings_outlined),
+          ),
+          const Text('Los ajustes y permisos se administran en la tarjeta de cada API. OAuth y API Key/Bearer son métodos alternativos: no se enviarán dos credenciales a la vez.',
+            style:TextStyle(fontSize:12,color:Colors.white60)),
+        ]))),
+      Card(child:Padding(padding:const EdgeInsets.all(16),child:Column(
+        crossAxisAlignment:CrossAxisAlignment.stretch,children:[
           const Text('Descubrir e importar APIs',style:TextStyle(fontSize:18,fontWeight:FontWeight.w600)),
           const Text('Busca APIs en el directorio oficial y pega la URL directa de una especificación OpenAPI JSON. El host del archivo y el servidor API deben estar aprobados por seguridad.'),
           const SizedBox(height:8),
