@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Guided account registration through official provider pages.
 /// Passwords, OTPs, CAPTCHA and final submission remain under the user's control.
@@ -53,6 +54,10 @@ class _SignupProvider {
 }
 
 class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
+  static const FlutterSecureStorage _credentialStorage = FlutterSecureStorage(
+    aOptions: AndroidOptions(encryptedSharedPreferences: true),
+    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
+  );
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraAccountManagerScreen.stagingApiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
   static const Map<String, String> _signupUrls = {
@@ -240,6 +245,84 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
     });
   }
 
+  Future<void> _saveCredentials() async {
+    final provider = _providerFor(_selectedId);
+    if (provider == null) return;
+    final usernameController = TextEditingController();
+    final passwordController = TextEditingController();
+    var accepted = false;
+    try {
+      accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Guardar credenciales'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Cuenta de ${provider.label}. Escribe los datos tú mismo; Sara no los extrae del navegador.'),
+              const SizedBox(height: 12),
+              TextField(
+                controller: usernameController,
+                autofocus: true,
+                keyboardType: TextInputType.emailAddress,
+                autocorrect: false,
+                decoration: const InputDecoration(labelText: 'Correo o nombre de usuario'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: const InputDecoration(labelText: 'Contraseña'),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Se guardará cifrada en este dispositivo. No se sincroniza con la nube ni se envía a Sara IA. No guardes códigos temporales.',
+                style: TextStyle(fontSize: 12, color: Colors.white70),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Guardar de forma segura'),
+            ),
+          ],
+        ),
+      ) ?? false;
+      if (!accepted || !mounted) return;
+      final username = usernameController.text.trim();
+      final password = passwordController.text;
+      if (username.isEmpty || password.isEmpty) {
+        setState(() => _error = 'Escribe el usuario y la contraseña para guardarlos.');
+        return;
+      }
+      await _run(() async {
+        final key = 'sara_account_${widget.uid}_${provider.id}';
+        await _credentialStorage.write(
+          key: key,
+          value: jsonEncode({
+            'provider': provider.id,
+            'username': username,
+            'password': password,
+            'saved_at': DateTime.now().toUtc().toIso8601String(),
+          }),
+        );
+        if (!mounted) return;
+        setState(() => _statusMessage =
+            'Credenciales guardadas en el almacenamiento seguro de este dispositivo. Sara no puede leerlas desde el servidor.');
+      });
+    } finally {
+      usernameController.dispose();
+      passwordController.dispose();
+    }
+  }
+
   Future<void> _closeSession() async {
     final id = _sessionId;
     if (id == null) return;
@@ -273,7 +356,7 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             const Text(
-              'Sara puede guiarte y abrir la página oficial. No solicita ni almacena contraseñas, '
+              'Sara puede guiarte y abrir la página oficial. No captura contraseñas automáticamente. Si lo autorizas, puedes guardarlas manualmente en el almacenamiento cifrado del dispositivo. '
               'códigos de verificación o respuestas de recuperación. CAPTCHA y envío final siempre quedan contigo.',
               style: TextStyle(color: Colors.white70),
             ),
@@ -306,6 +389,14 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
               ),
             ],
             const SizedBox(height: 18),
+            if (selected != null) ...[
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _saveCredentials,
+                icon: const Icon(Icons.lock_outline),
+                label: const Text('Guardar credenciales de esta cuenta'),
+              ),
+              const SizedBox(height: 6),
+            ],
             if (_sessionId == null)
               FilledButton.icon(
                 onPressed: _busy || selected == null ? null : _startRegistration,
