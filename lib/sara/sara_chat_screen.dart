@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'sara_browser_screen.dart';
+import 'sara_account_manager_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
@@ -505,6 +506,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       case 'browser':
                         _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
                         break;
+                      case 'accounts':
+                        _open(SaraAccountManagerScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
                       case 'image':
                         _open(SaraImageAnalysisScreen());
                         break;
@@ -542,6 +546,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   itemBuilder: (_) => const [
                     PopupMenuItem(value: 'browser', child: ListTile(
                       leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
+                    PopupMenuItem(value: 'accounts', child: ListTile(
+                      leading: Icon(Icons.person_add_alt_1), title: Text('Gestor Universal de Cuentas'), dense: true)),
                     PopupMenuItem(value: 'web', child: ListTile(
                       leading: Icon(Icons.vpn_key_outlined), title: Text('API web y credenciales'), dense: true)),
                     PopupMenuItem(value: 'history', child: ListTile(
