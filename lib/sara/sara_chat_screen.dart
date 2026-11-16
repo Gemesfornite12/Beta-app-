@@ -20,12 +20,14 @@ class SaraChatScreen extends StatefulWidget {
     this.baseUri,
     this.client,
     this.tokenProvider,
+    this.onOpenModule,
   });
 
   final String uid;
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
+  final ValueChanged<String>? onOpenModule;
 
   static const String apiBaseUrl = String.fromEnvironment(
     'SARA_API_BASE_URL',
@@ -176,6 +178,46 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
+    try {
+      final appAction = await _request(
+        '/v1/app/actions/resolve',
+        method: 'POST',
+        body: {'prompt': prompt},
+      );
+      final action = appAction['action'];
+      if (action is Map<String, dynamic> &&
+          action['type'] == 'open_module' &&
+          action['module'] is String) {
+        final module = action['module'] as String;
+        if (module == 'navigation_web') {
+          if (mounted) {
+            setState(() => _messages.add(const _SaraChatMessage(
+              text: 'Abriendo Navegación Web mediante la API de Sara.',
+              fromSara: true,
+            )));
+            _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
+          }
+        } else if (widget.onOpenModule != null &&
+            const {'inicio', 'social', 'chat', 'mapas', 'documentos',
+              'musica', 'descargas_ajustes', 'sara'}.contains(module)) {
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: 'Abriendo el módulo $module mediante la API de Sara.',
+              fromSara: true,
+            )));
+            widget.onOpenModule!(module);
+          }
+        } else {
+          throw StateError('El módulo solicitado no está disponible.');
+        }
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+        return;
+      }
+    } catch (_) {
+      // The app-action API is additive: if it is unavailable, keep normal chat
+      // and task routing available instead of blocking the conversation.
+    }
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
       final gitLabApiTask = _isGitLabApiTask(prompt);

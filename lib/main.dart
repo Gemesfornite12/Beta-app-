@@ -464,7 +464,23 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             repository: widget.chatRepository ?? FirebaseChatRepository(),
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
-        BetaSection.sara => SaraChatScreen(uid: widget.user.uid),
+        BetaSection.sara => SaraChatScreen(
+            uid: widget.user.uid,
+            onOpenModule: (module) {
+              final target = switch (module) {
+                'inicio' => BetaSection.inicio,
+                'social' => BetaSection.socialCamera,
+                'chat' => BetaSection.chat,
+                'mapas' => BetaSection.mapas,
+                'documentos' => BetaSection.documentos,
+                'musica' => BetaSection.musica,
+                'descargas_ajustes' => BetaSection.descargasAjustes,
+                'sara' => BetaSection.sara,
+                _ => null,
+              };
+              if (target != null) _selectSection(target);
+            },
+          ),
         BetaSection.documentos => const _PendingPage(
             section: BetaSection.documentos,
             description: 'La creaciÃ³n y sincronizaciÃ³n de documentos estÃ¡n pendientes.',
