@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:math';
+
+import 'package:cryptography/cryptography.dart';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -76,11 +79,13 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
   String? _statusMessage;
   String? _error;
   bool _busy = false;
+  List<Map<String, dynamic>> _vaultRecords = [];
 
   @override
   void initState() {
     super.initState();
     _loadProviders();
+    _loadVault();
   }
 
   @override
@@ -245,81 +250,147 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
     });
   }
 
+  String _b64(List<int> bytes) => base64Encode(bytes);
+
+  Future<Map<String, String>> _encryptVaultValue(
+      String masterPassword, Map<String, dynamic> value) async {
+    final random = Random.secure();
+    final salt = List<int>.generate(16, (_) => random.nextInt(256));
+    final nonce = List<int>.generate(12, (_) => random.nextInt(256));
+    final kdf = Pbkdf2(
+      macAlgorithm: Hmac.sha256(),
+      iterations: 310000,
+      bits: 256,
+    );
+    final key = await kdf.deriveKey(
+      secretKey: SecretKey(utf8.encode(masterPassword)),
+      nonce: salt,
+    );
+    final box = await AesGcm.with256bits().encrypt(
+      utf8.encode(jsonEncode(value)),
+      secretKey: key,
+      nonce: nonce,
+    );
+    return {
+      'encrypted_payload': _b64(box.concatenation),
+      'kdf_salt': _b64(salt),
+    };
+  }
+
+  Future<void> _loadVault() async {
+    await _run(() async {
+      final result = await _request('/v1/credentials/e2e');
+      final raw = result['credentials'];
+      if (raw is! List) throw StateError('La bóveda devolvió una respuesta inválida.');
+      if (!mounted) return;
+      setState(() => _vaultRecords = raw.whereType<Map<String, dynamic>>().toList());
+    });
+  }
+
   Future<void> _saveCredentials() async {
-    final provider = _providerFor(_selectedId);
-    if (provider == null) return;
-    final usernameController = TextEditingController();
-    final passwordController = TextEditingController();
+    final labelController = TextEditingController();
+    final providerController = TextEditingController(text: _selectedId ?? 'other');
+    final accountController = TextEditingController();
+    final notesController = TextEditingController();
+    final secretController = TextEditingController();
+    final masterController = TextEditingController();
+    var type = 'login_password';
     var accepted = false;
     try {
       accepted = await showDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Guardar credenciales'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Cuenta de ${provider.label}. Escribe los datos tú mismo; Sara no los extrae del navegador.'),
-              const SizedBox(height: 12),
-              TextField(
-                controller: usernameController,
-                autofocus: true,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                decoration: const InputDecoration(labelText: 'Correo o nombre de usuario'),
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (context, refreshDialog) => AlertDialog(
+            title: const Text('Guardar en la bóveda sincronizada'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Los datos se cifran en este dispositivo antes de enviarse a Cloudflare D1. Tu contraseña maestra no se guarda ni se envía.'),
+                  const SizedBox(height: 12),
+                  TextField(controller: labelController, decoration: const InputDecoration(labelText: 'Nombre de la credencial')),
+                  TextField(controller: providerController, decoration: const InputDecoration(labelText: 'Plataforma / proveedor')),
+                  TextField(controller: accountController, decoration: const InputDecoration(labelText: 'Correo o usuario asociado')),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    value: type,
+                    decoration: const InputDecoration(labelText: 'Tipo de credencial'),
+                    items: const [
+                      DropdownMenuItem(value: 'login_password', child: Text('Usuario y contraseña')),
+                      DropdownMenuItem(value: 'email_password', child: Text('Correo y contraseña')),
+                      DropdownMenuItem(value: 'api_key', child: Text('Clave API')),
+                      DropdownMenuItem(value: 'access_token', child: Text('Token de acceso')),
+                      DropdownMenuItem(value: 'oauth_token', child: Text('Token OAuth')),
+                      DropdownMenuItem(value: 'other', child: Text('Otra credencial')),
+                    ],
+                    onChanged: (value) => refreshDialog(() => type = value ?? 'other'),
+                  ),
+                  TextField(
+                    controller: secretController,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(labelText: 'Contraseña, clave o token secreto'),
+                  ),
+                  TextField(controller: notesController, maxLines: 2, decoration: const InputDecoration(labelText: 'Notas no secretas (opcional)')),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: masterController,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    decoration: const InputDecoration(labelText: 'Contraseña maestra de la bóveda'),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text('Usa la misma contraseña maestra en tus otros dispositivos. Si la pierdes, no podremos recuperar el contenido cifrado.', style: TextStyle(fontSize: 12)),
+                ],
               ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: passwordController,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                decoration: const InputDecoration(labelText: 'Contraseña'),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Se guardará cifrada en este dispositivo. No se sincroniza con la nube ni se envía a Sara IA. No guardes códigos temporales.',
-                style: TextStyle(fontSize: 12, color: Colors.white70),
-              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancelar')),
+              FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Cifrar y guardar')),
             ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: const Text('Guardar de forma segura'),
-            ),
-          ],
         ),
       ) ?? false;
       if (!accepted || !mounted) return;
-      final username = usernameController.text.trim();
-      final password = passwordController.text;
-      if (username.isEmpty || password.isEmpty) {
-        setState(() => _error = 'Escribe el usuario y la contraseña para guardarlos.');
+      final label = labelController.text.trim();
+      final provider = providerController.text.trim();
+      final account = accountController.text.trim();
+      final secret = secretController.text;
+      final master = masterController.text;
+      if (label.isEmpty || provider.isEmpty || secret.isEmpty || master.length < 12) {
+        setState(() => _error = 'Completa nombre, proveedor y secreto. La contraseña maestra debe tener al menos 12 caracteres.');
         return;
       }
       await _run(() async {
-        final key = 'sara_account_${widget.uid}_${provider.id}';
-        await _credentialStorage.write(
-          key: key,
-          value: jsonEncode({
-            'provider': provider.id,
-            'username': username,
-            'password': password,
-            'saved_at': DateTime.now().toUtc().toIso8601String(),
-          }),
-        );
+        final encrypted = await _encryptVaultValue(master, {
+          'credential_type': type,
+          'provider': provider,
+          'account_identifier': account,
+          'secret': secret,
+        });
+        await _request('/v1/credentials/e2e', method: 'POST', body: {
+          'label': label,
+          'credential_type': type,
+          'provider': provider,
+          'account_identifier': account,
+          'notes': notesController.text.trim(),
+          'encrypted_payload': encrypted['encrypted_payload'],
+          'kdf_salt': encrypted['kdf_salt'],
+          'crypto_version': 1,
+        });
+        await _loadVault();
         if (!mounted) return;
-        setState(() => _statusMessage =
-            'Credenciales guardadas en el almacenamiento seguro de este dispositivo. Sara no puede leerlas desde el servidor.');
+        setState(() => _statusMessage = 'Credencial cifrada y guardada en D1. El servidor no recibió el secreto ni la contraseña maestra.');
       });
     } finally {
-      usernameController.dispose();
-      passwordController.dispose();
+      labelController.dispose();
+      providerController.dispose();
+      accountController.dispose();
+      notesController.dispose();
+      secretController.dispose();
+      masterController.dispose();
     }
   }
 
@@ -379,6 +450,24 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
                 onChanged: _sessionId != null || _busy
                     ? null : (value) => setState(() => _selectedId = value),
               ),
+            const SizedBox(height: 20),
+            Row(
+              children: [
+                const Expanded(child: Text('Bóveda cifrada en la nube', style: TextStyle(fontWeight: FontWeight.w700))),
+                IconButton(onPressed: _busy ? null : _loadVault, icon: const Icon(Icons.sync), tooltip: 'Sincronizar'),
+              ],
+            ),
+            if (_vaultRecords.isEmpty)
+              const Text('No hay credenciales E2E registradas o todavía no se han sincronizado.', style: TextStyle(color: Colors.white70))
+            else
+              ..._vaultRecords.map((record) => Card(
+                child: ListTile(
+                  leading: const Icon(Icons.lock),
+                  title: Text(record['label'] as String? ?? 'Credencial'),
+                  subtitle: Text('${record['credential_type'] ?? 'other'} · ${record['provider'] ?? ''} · ${record['account_identifier'] ?? ''}'),
+                  trailing: const Icon(Icons.cloud_done_outlined),
+                ),
+              )),
             if (selected != null) ...[
               const SizedBox(height: 10),
               Text(
