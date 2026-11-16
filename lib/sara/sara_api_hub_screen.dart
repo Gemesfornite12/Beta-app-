@@ -556,6 +556,9 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
         crossAxisAlignment:CrossAxisAlignment.start,children:[
           Text(api['name']?.toString() ?? 'API',style:const TextStyle(fontWeight:FontWeight.w600)),
           Text(api['base_url']?.toString() ?? '',style:const TextStyle(fontSize:12,color:Colors.white70)),
+          if(api['openapi_title']!=null)
+            Text('OpenAPI · '+api['openapi_title'].toString()+' · '+(api['openapi_operation_count']?.toString() ?? '0')+' operaciones',
+              style:const TextStyle(fontSize:12,color:Colors.lightBlueAccent)),
           DropdownButtonFormField<String>(value:method,decoration:const InputDecoration(labelText:'MÃÂÃÂÃÂÃÂ©todo HTTP'),
             items:const ['GET','HEAD','POST','PUT','PATCH','DELETE'].map((m)=>DropdownMenuItem(value:m,child:Text(m))).toList(),
             onChanged:executing?null:(v){if(v!=null)setState(() { method=v; });}),
