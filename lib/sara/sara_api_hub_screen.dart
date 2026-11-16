@@ -174,7 +174,10 @@ class _SaraApiHubScreenState extends State<SaraApiHubScreen> {
                 title:Text(operationMethod+' '+operationPath,style:const TextStyle(fontSize:12)),
                 subtitle:summary.isEmpty?null:Text(summary,maxLines:2,overflow:TextOverflow.ellipsis),
                 onTap:(){
-                  setState(()=>{method=operationMethod,path.text=operationPath});
+                  setState(() {
+                    method=operationMethod;
+                    path.text=operationPath;
+                  });
                   Navigator.of(dialogContext).pop();
                 },
               );
