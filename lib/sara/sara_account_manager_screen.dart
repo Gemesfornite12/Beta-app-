@@ -7,7 +7,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 /// Guided account registration through official provider pages.
 /// Passwords, OTPs, CAPTCHA and final submission remain under the user's control.
@@ -57,10 +56,6 @@ class _SignupProvider {
 }
 
 class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
-  static const FlutterSecureStorage _credentialStorage = FlutterSecureStorage(
-    aOptions: AndroidOptions(encryptedSharedPreferences: true),
-    iOptions: IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device),
-  );
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraAccountManagerScreen.stagingApiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
   static const Map<String, String> _signupUrls = {
@@ -263,7 +258,7 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
   Future<List<int>> _encryptWithVaultKey(List<int> cleartext, SecretKey key) async {
     final nonce = List<int>.generate(12, (_) => Random.secure().nextInt(256));
     final box = await AesGcm.with256bits().encrypt(cleartext, secretKey: key, nonce: nonce);
-    return box.concatenation;
+    return box.concatenation();
   }
 
   Future<List<int>> _decryptWithVaultKey(String encoded, SecretKey key) async {
