@@ -77,6 +77,7 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> wit
   List<Map<String, dynamic>> _vaultRecords = [];
   SecretKey? _vaultKey;
   bool _vaultConfigured = false;
+  int _vaultLifecycleEpoch = 0;
 
   @override
   void initState() {
@@ -95,6 +96,7 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> wit
   }
 
   void _lockVault({bool showMessage = false}) {
+    _vaultLifecycleEpoch++;
     _vaultKey = null;
     _vaultRecords = [];
     if (mounted) {
@@ -314,13 +316,20 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> wit
       if (!accepted || !mounted) return;
       final password = passwordController.text;
       if (password.length < 12) throw StateError('La contraseña maestra debe tener al menos 12 caracteres.');
+      final unlockEpoch = _vaultLifecycleEpoch;
       await _run(() async {
         final config = await _request('/v1/credentials/e2e/vault');
+        if (!mounted || unlockEpoch != _vaultLifecycleEpoch) {
+          throw StateError('La bóveda se bloqueó durante el desbloqueo. Inténtalo de nuevo.');
+        }
         final configured = config['configured'] == true;
         final salt = configured ? base64Decode(config['kdf_salt'] as String) :
             List<int>.generate(16, (_) => Random.secure().nextInt(256));
         if (salt.length != 16) throw StateError('La configuración de cifrado no es válida.');
         final key = await _deriveVaultKey(password, salt);
+        if (!mounted || unlockEpoch != _vaultLifecycleEpoch) {
+          throw StateError('La bóveda se bloqueó durante el desbloqueo. Inténtalo de nuevo.');
+        }
         if (configured) {
           final marker = await _decryptWithVaultKey(config['verifier_ciphertext'] as String, key);
           if (utf8.decode(marker) != 'SARA_E2E_VAULT_KEY_CHECK_V1') {
@@ -333,6 +342,9 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> wit
             'verifier_ciphertext': _b64(verifier),
             'crypto_version': 1,
           });
+        }
+        if (!mounted || unlockEpoch != _vaultLifecycleEpoch) {
+          throw StateError('La bóveda se bloqueó durante el desbloqueo. Inténtalo de nuevo.');
         }
         _vaultKey = key;
         _vaultConfigured = true;
@@ -443,13 +455,20 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> wit
         setState(() => _error = 'Completa nombre, proveedor y secreto. La contraseña maestra debe tener al menos 12 caracteres.');
         return;
       }
+      final saveEpoch = _vaultLifecycleEpoch;
       await _run(() async {
         final config = await _request('/v1/credentials/e2e/vault');
+        if (!mounted || saveEpoch != _vaultLifecycleEpoch) {
+          throw StateError('La bóveda se bloqueó durante el guardado. Inténtalo de nuevo.');
+        }
         final configured = config['configured'] == true;
         final salt = configured ? base64Decode(config['kdf_salt'] as String) :
             List<int>.generate(16, (_) => Random.secure().nextInt(256));
         if (salt.length != 16) throw StateError('La configuración de cifrado no es válida.');
         final key = await _deriveVaultKey(master, salt);
+        if (!mounted || saveEpoch != _vaultLifecycleEpoch) {
+          throw StateError('La bóveda se bloqueó durante el guardado. Inténtalo de nuevo.');
+        }
         if (configured) {
           final marker = await _decryptWithVaultKey(config['verifier_ciphertext'] as String, key);
           if (utf8.decode(marker) != 'SARA_E2E_VAULT_KEY_CHECK_V1') {
@@ -460,6 +479,9 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> wit
           await _request('/v1/credentials/e2e/vault', method: 'POST', body: {
             'kdf_salt': _b64(salt), 'verifier_ciphertext': _b64(verifier), 'crypto_version': 1,
           });
+        }
+        if (!mounted || saveEpoch != _vaultLifecycleEpoch) {
+          throw StateError('La bóveda se bloqueó durante el guardado. Inténtalo de nuevo.');
         }
         _vaultKey = key;
         _vaultConfigured = true;
@@ -544,8 +566,8 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> wit
                 style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             const Text(
-              'Sara puede guiarte y abrir la página oficial. No captura contraseñas automáticamente. Si lo autorizas, puedes guardarlas manualmente en el almacenamiento cifrado del dispositivo. '
-              'códigos de verificación o respuestas de recuperación. CAPTCHA y envío final siempre quedan contigo.',
+              'Sara puede guiarte y abrir la página oficial. No captura contraseñas automáticamente. Si lo autorizas, puedes guardarlas manualmente en la bóveda cifrada antes de sincronizarlas. '
+              'Los códigos de verificación y las respuestas de recuperación no se capturan. CAPTCHA y envío final siempre quedan contigo.',
               style: TextStyle(color: Colors.white70),
             ),
             const SizedBox(height: 18),
