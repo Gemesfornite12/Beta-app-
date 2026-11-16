@@ -135,14 +135,14 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   // Browser navigation is an explicit fallback, never the default route for an action.
   bool _looksLikeExternalAction(String prompt) {
     final value = prompt.trim().toLowerCase();
-    return RegExp(r'\\b(?:crear|crea|haz|hacer|realiza|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|conecta|desconecta|env[ií]ar|borrar)\\b').hasMatch(value);
+    return RegExp(r'\b(?:crear|crea|haz|hacer|realiza|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|conecta|desconecta|env[ií]ar|borrar)\b').hasMatch(value);
   }
 
   bool _isExplicitBrowserRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
-    return RegExp(r'\\b(?:abre|abrir|usa|utiliza|inicia)\\s+(?:el\\s+)?(?:navegador|navegaci[oó]n web|browser)\\b').hasMatch(value) ||
-        RegExp(r'\\b(?:navega|navegar)\\s+(?:por|en|hasta)\\b').hasMatch(value) ||
-        RegExp(r'\\b(?:hazlo|hazlo por m[ií])\\s+(?:desde|usando)\\s+(?:el\\s+)?navegador\\b').hasMatch(value);
+    return RegExp(r'\b(?:abre|abrir|usa|utiliza|inicia)\s+(?:el\s+)?(?:navegador|navegaci[oó]n web|browser)\b').hasMatch(value) ||
+        RegExp(r'\b(?:navega|navegar)\s+(?:por|en|hasta)\b').hasMatch(value) ||
+        RegExp(r'\b(?:hazlo|hazlo por m[ií])\s+(?:desde|usando)\s+(?:el\s+)?navegador\b').hasMatch(value);
   }
 
   bool _isEmailAccountSignup(String prompt) {
@@ -153,8 +153,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
             ? 'microsoft'
             : '';
     return provider.isNotEmpty &&
-        RegExp(r'\\b(?:crear|crea|registra|registrar|abrir|abre)\\b').hasMatch(value) &&
-        RegExp(r'\\b(?:cuenta|correo|email|gmail|outlook)\\b').hasMatch(value);
+        RegExp(r'\b(?:crear|crea|registra|registrar|abrir|abre)\b').hasMatch(value) &&
+        RegExp(r'\b(?:cuenta|correo|email|gmail|outlook)\b').hasMatch(value);
   }
 
   Future<void> _send() async {
