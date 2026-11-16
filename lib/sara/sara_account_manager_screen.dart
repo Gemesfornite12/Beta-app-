@@ -80,6 +80,9 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
   String? _error;
   bool _busy = false;
   List<Map<String, dynamic>> _vaultRecords = [];
+  SecretKey? _vaultKey;
+  List<int>? _vaultSalt;
+  bool _vaultConfigured = false;
 
   @override
   void initState() {
@@ -252,39 +255,98 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
 
   String _b64(List<int> bytes) => base64Encode(bytes);
 
-  Future<Map<String, String>> _encryptVaultValue(
-      String masterPassword, Map<String, dynamic> value) async {
-    final random = Random.secure();
-    final salt = List<int>.generate(16, (_) => random.nextInt(256));
-    final nonce = List<int>.generate(12, (_) => random.nextInt(256));
-    final kdf = Pbkdf2(
-      macAlgorithm: Hmac.sha256(),
-      iterations: 310000,
-      bits: 256,
-    );
-    final key = await kdf.deriveKey(
-      secretKey: SecretKey(utf8.encode(masterPassword)),
-      nonce: salt,
-    );
-    final box = await AesGcm.with256bits().encrypt(
-      utf8.encode(jsonEncode(value)),
-      secretKey: key,
-      nonce: nonce,
-    );
-    return {
-      'encrypted_payload': _b64(box.concatenation),
-      'kdf_salt': _b64(salt),
-    };
+  Future<SecretKey> _deriveVaultKey(String password, List<int> salt) {
+    return Pbkdf2(macAlgorithm: Hmac.sha256(), iterations: 310000, bits: 256)
+        .deriveKey(secretKey: SecretKey(utf8.encode(password)), nonce: salt);
+  }
+
+  Future<List<int>> _encryptWithVaultKey(List<int> cleartext, SecretKey key) async {
+    final nonce = List<int>.generate(12, (_) => Random.secure().nextInt(256));
+    final box = await AesGcm.with256bits().encrypt(cleartext, secretKey: key, nonce: nonce);
+    return box.concatenation;
+  }
+
+  Future<List<int>> _decryptWithVaultKey(String encoded, SecretKey key) async {
+    final bytes = base64Decode(encoded);
+    final box = SecretBox.fromConcatenation(bytes, nonceLength: 12, macLength: 16);
+    return AesGcm.with256bits().decrypt(box, secretKey: key);
+  }
+
+  Future<void> _unlockVault() async {
+    final passwordController = TextEditingController();
+    try {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Desbloquear bóveda'),
+          content: TextField(
+            controller: passwordController,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: const InputDecoration(labelText: 'Contraseña maestra (mínimo 12 caracteres)'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Desbloquear')),
+          ],
+        ),
+      ) ?? false;
+      if (!accepted || !mounted) return;
+      final password = passwordController.text;
+      if (password.length < 12) throw StateError('La contraseña maestra debe tener al menos 12 caracteres.');
+      await _run(() async {
+        final config = await _request('/v1/credentials/e2e/vault');
+        final configured = config['configured'] == true;
+        final salt = configured ? base64Decode(config['kdf_salt'] as String) :
+            List<int>.generate(16, (_) => Random.secure().nextInt(256));
+        if (salt.length != 16) throw StateError('La configuración de cifrado no es válida.');
+        final key = await _deriveVaultKey(password, salt);
+        if (configured) {
+          final marker = await _decryptWithVaultKey(config['verifier_ciphertext'] as String, key);
+          if (utf8.decode(marker) != 'SARA_E2E_VAULT_KEY_CHECK_V1') {
+            throw StateError('Contraseña maestra incorrecta.');
+          }
+        } else {
+          final verifier = await _encryptWithVaultKey(utf8.encode('SARA_E2E_VAULT_KEY_CHECK_V1'), key);
+          await _request('/v1/credentials/e2e/vault', method: 'POST', body: {
+            'kdf_salt': _b64(salt),
+            'verifier_ciphertext': _b64(verifier),
+            'crypto_version': 1,
+          });
+        }
+        _vaultKey = key;
+        _vaultSalt = salt;
+        _vaultConfigured = true;
+        await _loadVault();
+        if (mounted) setState(() => _statusMessage = 'Bóveda desbloqueada en este dispositivo. La contraseña maestra no se guarda.');
+      });
+    } finally {
+      passwordController.dispose();
+    }
   }
 
   Future<void> _loadVault() async {
-    await _run(() async {
-      final result = await _request('/v1/credentials/e2e');
-      final raw = result['credentials'];
-      if (raw is! List) throw StateError('La bóveda devolvió una respuesta inválida.');
-      if (!mounted) return;
-      setState(() => _vaultRecords = raw.whereType<Map<String, dynamic>>().toList());
-    });
+    final result = await _request('/v1/credentials/e2e');
+    final raw = result['credentials'];
+    if (raw is! List) throw StateError('La bóveda devolvió una respuesta inválida.');
+    final records = <Map<String, dynamic>>[];
+    final key = _vaultKey;
+    if (key != null) {
+      for (final item in raw.whereType<Map<String, dynamic>>()) {
+        try {
+          final clear = await _decryptWithVaultKey(item['encrypted_payload'] as String, key);
+          final value = jsonDecode(utf8.decode(clear));
+          if (value is Map<String, dynamic>) {
+            records.add({...value, 'id': item['id'], 'created_at': item['created_at']});
+          }
+        } catch (_) {
+          throw StateError('No se pudo descifrar una credencial. Comprueba la contraseña maestra.');
+        }
+      }
+    }
+    if (!mounted) return;
+    setState(() => _vaultRecords = records);
   }
 
   Future<void> _saveCredentials() async {
@@ -364,20 +426,36 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
         return;
       }
       await _run(() async {
-        final encrypted = await _encryptVaultValue(master, {
-          'credential_type': type,
-          'provider': provider,
-          'account_identifier': account,
-          'secret': secret,
-        });
-        await _request('/v1/credentials/e2e', method: 'POST', body: {
+        final config = await _request('/v1/credentials/e2e/vault');
+        final configured = config['configured'] == true;
+        final salt = configured ? base64Decode(config['kdf_salt'] as String) :
+            List<int>.generate(16, (_) => Random.secure().nextInt(256));
+        if (salt.length != 16) throw StateError('La configuración de cifrado no es válida.');
+        final key = await _deriveVaultKey(master, salt);
+        if (configured) {
+          final marker = await _decryptWithVaultKey(config['verifier_ciphertext'] as String, key);
+          if (utf8.decode(marker) != 'SARA_E2E_VAULT_KEY_CHECK_V1') {
+            throw StateError('Contraseña maestra incorrecta.');
+          }
+        } else {
+          final verifier = await _encryptWithVaultKey(utf8.encode('SARA_E2E_VAULT_KEY_CHECK_V1'), key);
+          await _request('/v1/credentials/e2e/vault', method: 'POST', body: {
+            'kdf_salt': _b64(salt), 'verifier_ciphertext': _b64(verifier), 'crypto_version': 1,
+          });
+        }
+        _vaultKey = key;
+        _vaultSalt = salt;
+        _vaultConfigured = true;
+        final encrypted = await _encryptWithVaultKey(utf8.encode(jsonEncode({
           'label': label,
           'credential_type': type,
           'provider': provider,
           'account_identifier': account,
+          'secret': secret,
           'notes': notesController.text.trim(),
-          'encrypted_payload': encrypted['encrypted_payload'],
-          'kdf_salt': encrypted['kdf_salt'],
+        })), key);
+        await _request('/v1/credentials/e2e', method: 'POST', body: {
+          'encrypted_payload': _b64(encrypted),
           'crypto_version': 1,
         });
         await _loadVault();
@@ -392,6 +470,31 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
       secretController.dispose();
       masterController.dispose();
     }
+  }
+
+  Future<void> _deleteVaultRecord(String id) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Eliminar credencial'),
+        content: const Text('Esta acción elimina de forma permanente el registro cifrado de la bóveda.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Eliminar')),
+        ],
+      ),
+    ) ?? false;
+    if (!accepted) return;
+    await _run(() async {
+      final response = await _client.delete(
+        _baseUri.resolve('/v1/credentials/e2e/$id'),
+        headers: {'authorization': 'Bearer ${await _token()}', 'accept': 'application/json'},
+      ).timeout(const Duration(seconds: 30));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw StateError('No se pudo eliminar la credencial (${response.statusCode}).');
+      }
+      await _loadVault();
+    });
   }
 
   Future<void> _closeSession() async {
@@ -454,18 +557,20 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
             Row(
               children: [
                 const Expanded(child: Text('Bóveda cifrada en la nube', style: TextStyle(fontWeight: FontWeight.w700))),
-                IconButton(onPressed: _busy ? null : _loadVault, icon: const Icon(Icons.sync), tooltip: 'Sincronizar'),
+                IconButton(onPressed: _busy ? null : () => _run(_loadVault), icon: const Icon(Icons.sync), tooltip: 'Sincronizar'),
               ],
             ),
-            if (_vaultRecords.isEmpty)
-              const Text('No hay credenciales E2E registradas o todavía no se han sincronizado.', style: TextStyle(color: Colors.white70))
+            if (!_vaultConfigured || _vaultKey == null)
+              OutlinedButton.icon(onPressed: _busy ? null : _unlockVault, icon: const Icon(Icons.lock_open), label: const Text('Desbloquear / configurar bóveda'))
+            else if (_vaultRecords.isEmpty)
+              const Text('Bóveda desbloqueada: no hay credenciales guardadas.', style: TextStyle(color: Colors.white70))
             else
               ..._vaultRecords.map((record) => Card(
                 child: ListTile(
                   leading: const Icon(Icons.lock),
                   title: Text(record['label'] as String? ?? 'Credencial'),
                   subtitle: Text('${record['credential_type'] ?? 'other'} · ${record['provider'] ?? ''} · ${record['account_identifier'] ?? ''}'),
-                  trailing: const Icon(Icons.cloud_done_outlined),
+                  trailing: IconButton(icon: const Icon(Icons.delete_outline), tooltip: 'Eliminar credencial', onPressed: _busy ? null : () => _deleteVaultRecord(record['id'] as String)),
                 ),
               )),
             if (selected != null) ...[
