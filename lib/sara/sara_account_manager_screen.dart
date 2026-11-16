@@ -81,14 +81,12 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
   bool _busy = false;
   List<Map<String, dynamic>> _vaultRecords = [];
   SecretKey? _vaultKey;
-  List<int>? _vaultSalt;
   bool _vaultConfigured = false;
 
   @override
   void initState() {
     super.initState();
     _loadProviders();
-    _loadVault();
   }
 
   @override
@@ -135,7 +133,9 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
     final response = method == 'POST'
         ? await _client.post(uri, headers: headers, body: jsonEncode(body))
             .timeout(const Duration(seconds: 120))
-        : await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
+        : method == 'DELETE'
+            ? await _client.delete(uri, headers: headers).timeout(const Duration(seconds: 30))
+            : await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) throw StateError('Respuesta inválida de Sara.');
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -316,7 +316,6 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
           });
         }
         _vaultKey = key;
-        _vaultSalt = salt;
         _vaultConfigured = true;
         await _loadVault();
         if (mounted) setState(() => _statusMessage = 'Bóveda desbloqueada en este dispositivo. La contraseña maestra no se guarda.');
@@ -444,7 +443,6 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
           });
         }
         _vaultKey = key;
-        _vaultSalt = salt;
         _vaultConfigured = true;
         final encrypted = await _encryptWithVaultKey(utf8.encode(jsonEncode({
           'label': label,
@@ -486,13 +484,7 @@ class _SaraAccountManagerScreenState extends State<SaraAccountManagerScreen> {
     ) ?? false;
     if (!accepted) return;
     await _run(() async {
-      final response = await _client.delete(
-        _baseUri.resolve('/v1/credentials/e2e/$id'),
-        headers: {'authorization': 'Bearer ${await _token()}', 'accept': 'application/json'},
-      ).timeout(const Duration(seconds: 30));
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw StateError('No se pudo eliminar la credencial (${response.statusCode}).');
-      }
+      await _request('/v1/credentials/e2e/$id', method: 'DELETE');
       await _loadVault();
     });
   }
