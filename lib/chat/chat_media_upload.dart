@@ -10,6 +10,66 @@ const String chatMediaSupabasePublishableKey =
     String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
 const int maxChatMediaBytes = 50 * 1024 * 1024;
 
+/// A structured Supabase HTTP failure. Write requests are not retried blindly:
+/// a 503 may arrive after the server has already accepted an upload/grant.
+class SupabaseHttpException extends HttpException {
+  SupabaseHttpException({
+    required this.statusCode,
+    required this.operation,
+    required String message,
+    required Uri uri,
+    this.retryAfter,
+  }) : super(message, uri: uri);
+
+  final int statusCode;
+  final String operation;
+  final String? retryAfter;
+
+  bool get isTransient =>
+      statusCode == 429 ||
+      statusCode == 502 ||
+      statusCode == 503 ||
+      statusCode == 504 ||
+      statusCode == 520;
+}
+
+/// Converts a Supabase HTTP response into a safe, actionable app error.
+SupabaseHttpException createSupabaseHttpException({
+  required int statusCode,
+  required String operation,
+  required Uri uri,
+  String? details,
+  String? retryAfter,
+}) {
+  final retryHint = retryAfter == null || retryAfter.trim().isEmpty
+      ? ''
+      : ' Retry-After: ${retryAfter.trim()}.';
+  final detailHint = details == null || details.trim().isEmpty
+      ? ''
+      : ' Detalle: ${details.trim()}';
+  final message = switch (statusCode) {
+    503 =>
+      'Supabase no está disponible temporalmente (503) durante $operation. '
+          'No se reintentó automáticamente para evitar duplicar una solicitud '
+          'de escritura. Espera y vuelve a intentarlo.$retryHint$detailHint',
+    502 || 504 || 520 =>
+      'Supabase presentó un error temporal ($statusCode) durante $operation. '
+          'Vuelve a intentarlo en unos momentos.$retryHint$detailHint',
+    429 =>
+      'Supabase limitó temporalmente la solicitud (429) durante $operation. '
+          'Espera antes de volver a intentarlo.$retryHint$detailHint',
+    _ =>
+      'Supabase rechazó $operation (HTTP $statusCode).$detailHint',
+  };
+  return SupabaseHttpException(
+    statusCode: statusCode,
+    operation: operation,
+    message: message,
+    uri: uri,
+    retryAfter: retryAfter,
+  );
+}
+
 class UploadedChatMedia {
   const UploadedChatMedia({required this.storagePath, required this.publicUrl});
 
@@ -177,11 +237,12 @@ class FirebaseChatMediaUploadGateway implements ChatMediaUploadGateway {
         )
         .timeout(const Duration(seconds: 30));
     if (permissionResponse.statusCode < 200 || permissionResponse.statusCode >= 300) {
-      final details = _errorDetail(permissionResponse.body);
-      throw HttpException(
-        'No se pudo autorizar la subida (${permissionResponse.statusCode})'
-        '${details.isEmpty ? '' : ': $details'}',
+      throw createSupabaseHttpException(
+        statusCode: permissionResponse.statusCode,
+        operation: 'autorizar la subida de archivos',
         uri: _projectUrl.resolve('/functions/v1/chat-media-access'),
+        details: _errorDetail(permissionResponse.body),
+        retryAfter: _headerValue(permissionResponse.headers, 'retry-after'),
       );
     }
 
@@ -211,11 +272,12 @@ class FirebaseChatMediaUploadGateway implements ChatMediaUploadGateway {
         )
         .timeout(const Duration(minutes: 3));
     if (uploadResponse.statusCode < 200 || uploadResponse.statusCode >= 300) {
-      final details = _errorDetail(uploadResponse.body);
-      throw HttpException(
-        'Supabase Storage rechazó la subida (${uploadResponse.statusCode})'
-        '${details.isEmpty ? '' : ': $details'}',
+      throw createSupabaseHttpException(
+        statusCode: uploadResponse.statusCode,
+        operation: 'subir el archivo a Storage',
         uri: _projectUrl,
+        details: _errorDetail(uploadResponse.body),
+        retryAfter: _headerValue(uploadResponse.headers, 'retry-after'),
       );
     }
 
@@ -229,6 +291,13 @@ class FirebaseChatMediaUploadGateway implements ChatMediaUploadGateway {
       storagePath: permission.storagePath,
       publicUrl: publicUrl.toString(),
     );
+  }
+
+  String? _headerValue(Map<String, String> headers, String name) {
+    for (final entry in headers.entries) {
+      if (entry.key.toLowerCase() == name.toLowerCase()) return entry.value;
+    }
+    return null;
   }
 
   String _errorDetail(String body) {

@@ -25,6 +25,38 @@ void main() {
     };
   }
 
+  test('turns Supabase 503 into an actionable transient error without blind retries', () {
+    final failure = createSupabaseHttpException(
+      statusCode: 503,
+      operation: 'subir el archivo a Storage',
+      uri: project,
+      details: 'upstream unavailable',
+      retryAfter: '5',
+    );
+
+    expect(failure, isA<SupabaseHttpException>());
+    expect(failure.statusCode, 503);
+    expect(failure.operation, 'subir el archivo a Storage');
+    expect(failure.isTransient, isTrue);
+    expect(failure.retryAfter, '5');
+    expect(failure.message, contains('temporalmente (503)'));
+    expect(failure.message, contains('No se reintentó automáticamente'));
+    expect(failure.message, contains('Retry-After: 5'));
+  });
+
+  test('keeps non-transient Supabase HTTP failures distinguishable', () {
+    final failure = createSupabaseHttpException(
+      statusCode: 403,
+      operation: 'autorizar la subida',
+      uri: project,
+      details: 'permission denied',
+    );
+
+    expect(failure.statusCode, 403);
+    expect(failure.isTransient, isFalse);
+    expect(failure.message, contains('HTTP 403'));
+  });
+
   test('accepts Beta chat-media signed grant scoped to the authenticated UID', () {
     final permission = parseChatMediaUploadPermission(
       response: response(),
