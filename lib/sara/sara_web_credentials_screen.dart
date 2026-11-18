@@ -147,31 +147,47 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     return decoded;
   }
 
+  // These two auxiliary endpoints are not implemented by every Worker version.
+  // Their failure must never hide credentials returned by the primary vault endpoints.
+  Future<Map<String, dynamic>> _requestAuxiliary(
+    String path,
+    String listKey,
+  ) async {
+    try {
+      return await _request(path);
+    } catch (_) {
+      return {listKey: <dynamic>[]};
+    }
+  }
+
   Future<void> _refresh() async {
     setState(() { _loading = true; _error = null; });
     try {
       final results = await Future.wait([
         _request('/v1/credentials'),
         _request('/v1/integrations/api'),
-        _request('/v1/integrations/api-requests'),
-        _request('/v1/integrations/api-providers'),
+        _requestAuxiliary('/v1/integrations/api-requests', 'requests'),
+        _requestAuxiliary('/v1/integrations/api-providers', 'providers'),
       ]);
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
       final hostRows = results[2]['requests'];
       final providerRows = results[3]['providers'];
-      if (siteRows is! List || apiRows is! List || hostRows is! List || providerRows is! List) {
-        throw StateError('El servidor devolvió listas inválidas.');
+      if (siteRows is! List || apiRows is! List) {
+        throw StateError('El servidor devolvió listas de credenciales inválidas.');
       }
       if (!mounted) return;
       setState(() {
         _sites = siteRows.whereType<Map<String, dynamic>>().toList();
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
-        _hostRequests = hostRows.whereType<Map<String, dynamic>>().toList();
+        _hostRequests = hostRows is List
+            ? hostRows.whereType<Map<String, dynamic>>().toList()
+            : [];
         _approvedProviders = {
-          for (final row in providerRows.whereType<Map<String, dynamic>>())
-            if (row['provider_name'] is String && row['host'] is String)
-              row['provider_name'] as String: 'https://${row['host']}',
+          if (providerRows is List)
+            for (final row in providerRows.whereType<Map<String, dynamic>>())
+              if (row['provider_name'] is String && row['host'] is String)
+                row['provider_name'] as String: 'https://${row['host']}',
         };
       });
     } catch (error) {
