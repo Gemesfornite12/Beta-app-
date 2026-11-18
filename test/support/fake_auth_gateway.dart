@@ -11,9 +11,13 @@ class FakeAuthGateway implements AuthGateway {
       StreamController<AuthIdentity?>.broadcast(sync: true);
   int emailSignInCalls = 0;
   int googleSignInCalls = 0;
+  int createAccountCalls = 0;
+  int passwordResetCalls = 0;
   int signOutCalls = 0;
   String? lastEmail;
   String? lastPassword;
+  String? lastDisplayName;
+  String? lastResetEmail;
   bool rejectSignIn = false;
 
   @override
@@ -33,6 +37,23 @@ class FakeAuthGateway implements AuthGateway {
     lastPassword = password;
     if (rejectSignIn) throw StateError('mock sign-in rejected');
     _setUser(AuthIdentity(uid: 'mock-email-user', email: lastEmail));
+  }
+
+  @override
+  Future<void> createAccountWithEmail({required String displayName, required String email, required String password}) async {
+    createAccountCalls++;
+    lastDisplayName = displayName.trim();
+    lastEmail = email.trim();
+    lastPassword = password;
+    if (rejectSignIn) throw StateError('mock account creation rejected');
+    _setUser(AuthIdentity(uid: 'mock-created-user', email: lastEmail, displayName: lastDisplayName));
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async {
+    passwordResetCalls++;
+    lastResetEmail = email.trim();
+    if (rejectSignIn) throw StateError('mock password reset rejected');
   }
 
   @override

@@ -11,6 +11,7 @@ import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
+import 'auth/sign_in_screen.dart';
 import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
@@ -302,112 +303,6 @@ class AuthGate extends StatelessWidget {
       );
 }
 
-class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.authGateway});
-  final AuthGateway authGateway;
-
-  @override
-  State<SignInScreen> createState() => _SignInScreenState();
-}
-
-class _SignInScreenState extends State<SignInScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await action();
-    } on SignInCancelled {
-      // Canceling the provider's account picker leaves the login gate unchanged.
-    } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo iniciar sesiÃ³n. Revisa tus datos o intÃ©ntalo de nuevo.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.auto_awesome, size: 52, color: Color(0xFFB6A9FF)),
-                  const SizedBox(height: 16),
-                  const Text('Iniciar sesión en OmniStudio', textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  const Text('Usa tu cuenta existente de OmniStudio.', textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 24),
-                  TextField(
-                    key: const ValueKey('auth-email'),
-                    controller: _emailController,
-                    onChanged: (_) => setState(() {}),
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.username, AutofillHints.email],
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Correo electrÃ³nico'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const ValueKey('auth-password'),
-                    controller: _passwordController,
-                    onChanged: (_) => setState(() {}),
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    onSubmitted: (_) => _emailController.text.trim().isEmpty || _passwordController.text.isEmpty
-                        ? null
-                        : _run(() => widget.authGateway.signInWithEmail(
-                            _emailController.text, _passwordController.text)),
-                    decoration: const InputDecoration(labelText: 'ContraseÃ±a'),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_error!, key: const ValueKey('auth-error'),
-                        textAlign: TextAlign.center, style: const TextStyle(color: Colors.redAccent)),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    key: const ValueKey('email-sign-in'),
-                    onPressed: _busy || _emailController.text.trim().isEmpty || _passwordController.text.isEmpty
-                        ? null
-                        : () => _run(() => widget.authGateway.signInWithEmail(
-                            _emailController.text, _passwordController.text)),
-                    child: _busy ? const CircularProgressIndicator() : const Text('Iniciar sesiÃ³n'),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    key: const ValueKey('google-sign-in'),
-                    onPressed: _busy ? null : () => _run(widget.authGateway.signInWithGoogle),
-                    icon: const Icon(Icons.account_circle_outlined),
-                    label: const Text('Continuar con Google'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-}
 
 enum BetaSection {
   inicio('inicio', 'Inicio', Icons.home_outlined),
