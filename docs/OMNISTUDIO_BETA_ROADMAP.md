@@ -1,6 +1,6 @@
 # OmniStudio Beta — auditoría y hoja de ruta
 
-Fecha de revisión: 2026-11-18  
+Fecha de revisión: 2026-11-18 (actualización de módulos)  
 Repositorio: `Gemesfornite12/OmniStudio-Flutter-Prototype`  
 Rama auditada: `ci/codemagic-ios-cloud-build-staging-2026-11-13`  
 Rama de trabajo: `fix/sara-staging-release-supabase-isolation`
@@ -23,15 +23,15 @@ Esta rama es una rama de trabajo; su nombre no determina el entorno al que se co
 | Área | Código encontrado | Estado |
 |---|---|---|
 | Autenticación | `lib/auth/auth_gateway.dart`, Firebase Auth | Parcial: inicio/cierre de sesión y Google/correo; falta validar flujos completos de cuenta y perfil. |
-| Chat | `lib/chat/` | Parcial: canales, mensajes en tiempo real, texto, imágenes y videos. README declara pendientes notas de voz, reacciones, entrega/lectura, typing/presence, llamadas y administración de canales/grupos. |
-| Social | `lib/social/` | Parcial: feed, publicaciones de texto y Me gusta. El modelo ya contempla medios, pero el repositorio expone publicación de texto; faltan cargas y reproducción privadas, comentarios, perfiles/seguimiento/visibilidad e historias. |
+| Chat | `lib/chat/` | Parcial: canales, mensajes en tiempo real, texto, imágenes, videos, GIF por selector y entrada compatible con teclado Android; reacciones básicas y búsqueda local de mensajes. Pendientes: notas de voz, estados de entrega/lectura reales, typing/presence, llamadas y administración de canales/grupos. |
+| Social | `lib/social/` | Parcial: feed, publicaciones de texto, Me gusta y búsqueda local por autor/texto/tema. El modelo contempla medios, pero faltan cargas y reproducción privadas, comentarios, perfiles/seguimiento/visibilidad e historias. |
 | Cámara/filtros | `packages/mediapipe_face_tracker/` y `CameraFilterScreen` | Existe seguimiento local de rostro y captura; la vista previa documenta que la foto es temporal y no se sube. |
 | Mapas | `lib/maps/omnistudio_maps_screen.dart` | Implementación presente con Mapbox, geocodificación, rutas y GPS; falta validar token y pruebas físicas. |
 | Sara IA | `lib/sara/` | Pantallas existentes de chat, navegador, análisis de imagen/video, tareas y credenciales. Deben verificarse los endpoints efectivos y los contratos del Worker antes de unificar. |
 | Notificaciones | `lib/notifications/omni_push_notifications.dart` | Integración FCM/local presente; falta comprobar permisos, registro de tokens, APNs y entrega real en dispositivos. |
-| Documentos | No existe módulo dedicado en el árbol; `main.dart` muestra `_PendingPage`. | No implementado en esta migración. |
-| Música | No existe módulo dedicado; `main.dart` muestra `_PendingPage`. | No implementado en esta migración. |
-| Descargas y ajustes | No existe módulo dedicado; `main.dart` muestra `_PendingPage`. | No implementado en esta migración. |
+| Documentos | `lib/modules/local_modules.dart` | Parcial local: crear/editar notas Markdown y texto, importar archivos, buscar y eliminar. Vista previa de PDF/Office, adjuntar/compartir y sincronización segura pendientes. |
+| Música | `lib/modules/local_modules.dart` | Parcial local: importar y conservar biblioteca entre sesiones, reproducir audio, buscar por nombre en biblioteca aún pendiente, barra de progreso, aleatorio, repetición y eliminar. Playlists y sincronización pendientes. |
+| Descargas y ajustes | `lib/modules/local_modules.dart` | Parcial local: descargas HTTP/HTTPS con progreso/cancelación, archivos persistentes y eliminación; preferencias locales de idioma, apariencia, sonidos y notificaciones. Abrir/compartir archivos, descargas en segundo plano e integración de preferencias con el tema/idioma global pendientes. |
 
 ## Hallazgos técnicos que deben resolverse antes de ampliar funciones
 
