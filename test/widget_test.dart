@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_attachment_picker.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
@@ -111,6 +112,7 @@ void main() {
       }
       return null;
     });
+    SharedPreferences.setMockInitialValues({});
     addTearDown(() async {
       messenger.setMockMethodCallHandler(pathProviderChannel, null);
       await tester.runAsync(() async {
