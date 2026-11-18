@@ -245,6 +245,9 @@ class OmniPushNotifications {
 
   static Future<void> _showForegroundMessage(RemoteMessage message) async {
     await _storeInboxMessage(message);
+    final preferences = await SharedPreferences.getInstance();
+    if (!(preferences.getBool('omni_notifications_enabled') ?? true)) return;
+    final playSound = preferences.getBool('omni_sound_enabled') ?? true;
     final notification = message.notification;
     if (notification == null) return;
 
@@ -259,12 +262,13 @@ class OmniPushNotifications {
           channelDescription: 'Mensajes, actividad y avisos de OmniStudio.',
           importance: Importance.high,
           priority: Priority.high,
+          playSound: playSound,
           icon: '@mipmap/ic_launcher',
         ),
         iOS: DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
-          presentSound: true,
+          presentSound: playSound,
         ),
       ),
       payload: jsonEncode(message.data),
