@@ -143,6 +143,13 @@ class _ChatScreenState extends State<ChatScreen> {
             onTap: () => Navigator.pop(context, 'image'),
           ),
           ListTile(
+            key: const ValueKey('pick-chat-gif'),
+            leading: const Icon(Icons.gif_box_outlined),
+            title: const Text('Elegir GIF animado'),
+            subtitle: const Text('Conserva la animación original'),
+            onTap: () => Navigator.pop(context, 'gif'),
+          ),
+          ListTile(
             key: const ValueKey('pick-chat-video'),
             leading: const Icon(Icons.video_library_outlined),
             title: const Text('Elegir video'),
@@ -153,9 +160,11 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     if (mediaType == null || !mounted) return;
     try {
-      final selected = mediaType == 'image'
-          ? await _attachmentPicker.pickImage()
-          : await _attachmentPicker.pickVideo();
+      final selected = switch (mediaType) {
+        'image' => await _attachmentPicker.pickImage(),
+        'gif' => await _attachmentPicker.pickGif(),
+        _ => await _attachmentPicker.pickVideo(),
+      };
       if (selected == null) return;
       if (!mounted) {
         await _attachmentPicker.deleteTemporaryPreview(selected);
@@ -315,7 +324,7 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         const _ReadOnlyNotice(
           text: 'Chat · conversaciones directas y grupos en tiempo real. Puedes '
-              'enviar texto, fotos, videos y GIFs. Notas de voz, llamadas, otras '
+              'enviar texto, emojis del teclado, fotos, GIFs animados y videos. Notas de voz, llamadas, otras '
               'reacciones y administración de grupos siguen pendientes.',
         ),
         Expanded(

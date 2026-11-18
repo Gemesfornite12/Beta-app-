@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
@@ -24,6 +25,7 @@ class LocalChatAttachment {
 
 abstract interface class ChatAttachmentPicker {
   Future<LocalChatAttachment?> pickImage();
+  Future<LocalChatAttachment?> pickGif();
   Future<LocalChatAttachment?> pickVideo();
   Future<void> deleteTemporaryPreview(LocalChatAttachment attachment);
 }
@@ -54,6 +56,34 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
       fileName: file.name,
       mimeType: normalizedMime,
       mediaType: isGif ? 'gif' : 'image',
+    );
+  }
+
+  /// Uses the platform file picker to preserve the original animated GIF bytes.
+  /// This works independently of whether the device keyboard exposes GIF sharing.
+  @override
+  Future<LocalChatAttachment?> pickGif() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['gif'],
+      allowMultiple: false,
+      withData: false,
+    );
+    final file = result?.files.single;
+    final path = file?.path;
+    if (file == null || path == null || path.isEmpty) return null;
+    if (!file.name.toLowerCase().endsWith('.gif')) {
+      throw const FormatException('Selecciona un archivo GIF.');
+    }
+    final localFile = File(path);
+    if (!await localFile.exists() || await localFile.length() == 0) {
+      throw const FormatException('El archivo GIF está vacío o no está disponible.');
+    }
+    return LocalChatAttachment(
+      filePath: path,
+      fileName: file.name,
+      mimeType: 'image/gif',
+      mediaType: 'gif',
     );
   }
 
