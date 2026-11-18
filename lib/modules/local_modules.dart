@@ -18,6 +18,19 @@ String _safeName(String value) {
   return name.isEmpty ? 'archivo' : name;
 }
 
+Future<File> _uniqueFile(Directory directory, String requestedName) async {
+  final safeName = _safeName(requestedName);
+  final dot = safeName.lastIndexOf('.');
+  final stem = dot > 0 ? safeName.substring(0, dot) : safeName;
+  final extension = dot > 0 ? safeName.substring(dot) : '';
+  var candidate = File('${directory.path}/$safeName');
+  var suffix = 1;
+  while (await candidate.exists()) {
+    candidate = File('${directory.path}/$stem (${suffix++})$extension');
+  }
+  return candidate;
+}
+
 class LocalDocumentsScreen extends StatefulWidget {
   const LocalDocumentsScreen({super.key});
   @override State<LocalDocumentsScreen> createState() => _LocalDocumentsScreenState();
@@ -29,12 +42,58 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
   Future<void> _refresh() async {
     try {
       final dir = await _moduleDir('documents');
-      final files = dir.listSync().whereType<File>().where((f) => f.path.endsWith('.md')).toList()
+      final files = dir.listSync().whereType<File>().toList()
         ..sort((a,b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
       if (mounted) setState(() { _files = files; _loading = false; });
     } catch (_) { if (mounted) setState(() => _loading = false); }
   }
-  Future<void> _edit([File? file]) async {
+  Future<void> _importFiles() async {
+    final result = await FilePicker.platform.pickFiles(
+      allowMultiple: true,
+      withData: true,
+      type: FileType.any,
+    );
+    if (result == null) return;
+    try {
+      final dir = await _moduleDir('documents');
+      var skipped = false;
+      for (final item in result.files) {
+        final bytes = item.bytes;
+        if (bytes == null || bytes.isEmpty) { skipped = true; continue; }
+        final target = await _uniqueFile(dir, item.name);
+        await target.writeAsBytes(bytes, flush: true);
+      }
+      await _refresh();
+      if (mounted && skipped) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Algunos archivos no pudieron importarse.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudieron importar los archivos.')),
+      );
+    }
+  }
+
+  Future<void> _openDocument(File file) async {
+    final extension = file.path.split('.').last.toLowerCase();
+    if (extension == 'md' || extension == 'txt') {
+      await _edit(file);
+      return;
+    }
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(file.uri.pathSegments.last),
+        content: const Text('Este archivo está guardado localmente. La vista previa de este formato todavía no está disponible.'),
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cerrar'))],
+      ),
+    );
+  }
+
+  Future<void> _edit([File? file]) {
     final title = TextEditingController(text: file == null ? '' : file.uri.pathSegments.last.replaceAll('.md',''));
     final body = TextEditingController(text: file == null ? '' : await file.readAsString());
     if (!mounted) return;
@@ -53,7 +112,7 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
     ));
     if (save == true && title.text.trim().isNotEmpty) {
       final dir = await _moduleDir('documents');
-      final target = File('${dir.path}/${_safeName(title.text)}.md');
+      final target = file ?? await _uniqueFile(dir, '${_safeName(title.text)}.md');
       await target.writeAsString(body.text, flush: true);
       if (file != null && file.path != target.path && await file.exists()) await file.delete();
       await _refresh();
@@ -69,14 +128,30 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
           final file = _files[i];
           return Card(child: ListTile(
             leading: const Icon(Icons.description_outlined, color: _moduleAccent),
-            title: Text(file.uri.pathSegments.last.replaceAll('.md','')),
+            title: Text(file.uri.pathSegments.last),
             subtitle: Text(file.lastModifiedSync().toLocal().toString()),
-            onTap: () => _edit(file),
+            onTap: () => _openDocument(file),
             trailing: IconButton(tooltip: 'Eliminar', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(file)),
           ));
         }),
-    floatingActionButton: FloatingActionButton.extended(onPressed: () => _edit(),
-      icon: const Icon(Icons.add), label: const Text('Nuevo documento')),
+    floatingActionButton: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        FloatingActionButton.small(
+          heroTag: 'import-document',
+          onPressed: _importFiles,
+          child: const Icon(Icons.file_upload_outlined),
+        ),
+        const SizedBox(height: 10),
+        FloatingActionButton.extended(
+          heroTag: 'new-document',
+          onPressed: () => _edit(),
+          icon: const Icon(Icons.add),
+          label: const Text('Nuevo documento'),
+        ),
+      ],
+    ),
   );
 }
 
@@ -89,7 +164,20 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   final List<File> _tracks = [];
   int _current = -1;
   bool _busy = false;
+  bool _shuffle = false;
+  LoopMode _loopMode = LoopMode.off;
   String? _error;
+  @override void initState() { super.initState(); _loadTracks(); }
+  Future<void> _loadTracks() async {
+    try {
+      final dir = await _moduleDir('music');
+      final files = dir.listSync().whereType<File>().toList()
+        ..sort((a, b) => a.uri.pathSegments.last.compareTo(b.uri.pathSegments.last));
+      if (mounted) setState(() { _tracks..clear()..addAll(files); });
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudo cargar la biblioteca local.');
+    }
+  }
   @override void dispose() { _player.dispose(); super.dispose(); }
   Future<void> _addTracks() async {
     final result = await FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: true);
@@ -106,9 +194,20 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
         await source.copy(target.path);
         _tracks.add(target);
       }
+      await _loadTracks();
       if (mounted) setState(() { _busy = false; _error = null; });
     } catch (e) { if (mounted) setState(() { _busy = false; _error = 'No se pudieron importar los audios: $e'; }); }
   }
+  Future<void> _removeTrack(int index) async {
+    final file = _tracks[index];
+    if (_current == index) {
+      await _player.stop();
+      _current = -1;
+    }
+    await file.delete();
+    await _loadTracks();
+  }
+
   Future<void> _play(int index) async {
     try {
       await _player.setFilePath(_tracks[index].path);
@@ -131,10 +230,33 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       }),
       if (_error != null) Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent))),
       if (_busy) const LinearProgressIndicator(),
+      if (_current >= 0) _MusicPlaybackControls(
+        player: _player,
+        shuffle: _shuffle,
+        loopMode: _loopMode,
+        onShuffle: () async {
+          final next = !_shuffle;
+          await _player.setShuffleModeEnabled(next);
+          if (mounted) setState(() => _shuffle = next);
+        },
+        onLoop: () async {
+          final next = _loopMode == LoopMode.off ? LoopMode.all :
+              _loopMode == LoopMode.all ? LoopMode.one : LoopMode.off;
+          await _player.setLoopMode(next);
+          if (mounted) setState(() => _loopMode = next);
+        },
+      ),
       Expanded(child: _tracks.isEmpty ? const Center(child: Text('Tu biblioteca local está vacía.')) :
         ListView.builder(itemCount: _tracks.length, itemBuilder: (context, i) => ListTile(
           leading: Icon(_current == i ? Icons.equalizer : Icons.audio_file_outlined),
-          title: Text(_tracks[i].uri.pathSegments.last), selected: _current == i, onTap: () => _play(i),
+          title: Text(_tracks[i].uri.pathSegments.last),
+          selected: _current == i,
+          onTap: () => _play(i),
+          trailing: IconButton(
+            tooltip: 'Eliminar pista',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: () => _removeTrack(i),
+          ),
         ))),
     ]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _busy ? null : _addTracks,
@@ -177,7 +299,8 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
       final dir = await _moduleDir('downloads');
       final name = _safeName(uri.pathSegments.isEmpty || uri.pathSegments.last.isEmpty
         ? 'descarga-${DateTime.now().millisecondsSinceEpoch}.bin' : uri.pathSegments.last);
-      await _dio.download(uri.toString(), '${dir.path}/$name', cancelToken: _cancel,
+      final target = await _uniqueFile(dir, name);
+      await _dio.download(uri.toString(), target.path, cancelToken: _cancel,
         onReceiveProgress: (received, total) {
           if (mounted) setState(() => _progress = total > 0 ? received / total : null);
         });
@@ -257,4 +380,71 @@ class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
         subtitle: Text('Las preferencias se guardan en este dispositivo. Firebase y Supabase no se modifican.')),
     ]);
   }
+}
+
+
+class _MusicPlaybackControls extends StatelessWidget {
+  const _MusicPlaybackControls({
+    required this.player,
+    required this.shuffle,
+    required this.loopMode,
+    required this.onShuffle,
+    required this.onLoop,
+  });
+
+  final AudioPlayer player;
+  final bool shuffle;
+  final LoopMode loopMode;
+  final VoidCallback onShuffle;
+  final VoidCallback onLoop;
+
+  String _time(Duration? duration) {
+    if (duration == null) return '--:--';
+    final minutes = duration.inMinutes.toString().padLeft(2, '0');
+    final seconds = duration.inSeconds.remainder(60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Duration>(
+    stream: player.positionStream,
+    builder: (context, snapshot) {
+      final position = snapshot.data ?? Duration.zero;
+      final duration = player.duration ?? Duration.zero;
+      final max = duration.inMilliseconds.toDouble();
+      final value = position.inMilliseconds.toDouble().clamp(0, max > 0 ? max : 1);
+      return Card(
+        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Column(children: [
+            Slider(
+              value: value,
+              max: max > 0 ? max : 1,
+              onChanged: max <= 0 ? null : (next) => player.seek(Duration(milliseconds: next.round())),
+            ),
+            Row(children: [
+              Text(_time(position), style: Theme.of(context).textTheme.labelSmall),
+              const Spacer(),
+              IconButton(
+                tooltip: shuffle ? 'Desactivar aleatorio' : 'Activar aleatorio',
+                onPressed: onShuffle,
+                icon: Icon(Icons.shuffle, color: shuffle ? _moduleAccent : null),
+              ),
+              IconButton(
+                tooltip: loopMode == LoopMode.off ? 'Repetición desactivada' : loopMode == LoopMode.one ? 'Repetir pista' : 'Repetir lista',
+                onPressed: onLoop,
+                icon: Icon(
+                  loopMode == LoopMode.off ? Icons.repeat :
+                  loopMode == LoopMode.one ? Icons.repeat_one : Icons.repeat,
+                  color: loopMode == LoopMode.off ? null : _moduleAccent,
+                ),
+              ),
+              Text(_time(duration), style: Theme.of(context).textTheme.labelSmall),
+            ]),
+          ]),
+        ),
+      );
+    },
+  );
 }
