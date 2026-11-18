@@ -45,9 +45,11 @@ class _NotificationCenterScreenState extends State<NotificationCenterScreen> {
       };
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudo solicitar el permiso de notificaciones.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo solicitar el permiso de notificaciones.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _requestingPermission = false);
     }
