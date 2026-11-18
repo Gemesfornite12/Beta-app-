@@ -100,8 +100,11 @@ void main() {
 
   testWidgets('local productivity modules open from navigation', (tester) async {
     debugPrint('DIAG local-modules: start');
-    final documentsDirectory = await Directory.systemTemp.createTemp('omnistudio-widget-test-');
-    debugPrint('DIAG local-modules: temp directory ready');
+    final documentsDirectory = Directory(
+      '${Directory.current.path}/.dart_tool/omnistudio-widget-test-${pid}-${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await documentsDirectory.create(recursive: true);
+    debugPrint('DIAG local-modules: workspace temp directory ready');
     const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
