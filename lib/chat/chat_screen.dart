@@ -30,6 +30,7 @@ class _ChatScreenState extends State<ChatScreen> {
   ChatChannel? _selectedChannel;
   Stream<List<ChatMessage>>? _messages;
   final _messageController = TextEditingController();
+  final _messageSearchController = TextEditingController();
   bool _sending = false;
   String? _sendError;
   LocalChatAttachment? _pendingAttachment;
@@ -55,6 +56,7 @@ class _ChatScreenState extends State<ChatScreen> {
       unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
     }
     _messageController.dispose();
+    _messageSearchController.dispose();
     _messageScrollController
       ..removeListener(_updateJumpButton)
       ..dispose();
@@ -509,8 +511,25 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Conversación directa o grupo · puedes enviar texto, fotos, videos y GIFs. '
-                'Notas de voz, llamadas, otras reacciones y administración de grupos siguen pendientes.',
+            text: 'Conversación directa o grupo · texto, fotos, videos, GIFs y reacciones básicas. '
+                'Notas de voz, llamadas, estados de entrega/lectura, presencia y administración siguen pendientes.',
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+            child: TextField(
+              key: const ValueKey('chat-message-search'),
+              controller: _messageSearchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Buscar en esta conversación',
+                suffixIcon: _messageSearchController.text.isEmpty ? null : IconButton(
+                  tooltip: 'Limpiar búsqueda',
+                  onPressed: () { _messageSearchController.clear(); setState(() {}); },
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            ),
           ),
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
@@ -524,11 +543,16 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (snapshot.hasError) return _LoadError(onRetry: _reload);
                 final messages = snapshot.data ?? const <ChatMessage>[];
                 _handleMessageUpdate(messages);
+                final query = _messageSearchController.text.trim().toLowerCase();
+                final visibleMessages = query.isEmpty ? messages : messages.where((message) =>
+                  message.text.toLowerCase().contains(query) ||
+                  message.senderName.toLowerCase().contains(query) ||
+                  message.senderEmail.toLowerCase().contains(query)).toList();
                 return RefreshIndicator(
                   onRefresh: _refreshMessages,
                   child: Stack(
                     children: [
-                      messages.isEmpty
+                      visibleMessages.isEmpty
                           ? ListView(
                               controller: _messageScrollController,
                               physics: const AlwaysScrollableScrollPhysics(),
@@ -536,9 +560,10 @@ class _ChatScreenState extends State<ChatScreen> {
                                 SizedBox(height: 110),
                                 _EmptyState(
                                   icon: Icons.forum_outlined,
-                                  title: 'Todavía no hay mensajes',
-                                  detail: 'Los mensajes aparecerán aquí cuando se '
-                                      'envíen o lleguen al canal.',
+                                  title: query.isEmpty ? 'Todavía no hay mensajes' : 'No hay coincidencias',
+                                  detail: query.isEmpty
+                                      ? 'Los mensajes aparecerán aquí cuando se envíen o lleguen al canal.'
+                                      : 'Prueba con otro texto o nombre de participante.',
                                 ),
                               ],
                             )
@@ -547,9 +572,9 @@ class _ChatScreenState extends State<ChatScreen> {
                               controller: _messageScrollController,
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.all(16),
-                              itemCount: messages.length,
+                              itemCount: visibleMessages.length,
                               itemBuilder: (context, index) => _MessageTile(
-                                message: messages[index],
+                                message: visibleMessages[index],
                                 ownEmail: widget.email,
                                 onLongPress: () => _reactToMessage(messages[index]),
                               ),
