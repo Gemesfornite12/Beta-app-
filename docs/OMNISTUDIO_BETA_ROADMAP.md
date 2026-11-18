@@ -31,7 +31,7 @@ Esta rama es una rama de trabajo; su nombre no determina el entorno al que se co
 | Notificaciones | `lib/notifications/omni_push_notifications.dart` | Integración FCM/local presente; falta comprobar permisos, registro de tokens, APNs y entrega real en dispositivos. |
 | Documentos | `lib/modules/local_modules.dart` | Parcial local: crear/editar notas Markdown y texto, importar archivos, buscar y eliminar. Vista previa de PDF/Office, adjuntar/compartir y sincronización segura pendientes. |
 | Música | `lib/modules/local_modules.dart` | Parcial local: importar y conservar biblioteca entre sesiones, reproducir audio, buscar por nombre en biblioteca aún pendiente, barra de progreso, aleatorio, repetición y eliminar. Playlists y sincronización pendientes. |
-| Descargas y ajustes | `lib/modules/local_modules.dart` | Parcial local: descargas HTTP/HTTPS con progreso/cancelación, archivos persistentes y eliminación; preferencias locales de idioma, apariencia, sonidos y notificaciones. Abrir/compartir archivos, descargas en segundo plano e integración de preferencias con el tema/idioma global pendientes. |
+| Descargas y ajustes | `lib/modules/local_modules.dart` | Parcial local: descargas HTTP/HTTPS con progreso/cancelación, archivos persistentes y eliminación; preferencias locales de idioma, apariencia, sonidos y notificaciones; muestra la cuenta autenticada y permite cerrar sesión con confirmación. Abrir/compartir archivos, descargas en segundo plano e integración de preferencias con el tema/idioma global pendientes. |
 
 ## Hallazgos técnicos que deben resolverse antes de ampliar funciones
 

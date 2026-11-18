@@ -549,9 +549,9 @@ void main() {
 
   testWidgets('home cards identify active Chat and visibly pending Social scope', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
-    expect(find.text('Chat · texto, fotos, videos y GIFs en tiempo real'), findsOneWidget);
+    expect(find.text('Chat · texto, medios, GIFs, reacciones y búsqueda'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Feed, texto y Me gusta · cámara local'),
+      find.text('Feed · publicaciones, Me gusta y búsqueda'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
