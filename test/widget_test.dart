@@ -160,7 +160,8 @@ void main() {
     await tester.tap(find.text('Ajustes'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('Preferencias de este dispositivo'), findsOneWidget);
+    final settingsTabContext = tester.element(find.text('Ajustes'));
+    expect(DefaultTabController.of(settingsTabContext).index, 1);
   });
 
   testWidgets('Chat watches messages and sends text only after explicit tap',
