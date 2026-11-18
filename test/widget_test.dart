@@ -113,6 +113,7 @@ void main() {
       return null;
     });
     SharedPreferences.setMockInitialValues({});
+    await SharedPreferences.getInstance();
     addTearDown(() async {
       messenger.setMockMethodCallHandler(pathProviderChannel, null);
       await tester.runAsync(() async {
