@@ -99,7 +99,9 @@ void main() {
   });
 
   testWidgets('local productivity modules open from navigation', (tester) async {
+    print('DIAG local-modules: start');
     final documentsDirectory = await Directory.systemTemp.createTemp('omnistudio-widget-test-');
+    print('DIAG local-modules: temp directory ready');
     const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
@@ -115,10 +117,12 @@ void main() {
       }
     });
     await tester.pumpWidget(authenticatedWidgetApp());
+    print('DIAG local-modules: app mounted');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    print('DIAG local-modules: documents drawer opened');
     await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -133,14 +137,17 @@ void main() {
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
     expect(find.text('Buscar documentos'), findsOneWidget);
+    print('DIAG local-modules: documents screen ready');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    print('DIAG local-modules: music drawer opened');
     await tester.tap(find.byKey(const ValueKey('drawer-item-musica')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Importar audio'), findsOneWidget);
+    print('DIAG local-modules: music screen ready');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
@@ -150,15 +157,21 @@ void main() {
       matching: find.byType(Scrollable),
     );
     final downloadsItem = find.byKey(const ValueKey('drawer-item-descargas-ajustes'));
+    print('DIAG local-modules: before scroll to downloads/settings');
     await tester.scrollUntilVisible(downloadsItem, 240, scrollable: drawerList);
+    print('DIAG local-modules: downloads/settings item visible');
     await tester.tap(downloadsItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Descargar'), findsOneWidget);
+    print('DIAG local-modules: downloads screen ready');
+    print('DIAG local-modules: before settings tab tap');
     await tester.tap(find.text('Ajustes'));
+    print('DIAG local-modules: settings tab tapped');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Preferencias de este dispositivo'), findsOneWidget);
+    print('DIAG local-modules: settings screen ready');
   });
 
   testWidgets('Chat watches messages and sends text only after explicit tap',
