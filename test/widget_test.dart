@@ -130,8 +130,8 @@ void main() {
     // The document screen owns an indeterminate loading indicator while its
     // local directory is being resolved; pump a frame without waiting for all
     // animations in the app to become idle.
-    final documentSearchField = find.byWidgetPredicate(
-      (widget) => widget is TextField && widget.decoration?.hintText == 'Buscar documentos',
+    final documentSearchField = find.byKey(
+      const ValueKey('documents-search-field'),
     );
     for (var attempt = 0;
         attempt < 60 && documentSearchField.evaluate().isEmpty;
