@@ -98,6 +98,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
     await tester.pumpAndSettle();
     expect(find.text('Nuevo documento'), findsOneWidget);
+    expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
+    expect(find.text('Buscar documentos'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pumpAndSettle();
@@ -132,7 +134,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
     expect(find.text('Hola desde el mock'), findsOneWidget);
-    expect(find.textContaining('puedes enviar texto, fotos, videos y GIFs'), findsOneWidget);
+    expect(find.textContaining('reacciones básicas'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-back-to-channels')), findsOneWidget);
     expect(repository.watchedChannels, ['channel-1']);
     expect(repository.sentTexts, isEmpty);
@@ -162,6 +164,28 @@ void main() {
     ]);
     expect(find.text('Mensaje enviado y confirmado por Firebase'), findsOneWidget);
     expect(find.text('Mi mensaje'), findsOneWidget);
+    await repository.dispose();
+  });
+
+  testWidgets('Chat search filters messages by text and participant', (tester) async {
+    final repository = FakeChatRepository(
+      channels: mockChatRepository.channels,
+      messages: mockChatRepository.messages,
+    );
+    await tester.pumpWidget(authenticatedWidgetApp(chatRepository: repository));
+    await tester.tap(find.text('Chat'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hola desde el mock'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('chat-message-search')), 'ana');
+    await tester.pumpAndSettle();
+    expect(find.text('Hola desde el mock'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('chat-message-search')), 'no-existe');
+    await tester.pumpAndSettle();
+    expect(find.text('No hay coincidencias'), findsOneWidget);
     await repository.dispose();
   });
 
@@ -495,6 +519,21 @@ void main() {
     await tester.tap(find.text('Cámara'));
     await tester.pump();
     expect(find.byKey(const ValueKey('capture-photo')), findsOneWidget);
+  });
+
+  testWidgets('Social search filters feed by author, caption and topic', (tester) async {
+    final repository = FakeSocialRepository(posts: mockSocialRepository.posts);
+    await tester.pumpWidget(authenticatedWidgetApp(socialRepository: repository));
+    await tester.tap(find.text('Social'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const ValueKey('social-feed-search')), 'amiga');
+    await tester.pumpAndSettle();
+    expect(find.text('Publicación de prueba'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('social-feed-search')), 'sin-coincidencia');
+    await tester.pumpAndSettle();
+    expect(find.text('No hay publicaciones que coincidan con la búsqueda.'), findsOneWidget);
   });
 
   testWidgets('camera capture path is rendered as a local image preview', (tester) async {
