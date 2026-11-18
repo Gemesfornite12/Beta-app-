@@ -24,10 +24,12 @@ String authErrorMessage(Object error, {bool google = false}) {
     if (google && RegExp(r'(ApiException|statusCode|code)[: =]+10\b', caseSensitive: false).hasMatch(details)) {
       return 'Google rechazó la configuración de esta aplicación (código 10). Verifica el identificador Android y las huellas SHA-1/SHA-256 en Firebase.';
     }
-    if (google && code.contains('network')) return 'No se pudo conectar con Google. Comprueba Internet.';
+    if (google && code.contains('network')) {
+      return 'No se pudo conectar con Google. Comprueba Internet.';
+    }
     if (google && (code.contains('canceled') || code.contains('cancelled'))) return 'Se canceló el inicio de sesión con Google.';
     if (google) return 'Google no pudo completar el acceso ($code). Revisa el proveedor Google y OAuth de Firebase.';
-    return 'No se pudo completar la operación (' + code + '). Inténtalo de nuevo.';
+    return 'No se pudo completar la operación ($code). Inténtalo de nuevo.';
   }
   if (error is AuthFlowException) {
     return 'Google no devolvió las credenciales necesarias (${_safeCode(error.code)}). Revisa el cliente OAuth web de Firebase.';
