@@ -342,6 +342,30 @@ class _PostCard extends StatelessWidget {
   final String? likeError;
   final VoidCallback onLike;
 
+  Widget _buildAuthorAvatar() {
+    final url = post.avatarUrl.trim();
+    if (url.isEmpty) {
+      return const CircleAvatar(child: Icon(Icons.person_outline));
+    }
+    final uri = Uri.tryParse(url);
+    if (uri == null || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty) {
+      return const CircleAvatar(child: Icon(Icons.person_outline));
+    }
+    return CircleAvatar(
+      backgroundColor: const Color(0xFF292638),
+      child: ClipOval(
+        child: Image.network(
+          url,
+          width: 40,
+          height: 40,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) =>
+              const Icon(Icons.person_outline),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final author = post.displayName.isNotEmpty ? post.displayName : post.username;
@@ -353,7 +377,7 @@ class _PostCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const CircleAvatar(child: Icon(Icons.person_outline)),
+            _buildAuthorAvatar(),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
