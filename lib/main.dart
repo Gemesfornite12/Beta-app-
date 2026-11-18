@@ -19,6 +19,7 @@ import 'social/social_screen.dart';
 import 'sara/sara_chat_screen.dart';
 import 'maps/omnistudio_maps_screen.dart';
 import 'notifications/omni_push_notifications.dart';
+import 'notifications/notification_center_screen.dart';
 import 'modules/local_modules.dart';
 
 Future<void> main() async {
@@ -310,6 +311,7 @@ enum BetaSection {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
+  notificaciones('notificaciones', 'Notificaciones', Icons.notifications_outlined),
   documentos('documentos', 'Documentos', Icons.description_outlined),
   musica('musica', 'MÃºsica', Icons.music_note_outlined),
   descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined);
@@ -360,6 +362,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             repository: widget.chatRepository ?? FirebaseChatRepository(),
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
+        BetaSection.notificaciones => NotificationCenterScreen(uid: widget.user.uid),
         BetaSection.sara => SaraChatScreen(
             uid: widget.user.uid,
             onOpenModule: (module) {
@@ -509,6 +512,7 @@ class _HomePage extends StatelessWidget {
                   BetaSection.chat => 'Chat · texto, medios, GIFs, reacciones y búsqueda',
                   BetaSection.mapas => 'Mapas · GPS, búsqueda y rutas',
                   BetaSection.sara => 'Sara IA · chat, navegador y análisis',
+                  BetaSection.notificaciones => 'Notificaciones · avisos y actividad reciente',
                   BetaSection.documentos => 'Documentos · notas, importar y buscar',
                   BetaSection.musica => 'Música · biblioteca y reproducción local',
                   BetaSection.descargasAjustes => 'Descargas y Ajustes · archivos y preferencias',
