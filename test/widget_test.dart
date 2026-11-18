@@ -101,7 +101,7 @@ void main() {
   testWidgets('local productivity modules open from navigation', (tester) async {
     debugPrint('DIAG local-modules: start');
     final documentsDirectory = Directory(
-      '${Directory.current.path}/.dart_tool/omnistudio-widget-test-${pid}-${DateTime.now().microsecondsSinceEpoch}',
+      '${Directory.current.path}/.dart_tool/omnistudio-widget-test-$pid-${DateTime.now().microsecondsSinceEpoch}',
     );
     await documentsDirectory.create(recursive: true);
     debugPrint('DIAG local-modules: workspace temp directory ready');
