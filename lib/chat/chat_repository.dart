@@ -334,6 +334,8 @@ class FirebaseChatRepository implements ChatRepository {
         .update({'reactions': reaction});
   }
 
+  @override
+  Future<void> sendText(String uid, String channelId, String text) async {
     final messageText = text.trim();
     if (messageText.isEmpty) {
       throw ArgumentError('Escribe un mensaje antes de enviarlo.');
