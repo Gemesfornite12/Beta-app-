@@ -99,12 +99,10 @@ void main() {
   });
 
   testWidgets('local productivity modules open from navigation', (tester) async {
-    debugPrint('DIAG local-modules: start');
     final documentsDirectory = Directory(
       '${Directory.current.path}/.dart_tool/omnistudio-widget-test-$pid-${DateTime.now().microsecondsSinceEpoch}',
     );
-    await documentsDirectory.create(recursive: true);
-    debugPrint('DIAG local-modules: workspace temp directory ready');
+    await tester.runAsync(() => documentsDirectory.create(recursive: true));
     const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
@@ -115,17 +113,17 @@ void main() {
     });
     addTearDown(() async {
       messenger.setMockMethodCallHandler(pathProviderChannel, null);
-      if (await documentsDirectory.exists()) {
-        await documentsDirectory.delete(recursive: true);
-      }
+      await tester.runAsync(() async {
+        if (await documentsDirectory.exists()) {
+          await documentsDirectory.delete(recursive: true);
+        }
+      });
     });
     await tester.pumpWidget(authenticatedWidgetApp());
-    debugPrint('DIAG local-modules: app mounted');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    debugPrint('DIAG local-modules: documents drawer opened');
     await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -140,17 +138,14 @@ void main() {
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
     expect(find.text('Buscar documentos'), findsOneWidget);
-    debugPrint('DIAG local-modules: documents screen ready');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    debugPrint('DIAG local-modules: music drawer opened');
     await tester.tap(find.byKey(const ValueKey('drawer-item-musica')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Importar audio'), findsOneWidget);
-    debugPrint('DIAG local-modules: music screen ready');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
@@ -160,21 +155,15 @@ void main() {
       matching: find.byType(Scrollable),
     );
     final downloadsItem = find.byKey(const ValueKey('drawer-item-descargas-ajustes'));
-    debugPrint('DIAG local-modules: before scroll to downloads/settings');
     await tester.scrollUntilVisible(downloadsItem, 240, scrollable: drawerList);
-    debugPrint('DIAG local-modules: downloads/settings item visible');
     await tester.tap(downloadsItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Descargar'), findsOneWidget);
-    debugPrint('DIAG local-modules: downloads screen ready');
-    debugPrint('DIAG local-modules: before settings tab tap');
     await tester.tap(find.text('Ajustes'));
-    debugPrint('DIAG local-modules: settings tab tapped');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Preferencias de este dispositivo'), findsOneWidget);
-    debugPrint('DIAG local-modules: settings screen ready');
   });
 
   testWidgets('Chat watches messages and sends text only after explicit tap',
@@ -194,7 +183,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
     expect(find.text('Hola desde el mock'), findsOneWidget);
-    expect(find.textContaining('Notas de voz, llamadas, otras'), findsOneWidget);
+    expect(find.textContaining('reacciones básicas'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-back-to-channels')), findsOneWidget);
     expect(repository.watchedChannels, ['channel-1']);
     expect(repository.sentTexts, isEmpty);
