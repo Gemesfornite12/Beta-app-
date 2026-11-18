@@ -41,7 +41,7 @@ final mockSocialRepository = FakeSocialRepository(
       ownerUid: 'author-1',
       username: 'amiga',
       displayName: 'Amiga',
-      caption: 'Publicación de prueba',
+      caption: 'PublicaciÃ³n de prueba',
       createdAt: 10,
       mediaType: 'image',
       mediaPath: 'social-test-media/example.jpg',
@@ -99,9 +99,9 @@ void main() {
   });
 
   testWidgets('local productivity modules open from navigation', (tester) async {
-    print('DIAG local-modules: start');
+    debugPrint('DIAG local-modules: start');
     final documentsDirectory = await Directory.systemTemp.createTemp('omnistudio-widget-test-');
-    print('DIAG local-modules: temp directory ready');
+    debugPrint('DIAG local-modules: temp directory ready');
     const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
@@ -117,12 +117,12 @@ void main() {
       }
     });
     await tester.pumpWidget(authenticatedWidgetApp());
-    print('DIAG local-modules: app mounted');
+    debugPrint('DIAG local-modules: app mounted');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    print('DIAG local-modules: documents drawer opened');
+    debugPrint('DIAG local-modules: documents drawer opened');
     await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
@@ -137,17 +137,17 @@ void main() {
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
     expect(find.text('Buscar documentos'), findsOneWidget);
-    print('DIAG local-modules: documents screen ready');
+    debugPrint('DIAG local-modules: documents screen ready');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    print('DIAG local-modules: music drawer opened');
+    debugPrint('DIAG local-modules: music drawer opened');
     await tester.tap(find.byKey(const ValueKey('drawer-item-musica')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Importar audio'), findsOneWidget);
-    print('DIAG local-modules: music screen ready');
+    debugPrint('DIAG local-modules: music screen ready');
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
@@ -157,21 +157,21 @@ void main() {
       matching: find.byType(Scrollable),
     );
     final downloadsItem = find.byKey(const ValueKey('drawer-item-descargas-ajustes'));
-    print('DIAG local-modules: before scroll to downloads/settings');
+    debugPrint('DIAG local-modules: before scroll to downloads/settings');
     await tester.scrollUntilVisible(downloadsItem, 240, scrollable: drawerList);
-    print('DIAG local-modules: downloads/settings item visible');
+    debugPrint('DIAG local-modules: downloads/settings item visible');
     await tester.tap(downloadsItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Descargar'), findsOneWidget);
-    print('DIAG local-modules: downloads screen ready');
-    print('DIAG local-modules: before settings tab tap');
+    debugPrint('DIAG local-modules: downloads screen ready');
+    debugPrint('DIAG local-modules: before settings tab tap');
     await tester.tap(find.text('Ajustes'));
-    print('DIAG local-modules: settings tab tapped');
+    debugPrint('DIAG local-modules: settings tab tapped');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Preferencias de este dispositivo'), findsOneWidget);
-    print('DIAG local-modules: settings screen ready');
+    debugPrint('DIAG local-modules: settings screen ready');
   });
 
   testWidgets('Chat watches messages and sends text only after explicit tap',
@@ -191,7 +191,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
     expect(find.text('Hola desde el mock'), findsOneWidget);
-    expect(find.textContaining('reacciones básicas'), findsOneWidget);
+    expect(find.textContaining('reacciones bÃ¡sicas'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-back-to-channels')), findsOneWidget);
     expect(repository.watchedChannels, ['channel-1']);
     expect(repository.sentTexts, isEmpty);
@@ -201,11 +201,11 @@ void main() {
       channelId: 'channel-1',
       senderName: 'Leo',
       senderEmail: 'leo@example.test',
-      text: 'Llegó en vivo',
+      text: 'LlegÃ³ en vivo',
       timestamp: 20,
     ));
     await tester.pump();
-    expect(find.text('Llegó en vivo'), findsOneWidget);
+    expect(find.text('LlegÃ³ en vivo'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('chat-refresh-messages')));
     await tester.pumpAndSettle();
@@ -380,7 +380,7 @@ void main() {
         id: 'direct-1',
         name: 'Amiga',
         isDirect: true,
-        lastMessage: '📷 Foto adjunta',
+        lastMessage: 'ð· Foto adjunta',
         lastMessageTimestamp: 30,
         lastMessageMediaType: 'image',
         lastMessageMediaUrl: 'https://media.example.test/latest.jpg',
@@ -389,7 +389,7 @@ void main() {
         id: 'group-1',
         name: 'Equipo',
         isGroup: true,
-        lastMessage: '🎭 GIF adjunto',
+        lastMessage: 'ð­ GIF adjunto',
         lastMessageTimestamp: 20,
         lastMessageMediaType: 'gif',
         lastMessageMediaUrl: 'https://media.example.test/latest.gif',
@@ -415,8 +415,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('📷 Foto adjunta'), findsOneWidget);
-    expect(find.text('🎭 GIF adjunto'), findsOneWidget);
+    expect(find.text('ð· Foto adjunta'), findsOneWidget);
+    expect(find.text('ð­ GIF adjunto'), findsOneWidget);
     expect(find.byIcon(Icons.image_outlined), findsOneWidget);
     expect(find.text('GIF'), findsOneWidget);
     final latestGifPreview = tester.widget<Image>(
@@ -473,7 +473,7 @@ void main() {
           channelId: 'group-1',
           senderName: 'Ana',
           senderEmail: 'ana@example.test',
-          text: '🎭 GIF adjunto',
+          text: 'ð­ GIF adjunto',
           timestamp: 10,
           mediaType: 'gif',
           mediaUrl: 'https://media.example.test/reaction.gif',
@@ -499,7 +499,7 @@ void main() {
     );
     expect((preview.image as NetworkImage).url,
         'https://media.example.test/reaction.gif');
-    expect(find.text('🎭 GIF adjunto'), findsOneWidget);
+    expect(find.text('ð­ GIF adjunto'), findsOneWidget);
     await repository.dispose();
   });
 
@@ -568,12 +568,12 @@ void main() {
     await tester.tap(find.text('Social'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Publicación de prueba'), findsOneWidget);
+    expect(find.text('PublicaciÃ³n de prueba'), findsOneWidget);
     expect(find.textContaining('vista previa privada pendiente'), findsOneWidget);
     expect(find.textContaining('publicaciones de texto'), findsOneWidget);
     expect(repository.loadedUids, ['widget-user']);
 
-    await tester.tap(find.text('Cámara'));
+    await tester.tap(find.text('CÃ¡mara'));
     await tester.pump();
     expect(find.byKey(const ValueKey('capture-photo')), findsOneWidget);
   });
@@ -586,11 +586,11 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('social-feed-search')), 'amiga');
     await tester.pumpAndSettle();
-    expect(find.text('Publicación de prueba'), findsOneWidget);
+    expect(find.text('PublicaciÃ³n de prueba'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('social-feed-search')), 'sin-coincidencia');
     await tester.pumpAndSettle();
-    expect(find.text('No hay publicaciones que coincidan con la búsqueda.'), findsOneWidget);
+    expect(find.text('No hay publicaciones que coincidan con la bÃºsqueda.'), findsOneWidget);
   });
 
   testWidgets('camera capture path is rendered as a local image preview', (tester) async {
@@ -606,13 +606,13 @@ void main() {
 
   testWidgets('home cards identify active Chat and visibly pending Social scope', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
-    expect(find.text('Chat · texto, medios, GIFs, reacciones y búsqueda'), findsOneWidget);
+    expect(find.text('Chat Â· texto, medios, GIFs, reacciones y bÃºsqueda'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Feed · publicaciones, Me gusta y búsqueda'),
+      find.text('Feed Â· publicaciones, Me gusta y bÃºsqueda'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Feed · publicaciones, Me gusta y búsqueda'), findsOneWidget);
+    expect(find.text('Feed Â· publicaciones, Me gusta y bÃºsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
     expect(find.textContaining('conversaciones directas y grupos en tiempo real'), findsOneWidget);
