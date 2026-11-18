@@ -18,6 +18,7 @@ import 'social/social_screen.dart';
 import 'sara/sara_chat_screen.dart';
 import 'maps/omnistudio_maps_screen.dart';
 import 'notifications/omni_push_notifications.dart';
+import 'modules/local_modules.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -567,6 +568,25 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
         ),
         body: _sectionBody(),
       );
+}
+
+
+class _DownloadsSettingsHome extends StatelessWidget {
+  const _DownloadsSettingsHome();
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    child: Column(children: [
+      const TabBar(tabs: [
+        Tab(icon: Icon(Icons.download_outlined), text: 'Descargas'),
+        Tab(icon: Icon(Icons.settings_outlined), text: 'Ajustes'),
+      ]),
+      const Expanded(child: TabBarView(children: [
+        LocalDownloadsScreen(),
+        LocalSettingsScreen(),
+      ])),
+    ]),
+  );
 }
 
 class _HomePage extends StatelessWidget {
