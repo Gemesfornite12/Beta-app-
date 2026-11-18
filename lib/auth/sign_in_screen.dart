@@ -74,9 +74,9 @@ class _SignInScreenState extends State<SignInScreen> {
     if (_register && _password.text.length < 6) { setState(() => _error = 'La contraseña debe tener al menos 6 caracteres.'); return; }
     await _run(() async {
       if (_register) {
-        await widget.authGateway.createAccountWithEmail(displayName: _name.text, email: _email.text, password: _password.text);
+        await widget.authGateway.createAccountWithEmail(displayName: _name.text.trim(), email: _email.text.trim(), password: _password.text);
       } else {
-        await widget.authGateway.signInWithEmail(_email.text, _password.text);
+        await widget.authGateway.signInWithEmail(_email.text.trim(), _password.text);
       }
     });
   }
@@ -84,7 +84,7 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _resetPassword() async {
     if (!_validEmail) { setState(() => _error = 'Escribe primero tu correo electrónico.'); return; }
     await _run(() async {
-      await widget.authGateway.sendPasswordResetEmail(_email.text);
+      await widget.authGateway.sendPasswordResetEmail(_email.text.trim());
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Si existe una cuenta con ese correo, recibirás instrucciones para recuperar el acceso.')),
