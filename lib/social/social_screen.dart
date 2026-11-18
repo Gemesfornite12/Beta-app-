@@ -21,6 +21,7 @@ class SocialScreen extends StatefulWidget {
 class _SocialScreenState extends State<SocialScreen> {
   late Future<List<SocialPost>> _feed;
   final TextEditingController _composerController = TextEditingController();
+  final TextEditingController _feedSearchController = TextEditingController();
   final Map<String, bool> _likedByPost = {};
   final Map<String, bool> _likePending = {};
   final Map<String, String> _likeErrors = {};
@@ -103,6 +104,7 @@ class _SocialScreenState extends State<SocialScreen> {
   @override
   void dispose() {
     _composerController.dispose();
+    _feedSearchController.dispose();
     super.dispose();
   }
 
@@ -183,6 +185,23 @@ class _SocialScreenState extends State<SocialScreen> {
                 'Pendiente: subir o abrir fotos/videos privados, comentarios, seguir '
                 'perfiles, administrar perfiles y privacidad, e historias.',
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: TextField(
+              key: const ValueKey('social-feed-search'),
+              controller: _feedSearchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Buscar publicaciones, personas o temas',
+                suffixIcon: _feedSearchController.text.isEmpty ? null : IconButton(
+                  tooltip: 'Limpiar búsqueda',
+                  onPressed: () { _feedSearchController.clear(); setState(() {}); },
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            ),
+          ),
           Expanded(
             child: FutureBuilder<List<SocialPost>>(
               future: _feed,
@@ -203,13 +222,25 @@ class _SocialScreenState extends State<SocialScreen> {
                     ]),
                   );
                 }
-                final posts = snapshot.data ?? const <SocialPost>[];
+                final allPosts = snapshot.data ?? const <SocialPost>[];
+                final query = _feedSearchController.text.trim().toLowerCase();
+                final posts = query.isEmpty ? allPosts : allPosts.where((post) {
+                  final searchable = [
+                    post.caption,
+                    post.username,
+                    post.displayName,
+                    ...post.topics,
+                  ].join(' ').toLowerCase();
+                  return searchable.contains(query);
+                }).toList();
                 if (posts.isEmpty) {
                   return const Center(
                     child: Padding(
                       padding: EdgeInsets.all(28),
                       child: Text(
-                        'No hay publicaciones que esta cuenta pueda ver.',
+                        query.isEmpty
+                            ? 'No hay publicaciones que esta cuenta pueda ver.'
+                            : 'No hay publicaciones que coincidan con la búsqueda.',
                         textAlign: TextAlign.center,
                       ),
                     ),
