@@ -16,8 +16,10 @@ class SaraImageAnalysisScreen extends StatefulWidget {
     ImagePicker? picker,
   }) : picker = picker ?? ImagePicker();
 
-  static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+  static const String apiBaseUrl = String.fromEnvironment(
+    'SARA_API_BASE_URL',
+    defaultValue: 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
+  );
 
   final Uri? baseUri;
   final http.Client? client;
@@ -29,7 +31,7 @@ class SaraImageAnalysisScreen extends StatefulWidget {
 }
 
 class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraImageAnalysisScreen.productionUrl);
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraImageAnalysisScreen.apiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
   final _instructions = TextEditingController(
     text: 'Describe lo que aparece en la imagen y destaca los detalles importantes.',
@@ -91,9 +93,9 @@ class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
     });
     try {
       if (_baseUri.scheme != 'https' ||
-          _baseUri.host != 'ai-agent-ultimate.gonzalez24029.workers.dev' ||
+          !const {'ai-agent-ultimate.gonzalez24029.workers.dev', 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'}.contains(_baseUri.host) ||
           _baseUri.userInfo.isNotEmpty) {
-        throw StateError('El análisis de imágenes está limitado al Worker de producción de Sara.');
+        throw StateError('El análisis de imágenes solo permite los Workers oficiales de Sara.');
       }
       final bytes = await selected.readAsBytes();
       if (bytes.isEmpty || bytes.length > 950000) {

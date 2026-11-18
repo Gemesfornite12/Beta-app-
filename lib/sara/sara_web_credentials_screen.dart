@@ -20,8 +20,10 @@ class SaraWebCredentialsScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
 
-  static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+  static const String apiBaseUrl = String.fromEnvironment(
+    'SARA_API_BASE_URL',
+    defaultValue: 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
+  );
 
   @override
   State<SaraWebCredentialsScreen> createState() => _SaraWebCredentialsScreenState();
@@ -49,7 +51,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
   String? _selectedProvider;
 
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.productionUrl);
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.apiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
 
   final _websiteForm = GlobalKey<FormState>();
