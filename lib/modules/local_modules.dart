@@ -93,7 +93,7 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
     );
   }
 
-  Future<void> _edit([File? file]) {
+  Future<void> _edit([File? file]) async {
     final title = TextEditingController(text: file == null ? '' : file.uri.pathSegments.last.replaceAll('.md',''));
     final body = TextEditingController(text: file == null ? '' : await file.readAsString());
     if (!mounted) return;
@@ -112,7 +112,19 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
     ));
     if (save == true && title.text.trim().isNotEmpty) {
       final dir = await _moduleDir('documents');
-      final target = file ?? await _uniqueFile(dir, '${_safeName(title.text)}.md');
+      final extension = file == null ? 'md' : file.path.split('.').last;
+      final requested = _safeName(title.text) + '.' + extension;
+      final target = file == null
+          ? await _uniqueFile(dir, requested)
+          : File(dir.path + '/' + requested);
+      if (await target.exists() && target.path != file?.path) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ya existe un documento con ese nombre.')),
+        );
+        title.dispose();
+        body.dispose();
+        return;
+      }
       await target.writeAsString(body.text, flush: true);
       if (file != null && file.path != target.path && await file.exists()) await file.delete();
       await _refresh();
