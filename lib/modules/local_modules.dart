@@ -285,6 +285,26 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       if (mounted) setState(() { _busy = false; _error = null; });
     } catch (e) { if (mounted) setState(() { _busy = false; _error = 'No se pudieron importar los audios: $e'; }); }
   }
+  Future<void> _exportTrack(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final savedPath = await FilePicker.platform.saveFile(
+        fileName: file.uri.pathSegments.last,
+        bytes: bytes,
+      );
+      if (!mounted || savedPath == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Audio exportado.')),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo exportar el audio.')),
+        );
+      }
+    }
+  }
+
   Future<void> _removeTrack(int index) async {
     final file = _tracks[index];
     final currentPath = _current >= 0 ? _tracks[_current].path : null;
@@ -367,10 +387,19 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
               title: Text(file.uri.pathSegments.last),
               selected: _current == actualIndex,
               onTap: () => _play(actualIndex),
-              trailing: IconButton(
-                tooltip: 'Eliminar pista',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _removeTrack(actualIndex),
+              trailing: PopupMenuButton<String>(
+                tooltip: 'Acciones de la pista',
+                onSelected: (action) {
+                  if (action == 'export') _exportTrack(file);
+                  if (action == 'delete') _removeTrack(actualIndex);
+                },
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'export', child: ListTile(
+                    leading: Icon(Icons.file_download_outlined), title: Text('Exportar copia'))),
+                  PopupMenuItem(value: 'delete', child: ListTile(
+                    leading: Icon(Icons.delete_outline), title: Text('Eliminar')),
+                  ),
+                ],
               ),
             );
           });
