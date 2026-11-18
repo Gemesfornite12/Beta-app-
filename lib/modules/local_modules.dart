@@ -209,6 +209,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   bool _shuffle = false;
   LoopMode _loopMode = LoopMode.off;
   String? _error;
+  final TextEditingController _search = TextEditingController();
   @override void initState() { super.initState(); _loadTracks(); }
   Future<void> _loadTracks() async {
     try {
@@ -220,7 +221,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       if (mounted) setState(() => _error = 'No se pudo cargar la biblioteca local.');
     }
   }
-  @override void dispose() { _player.dispose(); super.dispose(); }
+  @override void dispose() { _search.dispose(); _player.dispose(); super.dispose(); }
   Future<void> _addTracks() async {
     final result = await FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: true);
     if (result == null) return;
@@ -242,12 +243,17 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   }
   Future<void> _removeTrack(int index) async {
     final file = _tracks[index];
-    if (_current == index) {
+    final currentPath = _current >= 0 ? _tracks[_current].path : null;
+    if (currentPath == file.path) {
       await _player.stop();
       _current = -1;
     }
     await file.delete();
     await _loadTracks();
+    if (currentPath != null && currentPath != file.path) {
+      final nextIndex = _tracks.indexWhere((track) => track.path == currentPath);
+      if (nextIndex >= 0 && mounted) setState(() => _current = nextIndex);
+    }
   }
 
   Future<void> _play(int index) async {
@@ -272,6 +278,22 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       }),
       if (_error != null) Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent))),
       if (_busy) const LinearProgressIndicator(),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        child: TextField(
+          key: const ValueKey('music-library-search'),
+          controller: _search,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search),
+            hintText: 'Buscar en tu música',
+            suffixIcon: _search.text.isEmpty ? null : IconButton(
+              onPressed: () { _search.clear(); setState(() {}); },
+              icon: const Icon(Icons.close),
+            ),
+          ),
+        ),
+      ),
       if (_current >= 0) _MusicPlaybackControls(
         player: _player,
         shuffle: _shuffle,
@@ -288,18 +310,28 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
           if (mounted) setState(() => _loopMode = next);
         },
       ),
-      Expanded(child: _tracks.isEmpty ? const Center(child: Text('Tu biblioteca local está vacía.')) :
-        ListView.builder(itemCount: _tracks.length, itemBuilder: (context, i) => ListTile(
-          leading: Icon(_current == i ? Icons.equalizer : Icons.audio_file_outlined),
-          title: Text(_tracks[i].uri.pathSegments.last),
-          selected: _current == i,
-          onTap: () => _play(i),
-          trailing: IconButton(
-            tooltip: 'Eliminar pista',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: () => _removeTrack(i),
-          ),
-        ))),
+      Expanded(child: _tracks.isEmpty ? const Center(child: Text('Tu biblioteca local está vacía.')) : Builder(
+        builder: (context) {
+          final query = _search.text.trim().toLowerCase();
+          final filtered = _tracks.where((file) => file.uri.pathSegments.last.toLowerCase().contains(query)).toList();
+          if (filtered.isEmpty) return const Center(child: Text('No hay pistas que coincidan con la búsqueda.'));
+          return ListView.builder(itemCount: filtered.length, itemBuilder: (context, i) {
+            final file = filtered[i];
+            final actualIndex = _tracks.indexOf(file);
+            return ListTile(
+              leading: Icon(_current == actualIndex ? Icons.equalizer : Icons.audio_file_outlined),
+              title: Text(file.uri.pathSegments.last),
+              selected: _current == actualIndex,
+              onTap: () => _play(actualIndex),
+              trailing: IconButton(
+                tooltip: 'Eliminar pista',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _removeTrack(actualIndex),
+              ),
+            );
+          });
+        },
+      )),
     ]),
     floatingActionButton: FloatingActionButton.extended(onPressed: _busy ? null : _addTracks,
       icon: const Icon(Icons.library_add), label: const Text('Importar audio')),
@@ -312,6 +344,7 @@ class LocalDownloadsScreen extends StatefulWidget {
 }
 class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
   final TextEditingController _url = TextEditingController();
+  final TextEditingController _fileSearch = TextEditingController();
   final Dio _dio = Dio();
   CancelToken? _cancel;
   List<File> _files = [];
@@ -319,7 +352,7 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
   String? _status;
   bool _busy = false;
   @override void initState() { super.initState(); _refresh(); }
-  @override void dispose() { _url.dispose(); _cancel?.cancel('Pantalla cerrada'); _dio.close(); super.dispose(); }
+  @override void dispose() { _url.dispose(); _fileSearch.dispose(); _cancel?.cancel('Pantalla cerrada'); _dio.close(); super.dispose(); }
   Future<void> _refresh() async {
     try {
       final dir = await _moduleDir('downloads');
@@ -366,14 +399,36 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
       if (_status != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_status!)),
     ])),
     const Divider(height: 1),
-    Expanded(child: _files.isEmpty ? const Center(child: Text('No hay descargas guardadas.')) :
-      ListView.builder(itemCount: _files.length, itemBuilder: (context, i) {
-        final file = _files[i];
-        return ListTile(leading: const Icon(Icons.insert_drive_file_outlined),
-          title: Text(file.uri.pathSegments.last),
-          subtitle: Text('${(file.lengthSync() / 1024).toStringAsFixed(1)} KB'),
-          trailing: IconButton(tooltip: 'Eliminar archivo', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(file)));
-      })),
+    Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: TextField(
+        key: const ValueKey('downloads-file-search'),
+        controller: _fileSearch,
+        onChanged: (_) => setState(() {}),
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.search),
+          hintText: 'Buscar archivos descargados',
+          suffixIcon: _fileSearch.text.isEmpty ? null : IconButton(
+            onPressed: () { _fileSearch.clear(); setState(() {}); },
+            icon: const Icon(Icons.close),
+          ),
+        ),
+      ),
+    ),
+    Expanded(child: _files.isEmpty ? const Center(child: Text('No hay descargas guardadas.')) : Builder(
+      builder: (context) {
+        final query = _fileSearch.text.trim().toLowerCase();
+        final filtered = _files.where((file) => file.uri.pathSegments.last.toLowerCase().contains(query)).toList();
+        if (filtered.isEmpty) return const Center(child: Text('No hay archivos que coincidan con la búsqueda.'));
+        return ListView.builder(itemCount: filtered.length, itemBuilder: (context, i) {
+          final file = filtered[i];
+          return ListTile(leading: const Icon(Icons.insert_drive_file_outlined),
+            title: Text(file.uri.pathSegments.last),
+            subtitle: Text('${(file.lengthSync() / 1024).toStringAsFixed(1)} KB'),
+            trailing: IconButton(tooltip: 'Eliminar archivo', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(file)));
+        });
+      },
+    )),
   ]);
 }
 
