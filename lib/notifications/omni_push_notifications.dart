@@ -102,13 +102,15 @@ class OmniPushNotifications {
   }
 
   static Future<AuthorizationStatus> requestPermissionForCurrentUser() async {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return AuthorizationStatus.denied;
+    // Android 13+ displays the OS permission dialog here. Do not gate this
+    // system permission request on Firebase Authentication being signed in.
     final settings = await FirebaseMessaging.instance.requestPermission(
       alert: true, badge: true, sound: true, provisional: false,
     );
-    if (settings.authorizationStatus == AuthorizationStatus.authorized ||
-        settings.authorizationStatus == AuthorizationStatus.provisional) {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null &&
+        (settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional)) {
       _activeUid = null;
       await _enableForSignedInUser(user);
     }
