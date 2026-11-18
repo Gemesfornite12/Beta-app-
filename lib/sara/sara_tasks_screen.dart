@@ -75,12 +75,10 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       });
     }
     if (widget.enablePushNotifications) {
-      _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
-        if (!mounted) return;
-        final title = message.notification?.title ?? 'Actualización de Sara';
-        final body = message.notification?.body ?? 'Una tarea cambió de estado.';
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title: $body')));
-        _loadTasks(silent: true);
+      // The app-wide notification service owns visible foreground alerts.
+      // Sara only refreshes its task state when a push arrives.
+      _messageSubscription = FirebaseMessaging.onMessage.listen((_) {
+        if (mounted) _loadTasks(silent: true);
       });
     }
     // Poll only while there are tasks whose state can still change.
