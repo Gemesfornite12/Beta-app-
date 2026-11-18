@@ -130,19 +130,17 @@ void main() {
     // The document screen owns an indeterminate loading indicator while its
     // local directory is being resolved; pump a frame without waiting for all
     // animations in the app to become idle.
+    final documentSearchField = find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.decoration?.hintText == 'Buscar documentos',
+    );
     for (var attempt = 0;
-        attempt < 60 && find.text('Buscar documentos').evaluate().isEmpty;
+        attempt < 60 && documentSearchField.evaluate().isEmpty;
         attempt++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
-    expect(
-      find.byWidgetPredicate(
-        (widget) => widget is TextField && widget.decoration?.hintText == 'Buscar documentos',
-      ),
-      findsOneWidget,
-    );
+    expect(documentSearchField, findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
