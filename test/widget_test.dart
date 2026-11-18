@@ -94,26 +94,33 @@ void main() {
     await tester.pumpWidget(authenticatedWidgetApp());
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
     expect(find.text('Buscar documentos'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const ValueKey('drawer-item-musica')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Importar audio'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.byKey(const ValueKey('drawer-item-descargas-ajustes')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Descargar'), findsOneWidget);
     await tester.tap(find.text('Ajustes'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Preferencias de este dispositivo'), findsOneWidget);
   });
 
@@ -128,7 +135,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Equipo'), findsOneWidget);
-    expect(find.textContaining('texto, fotos, videos y GIFs'), findsOneWidget);
+    expect(find.textContaining('conversaciones directas y grupos en tiempo real'), findsOneWidget);
     expect(repository.loadedUids, ['widget-user']);
 
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
@@ -555,7 +562,7 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Feed, texto y Me gusta · cámara local'), findsOneWidget);
+    expect(find.text('Feed · publicaciones, Me gusta y búsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
     expect(find.text('Chat · conversaciones directas y grupos en tiempo real. Puedes enviar texto, fotos, videos y GIFs. Notas de voz, llamadas, otras reacciones y administración de grupos siguen pendientes.'), findsOneWidget);
