@@ -325,7 +325,15 @@ class FirebaseChatRepository implements ChatRepository {
     required String reaction,
   }) async {
     _requireUserForUid(uid);
-    if (!RegExp(r'^(😀|😂|😍|👍|❤️|😮|😢|🙏)
+    const allowed = {'', '😀', '😂', '😍', '👍', '❤️', '😮', '😢', '🙏'};
+    if (!allowed.contains(reaction)) {
+      throw ArgumentError('Reacción no válida.');
+    }
+    await _realtimeDatabase
+        .ref('chats/$channelId/messages/$messageId')
+        .update({'reactions': reaction});
+  }
+
     final messageText = text.trim();
     if (messageText.isEmpty) {
       throw ArgumentError('Escribe un mensaje antes de enviarlo.');

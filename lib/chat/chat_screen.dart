@@ -629,7 +629,9 @@ class _MessageTile extends StatelessWidget {
     };
     return Align(
       alignment: isOwn ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
+      child: GestureDetector(
+        onLongPress: onLongPress,
+        child: Container(
         constraints: const BoxConstraints(maxWidth: 340),
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
@@ -668,7 +670,7 @@ class _MessageTile extends StatelessWidget {
             ],
           ],
         ),
-          ),
+        ),
       ),
     );
   }
