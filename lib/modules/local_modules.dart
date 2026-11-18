@@ -126,7 +126,13 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
         body.dispose();
         return;
       }
-      if (await target.exists() && target.path != file?.path) {
+      final targetExists = await target.exists();
+      if (!mounted) {
+        title.dispose();
+        body.dispose();
+        return;
+      }
+      if (targetExists && target.path != file?.path) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Ya existe un documento con ese nombre.')),
         );
