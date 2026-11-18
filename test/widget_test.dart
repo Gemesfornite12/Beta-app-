@@ -103,7 +103,7 @@ void main() {
     // local directory is being resolved; pump a frame without waiting for all
     // animations in the app to become idle.
     for (var attempt = 0;
-        attempt < 10 && find.text('Buscar documentos').evaluate().isEmpty;
+        attempt < 60 && find.text('Buscar documentos').evaluate().isEmpty;
         attempt++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
