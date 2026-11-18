@@ -255,7 +255,7 @@ class OmniPushNotifications {
       message.hashCode,
       notification.title ?? 'OmniStudio',
       notification.body ?? 'Tienes una nueva notificación.',
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,
           'Notificaciones de OmniStudio',
