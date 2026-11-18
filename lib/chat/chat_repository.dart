@@ -316,6 +316,174 @@ class FirebaseChatRepository implements ChatRepository {
     }
   }
 
+  /// Stores one emoji reaction in the existing Beta RTDB message field.
+  /// The authenticated account and UID are checked before every write.
+  Future<void> setReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String reaction,
+  }) async {
+    _requireUserForUid(uid);
+    if (!RegExp(r'^(😀|😂|😍|👍|❤️|😮|😢|🙏)
+    final messageText = text.trim();
+    if (messageText.isEmpty) {
+      throw ArgumentError('Escribe un mensaje antes de enviarlo.');
+    }
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    if (email.isEmpty) {
+      throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    }
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final messageRef = _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .push();
+    final messageId = messageRef.key;
+    if (messageId == null) {
+      throw StateError('Firebase no pudo generar el identificador del mensaje.');
+    }
+    final senderName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : email.split('@').first;
+
+    // Beta's FirestoreChatService stores these fields at this exact RTDB path.
+    // Awaiting set() is the confirmation boundary; no optimistic sent state.
+    await messageRef.set({
+      'firestoreId': messageId,
+      'channelId': channelId,
+      'senderName': senderName,
+      'senderEmail': email,
+      'text': messageText,
+      'timestamp': timestamp,
+      'mediaType': '',
+      'reactions': '',
+      'deliveryStatus': 'enviado',
+      'sentTimestamp': timestamp,
+    });
+    await _updateChannelPreview(
+      uid: uid,
+      channelId: channelId,
+      text: messageText,
+      timestamp: timestamp,
+      senderName: senderName,
+    );
+  }
+
+  @override
+  Future<void> sendAttachment({
+    required String uid,
+    required String channelId,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+    required String mediaType,
+    required String? thumbnailPath,
+    required String caption,
+  }) async {
+    if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif') {
+      throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes, videos y GIFs.');
+    }
+    if (mediaType == 'video' && (thumbnailPath == null || thumbnailPath.isEmpty)) {
+      throw StateError('No se pudo preparar una miniatura real del video.');
+    }
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    if (email.isEmpty) {
+      throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    }
+
+    final uploaded = await _mediaUploadGateway.upload(
+      uid: uid,
+      filePath: filePath,
+      fileName: fileName,
+      mimeType: mimeType,
+      mediaType: mediaType,
+    );
+    var mediaThumbnail = mediaType == 'image' ? uploaded.publicUrl : null;
+    if (mediaType == 'video') {
+      final uploadedThumbnail = await _mediaUploadGateway.upload(
+        uid: uid,
+        filePath: thumbnailPath!,
+        fileName: 'video-preview.jpg',
+        mimeType: 'image/jpeg',
+        mediaType: 'image',
+      );
+      mediaThumbnail = uploadedThumbnail.publicUrl;
+    }
+
+    // Do not target a different account if sign-out/account switching occurred during upload.
+    final currentUser = _requireUserForUid(uid);
+    final currentEmail = currentUser.email?.trim() ?? '';
+    if (currentEmail.isEmpty || currentEmail.toLowerCase() != email.toLowerCase()) {
+      throw StateError('La cuenta cambió durante la subida. Vuelve a abrir Chat.');
+    }
+
+    final captionText = caption.trim();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final senderName = currentUser.displayName?.trim().isNotEmpty == true
+        ? currentUser.displayName!.trim()
+        : email.split('@').first;
+    final messageRef = _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .push();
+    final messageId = messageRef.key;
+    if (messageId == null) {
+      throw StateError('Firebase no pudo generar el identificador del mensaje.');
+    }
+
+    final message = betaChatAttachmentMessage(
+      messageId: messageId,
+      channelId: channelId,
+      senderName: senderName,
+      senderEmail: email,
+      caption: captionText,
+      timestamp: timestamp,
+      mediaType: mediaType,
+      mediaUrl: uploaded.publicUrl,
+      mediaThumbnail: mediaThumbnail ?? '',
+    );
+    // RTDB is the primary write. Upload completion alone is not success; await set().
+    await messageRef.set(message);
+    await _updateChannelPreview(
+      uid: uid,
+      channelId: channelId,
+      text: message['text'] as String,
+      timestamp: timestamp,
+      senderName: senderName,
+    );
+  }
+}
+
+String _string(Object? value) => value is String ? value : '';
+String? _nullableString(Object? value) => value is String ? value : null;
+int _integer(Object? value) => value is num ? value.toInt() : 0;
+List<Object?> _asMembers(Object? value) =>
+    value is List ? value.cast<Object?>() : const [];
+
+Map<Object?, Object?>? _latestMessageMap(Object? value) {
+  if (value is! Map) return null;
+  Map<Object?, Object?>? latest;
+  var latestTimestamp = -1;
+  for (final candidate in value.values) {
+    if (candidate is! Map) continue;
+    final message = Map<Object?, Object?>.from(candidate);
+    final timestamp = _integer(message['timestamp']);
+    if (timestamp >= latestTimestamp) {
+      latest = message;
+      latestTimestamp = timestamp;
+    }
+  }
+  return latest;
+}
+).hasMatch(reaction)) {
+      throw ArgumentError('Reacción no válida.');
+    }
+    await _realtimeDatabase
+        .ref('chats/$channelId/messages/$messageId')
+        .update({'reactions': reaction});
+  }
+
   @override
   Future<void> sendText(String uid, String channelId, String text) async {
     final messageText = text.trim();

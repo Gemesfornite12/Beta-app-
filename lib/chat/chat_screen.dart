@@ -229,6 +229,51 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _reactToMessage(ChatMessage message) async {
+    final repository = widget.repository;
+    if (repository is! FirebaseChatRepository) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Las reacciones no están disponibles en este repositorio.')),
+      );
+      return;
+    }
+    final reaction = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Wrap(
+          alignment: WrapAlignment.spaceEvenly,
+          children: [
+            for (final emoji in const ['👍', '❤️', '😂', '😍', '😮', '😢', '🙏', '😀'])
+              IconButton(
+                tooltip: 'Reaccionar $emoji',
+                icon: Text(emoji, style: const TextStyle(fontSize: 28)),
+                onPressed: () => Navigator.pop(context, emoji),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, ''),
+              child: const Text('Quitar reacción'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (reaction == null || !mounted) return;
+    try {
+      await repository.setReaction(
+        uid: widget.uid,
+        channelId: message.channelId,
+        messageId: message.id,
+        reaction: reaction,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo guardar la reacción.')),
+        );
+      }
+    }
+  }
+
   Future<void> _sendMessage() async {
     if (_sending) return;
     if (_pendingAttachment != null) {
@@ -440,6 +485,7 @@ class _ChatScreenState extends State<ChatScreen> {
                               itemBuilder: (context, index) => _MessageTile(
                                 message: messages[index],
                                 ownEmail: widget.email,
+                                onLongPress: () => _reactToMessage(messages[index]),
                               ),
                             ),
                       if (_showJumpToLatest && messages.isNotEmpty)
@@ -565,9 +611,10 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class _MessageTile extends StatelessWidget {
-  const _MessageTile({required this.message, required this.ownEmail});
+  const _MessageTile({required this.message, required this.ownEmail, required this.onLongPress});
   final ChatMessage message;
   final String? ownEmail;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -621,6 +668,7 @@ class _MessageTile extends StatelessWidget {
             ],
           ],
         ),
+          ),
       ),
     );
   }
