@@ -72,9 +72,11 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
         );
       }
     } catch (_) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No se pudieron importar los archivos.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudieron importar los archivos.')),
+        );
+      }
     }
   }
 
@@ -115,10 +117,15 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
     if (save == true && title.text.trim().isNotEmpty) {
       final dir = await _moduleDir('documents');
       final extension = file == null ? 'md' : file.path.split('.').last;
-      final requested = _safeName(title.text) + '.' + extension;
+      final requested = '${_safeName(title.text)}.$extension';
       final target = file == null
           ? await _uniqueFile(dir, requested)
-          : File(dir.path + '/' + requested);
+          : File('${dir.path}/$requested');
+      if (!mounted) {
+        title.dispose();
+        body.dispose();
+        return;
+      }
       if (await target.exists() && target.path != file?.path) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Ya existe un documento con ese nombre.')),
@@ -508,7 +515,7 @@ class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
         },
       ),
       const Divider(),
-      const ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Privacidad y seguridad'),
+      const ListTile(leading: Icon(Icons.shield_outlined), title: Text('Privacidad y seguridad'),
         subtitle: Text('Las preferencias se guardan en este dispositivo. Firebase y Supabase no se modifican.')),
     ]);
   }

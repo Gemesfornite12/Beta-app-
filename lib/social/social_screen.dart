@@ -236,7 +236,7 @@ class _SocialScreenState extends State<SocialScreen> {
                 if (posts.isEmpty) {
                   return Center(
                     child: Padding(
-                      padding: EdgeInsets.all(28),
+                      padding: const EdgeInsets.all(28),
                       child: Text(
                         query.isEmpty
                             ? 'No hay publicaciones que esta cuenta pueda ver.'
