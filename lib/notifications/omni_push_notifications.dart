@@ -101,6 +101,7 @@ class OmniPushNotifications {
     );
     if (settings.authorizationStatus == AuthorizationStatus.authorized ||
         settings.authorizationStatus == AuthorizationStatus.provisional) {
+      _activeUid = null;
       await _enableForSignedInUser(user);
     }
     return settings.authorizationStatus;
