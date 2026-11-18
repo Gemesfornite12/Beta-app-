@@ -176,6 +176,7 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
           child: TextField(
+            key: const ValueKey('documents-search-field'),
             controller: _search,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
