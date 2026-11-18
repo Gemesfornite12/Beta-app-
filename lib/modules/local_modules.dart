@@ -96,7 +96,8 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
   }
 
   Future<void> _edit([File? file]) async {
-    final title = TextEditingController(text: file == null ? '' : file.uri.pathSegments.last.replaceFirst(RegExp(r'\.[^.]+    final body = TextEditingController(text: file == null ? '' : await file.readAsString());
+    final title = TextEditingController(text: file == null ? '' : file.uri.pathSegments.last.replaceFirst(RegExp(r'\.[^.]+$'), ''));
+    final body = TextEditingController(text: file == null ? '' : await file.readAsString());
     if (!mounted) return;
     final save = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: Text(file == null ? 'Nuevo documento' : 'Editar documento'),
