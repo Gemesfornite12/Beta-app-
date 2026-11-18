@@ -102,7 +102,11 @@ void main() {
     // The document screen owns an indeterminate loading indicator while its
     // local directory is being resolved; pump a frame without waiting for all
     // animations in the app to become idle.
-    await tester.pump(const Duration(milliseconds: 100));
+    for (var attempt = 0;
+        attempt < 10 && find.text('Buscar documentos').evaluate().isEmpty;
+        attempt++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
     expect(find.text('Buscar documentos'), findsOneWidget);
