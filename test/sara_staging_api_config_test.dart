@@ -96,4 +96,48 @@ void main() {
     );
     expect(find.text('Solicitudes de proveedores API'), findsOneWidget);
   });
+
+  testWidgets('saved credentials remain visible when auxiliary API endpoints return 404',
+      (tester) async {
+    final client = MockClient((request) async {
+      switch (request.url.path) {
+        case '/v1/credentials':
+          return http.Response(jsonEncode({
+            'credentials': [
+              {'id': 'site-1', 'label': 'Mi sitio', 'origin': 'https://example.com'}
+            ]
+          }), 200);
+        case '/v1/integrations/api':
+          return http.Response(jsonEncode({
+            'integrations': [
+              {'id': 'api-1', 'name': 'GitLab', 'base_url': 'https://gitlab.com/api/v4'}
+            ]
+          }), 200);
+        case '/v1/integrations/api-requests':
+        case '/v1/integrations/api-providers':
+          return http.Response(jsonEncode({'error': 'not_found'}), 404);
+        default:
+          return http.Response(jsonEncode({'error': 'unexpected_path'}), 404);
+      }
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraWebCredentialsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Mi sitio'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('GitLab'),
+      350,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('GitLab'), findsOneWidget);
+    expect(find.textContaining('not_found'), findsNothing);
+  });
 }
