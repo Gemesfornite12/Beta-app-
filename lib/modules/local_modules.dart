@@ -157,10 +157,14 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
   @override void initState() { super.initState(); _refresh(); }
   @override void dispose() { _url.dispose(); _cancel?.cancel('Pantalla cerrada'); _dio.close(); super.dispose(); }
   Future<void> _refresh() async {
-    final dir = await _moduleDir('downloads');
-    final files = dir.listSync().whereType<File>().toList()
-      ..sort((a,b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
-    if (mounted) setState(() => _files = files);
+    try {
+      final dir = await _moduleDir('downloads');
+      final files = dir.listSync().whereType<File>().toList()
+        ..sort((a,b) => b.lastModifiedSync().compareTo(a.lastModifiedSync()));
+      if (mounted) setState(() => _files = files);
+    } catch (_) {
+      if (mounted) setState(() => _files = []);
+    }
   }
   Future<void> _download() async {
     final uri = Uri.tryParse(_url.text.trim());
@@ -217,15 +221,19 @@ class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
   String _language = 'Español', _appearance = 'Oscuro';
   @override void initState() { super.initState(); _load(); }
   Future<void> _load() async {
-    final p = await SharedPreferences.getInstance();
-    if (!mounted) return;
-    setState(() {
-      _notifications = p.getBool('omni_notifications_enabled') ?? true;
-      _sound = p.getBool('omni_sound_enabled') ?? true;
-      _language = p.getString('omni_language') ?? 'Español';
-      _appearance = p.getString('omni_appearance') ?? 'Oscuro';
-      _loading = false;
-    });
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (!mounted) return;
+      setState(() {
+        _notifications = p.getBool('omni_notifications_enabled') ?? true;
+        _sound = p.getBool('omni_sound_enabled') ?? true;
+        _language = p.getString('omni_language') ?? 'Español';
+        _appearance = p.getString('omni_appearance') ?? 'Oscuro';
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
   }
   Future<void> _boolPref(String key, bool value) async { final p = await SharedPreferences.getInstance(); await p.setBool(key, value); }
   Future<void> _stringPref(String key, String value) async { final p = await SharedPreferences.getInstance(); await p.setString(key, value); }

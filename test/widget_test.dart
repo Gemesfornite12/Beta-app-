@@ -87,24 +87,29 @@ void main() {
     }
   });
 
-  testWidgets('unported destinations remain honestly marked as placeholders', (tester) async {
+  testWidgets('local productivity modules open from navigation', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
 
-    for (final section in BetaSection.values.where((item) =>
-        item != BetaSection.inicio &&
-        item != BetaSection.socialCamera &&
-        item != BetaSection.chat &&
-        item != BetaSection.mapas &&
-        item != BetaSection.sara)) {
-      await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(ValueKey('drawer-item-${section.id}')));
-      await tester.tap(find.byKey(ValueKey('drawer-item-${section.id}')));
-      await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nuevo documento'), findsOneWidget);
 
-      expect(find.byKey(ValueKey('section-title-${section.id}')), findsOneWidget);
-      expect(find.text('Siguiente fase · aún no conectado'), findsOneWidget);
-    }
+    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('drawer-item-musica')));
+    await tester.pumpAndSettle();
+    expect(find.text('Importar audio'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('drawer-item-descargas-ajustes')));
+    await tester.pumpAndSettle();
+    expect(find.text('Descargar'), findsOneWidget);
+    await tester.tap(find.text('Ajustes'));
+    await tester.pumpAndSettle();
+    expect(find.text('Preferencias de este dispositivo'), findsOneWidget);
   });
 
   testWidgets('Chat watches messages and sends text only after explicit tap',

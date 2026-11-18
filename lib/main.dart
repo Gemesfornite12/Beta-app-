@@ -482,18 +482,9 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
               if (target != null) _selectSection(target);
             },
           ),
-        BetaSection.documentos => const _PendingPage(
-            section: BetaSection.documentos,
-            description: 'La creaciÃ³n y sincronizaciÃ³n de documentos estÃ¡n pendientes.',
-          ),
-        BetaSection.musica => const _PendingPage(
-            section: BetaSection.musica,
-            description: 'El estudio y los proyectos musicales todavÃ­a no estÃ¡n disponibles.',
-          ),
-        BetaSection.descargasAjustes => const _PendingPage(
-            section: BetaSection.descargasAjustes,
-            description: 'Las descargas y los ajustes de la app se aÃ±adirÃ¡n en prÃ³ximas fases.',
-          ),
+        BetaSection.documentos => const LocalDocumentsScreen(),
+        BetaSection.musica => const LocalMusicScreen(),
+        BetaSection.descargasAjustes => const _DownloadsSettingsHome(),
       };
 
   @override
@@ -614,7 +605,7 @@ class _HomePage extends StatelessWidget {
                 subtitle: Text(switch (section) {
                   BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
                   BetaSection.chat => 'Chat · texto, fotos, videos y GIFs en tiempo real',
-                  _ => 'Siguiente fase · aún no conectado',
+                  _ => 'Módulo local disponible',
                 }),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => onOpenSection(section),
