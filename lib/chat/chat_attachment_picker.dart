@@ -5,6 +5,8 @@ import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 
+import 'gif_file_validation.dart';
+
 class LocalChatAttachment {
   const LocalChatAttachment({
     required this.filePath,
@@ -59,8 +61,8 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
     );
   }
 
-  /// Uses the platform file picker to preserve the original animated GIF bytes.
-  /// This works independently of whether the device keyboard exposes GIF sharing.
+  /// Selects a GIF as a file and verifies its actual header before preserving
+  /// and uploading the original bytes. The extension alone is not trusted.
   @override
   Future<LocalChatAttachment?> pickGif() async {
     final result = await FilePicker.platform.pickFiles(
@@ -76,8 +78,18 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
       throw const FormatException('Selecciona un archivo GIF.');
     }
     final localFile = File(path);
-    if (!await localFile.exists() || await localFile.length() == 0) {
-      throw const FormatException('El archivo GIF está vacío o no está disponible.');
+    if (!await localFile.exists() || await localFile.length() < 6) {
+      throw const FormatException('El archivo GIF está vacío o incompleto.');
+    }
+    final handle = await localFile.open(mode: FileMode.read);
+    late final List<int> header;
+    try {
+      header = await handle.read(6);
+    } finally {
+      await handle.close();
+    }
+    if (!hasValidGifSignature(header)) {
+      throw const FormatException('El archivo no contiene una cabecera GIF válida.');
     }
     return LocalChatAttachment(
       filePath: path,
