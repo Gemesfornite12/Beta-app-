@@ -146,6 +146,25 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
     }
     title.dispose(); body.dispose();
   }
+  Future<void> _exportDocument(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final savedPath = await FilePicker.platform.saveFile(
+        fileName: file.uri.pathSegments.last,
+        bytes: bytes,
+      );
+      if (!mounted || savedPath == null) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Documento exportado.')),
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo exportar el documento.')),
+        );
+      }
+    }
+  }
   Future<void> _delete(File file) async { await file.delete(); await _refresh(); }
   @override Widget build(BuildContext context) {
     final query = _search.text.trim().toLowerCase();
@@ -183,7 +202,19 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
                   title: Text(file.uri.pathSegments.last),
                   subtitle: Text(file.lastModifiedSync().toLocal().toString()),
                   onTap: () => _openDocument(file),
-                  trailing: IconButton(tooltip: 'Eliminar', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(file)),
+                  trailing: PopupMenuButton<String>(
+                    tooltip: 'Acciones del documento',
+                    onSelected: (action) {
+                      if (action == 'export') _exportDocument(file);
+                      if (action == 'delete') _delete(file);
+                    },
+                    itemBuilder: (context) => const [
+                      PopupMenuItem(value: 'export', child: ListTile(
+                        leading: Icon(Icons.file_download_outlined), title: Text('Exportar copia'))),
+                      PopupMenuItem(value: 'delete', child: ListTile(
+                        leading: Icon(Icons.delete_outline), title: Text('Eliminar'))),
+                    ],
+                  ),
                 ));
               }),
         ),
@@ -398,6 +429,19 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
       if (mounted) setState(() { _busy = false; _status = CancelToken.isCancel(e) ? 'Descarga cancelada.' : 'No se pudo descargar el archivo.'; });
     } catch (_) { if (mounted) setState(() { _busy = false; _status = 'Ocurrió un error al descargar.'; }); }
   }
+  Future<void> _exportDownload(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final savedPath = await FilePicker.platform.saveFile(
+        fileName: file.uri.pathSegments.last,
+        bytes: bytes,
+      );
+      if (!mounted || savedPath == null) return;
+      setState(() => _status = 'Copia exportada.');
+    } catch (_) {
+      if (mounted) setState(() => _status = 'No se pudo exportar el archivo.');
+    }
+  }
   Future<void> _delete(File file) async { await file.delete(); await _refresh(); }
   @override Widget build(BuildContext context) => Column(children: [
     Padding(padding: const EdgeInsets.all(16), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -438,7 +482,19 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
           return ListTile(leading: const Icon(Icons.insert_drive_file_outlined),
             title: Text(file.uri.pathSegments.last),
             subtitle: Text('${(file.lengthSync() / 1024).toStringAsFixed(1)} KB'),
-            trailing: IconButton(tooltip: 'Eliminar archivo', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(file)));
+            trailing: PopupMenuButton<String>(
+              tooltip: 'Acciones del archivo',
+              onSelected: (action) {
+                if (action == 'export') _exportDownload(file);
+                if (action == 'delete') _delete(file);
+              },
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: 'export', child: ListTile(
+                  leading: Icon(Icons.file_download_outlined), title: Text('Exportar copia'))),
+                PopupMenuItem(value: 'delete', child: ListTile(
+                  leading: Icon(Icons.delete_outline), title: Text('Eliminar'))),
+              ],
+            ));
         });
       },
     )),
