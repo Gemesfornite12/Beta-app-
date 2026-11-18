@@ -154,8 +154,20 @@ android_staging_signed_build:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - source tool/configure_android_release_signing.sh
-    - printf '%s\\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
-    - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); start=s.index("buildTypes {"); pos=s.index("release {", start)+len("release {"); s=s[:pos] + "\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"" + s[pos:]; p.write_text(s)'
+    - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
+    - |
+      python3 - <<'PY'
+      from pathlib import Path
+      p = Path("android/app/build.gradle")
+      content = p.read_text()
+      start = content.index("buildTypes {")
+      marker = "release {"
+      pos = content.index(marker, start) + len(marker)
+      if "proguard-rules.pro" not in content:
+          insertion = '\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"'
+          content = content[:pos] + insertion + content[pos:]
+      p.write_text(content)
+      PY
     - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "OmniStudio-Android-Staging-Signed-$CI_COMMIT_SHORT_SHA"
