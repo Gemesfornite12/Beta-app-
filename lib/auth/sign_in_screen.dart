@@ -15,22 +15,22 @@ String authErrorMessage(Object error, {bool google = false}) {
       'network-request-failed' => 'No hay conexión estable. Comprueba Internet e inténtalo de nuevo.',
       'too-many-requests' => 'Hubo demasiados intentos. Espera un momento y vuelve a intentarlo.',
       'user-disabled' => 'Esta cuenta está deshabilitada. Contacta con soporte.',
-      _ => 'Firebase no pudo completar el acceso (' + _safeCode(error.code) + ').',
+      _ => 'Firebase no pudo completar el acceso (${_safeCode(error.code)}).',
     };
   }
   if (error is PlatformException) {
     final code = _safeCode(error.code);
-    final details = (error.message ?? '') + ' ' + (error.details?.toString() ?? '');
+    final details = '${error.message ?? ''} ${error.details?.toString() ?? ''}';
     if (google && RegExp(r'(ApiException|statusCode|code)[: =]+10\b', caseSensitive: false).hasMatch(details)) {
       return 'Google rechazó la configuración de esta aplicación (código 10). Verifica el identificador Android y las huellas SHA-1/SHA-256 en Firebase.';
     }
     if (google && code.contains('network')) return 'No se pudo conectar con Google. Comprueba Internet.';
     if (google && (code.contains('canceled') || code.contains('cancelled'))) return 'Se canceló el inicio de sesión con Google.';
-    if (google) return 'Google no pudo completar el acceso (' + code + '). Revisa el proveedor Google y OAuth de Firebase.';
+    if (google) return 'Google no pudo completar el acceso ($code). Revisa el proveedor Google y OAuth de Firebase.';
     return 'No se pudo completar la operación (' + code + '). Inténtalo de nuevo.';
   }
   if (error is AuthFlowException) {
-    return 'Google no devolvió las credenciales necesarias (' + _safeCode(error.code) + '). Revisa el cliente OAuth web de Firebase.';
+    return 'Google no devolvió las credenciales necesarias (${_safeCode(error.code)}). Revisa el cliente OAuth web de Firebase.';
   }
   return google ? 'No se pudo iniciar sesión con Google. Revisa la configuración OAuth de Firebase.'
       : 'No se pudo completar la operación. Revisa tus datos e inténtalo de nuevo.';
@@ -59,7 +59,9 @@ class _SignInScreenState extends State<SignInScreen> {
   Future<void> _run(Future<void> Function() action, {bool google = false}) async {
     setState(() { _busy = true; _error = null; });
     try { await action(); }
-    on SignInCancelled { /* User dismissed Google picker. */ }
+    on SignInCancelled {
+      // User dismissed Google picker.
+    }
     catch (error) { if (mounted) setState(() => _error = authErrorMessage(error, google: google)); }
     finally { if (mounted) setState(() => _busy = false); }
   }
