@@ -181,6 +181,17 @@ if "android.permission.CAMERA" not in manifest:
 notification_permission = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
 if "android.permission.POST_NOTIFICATIONS" not in manifest:
     manifest = manifest.replace(permission, permission + notification_permission, 1)
+
+# Preserve foreground location permissions in every regenerated Android manifest.
+location_permissions = (
+    '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n'
+    '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n'
+)
+for location_permission in location_permissions.splitlines(keepends=True):
+    if location_permission.strip() not in manifest:
+        manifest = manifest.replace("<application", location_permission + "    <application", 1)
+if "android.permission.ACCESS_COARSE_LOCATION" not in manifest or "android.permission.ACCESS_FINE_LOCATION" not in manifest:
+    raise RuntimeError("Generated Android manifest is missing foreground location permissions")
 background_location_permission = '    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />\n'
 foreground_service_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
 foreground_location_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />\n'
