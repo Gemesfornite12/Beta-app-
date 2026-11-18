@@ -85,9 +85,11 @@ class _SignInScreenState extends State<SignInScreen> {
     if (!_validEmail) { setState(() => _error = 'Escribe primero tu correo electrónico.'); return; }
     await _run(() async {
       await widget.authGateway.sendPasswordResetEmail(_email.text);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Si existe una cuenta con ese correo, recibirás instrucciones para recuperar el acceso.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Si existe una cuenta con ese correo, recibirás instrucciones para recuperar el acceso.')),
+        );
+      }
     });
   }
 
