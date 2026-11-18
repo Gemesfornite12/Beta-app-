@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_attachment_picker.dart';
@@ -91,6 +93,21 @@ void main() {
   });
 
   testWidgets('local productivity modules open from navigation', (tester) async {
+    final documentsDirectory = await Directory.systemTemp.createTemp('omnistudio-widget-test-');
+    const pathProviderChannel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(pathProviderChannel, (call) async {
+      if (call.method == 'getApplicationDocumentsDirectory') {
+        return documentsDirectory.path;
+      }
+      return null;
+    });
+    addTearDown(() async {
+      messenger.setMockMethodCallHandler(pathProviderChannel, null);
+      if (await documentsDirectory.exists()) {
+        await documentsDirectory.delete(recursive: true);
+      }
+    });
     await tester.pumpWidget(authenticatedWidgetApp());
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
