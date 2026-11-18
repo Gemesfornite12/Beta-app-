@@ -137,7 +137,12 @@ void main() {
     }
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
-    expect(find.text('Buscar documentos'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is TextField && widget.decoration?.hintText == 'Buscar documentos',
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
@@ -600,11 +605,11 @@ void main() {
     await tester.pumpWidget(authenticatedWidgetApp());
     expect(find.text('Chat · texto, medios, GIFs, reacciones y búsqueda'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Feed Â· publicaciones, Me gusta y búsqueda'),
+      find.text('Feed · publicaciones, Me gusta y búsqueda'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Feed Â· publicaciones, Me gusta y búsqueda'), findsOneWidget);
+    expect(find.text('Feed · publicaciones, Me gusta y búsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
     expect(find.textContaining('conversaciones directas y grupos en tiempo real'), findsOneWidget);
