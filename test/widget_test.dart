@@ -586,12 +586,12 @@ void main() {
   testWidgets('camera capture path is rendered as a local image preview', (tester) async {
     const path = '/private/cache/omnistudio_capture.jpg';
     await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: CapturedPhotoPreview(path: path)),
+      home: Scaffold(body: CapturedPhotoPreview(path: path, fit: BoxFit.cover)),
     ));
 
     final preview = tester.widget<Image>(find.byKey(const ValueKey('captured-photo-preview')));
     expect((preview.image as FileImage).file.path, path);
-    expect(preview.fit, BoxFit.contain);
+    expect(preview.fit, BoxFit.cover);
   });
 
   testWidgets('home cards identify active Chat and visibly pending Social scope', (tester) async {
