@@ -41,7 +41,7 @@ final mockSocialRepository = FakeSocialRepository(
       ownerUid: 'author-1',
       username: 'amiga',
       displayName: 'Amiga',
-      caption: 'PublicaciÃ³n de prueba',
+      caption: 'Publicación de prueba',
       createdAt: 10,
       mediaType: 'image',
       mediaPath: 'social-test-media/example.jpg',
@@ -194,7 +194,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
     expect(find.text('Hola desde el mock'), findsOneWidget);
-    expect(find.textContaining('reacciones bÃ¡sicas'), findsOneWidget);
+    expect(find.textContaining('Notas de voz, llamadas, otras'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-back-to-channels')), findsOneWidget);
     expect(repository.watchedChannels, ['channel-1']);
     expect(repository.sentTexts, isEmpty);
@@ -571,12 +571,12 @@ void main() {
     await tester.tap(find.text('Social'));
     await tester.pumpAndSettle();
 
-    expect(find.text('PublicaciÃ³n de prueba'), findsOneWidget);
+    expect(find.text('Publicación de prueba'), findsOneWidget);
     expect(find.textContaining('vista previa privada pendiente'), findsOneWidget);
     expect(find.textContaining('publicaciones de texto'), findsOneWidget);
     expect(repository.loadedUids, ['widget-user']);
 
-    await tester.tap(find.text('CÃ¡mara'));
+    await tester.tap(find.text('Cámara'));
     await tester.pump();
     expect(find.byKey(const ValueKey('capture-photo')), findsOneWidget);
   });
@@ -589,11 +589,11 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('social-feed-search')), 'amiga');
     await tester.pumpAndSettle();
-    expect(find.text('PublicaciÃ³n de prueba'), findsOneWidget);
+    expect(find.text('Publicación de prueba'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('social-feed-search')), 'sin-coincidencia');
     await tester.pumpAndSettle();
-    expect(find.text('No hay publicaciones que coincidan con la bÃºsqueda.'), findsOneWidget);
+    expect(find.text('No hay publicaciones que coincidan con la búsqueda.'), findsOneWidget);
   });
 
   testWidgets('camera capture path is rendered as a local image preview', (tester) async {
@@ -609,13 +609,13 @@ void main() {
 
   testWidgets('home cards identify active Chat and visibly pending Social scope', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
-    expect(find.text('Chat Â· texto, medios, GIFs, reacciones y bÃºsqueda'), findsOneWidget);
+    expect(find.text('Chat · texto, medios, GIFs, reacciones y búsqueda'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('Feed Â· publicaciones, Me gusta y bÃºsqueda'),
+      find.text('Feed Â· publicaciones, Me gusta y búsqueda'),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Feed Â· publicaciones, Me gusta y bÃºsqueda'), findsOneWidget);
+    expect(find.text('Feed Â· publicaciones, Me gusta y búsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
     expect(find.textContaining('conversaciones directas y grupos en tiempo real'), findsOneWidget);
