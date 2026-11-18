@@ -246,7 +246,9 @@ class LocalMusicScreen extends StatefulWidget {
   @override State<LocalMusicScreen> createState() => _LocalMusicScreenState();
 }
 class _LocalMusicScreenState extends State<LocalMusicScreen> {
-  final AudioPlayer _player = AudioPlayer();
+  // Create the platform-backed player only when playback is requested. This
+  // keeps browsing the local library independent from audio platform setup.
+  AudioPlayer? _player;
   final List<File> _tracks = [];
   int _current = -1;
   bool _busy = false;
@@ -265,7 +267,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       if (mounted) setState(() => _error = 'No se pudo cargar la biblioteca local.');
     }
   }
-  @override void dispose() { _search.dispose(); _player.dispose(); super.dispose(); }
+  @override void dispose() { _search.dispose(); _player?.dispose(); super.dispose(); }
   Future<void> _addTracks() async {
     final result = await FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: true);
     if (result == null) return;
@@ -309,7 +311,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
     final file = _tracks[index];
     final currentPath = _current >= 0 ? _tracks[_current].path : null;
     if (currentPath == file.path) {
-      await _player.stop();
+      await _player?.stop();
       _current = -1;
     }
     await file.delete();
@@ -322,24 +324,33 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
 
   Future<void> _play(int index) async {
     try {
-      await _player.setFilePath(_tracks[index].path);
+      final player = _player ??= AudioPlayer();
+      await player.setFilePath(_tracks[index].path);
       if (mounted) setState(() { _current = index; _error = null; });
-      await _player.play();
+      await player.play();
     } catch (e) { if (mounted) setState(() => _error = 'No se pudo reproducir el archivo: $e'); }
   }
   @override Widget build(BuildContext context) => Scaffold(
     body: Column(children: [
-      StreamBuilder<PlayerState>(stream: _player.playerStateStream, builder: (context, snapshot) {
-        final playing = snapshot.data?.playing ?? false;
-        return Card(margin: const EdgeInsets.all(12), child: ListTile(
-          leading: const Icon(Icons.music_note, color: _moduleAccent, size: 34),
-          title: Text(_current >= 0 ? _tracks[_current].uri.pathSegments.last : 'Reproductor local'),
-          subtitle: Text(_tracks.isEmpty ? 'Importa audio guardado en tu dispositivo' : '${_tracks.length} pista(s)'),
-          trailing: IconButton(tooltip: playing ? 'Pausar' : 'Reproducir',
-            icon: Icon(playing ? Icons.pause_circle : Icons.play_circle, size: 36),
-            onPressed: _current < 0 ? null : () => playing ? _player.pause() : _player.play()),
-        ));
-      }),
+      _player == null
+        ? Card(margin: const EdgeInsets.all(12), child: ListTile(
+            leading: const Icon(Icons.music_note, color: _moduleAccent, size: 34),
+            title: const Text('Reproductor local'),
+            subtitle: Text(_tracks.isEmpty ? 'Importa audio guardado en tu dispositivo' : '${_tracks.length} pista(s)'),
+            trailing: const Icon(Icons.play_circle, size: 36),
+          ))
+        : StreamBuilder<PlayerState>(stream: _player!.playerStateStream, builder: (context, snapshot) {
+            final player = _player!;
+            final playing = snapshot.data?.playing ?? false;
+            return Card(margin: const EdgeInsets.all(12), child: ListTile(
+              leading: const Icon(Icons.music_note, color: _moduleAccent, size: 34),
+              title: Text(_current >= 0 ? _tracks[_current].uri.pathSegments.last : 'Reproductor local'),
+              subtitle: Text(_tracks.isEmpty ? 'Importa audio guardado en tu dispositivo' : '${_tracks.length} pista(s)'),
+              trailing: IconButton(tooltip: playing ? 'Pausar' : 'Reproducir',
+                icon: Icon(playing ? Icons.pause_circle : Icons.play_circle, size: 36),
+                onPressed: _current < 0 ? null : () => playing ? player.pause() : player.play()),
+            ));
+          }),
       if (_error != null) Padding(padding: const EdgeInsets.all(12), child: Text(_error!, style: const TextStyle(color: Colors.orangeAccent))),
       if (_busy) const LinearProgressIndicator(),
       Padding(
@@ -359,18 +370,18 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
         ),
       ),
       if (_current >= 0) _MusicPlaybackControls(
-        player: _player,
+        player: _player!,
         shuffle: _shuffle,
         loopMode: _loopMode,
         onShuffle: () async {
           final next = !_shuffle;
-          await _player.setShuffleModeEnabled(next);
+          await _player!.setShuffleModeEnabled(next);
           if (mounted) setState(() => _shuffle = next);
         },
         onLoop: () async {
           final next = _loopMode == LoopMode.off ? LoopMode.all :
               _loopMode == LoopMode.all ? LoopMode.one : LoopMode.off;
-          await _player.setLoopMode(next);
+          await _player!.setLoopMode(next);
           if (mounted) setState(() => _loopMode = next);
         },
       ),
