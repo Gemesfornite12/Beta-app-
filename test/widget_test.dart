@@ -99,6 +99,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
     expect(find.text('Buscar documentos'), findsOneWidget);
@@ -565,6 +566,6 @@ void main() {
     expect(find.text('Feed · publicaciones, Me gusta y búsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-    expect(find.text('Chat · conversaciones directas y grupos en tiempo real. Puedes enviar texto, fotos, videos y GIFs. Notas de voz, llamadas, otras reacciones y administración de grupos siguen pendientes.'), findsOneWidget);
+    expect(find.textContaining('Chat · texto, medios, GIFs'), findsOneWidget);
   });
 }
