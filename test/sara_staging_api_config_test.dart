@@ -5,9 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_tasks_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_image_analysis_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_video_analysis_screen.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_web_credentials_screen.dart';
 
 void main() {
+
+  test('all Sara modules default to the shared Staging Worker', () {
+    const staging = 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+    expect(SaraImageAnalysisScreen.apiBaseUrl, staging);
+    expect(SaraVideoAnalysisScreen.apiBaseUrl, staging);
+    expect(SaraWebCredentialsScreen.apiBaseUrl, staging);
+  });
+
   testWidgets('Sara tasks can use the exact Staging Worker on Android and iOS builds',
       (tester) async {
     Uri? requestedUri;
