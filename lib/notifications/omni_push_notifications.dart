@@ -79,7 +79,15 @@ class OmniPushNotifications {
     final body = notification?.body ?? message.data['body']?.toString() ?? 'Tienes una nueva notificación.';
     final id = message.messageId ?? '${message.sentTime?.millisecondsSinceEpoch ?? DateTime.now().millisecondsSinceEpoch}:$title';
     final items = await loadInbox(uid);
-    if (items.any((item) => item['id'] == id)) return;
+    final existingIndex = items.indexWhere((item) => item['id'] == id);
+    if (existingIndex >= 0) {
+      if (read && items[existingIndex]['read'] != true) {
+        items[existingIndex]['read'] = true;
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.setString(_inboxKey(uid), jsonEncode(items));
+      }
+      return;
+    }
     items.insert(0, {
       'id': id,
       'title': title,
