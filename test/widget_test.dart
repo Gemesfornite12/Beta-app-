@@ -99,7 +99,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.pumpAndSettle();
+    // The document screen owns an indeterminate loading indicator while its
+    // local directory is being resolved; pump a frame without waiting for all
+    // animations in the app to become idle.
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.text('Nuevo documento'), findsOneWidget);
     expect(find.byKey(const ValueKey('social-feed-search')), findsNothing);
     expect(find.text('Buscar documentos'), findsOneWidget);
@@ -566,6 +569,6 @@ void main() {
     expect(find.text('Feed · publicaciones, Me gusta y búsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Chat · texto, medios, GIFs'), findsOneWidget);
+    expect(find.textContaining('conversaciones directas y grupos en tiempo real'), findsOneWidget);
   });
 }
