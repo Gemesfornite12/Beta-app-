@@ -484,7 +484,11 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
           ),
         BetaSection.documentos => const LocalDocumentsScreen(),
         BetaSection.musica => const LocalMusicScreen(),
-        BetaSection.descargasAjustes => const _DownloadsSettingsHome(),
+        BetaSection.descargasAjustes => _DownloadsSettingsHome(
+            email: widget.user.email ?? '',
+            displayName: widget.user.displayName ?? '',
+            onSignOut: widget.authGateway.signOut,
+          ),
       };
 
   @override

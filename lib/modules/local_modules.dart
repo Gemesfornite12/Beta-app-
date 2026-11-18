@@ -433,7 +433,15 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
 }
 
 class LocalSettingsScreen extends StatefulWidget {
-  const LocalSettingsScreen({super.key});
+  const LocalSettingsScreen({
+    super.key,
+    required this.email,
+    required this.displayName,
+    required this.onSignOut,
+  });
+  final String email;
+  final String displayName;
+  final VoidCallback onSignOut;
   @override State<LocalSettingsScreen> createState() => _LocalSettingsScreenState();
 }
 class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
@@ -460,6 +468,13 @@ class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
   @override Widget build(BuildContext context) {
     if (_loading) return const Center(child: CircularProgressIndicator());
     return ListView(padding: const EdgeInsets.all(16), children: [
+      Card(
+        child: ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+          title: Text(widget.displayName.isEmpty ? 'Cuenta autenticada' : widget.displayName),
+          subtitle: Text(widget.email.isEmpty ? 'Sesión activa' : widget.email),
+        ),
+      ),
       const Text('Preferencias de este dispositivo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       SwitchListTile(title: const Text('Notificaciones'),
         subtitle: const Text('Preferencia local; no cambia los permisos del sistema.'),
@@ -473,7 +488,27 @@ class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
         items: const ['Oscuro','Claro','Sistema'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
         onChanged: (v) { if (v != null) { setState(() => _appearance = v); _stringPref('omni_appearance', v); } })),
       const Divider(),
-      const ListTile(leading: Icon(Icons.shield_outlined), title: Text('Privacidad y seguridad'),
+      ListTile(
+        leading: const Icon(Icons.logout),
+        title: const Text('Cerrar sesión'),
+        subtitle: const Text('Cierra la sesión de esta cuenta en el dispositivo.'),
+        onTap: () async {
+          final confirm = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('¿Cerrar sesión?'),
+              content: const Text('Tendrás que iniciar sesión nuevamente para acceder a OmniStudio.'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+                FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Cerrar sesión')),
+              ],
+            ),
+          );
+          if (confirm == true) widget.onSignOut();
+        },
+      ),
+      const Divider(),
+      const ListTile(leading: const Icon(Icons.shield_outlined), title: const Text('Privacidad y seguridad'),
         subtitle: Text('Las preferencias se guardan en este dispositivo. Firebase y Supabase no se modifican.')),
     ]);
   }
