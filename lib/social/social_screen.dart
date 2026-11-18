@@ -234,7 +234,7 @@ class _SocialScreenState extends State<SocialScreen> {
                   return searchable.contains(query);
                 }).toList();
                 if (posts.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Padding(
                       padding: EdgeInsets.all(28),
                       child: Text(

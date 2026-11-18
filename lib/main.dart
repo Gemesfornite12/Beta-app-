@@ -567,7 +567,10 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
 
 
 class _DownloadsSettingsHome extends StatelessWidget {
-  const _DownloadsSettingsHome();
+  const _DownloadsSettingsHome({required this.email, required this.displayName, required this.onSignOut});
+  final String email;
+  final String displayName;
+  final VoidCallback onSignOut;
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: 2,
@@ -576,9 +579,9 @@ class _DownloadsSettingsHome extends StatelessWidget {
         Tab(icon: Icon(Icons.download_outlined), text: 'Descargas'),
         Tab(icon: Icon(Icons.settings_outlined), text: 'Ajustes'),
       ]),
-      const Expanded(child: TabBarView(children: [
-        LocalDownloadsScreen(),
-        LocalSettingsScreen(),
+      Expanded(child: TabBarView(children: [
+        const LocalDownloadsScreen(),
+        LocalSettingsScreen(email: email, displayName: displayName, onSignOut: onSignOut),
       ])),
     ]),
   );

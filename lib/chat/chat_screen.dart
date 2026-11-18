@@ -556,8 +556,8 @@ class _ChatScreenState extends State<ChatScreen> {
                           ? ListView(
                               controller: _messageScrollController,
                               physics: const AlwaysScrollableScrollPhysics(),
-                              children: const [
-                                SizedBox(height: 110),
+                              children: [
+                                const SizedBox(height: 110),
                                 _EmptyState(
                                   icon: Icons.forum_outlined,
                                   title: query.isEmpty ? 'Todavía no hay mensajes' : 'No hay coincidencias',

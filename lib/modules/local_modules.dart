@@ -96,8 +96,7 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
   }
 
   Future<void> _edit([File? file]) async {
-    final title = TextEditingController(text: file == null ? '' : file.uri.pathSegments.last.replaceFirst(RegExp(r'\.[^.]+
-    final body = TextEditingController(text: file == null ? '' : await file.readAsString());
+    final title = TextEditingController(text: file == null ? '' : file.uri.pathSegments.last.replaceFirst(RegExp(r'\.[^.]+    final body = TextEditingController(text: file == null ? '' : await file.readAsString());
     if (!mounted) return;
     final save = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
       title: Text(file == null ? 'Nuevo documento' : 'Editar documento'),
@@ -544,7 +543,7 @@ class _MusicPlaybackControls extends StatelessWidget {
       final position = snapshot.data ?? Duration.zero;
       final duration = player.duration ?? Duration.zero;
       final max = duration.inMilliseconds.toDouble();
-      final value = position.inMilliseconds.toDouble().clamp(0, max > 0 ? max : 1);
+      final value = position.inMilliseconds.toDouble().clamp(0.0, max > 0 ? max : 1.0).toDouble();
       return Card(
         margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Padding(
@@ -578,77 +577,5 @@ class _MusicPlaybackControls extends StatelessWidget {
         ),
       );
     },
-  );
-}
-), ''));
-    final body = TextEditingController(text: file == null ? '' : await file.readAsString());
-    if (!mounted) return;
-    final save = await showDialog<bool>(context: context, builder: (context) => AlertDialog(
-      title: Text(file == null ? 'Nuevo documento' : 'Editar documento'),
-      content: SizedBox(width: 520, child: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: title, decoration: const InputDecoration(labelText: 'Título')),
-        const SizedBox(height: 12),
-        TextField(controller: body, minLines: 5, maxLines: 12,
-          decoration: const InputDecoration(labelText: 'Contenido', alignLabelWithHint: true)),
-      ])),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-        FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Guardar')),
-      ],
-    ));
-    if (save == true && title.text.trim().isNotEmpty) {
-      final dir = await _moduleDir('documents');
-      final extension = file == null ? 'md' : file.path.split('.').last;
-      final requested = _safeName(title.text) + '.' + extension;
-      final target = file == null
-          ? await _uniqueFile(dir, requested)
-          : File(dir.path + '/' + requested);
-      if (await target.exists() && target.path != file?.path) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Ya existe un documento con ese nombre.')),
-        );
-        title.dispose();
-        body.dispose();
-        return;
-      }
-      await target.writeAsString(body.text, flush: true);
-      if (file != null && file.path != target.path && await file.exists()) await file.delete();
-      await _refresh();
-    }
-    title.dispose(); body.dispose();
-  }
-  Future<void> _delete(File file) async { await file.delete(); await _refresh(); }
-  @override Widget build(BuildContext context) => Scaffold(
-    body: _loading ? const Center(child: CircularProgressIndicator()) :
-      _files.isEmpty ? const Center(child: Text('Todavía no hay documentos. Crea uno para comenzar.')) :
-      ListView.builder(padding: const EdgeInsets.all(12), itemCount: _files.length,
-        itemBuilder: (context, i) {
-          final file = _files[i];
-          return Card(child: ListTile(
-            leading: const Icon(Icons.description_outlined, color: _moduleAccent),
-            title: Text(file.uri.pathSegments.last),
-            subtitle: Text(file.lastModifiedSync().toLocal().toString()),
-            onTap: () => _openDocument(file),
-            trailing: IconButton(tooltip: 'Eliminar', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(file)),
-          ));
-        }),
-    floatingActionButton: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        FloatingActionButton.small(
-          heroTag: 'import-document',
-          onPressed: _importFiles,
-          child: const Icon(Icons.file_upload_outlined),
-        ),
-        const SizedBox(height: 10),
-        FloatingActionButton.extended(
-          heroTag: 'new-document',
-          onPressed: () => _edit(),
-          icon: const Icon(Icons.add),
-          label: const Text('Nuevo documento'),
-        ),
-      ],
-    ),
   );
 }
