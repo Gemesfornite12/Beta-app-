@@ -117,7 +117,10 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   }) async {
     if (_baseUri.scheme != 'https' ||
         !const {'ai-agent-ultimate.gonzalez24029.workers.dev', 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'}.contains(_baseUri.host) ||
-        _baseUri.userInfo.isNotEmpty) {
+        _baseUri.port != 443 ||
+        _baseUri.userInfo.isNotEmpty ||
+        _baseUri.hasQuery ||
+        _baseUri.hasFragment) {
       throw StateError('Solo se permiten los Workers oficiales de Staging o Production.');
     }
     final token = await _token();
