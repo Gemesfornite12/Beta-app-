@@ -86,8 +86,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pumpAndSettle();
 
+    final drawerList = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(ListView),
+    );
     for (final section in BetaSection.values) {
-      expect(find.byKey(ValueKey('drawer-item-${section.id}')), findsOneWidget);
+      final item = find.byKey(ValueKey('drawer-item-${section.id}'));
+      await tester.scrollUntilVisible(item, 240, scrollable: drawerList);
+      expect(item, findsOneWidget);
       expect(find.text(section.label), findsWidgets);
     }
   });
@@ -139,7 +145,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byKey(const ValueKey('drawer-item-descargas-ajustes')));
+    final drawerList = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(ListView),
+    );
+    final downloadsItem = find.byKey(const ValueKey('drawer-item-descargas-ajustes'));
+    await tester.scrollUntilVisible(downloadsItem, 240, scrollable: drawerList);
+    await tester.tap(downloadsItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Descargar'), findsOneWidget);

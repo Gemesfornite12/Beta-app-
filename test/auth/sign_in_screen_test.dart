@@ -11,6 +11,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: SignInScreen(authGateway: gateway)));
     await tester.enterText(find.byKey(const ValueKey('auth-email')), ' user@example.com ');
     await tester.enterText(find.byKey(const ValueKey('auth-password')), 'secret123');
+    await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('email-sign-in')));
     await tester.tap(find.byKey(const ValueKey('email-sign-in')));
     await tester.pumpAndSettle();
@@ -28,6 +29,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('auth-name')), ' Ana Pérez ');
     await tester.enterText(find.byKey(const ValueKey('auth-email')), 'ana@example.com');
     await tester.enterText(find.byKey(const ValueKey('auth-password')), 'strong123');
+    await tester.pump();
     await tester.ensureVisible(find.byKey(const ValueKey('email-create-account')));
     await tester.tap(find.byKey(const ValueKey('email-create-account')));
     await tester.pumpAndSettle();
