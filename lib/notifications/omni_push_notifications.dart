@@ -186,13 +186,9 @@ class OmniPushNotifications {
     _tokenSubscription = null;
 
     final messaging = FirebaseMessaging.instance;
-    final settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-      provisional: false,
-    );
-    if (settings.authorizationStatus == AuthorizationStatus.denied) return;
+    final settings = await messaging.getNotificationSettings();
+    if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+        settings.authorizationStatus != AuthorizationStatus.provisional) return;
 
     // iOS needs an APNs token before FCM token registration can reliably work.
     if (Platform.isIOS) {
