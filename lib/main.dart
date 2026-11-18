@@ -615,33 +615,6 @@ class _HomePage extends StatelessWidget {
       );
 }
 
-class _PendingPage extends StatelessWidget {
-  const _PendingPage({required this.section, required this.description});
-  final BetaSection section;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(section.icon, size: 54, color: const Color(0xFFB6A9FF)),
-              const SizedBox(height: 18),
-              Text(section.label, textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 14),
-              const Chip(label: Text('Siguiente fase · aún no conectado')),
-              const SizedBox(height: 12),
-              Text(description, textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, height: 1.5)),
-            ],
-          ),
-        ),
-      );
-}
-
 enum PrototypeFilter { ears, glasses, crown }
 
 class CameraFilterScreen extends StatefulWidget {

@@ -9,7 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 const _moduleAccent = Color(0xFFB6A9FF);
 Future<Directory> _moduleDir(String name) async {
   final root = await getApplicationDocumentsDirectory();
-  final dir = Directory(root.path + '/omnistudio/' + name);
+  final dir = Directory('${root.path}/omnistudio/$name');
   if (!await dir.exists()) await dir.create(recursive: true);
   return dir;
 }
@@ -53,7 +53,7 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
     ));
     if (save == true && title.text.trim().isNotEmpty) {
       final dir = await _moduleDir('documents');
-      final target = File(dir.path + '/' + _safeName(title.text) + '.md');
+      final target = File('${dir.path}/${_safeName(title.text)}.md');
       await target.writeAsString(body.text, flush: true);
       if (file != null && file.path != target.path && await file.exists()) await file.delete();
       await _refresh();
@@ -102,7 +102,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
         if (path == null) continue;
         final source = File(path);
         if (!await source.exists()) continue;
-        final target = File(dir.path + '/' + DateTime.now().microsecondsSinceEpoch.toString() + '_' + _safeName(item.name));
+        final target = File('${dir.path}/${DateTime.now().microsecondsSinceEpoch}_${_safeName(item.name)}');
         await source.copy(target.path);
         _tracks.add(target);
       }
@@ -123,7 +123,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
         return Card(margin: const EdgeInsets.all(12), child: ListTile(
           leading: const Icon(Icons.music_note, color: _moduleAccent, size: 34),
           title: Text(_current >= 0 ? _tracks[_current].uri.pathSegments.last : 'Reproductor local'),
-          subtitle: Text(_tracks.isEmpty ? 'Importa audio guardado en tu dispositivo' : _tracks.length.toString() + ' pista(s)'),
+          subtitle: Text(_tracks.isEmpty ? 'Importa audio guardado en tu dispositivo' : '${_tracks.length} pista(s)'),
           trailing: IconButton(tooltip: playing ? 'Pausar' : 'Reproducir',
             icon: Icon(playing ? Icons.pause_circle : Icons.play_circle, size: 36),
             onPressed: _current < 0 ? null : () => playing ? _player.pause() : _player.play()),
@@ -176,8 +176,8 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
     try {
       final dir = await _moduleDir('downloads');
       final name = _safeName(uri.pathSegments.isEmpty || uri.pathSegments.last.isEmpty
-        ? 'descarga-' + DateTime.now().millisecondsSinceEpoch.toString() + '.bin' : uri.pathSegments.last);
-      await _dio.download(uri.toString(), dir.path + '/' + name, cancelToken: _cancel,
+        ? 'descarga-${DateTime.now().millisecondsSinceEpoch}.bin' : uri.pathSegments.last);
+      await _dio.download(uri.toString(), '${dir.path}/$name', cancelToken: _cancel,
         onReceiveProgress: (received, total) {
           if (mounted) setState(() => _progress = total > 0 ? received / total : null);
         });
@@ -206,7 +206,7 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
         final file = _files[i];
         return ListTile(leading: const Icon(Icons.insert_drive_file_outlined),
           title: Text(file.uri.pathSegments.last),
-          subtitle: Text((file.lengthSync() / 1024).toStringAsFixed(1) + ' KB'),
+          subtitle: Text('${(file.lengthSync() / 1024).toStringAsFixed(1)} KB'),
           trailing: IconButton(tooltip: 'Eliminar archivo', icon: const Icon(Icons.delete_outline), onPressed: () => _delete(file)));
       })),
   ]);
