@@ -88,7 +88,7 @@ void main() {
 
     final drawerList = find.descendant(
       of: find.byType(Drawer),
-      matching: find.byType(ListView),
+      matching: find.byType(Scrollable),
     );
     for (final section in BetaSection.values) {
       final item = find.byKey(ValueKey('drawer-item-${section.id}'));
@@ -147,7 +147,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     final drawerList = find.descendant(
       of: find.byType(Drawer),
-      matching: find.byType(ListView),
+      matching: find.byType(Scrollable),
     );
     final downloadsItem = find.byKey(const ValueKey('drawer-item-descargas-ajustes'));
     await tester.scrollUntilVisible(downloadsItem, 240, scrollable: drawerList);
