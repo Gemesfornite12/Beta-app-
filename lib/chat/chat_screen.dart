@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'chat_attachment_picker.dart';
 import 'chat_repository.dart';
+import 'gif_file_validation.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -178,6 +180,62 @@ class _ChatScreenState extends State<ChatScreen> {
       if (previous != null) await _attachmentPicker.deleteTemporaryPreview(previous);
     } catch (error) {
       if (mounted) setState(() => _sendError = error.toString());
+    }
+  }
+
+  /// Receives GIF bytes committed by Android keyboards such as Gboard.
+  /// Flutter's Android text-input engine handles the native Content API and
+  /// forwards the MIME type and bytes here; iOS is not changed.
+  Future<void> _handleKeyboardContent(KeyboardInsertedContent content) async {
+    if (_sending) return;
+    final mimeType = content.mimeType.split(';').first.trim().toLowerCase();
+    if (mimeType != 'image/gif') {
+      if (mounted) {
+        setState(() => _sendError = 'El teclado insertó un formato no compatible. Usa un GIF.');
+      }
+      return;
+    }
+    final bytes = content.data;
+    if (bytes == null || bytes.length < 6 || bytes.length > 50 * 1024 * 1024) {
+      if (mounted) {
+        setState(() => _sendError = 'El GIF del teclado está vacío o supera 50 MiB.');
+      }
+      return;
+    }
+    if (!hasValidGifSignature(bytes)) {
+      if (mounted) {
+        setState(() => _sendError = 'El contenido recibido no tiene una cabecera GIF válida.');
+      }
+      return;
+    }
+
+    final directory = Directory(
+      '${Directory.systemTemp.path}/omni_chat_keyboard_gif_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    try {
+      await directory.create(recursive: true);
+      final path = '${directory.path}/keyboard.gif';
+      await File(path).writeAsBytes(bytes, flush: true);
+      final attachment = LocalChatAttachment(
+        filePath: path,
+        fileName: 'keyboard.gif',
+        mimeType: 'image/gif',
+        mediaType: 'gif',
+        temporaryDirectoryPath: directory.path,
+      );
+      if (!mounted) {
+        await directory.delete(recursive: true);
+        return;
+      }
+      final previous = _pendingAttachment;
+      setState(() {
+        _pendingAttachment = attachment;
+        _sendError = null;
+      });
+      if (previous != null) await _attachmentPicker.deleteTemporaryPreview(previous);
+    } catch (error) {
+      if (await directory.exists()) await directory.delete(recursive: true);
+      if (mounted) setState(() => _sendError = 'No se pudo preparar el GIF del teclado: $error');
     }
   }
 
@@ -588,6 +646,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       minLines: 1,
                       maxLines: 5,
                       textInputAction: TextInputAction.newline,
+                      contentInsertionConfiguration: ContentInsertionConfiguration(
+                        allowedMimeTypes: const ['image/gif'],
+                        onContentInserted: _handleKeyboardContent,
+                      ),
                       onChanged: (_) {
                         if (_sendError != null) setState(() => _sendError = null);
                       },

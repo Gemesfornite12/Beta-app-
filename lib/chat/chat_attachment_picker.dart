@@ -14,6 +14,7 @@ class LocalChatAttachment {
     required this.mimeType,
     required this.mediaType,
     this.thumbnailPath,
+    this.temporaryDirectoryPath,
   });
 
   final String filePath;
@@ -21,6 +22,7 @@ class LocalChatAttachment {
   final String mimeType;
   final String mediaType;
   final String? thumbnailPath;
+  final String? temporaryDirectoryPath;
 
   String get previewPath => thumbnailPath ?? filePath;
 }
@@ -139,6 +141,16 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
 
   @override
   Future<void> deleteTemporaryPreview(LocalChatAttachment attachment) async {
+    final temporaryDirectoryPath = attachment.temporaryDirectoryPath;
+    if (temporaryDirectoryPath != null) {
+      try {
+        final directory = Directory(temporaryDirectoryPath);
+        if (await directory.exists()) await directory.delete(recursive: true);
+      } on FileSystemException {
+        // The OS may already have cleared the temporary directory.
+      }
+      return;
+    }
     final previewPath = attachment.thumbnailPath;
     if (previewPath == null) return;
     try {
