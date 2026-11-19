@@ -124,6 +124,15 @@ class SaraVaultClient {
     return decoded;
   }
 
+  void close() => _http.close();
+
+  Future<bool> hasLocalKey() async {
+    final key = await _local.load(ownerUid: _uid);
+    if (key == null) return false;
+    key.fillRange(0, key.length, 0);
+    return true;
+  }
+
   Future<void> registerCurrentDevice({
     required String platform,
     String label = 'Dispositivo Sara',
