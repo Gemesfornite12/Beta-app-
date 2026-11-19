@@ -149,7 +149,12 @@ class SaraVaultClient {
     );
   }
 
-  Future<SaraVaultRecoverySetup> prepareRecoverySetup() async {
+  Future<SaraVaultRecoverySetup> prepareRecoverySetup({required String platform}) async {
+    await registerCurrentDevice(platform: platform);
+    final existing = await _request('/v1/vault/recovery');
+    if (existing['configured'] == true) {
+      throw StateError('Esta cuenta ya tiene una bóveda. Usa Recuperar bóveda para abrirla.');
+    }
     final created = await SaraVaultRecovery.create(ownerUid: _uid);
     return SaraVaultRecoverySetup(
       ownerUid: _uid,
