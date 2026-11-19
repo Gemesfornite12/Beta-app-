@@ -17,6 +17,9 @@ dependencies:
   cloud_firestore: 5.4.3
   google_sign_in: 6.2.1
   http: 1.2.2
+  crypto: ^3.0.6
+  cryptography: ^2.8.1
+  fast_rsa: ^3.8.6
   url_launcher: 6.3.1
   mapbox_maps_flutter: 2.4.1
   geolocator: ^13.0.2
