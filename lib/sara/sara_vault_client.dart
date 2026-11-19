@@ -114,7 +114,7 @@ class SaraVaultClient {
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       // Never surface response bodies: server errors must not echo secrets.
-      throw StateError('La bóveda de Sara respondió HTTP \${response.statusCode}.');
+      throw StateError('La bóveda de Sara respondió HTTP ' + response.statusCode.toString() + '.');
     }
     if (response.body.isEmpty) return <String, dynamic>{};
     final decoded = jsonDecode(response.body);
