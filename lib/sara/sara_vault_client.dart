@@ -140,13 +140,26 @@ class SaraVaultClient {
     if (platform != 'android' && platform != 'ios') {
       throw ArgumentError.value(platform, 'platform');
     }
-    final id = await _deviceId();
-    await _request(
-      '/v1/vault/devices',
-      method: 'POST',
-      includeDevice: false,
-      body: {'device_id': id, 'platform': platform, 'label': label},
-    );
+    var id = await _deviceId();
+    try {
+      await _request(
+        '/v1/vault/devices',
+        method: 'POST',
+        includeDevice: false,
+        body: {'device_id': id, 'platform': platform, 'label': label},
+      );
+    } on StateError catch (error) {
+      if (!error.toString().contains('HTTP 409')) rethrow;
+      await _local.delete(ownerUid: _uid);
+      await _local.forgetDeviceId(ownerUid: _uid);
+      id = await _deviceId();
+      await _request(
+        '/v1/vault/devices',
+        method: 'POST',
+        includeDevice: false,
+        body: {'device_id': id, 'platform': platform, 'label': label},
+      );
+    }
   }
 
   Future<SaraVaultRecoverySetup> prepareRecoverySetup({required String platform}) async {
