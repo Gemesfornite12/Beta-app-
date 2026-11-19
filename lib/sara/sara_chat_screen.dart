@@ -820,7 +820,7 @@ class _MessageBubble extends StatelessWidget {
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 key: const ValueKey('sara-code-request-execution'),
-                onPressed: () => onRunCode!(normalizedLanguage, code!),
+                onPressed: () => onRunCode!(normalizedLanguage, code),
                 icon: const Icon(Icons.play_arrow, size: 18),
                 label: const Text('Solicitar ejecución aislada'),
               ),
