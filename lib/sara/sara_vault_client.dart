@@ -257,7 +257,7 @@ class SaraVaultClient {
     final target = Uri.tryParse(origin);
     if (target == null || target.scheme != 'https' || target.host.isEmpty ||
         target.origin != origin || target.userInfo.isNotEmpty ||
-        target.hasQuery || target.hasFragment) {
+        target.hasQuery || target.hasFragment || target.port != 443) {
       throw ArgumentError('El sitio debe ser un origen HTTPS exacto.');
     }
 
@@ -272,6 +272,9 @@ class SaraVaultClient {
     Uint8List? cipherText;
     Uint8List? tag;
     Uint8List? clear;
+    Map<String, dynamic>? credentialData;
+    String? username;
+    String? password;
     try {
       final records = await _request('/v1/vault/items');
       final rows = records['items'];
@@ -310,6 +313,9 @@ class SaraVaultClient {
           (decoded['secret'] as String).isEmpty) {
         throw StateError('La credencial no corresponde a este sitio o no contiene usuario y contraseña.');
       }
+      credentialData = decoded;
+      username = credentialData!['username'] as String;
+      password = credentialData!['secret'] as String;
 
       final keyResponse = await _request('/v1/credentials/handoff/public-key');
       final publicKeyPem = keyResponse['public_key_pem'];
@@ -320,8 +326,8 @@ class SaraVaultClient {
       }
 
       final envelope = await SaraCredentialEnvelope.encrypt(
-        username: decoded['username'] as String,
-        password: decoded['secret'] as String,
+        username: username,
+        password: password,
         publicKeyPem: publicKeyPem,
         keyId: keyId,
         ownerUid: ownerUid,
@@ -342,11 +348,15 @@ class SaraVaultClient {
         },
       );
     } finally {
+      // Best-effort: wipe mutable plaintext buffers and release String references.
       if (clear != null) clear.fillRange(0, clear.length, 0);
       if (nonce != null) nonce.fillRange(0, nonce.length, 0);
       if (combined != null) combined.fillRange(0, combined.length, 0);
       if (cipherText != null) cipherText.fillRange(0, cipherText.length, 0);
       if (tag != null) tag.fillRange(0, tag.length, 0);
+      credentialData?.clear();
+      username = null;
+      password = null;
       masterKey.fillRange(0, masterKey.length, 0);
     }
   }
