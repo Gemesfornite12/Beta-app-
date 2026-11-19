@@ -357,16 +357,18 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       return;
     }
 
+    final credentialLabel = credential.label;
+    final credentialUsername = credential.username ?? '';
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sara solicita permiso'),
         content: Text(
-          'Credencial: ' + credential.label + '\n' +
-          'Cuenta: ' + credential.username! + '\n' +
-          'Sitio: ' + origin + '\n' +
-          'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\n\n' +
-          'El dispositivo descifra la credencial localmente y la cifra antes de enviarla; el ejecutor autorizado la descifra temporalmente solo para completar este formulario. ' +
+          'Credencial: $credentialLabel\n'
+          'Cuenta: $credentialUsername\n'
+          'Sitio: $origin\n'
+          'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\n\n'
+          'El dispositivo descifra la credencial localmente y la cifra antes de enviarla; el ejecutor autorizado la descifra temporalmente solo para completar este formulario. '
           'El permiso caduca en 90 segundos. Sara no puede reutilizarlo.',
         ),
         actions: [
