@@ -8,7 +8,7 @@ import 'package:omnistudio_flutter_prototype/sara/sara_code_execution_approval_s
 
 const _code = 'print("hello");';
 const _approvalId = '11111111-1111-4111-8111-111111111111';
-const _hash = 'a' * 64;
+const _hash = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 
 Map<String, dynamic> _prepared({String? preview}) => {
   'status': 'approval_required',
