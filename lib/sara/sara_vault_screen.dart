@@ -53,15 +53,13 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
         _secrets = secrets;
         _devices = devices;
         _busy = false;
-        });
-      }
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _error = _safeError(error);
         _busy = false;
-        });
-      }
+      });
     }
   }
 
@@ -83,15 +81,12 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
         _setup = setup;
         _confirmController.clear();
         _busy = false;
-        });
-      }
+      });
     } catch (error) {
-      if (mounted) {
-        setState(() {
+      if (mounted) setState(() {
         _error = _safeError(error);
         _busy = false;
-        });
-      }
+      });
     }
   }
 
@@ -116,12 +111,10 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       });
       await _refresh();
     } catch (error) {
-      if (mounted) {
-        setState(() {
+      if (mounted) setState(() {
         _error = _safeError(error);
         _busy = false;
-        });
-      }
+      });
     }
   }
 
@@ -160,12 +153,10 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       await _vault.restoreOnThisDevice(recoveryCode: code, platform: _platform);
       await _refresh();
     } catch (error) {
-      if (mounted) {
-        setState(() {
+      if (mounted) setState(() {
         _error = _safeError(error);
         _busy = false;
-        });
-      }
+      });
     }
   }
 
@@ -281,12 +272,10 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       );
       await _refresh();
     } catch (error) {
-      if (mounted) {
-        setState(() {
+      if (mounted) setState(() {
         _error = _safeError(error);
         _busy = false;
-        });
-      }
+      });
     }
   }
 
@@ -295,7 +284,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar credencial'),
-        content: Text('¿Eliminar "${secret.label}" de la bóveda?'),
+        content: Text('¿Eliminar "' + secret.label + '" de la bóveda?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar')),
@@ -318,7 +307,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Revocar dispositivo'),
-        content: Text('¿Bloquear el acceso de "${device['label'] as String? ?? 'Dispositivo'}"?'),
+        content: Text('¿Bloquear el acceso de "' + (device['label'] as String? ?? 'Dispositivo') + '"?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Revocar')),
@@ -456,7 +445,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
                       child: ListTile(
                         leading: Icon(device['platform'] == 'ios' ? Icons.phone_iphone : Icons.phone_android),
                         title: Text(device['label'] as String? ?? 'Dispositivo Sara'),
-                        subtitle: Text('${device['status'] as String? ?? 'unknown'} · ${device['platform'] as String? ?? ''}'),
+                        subtitle: Text((device['status'] as String? ?? 'unknown') + ' · ' + (device['platform'] as String? ?? '')),
                         trailing: device['status'] == 'active'
                             ? IconButton(
                                 tooltip: 'Revocar dispositivo',
