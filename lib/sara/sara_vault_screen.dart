@@ -311,17 +311,20 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
     }
   }
 
-  String _authorizationSecretLabel(Map<String, dynamic> authorization) {
-    final id = authorization['item_id'] as String? ?? '';
+  SaraVaultSecret? _authorizationSecret(Map<String, dynamic> authorization) {
+    final id = authorization['item_id'];
+    if (id is! String) return null;
     for (final secret in _secrets) {
-      if (secret.id == id) return secret.label;
+      if (secret.id == id) return secret;
     }
-    return 'Credencial guardada';
+    return null;
   }
 
+  String _authorizationSecretLabel(Map<String, dynamic> authorization) =>
+      _authorizationSecret(authorization)?.label ?? 'Credencial guardada';
+
   Future<void> _reviewAuthorization(Map<String, dynamic> authorization) async {
-    final action = authorization['action'];
-    if (action != 'login') {
+    if (authorization['action'] != 'login') {
       setState(() {
         _error = 'Esta solicitud usa una acción antigua o no permitida. Solo se admite iniciar sesión con autorización única.';
       });
@@ -332,9 +335,25 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
     final taskId = authorization['task_id'];
     final itemId = authorization['item_id'];
     final origin = authorization['origin'];
-    if (authorizationId is! String || taskId is! String ||
-        itemId is! String || origin is! String) {
-      setState(() => _error = 'La solicitud de Sara está incompleta y no se puede autorizar.');
+    final expiresAt = authorization['expires_at'];
+    final uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', caseSensitive: false);
+    if (authorizationId is! String || !uuid.hasMatch(authorizationId) ||
+        taskId is! String || !uuid.hasMatch(taskId) ||
+        itemId is! String || !uuid.hasMatch(itemId) ||
+        origin is! String || expiresAt is! num ||
+        expiresAt.toInt() <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
+      setState(() => _error = 'La solicitud de Sara está incompleta o caducó. Pide una autorización nueva.');
+      return;
+    }
+
+    final credential = _authorizationSecret(authorization);
+    if (credential == null ||
+        credential.kind != SaraVaultItemKind.webPassword ||
+        credential.origin != origin ||
+        (credential.username ?? '').trim().isEmpty) {
+      setState(() {
+        _error = 'La credencial no coincide con el sitio o no tiene una cuenta de usuario guardada.';
+      });
       return;
     }
 
@@ -343,10 +362,11 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Sara solicita permiso'),
         content: Text(
-          'Credencial: ${_authorizationSecretLabel(authorization)}\n'
-          'Sitio: $origin\n'
-          'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\n\n'
-          'La contraseña se descifra solo en este dispositivo, se cifra para el ejecutor y se usa una sola vez. '
+          'Credencial: ' + credential.label + '\n' +
+          'Cuenta: ' + credential.username! + '\n' +
+          'Sitio: ' + origin + '\n' +
+          'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\n\n' +
+          'La contraseña se descifra solo en este dispositivo, se cifra para el ejecutor y se usa una sola vez. ' +
           'El permiso caduca en 90 segundos. Sara no puede reutilizarlo.',
         ),
         actions: [
