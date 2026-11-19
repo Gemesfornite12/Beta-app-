@@ -327,9 +327,9 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Sara solicita permiso'),
         content: Text(
-          'Credencial: ${_authorizationSecretLabel(authorization)}\\n'
-          'Sitio: $origin\\n'
-          'Acción: $action\\n\\n'
+          'Credencial: ${_authorizationSecretLabel(authorization)}\n'
+          'Sitio: $origin\n'
+          'Acción: $action\n\n'
           'El permiso caduca automáticamente en 90 segundos y solo puede usarse una vez.',
         ),
         actions: [
