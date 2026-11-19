@@ -320,39 +320,74 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
   }
 
   Future<void> _reviewAuthorization(Map<String, dynamic> authorization) async {
-    final origin = authorization['origin'] as String? ?? 'Sitio desconocido';
-    final action = authorization['action'] == 'login'
-        ? 'iniciar sesión (rellenar usuario y contraseña y enviar el formulario)'
-        : authorization['action'] == 'fill'
-            ? 'rellenar datos de acceso'
-            : 'hacer clic';
+    final action = authorization['action'];
+    if (action != 'login') {
+      setState(() {
+        _error = 'Esta solicitud usa una acción antigua o no permitida. Solo se admite iniciar sesión con autorización única.';
+      });
+      return;
+    }
+
+    final authorizationId = authorization['authorization_id'];
+    final taskId = authorization['task_id'];
+    final itemId = authorization['item_id'];
+    final origin = authorization['origin'];
+    if (authorizationId is! String || taskId is! String ||
+        itemId is! String || origin is! String) {
+      setState(() => _error = 'La solicitud de Sara está incompleta y no se puede autorizar.');
+      return;
+    }
+
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sara solicita permiso'),
         content: Text(
-          'Credencial: ${_authorizationSecretLabel(authorization)}\n'
-          'Sitio: $origin\n'
-          'Acción: $action\n\n'
-          'El permiso caduca automáticamente en 90 segundos y solo puede usarse una vez.',
+          'Credencial: ${_authorizationSecretLabel(authorization)}\\n'
+          'Sitio: $origin\\n'
+          'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\\n\\n'
+          'La contraseña se descifra solo en este dispositivo, se cifra para el ejecutor y se usa una sola vez. '
+          'El permiso caduca en 90 segundos. Sara no puede reutilizarlo.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Autorizar una vez')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Autorizar e iniciar sesión')),
         ],
       ),
     );
     if (accepted == null) return;
+
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      await _vault.decideAuthorization(
-        authorization['authorization_id'] as String,
-        approve: accepted,
-      );
+      await _vault.decideAuthorization(authorizationId, approve: accepted);
+      Map<String, dynamic>? execution;
+      if (accepted) {
+        execution = await _vault.executeApprovedLogin(
+          authorizationId: authorizationId,
+          taskId: taskId,
+          itemId: itemId,
+          origin: origin,
+        );
+        if (execution['accepted'] != true) {
+          throw StateError('El ejecutor no aceptó la solicitud de inicio de sesión.');
+        }
+      }
       await _refresh();
+      if (accepted && mounted) {
+        final submitted = execution?['executor_status'] == 200;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              submitted
+                  ? 'El ejecutor recibió la solicitud. Sara no puede confirmar que el sitio haya iniciado sesión.'
+                  : 'La solicitud se envió al ejecutor; el inicio de sesión todavía no está confirmado.',
+            ),
+          ),
+        );
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -515,7 +550,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
                         title: Text(_authorizationSecretLabel(authorization)),
                         subtitle: Text(
                           '${authorization['origin'] as String? ?? 'Sitio desconocido'} · '
-                          '${authorization['action'] == 'fill' ? 'Rellenar acceso' : 'Hacer clic'}',
+                          'Iniciar sesión',
                         ),
                         trailing: FilledButton(
                           onPressed: _busy ? null : () => _reviewAuthorization(authorization),
