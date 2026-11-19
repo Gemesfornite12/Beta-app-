@@ -124,16 +124,7 @@ class SaraCredentialEnvelope {
       base64Url.encode(bytes).replaceAll('=', '');
 
   static bool _isUuid(String value) => RegExp(
-        r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
-
-  static bool _isHttpsOrigin(String value) {
-    final uri = Uri.tryParse(value);
-    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
-        uri.origin == value && uri.userInfo.isEmpty &&
-        !uri.hasQuery && !uri.hasFragment;
-  }
-}
-,
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
         caseSensitive: false,
       ).hasMatch(value);
 
