@@ -366,7 +366,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
           'Cuenta: ' + credential.username! + '\n' +
           'Sitio: ' + origin + '\n' +
           'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\n\n' +
-          'La contraseña se descifra solo en este dispositivo, se cifra para el ejecutor y se usa una sola vez. ' +
+          'El dispositivo descifra la credencial localmente y la cifra antes de enviarla; el ejecutor autorizado la descifra temporalmente solo para completar este formulario. ' +
           'El permiso caduca en 90 segundos. Sara no puede reutilizarlo.',
         ),
         actions: [
