@@ -80,7 +80,7 @@ class SaraVaultClient {
 
   String get _uid {
     final user = _auth.currentUser;
-    if (user == null) throw StateError('Inicia sesión para usar la bóveda de Sara.');
+    if (user == null) throw StateError('Inicia sesiÃ³n para usar la bÃ³veda de Sara.');
     return user.uid;
   }
 
@@ -93,10 +93,10 @@ class SaraVaultClient {
     bool includeDevice = true,
   }) async {
     final user = _auth.currentUser;
-    if (user == null) throw StateError('Inicia sesión para usar la bóveda de Sara.');
+    if (user == null) throw StateError('Inicia sesiÃ³n para usar la bÃ³veda de Sara.');
     final token = await user.getIdToken();
     if (token == null || token.isEmpty || _auth.currentUser?.uid != user.uid) {
-      throw StateError('No se pudo validar la sesión de Sara.');
+      throw StateError('No se pudo validar la sesiÃ³n de Sara.');
     }
     final headers = <String, String>{
       'authorization': 'Bearer $token',
@@ -111,12 +111,12 @@ class SaraVaultClient {
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       // Never surface response bodies: server errors must not echo secrets.
-      throw StateError('La bóveda de Sara respondió HTTP ${response.statusCode}.');
+      throw StateError('La bÃ³veda de Sara respondiÃ³ HTTP ${response.statusCode}.');
     }
     if (response.body.isEmpty) return <String, dynamic>{};
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Respuesta inválida de la bóveda de Sara.');
+      throw const FormatException('Respuesta invÃ¡lida de la bÃ³veda de Sara.');
     }
     return decoded;
   }
@@ -163,7 +163,7 @@ class SaraVaultClient {
     await registerCurrentDevice(platform: platform);
     final existing = await _request('/v1/vault/recovery');
     if (existing['configured'] == true) {
-      throw StateError('Esta cuenta ya tiene una bóveda. Usa Recuperar bóveda para abrirla.');
+      throw StateError('Esta cuenta ya tiene una bÃ³veda. Usa Recuperar bÃ³veda para abrirla.');
     }
     final created = await SaraVaultRecovery.create(ownerUid: _uid);
     return SaraVaultRecoverySetup(
@@ -182,10 +182,10 @@ class SaraVaultClient {
     required String platform,
   }) async {
     if (setup.ownerUid != _uid) {
-      throw StateError('La recuperación pertenece a otra cuenta.');
+      throw StateError('La recuperaciÃ³n pertenece a otra cuenta.');
     }
     if (confirmation != setup.recoveryCode) {
-      throw StateError('Confirma exactamente el código de recuperación.');
+      throw StateError('Confirma exactamente el cÃ³digo de recuperaciÃ³n.');
     }
     await registerCurrentDevice(platform: platform);
     await _request('/v1/vault/recovery', method: 'PUT', body: setup.envelope);
@@ -199,7 +199,7 @@ class SaraVaultClient {
     await registerCurrentDevice(platform: platform);
     final result = await _request('/v1/vault/recovery');
     if (result['configured'] != true || result['envelope'] is! Map<String, dynamic>) {
-      throw StateError('Esta cuenta todavía no tiene una copia de recuperación.');
+      throw StateError('Esta cuenta todavÃ­a no tiene una copia de recuperaciÃ³n.');
     }
     final key = await SaraVaultRecovery.restore(
       ownerUid: _uid,
@@ -235,8 +235,7 @@ class SaraVaultClient {
     if (!RegExp(r'^[0-9a-fA-F-]{36}$').hasMatch(authorizationId)) {
       throw ArgumentError.value(authorizationId, 'authorizationId');
     }
-    final path = '/v1/vault/authorizations/' + authorizationId + '/' +
-        (approve ? 'approve' : 'reject');
+    final path = '/v1/vault/authorizations/$authorizationId/${approve ? 'approve' : 'reject'}';
     await _request(path, method: 'POST', body: const {});
   }
 
@@ -267,7 +266,7 @@ class SaraVaultClient {
     }
 
     final masterKey = await _local.load(ownerUid: _uid);
-    if (masterKey == null) throw StateError('La bóveda no está desbloqueada en este dispositivo.');
+    if (masterKey == null) throw StateError('La bÃ³veda no estÃ¡ desbloqueada en este dispositivo.');
     try {
       final plaintext = Uint8List.fromList(utf8.encode(jsonEncode({
         'kind': kind.name,
@@ -308,7 +307,7 @@ class SaraVaultClient {
 
   Future<List<SaraVaultSecret>> listSecrets() async {
     final masterKey = await _local.load(ownerUid: _uid);
-    if (masterKey == null) throw StateError('La bóveda no está desbloqueada en este dispositivo.');
+    if (masterKey == null) throw StateError('La bÃ³veda no estÃ¡ desbloqueada en este dispositivo.');
     try {
       final result = await _request('/v1/vault/items');
       final rows = result['items'];
@@ -318,12 +317,12 @@ class SaraVaultClient {
         final row = Map<String, dynamic>.from(raw);
         final id = row['item_id'];
         if (id is! String || !_isUuid(id) || row['version'] != 1) {
-          throw const FormatException('Un registro de la bóveda tiene formato inválido.');
+          throw const FormatException('Un registro de la bÃ³veda tiene formato invÃ¡lido.');
         }
         final nonce = _decode(row['iv'], 12);
         final combined = _decode(row['ciphertext'], 28);
         if (combined.length < 28) {
-          throw const FormatException('Un registro cifrado está incompleto.');
+          throw const FormatException('Un registro cifrado estÃ¡ incompleto.');
         }
         final cipherText = combined.sublist(0, combined.length - 16);
         final tag = combined.sublist(combined.length - 16);
@@ -336,14 +335,14 @@ class SaraVaultClient {
           try {
             final value = jsonDecode(utf8.decode(clear));
             if (value is! Map<String, dynamic>) {
-              throw const FormatException('Un registro de la bóveda no es válido.');
+              throw const FormatException('Un registro de la bÃ³veda no es vÃ¡lido.');
             }
             SaraVaultItemKind? kind;
             for (final candidate in SaraVaultItemKind.values) {
               if (candidate.name == value['kind']) kind = candidate;
             }
             if (kind == null || value['secret'] is! String || value['label'] is! String) {
-              throw const FormatException('Un registro de la bóveda no es válido.');
+              throw const FormatException('Un registro de la bÃ³veda no es vÃ¡lido.');
             }
             secrets.add(SaraVaultSecret(
               id: id,
@@ -402,12 +401,12 @@ class SaraVaultClient {
   static Uint8List _decode(dynamic value, int minimum) {
     if (value is! String || value.isEmpty || value.length > 24000 ||
         !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(value)) {
-      throw const FormatException('Un sobre cifrado de la bóveda no es válido.');
+      throw const FormatException('Un sobre cifrado de la bÃ³veda no es vÃ¡lido.');
     }
     final bytes = Uint8List.fromList(base64Url.decode(base64Url.normalize(value)));
     if (bytes.length < minimum) {
       bytes.fillRange(0, bytes.length, 0);
-      throw const FormatException('Un sobre cifrado de la bóveda está incompleto.');
+      throw const FormatException('Un sobre cifrado de la bÃ³veda estÃ¡ incompleto.');
     }
     return bytes;
   }
