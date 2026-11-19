@@ -513,7 +513,7 @@ class SaraVaultClient {
         },
       );
     } finally {
-      clear?.fillRange(0, clear.length, 0);
+      if (clear != null) clear.fillRange(0, clear.length, 0);
       nonce?.fillRange(0, nonce.length, 0);
       combined?.fillRange(0, combined.length, 0);
       cipherText?.fillRange(0, cipherText.length, 0);
