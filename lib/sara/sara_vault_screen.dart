@@ -343,9 +343,9 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Sara solicita permiso'),
         content: Text(
-          'Credencial: ${_authorizationSecretLabel(authorization)}\\n'
-          'Sitio: $origin\\n'
-          'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\\n\\n'
+          'Credencial: ${_authorizationSecretLabel(authorization)}\n'
+          'Sitio: $origin\n'
+          'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\n\n'
           'La contraseña se descifra solo en este dispositivo, se cifra para el ejecutor y se usa una sola vez. '
           'El permiso caduca en 90 segundos. Sara no puede reutilizarlo.',
         ),
