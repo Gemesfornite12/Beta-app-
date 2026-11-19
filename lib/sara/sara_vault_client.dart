@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -112,7 +111,7 @@ class SaraVaultClient {
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       // Never surface response bodies: server errors must not echo secrets.
-      throw StateError('La bóveda de Sara respondió HTTP ' + response.statusCode.toString() + '.');
+      throw StateError('La bóveda de Sara respondió HTTP ${response.statusCode}.');
     }
     if (response.body.isEmpty) return <String, dynamic>{};
     final decoded = jsonDecode(response.body);
@@ -370,7 +369,7 @@ class SaraVaultClient {
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
     bytes.fillRange(0, bytes.length, 0);
-    return hex.substring(0, 8) + '-' + hex.substring(8, 12) + '-' + hex.substring(12, 16) + '-' + hex.substring(16, 20) + '-' + hex.substring(20);
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
   static Uint8List _randomBytes(int length) {
