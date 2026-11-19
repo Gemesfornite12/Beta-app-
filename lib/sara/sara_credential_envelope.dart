@@ -33,7 +33,7 @@ class SaraCredentialEnvelope {
       throw const FormatException('La clave pública del servidor no es válida.');
     }
     final encoded = publicKeyPem.substring(start + begin.length, finish)
-        .replaceAll(RegExp(r'\\s'), '');
+        .replaceAll(RegExp(r'\s'), '');
     final der = base64.decode(encoded);
     return crypto.sha256.convert(der).toString();
   }
@@ -86,7 +86,7 @@ class SaraCredentialEnvelope {
     final aad = utf8.encode([
       '1', keyId, ownerUid, taskId, origin, actionId,
       '$issuedAt', '$expiresAt',
-    ].join('\\n'));
+    ].join('\n'));
 
     try {
       final secretBox = await _aes.encrypt(
