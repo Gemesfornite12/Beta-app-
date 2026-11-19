@@ -4,9 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-/// Stores only the random vault master key in OS-protected secure storage.
-/// Android uses encrypted shared preferences backed by Android Keystore;
-/// iOS uses Keychain with this-device-only accessibility.
+/// Stores the vault master key in Android Keystore-backed storage / iOS Keychain.
 class SaraVaultLocalKeyStore {
   SaraVaultLocalKeyStore({FlutterSecureStorage? storage})
       : _storage = storage ?? const FlutterSecureStorage(
@@ -28,7 +26,8 @@ class SaraVaultLocalKeyStore {
     if (ownerUid.isEmpty || ownerUid.length > 128) {
       throw ArgumentError.value(ownerUid, 'ownerUid');
     }
-    return '$_prefix${base64Url.encode(utf8.encode(ownerUid)).replaceAll('=', '')}';
+    final encodedUid = base64Url.encode(utf8.encode(ownerUid)).replaceAll('=', '');
+    return _prefix + encodedUid;
   }
 
   Future<void> save({
@@ -63,18 +62,16 @@ class SaraVaultLocalKeyStore {
   Future<void> delete({required String ownerUid}) =>
       _storage.delete(key: _storageKey(ownerUid));
 
-
   Future<String> getOrCreateDeviceId({required String ownerUid}) async {
     if (ownerUid.isEmpty || ownerUid.length > 128) {
       throw ArgumentError.value(ownerUid, 'ownerUid');
     }
-    final key = '$_devicePrefix\${base64Url.encode(utf8.encode(ownerUid)).replaceAll('=', '')}';
-    final existing = await _storage.read(key: key);
-    if (existing != null && RegExp(
-      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}}
-,
-      caseSensitive: false,
-    ).hasMatch(existing)) {
+    final encodedUid = base64Url.encode(utf8.encode(ownerUid)).replaceAll('=', '');
+    final storageKey = _devicePrefix + encodedUid;
+    final existing = await _storage.read(key: storageKey);
+    if (existing != null &&
+        RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+          caseSensitive: false).hasMatch(existing)) {
       return existing;
     }
     final random = Random.secure();
@@ -82,14 +79,17 @@ class SaraVaultLocalKeyStore {
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
     final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
-    final id = '\${hex.substring(0, 8)}-\${hex.substring(8, 12)}-\${hex.substring(12, 16)}-\${hex.substring(16, 20)}-\${hex.substring(20)}';
-    await _storage.write(key: key, value: id);
+    final id = hex.substring(0, 8) + '-' +
+        hex.substring(8, 12) + '-' +
+        hex.substring(12, 16) + '-' +
+        hex.substring(16, 20) + '-' +
+        hex.substring(20);
+    await _storage.write(key: storageKey, value: id);
     return id;
   }
 
   Future<void> forgetDeviceId({required String ownerUid}) async {
-    final key = '$_devicePrefix\${base64Url.encode(utf8.encode(ownerUid)).replaceAll('=', '')}';
-    await _storage.delete(key: key);
+    final encodedUid = base64Url.encode(utf8.encode(ownerUid)).replaceAll('=', '');
+    await _storage.delete(key: _devicePrefix + encodedUid);
   }
-
 }
