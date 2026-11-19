@@ -18,7 +18,6 @@ class SaraVaultSecret {
     required this.id,
     required this.kind,
     required this.label,
-    required this.secret,
     this.origin,
     this.provider,
     this.username,
@@ -27,7 +26,6 @@ class SaraVaultSecret {
   final String id;
   final SaraVaultItemKind kind;
   final String label;
-  final String secret;
   final String? origin;
   final String? provider;
   final String? username;
@@ -265,23 +263,28 @@ class SaraVaultClient {
         if (username != null) 'username': username,
       })));
       final nonce = _randomBytes(12);
-      final box = await _aes.encrypt(
-        plaintext,
-        secretKey: SecretKey(masterKey),
-        nonce: nonce,
-        aad: _itemAad(_uid, id),
-      );
-      final combined = Uint8List.fromList([...box.cipherText, ...box.mac.bytes]);
       try {
-        await _request('/v1/vault/items/$id', method: 'PUT', body: {
-          'version': 1,
-          'iv': _b64(nonce),
-          'ciphertext': _b64(combined),
-        });
+        final box = await _aes.encrypt(
+          plaintext,
+          secretKey: SecretKey(masterKey),
+          nonce: nonce,
+          aad: _itemAad(_uid, id),
+        );
+        final combined = Uint8List.fromList([...box.cipherText, ...box.mac.bytes]);
+        try {
+          await _request('/v1/vault/items/$id', method: 'PUT', body: {
+            'version': 1,
+            'iv': _b64(nonce),
+            'ciphertext': _b64(combined),
+          });
+        } finally {
+          combined.fillRange(0, combined.length, 0);
+          box.cipherText.fillRange(0, box.cipherText.length, 0);
+          box.mac.bytes.fillRange(0, box.mac.bytes.length, 0);
+        }
       } finally {
         plaintext.fillRange(0, plaintext.length, 0);
         nonce.fillRange(0, nonce.length, 0);
-        combined.fillRange(0, combined.length, 0);
       }
     } finally {
       masterKey.fillRange(0, masterKey.length, 0);
@@ -331,7 +334,6 @@ class SaraVaultClient {
               id: id,
               kind: kind,
               label: value['label'] as String,
-              secret: value['secret'] as String,
               origin: value['origin'] as String?,
               provider: value['provider'] as String?,
               username: value['username'] as String?,
