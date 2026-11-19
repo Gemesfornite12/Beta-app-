@@ -20,6 +20,7 @@ dependencies:
   crypto: ^3.0.6
   cryptography: ^2.8.1
   fast_rsa: ^3.6.6
+  flutter_secure_storage: ^9.2.4
   url_launcher: 6.3.1
   mapbox_maps_flutter: 2.4.1
   geolocator: ^13.0.2
