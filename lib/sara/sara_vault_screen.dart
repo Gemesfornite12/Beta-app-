@@ -72,7 +72,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       _error = null;
     });
     try {
-      final setup = await _vault.prepareRecoverySetup();
+      final setup = await _vault.prepareRecoverySetup(platform: _platform);
       if (!mounted) {
         setup.clear();
         return;
