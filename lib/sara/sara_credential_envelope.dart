@@ -59,7 +59,7 @@ class SaraCredentialEnvelope {
         utf8.encode(password).length > maxPasswordBytes) {
       throw ArgumentError('Las credenciales no cumplen los límites permitidos.');
     }
-    if (ownerUid.isEmpty || taskId.isEmpty || !_isUuid(actionId) ||
+    if (ownerUid.isEmpty || ownerUid.length > 128 || !_isUuid(taskId) || !_isUuid(actionId) ||
         !_isHttpsOrigin(origin)) {
       throw ArgumentError('El alcance de la autorización no es válido.');
     }
@@ -123,8 +123,19 @@ class SaraCredentialEnvelope {
   static String _base64Url(List<int> bytes) =>
       base64Url.encode(bytes).replaceAll('=', '');
 
-  static bool _isUuid(String value) =>
-      RegExp(r'^[a-f0-9-]{36}$', caseSensitive: false).hasMatch(value);
+  static bool _isUuid(String value) => RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}
+
+  static bool _isHttpsOrigin(String value) {
+    final uri = Uri.tryParse(value);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty &&
+        uri.origin == value && uri.userInfo.isEmpty &&
+        !uri.hasQuery && !uri.hasFragment;
+  }
+}
+,
+        caseSensitive: false,
+      ).hasMatch(value);
 
   static bool _isHttpsOrigin(String value) {
     final uri = Uri.tryParse(value);
