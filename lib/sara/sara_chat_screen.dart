@@ -781,7 +781,7 @@ class _MessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final isSara = message.fromSara;
     final codeMatch = isSara
-        ? RegExp(r'```(javascript|js|python|py)\\s*\\n([\\s\\S]*?)```',
+        ? RegExp(r'```(javascript|js|python|py)\s*\n([\s\S]*?)```',
                 caseSensitive: false)
             .firstMatch(message.text)
         : null;
