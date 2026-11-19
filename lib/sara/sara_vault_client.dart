@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -314,7 +315,43 @@ class SaraVaultClient {
       final publicKeyPem = keyResponse['public_key_pem'];
       final keyId = keyResponse['key_id'];
       if (publicKeyPem is! String || keyId is! String ||
-          !RegExp(r'^[a-f0-9]{64}
+          !RegExp(r'^[a-f0-9]{64}$').hasMatch(keyId)) {
+        throw const FormatException('La clave pública del ejecutor no es válida.');
+      }
+
+      final envelope = await SaraCredentialEnvelope.encrypt(
+        username: decoded['username'] as String,
+        password: decoded['secret'] as String,
+        publicKeyPem: publicKeyPem,
+        keyId: keyId,
+        ownerUid: ownerUid,
+        taskId: taskId,
+        origin: origin,
+        actionId: authorizationId,
+      );
+
+      return await _request(
+        '/v1/vault/execute-login',
+        method: 'POST',
+        body: {
+          'authorization_id': authorizationId,
+          'task_id': taskId,
+          'item_id': itemId,
+          'origin': origin,
+          'envelope': envelope,
+        },
+      );
+    } finally {
+      if (clear != null) clear.fillRange(0, clear.length, 0);
+      if (nonce != null) nonce.fillRange(0, nonce.length, 0);
+      if (combined != null) combined.fillRange(0, combined.length, 0);
+      if (cipherText != null) cipherText.fillRange(0, cipherText.length, 0);
+      if (tag != null) tag.fillRange(0, tag.length, 0);
+      masterKey.fillRange(0, masterKey.length, 0);
+    }
+  }
+
+  Future<void> saveSecret({
     String? itemId,
     required SaraVaultItemKind kind,
     required String label,
