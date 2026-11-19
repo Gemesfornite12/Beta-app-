@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' as crypto;
@@ -50,7 +49,6 @@ class SaraCredentialEnvelope {
     required String origin,
     required String actionId,
     int? nowSeconds,
-    Random? random,
   }) async {
     if (keyId.isEmpty || fingerprintSpki(publicKeyPem) != keyId) {
       throw StateError('La huella de la clave pública no coincide.');
@@ -76,7 +74,7 @@ class SaraCredentialEnvelope {
       throw ArgumentError('El contenido supera el tamaño permitido.');
     }
 
-    final rng = random ?? Random.secure();
+    final rng = Random.secure();
     final aesKeyBytes = Uint8List.fromList(
       List<int>.generate(32, (_) => rng.nextInt(256)),
     );
