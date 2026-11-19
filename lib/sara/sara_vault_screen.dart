@@ -321,7 +321,11 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
 
   Future<void> _reviewAuthorization(Map<String, dynamic> authorization) async {
     final origin = authorization['origin'] as String? ?? 'Sitio desconocido';
-    final action = authorization['action'] == 'fill' ? 'rellenar datos de acceso' : 'hacer clic';
+    final action = authorization['action'] == 'login'
+        ? 'iniciar sesión (rellenar usuario y contraseña y enviar el formulario)'
+        : authorization['action'] == 'fill'
+            ? 'rellenar datos de acceso'
+            : 'hacer clic';
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
