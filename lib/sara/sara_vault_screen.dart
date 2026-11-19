@@ -18,6 +18,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
   SaraVaultRecoverySetup? _setup;
   List<SaraVaultSecret> _secrets = const [];
   List<Map<String, dynamic>> _devices = const [];
+  List<Map<String, dynamic>> _authorizations = const [];
   bool _unlocked = false;
   bool _busy = false;
   String? _error;
@@ -47,11 +48,13 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       final unlocked = await _vault.hasLocalKey();
       final secrets = unlocked ? await _vault.listSecrets() : const <SaraVaultSecret>[];
       final devices = unlocked ? await _vault.listDevices() : const <Map<String, dynamic>>[];
+      final authorizations = unlocked ? await _vault.listPendingAuthorizations() : const <Map<String, dynamic>>[];
       if (!mounted) return;
       setState(() {
         _unlocked = unlocked;
         _secrets = secrets;
         _devices = devices;
+        _authorizations = authorizations;
         _busy = false;
       });
     } catch (error) {
@@ -308,6 +311,53 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
     }
   }
 
+  String _authorizationSecretLabel(Map<String, dynamic> authorization) {
+    final id = authorization['item_id'] as String? ?? '';
+    for (final secret in _secrets) {
+      if (secret.id == id) return secret.label;
+    }
+    return 'Credencial guardada';
+  }
+
+  Future<void> _reviewAuthorization(Map<String, dynamic> authorization) async {
+    final origin = authorization['origin'] as String? ?? 'Sitio desconocido';
+    final action = authorization['action'] == 'fill' ? 'rellenar datos de acceso' : 'hacer clic';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Sara solicita permiso'),
+        content: Text(
+          'Credencial: ${_authorizationSecretLabel(authorization)}\\n'
+          'Sitio: $origin\\n'
+          'Acción: $action\\n\\n'
+          'El permiso caduca automáticamente en 90 segundos y solo puede usarse una vez.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Autorizar una vez')),
+        ],
+      ),
+    );
+    if (accepted == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _vault.decideAuthorization(
+        authorization['authorization_id'] as String,
+        approve: accepted,
+      );
+      await _refresh();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = _safeError(error);
+        _busy = false;
+      });
+    }
+  }
+
   Future<void> _revokeDevice(Map<String, dynamic> device) async {
     final id = device['device_id'] as String?;
     if (id == null) return;
@@ -443,6 +493,29 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
                           tooltip: 'Eliminar',
                           onPressed: () => _deleteSecret(secret),
                           icon: const Icon(Icons.delete_outline),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 16),
+                  const Text('Solicitudes de Sara', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+                  if (_authorizations.isEmpty)
+                    const ListTile(
+                      leading: Icon(Icons.verified_user_outlined),
+                      title: Text('No hay solicitudes pendientes.'),
+                      subtitle: Text('Sara tendrá que pedir permiso antes de cada uso.'),
+                    ),
+                  for (final authorization in _authorizations)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.pending_actions),
+                        title: Text(_authorizationSecretLabel(authorization)),
+                        subtitle: Text(
+                          '${authorization['origin'] as String? ?? 'Sitio desconocido'} · '
+                          '${authorization['action'] == 'fill' ? 'Rellenar acceso' : 'Hacer clic'}',
+                        ),
+                        trailing: FilledButton(
+                          onPressed: _busy ? null : () => _reviewAuthorization(authorization),
+                          child: const Text('Revisar'),
                         ),
                       ),
                     ),
