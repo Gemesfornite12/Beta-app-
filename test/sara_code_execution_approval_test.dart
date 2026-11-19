@@ -87,7 +87,7 @@ void main() {
     expect(paths, ['/v1/executor/code/prepare', '/v1/executor/code/approve']);
     expect(bodies, {'approval_id': _approvalId, 'code_hash': _hash});
     expect(find.text('Ejecución confirmada por el entorno aislado.'), findsOneWidget);
-    expect(find.textContaining('hello'), findsOneWidget);
+    expect(find.textContaining('SALIDA'), findsOneWidget);
   });
 
   testWidgets('reject invalidates the pending approval through the backend',
