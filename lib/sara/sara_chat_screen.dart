@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'sara_browser_screen.dart';
+import 'sara_code_execution_approval_sheet.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
@@ -290,6 +291,23 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       if (mounted) setState(() => _sending = false);
       _jumpToBottom();
     }
+  }
+
+  Future<void> _showCodeExecutionApproval(String language, String code) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      isDismissible: false,
+      enableDrag: false,
+      builder: (_) => SaraCodeExecutionApprovalSheet(
+        uid: widget.uid,
+        language: language,
+        code: code,
+        baseUri: _baseUri,
+        client: widget.client,
+        tokenProvider: widget.tokenProvider,
+      ),
+    );
   }
 
   void _newConversation() {
@@ -593,7 +611,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         );
                       }
                       final message = _messages[index];
-                      return _MessageBubble(message: message);
+                      return _MessageBubble(message: message, onRunCode: _showCodeExecutionApproval);
                     },
                   ),
           ),
@@ -754,12 +772,28 @@ class _WelcomePanel extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+  const _MessageBubble({required this.message, this.onRunCode});
+
   final _SaraChatMessage message;
+  final void Function(String language, String code)? onRunCode;
 
   @override
   Widget build(BuildContext context) {
     final isSara = message.fromSara;
+    final codeMatch = isSara
+        ? RegExp(r'```(javascript|js|python|py)\\s*\\n([\\s\\S]*?)```',
+                caseSensitive: false)
+            .firstMatch(message.text)
+        : null;
+    final language = codeMatch?.group(1)?.toLowerCase();
+    final code = codeMatch?.group(2);
+    final supported = (language == 'javascript' || language == 'js' ||
+            language == 'python' || language == 'py') &&
+        code != null &&
+        code.trim().isNotEmpty;
+    final normalizedLanguage =
+        language == 'python' || language == 'py' ? 'python' : 'javascript';
+
     return Align(
       alignment: isSara ? Alignment.centerLeft : Alignment.centerRight,
       child: Container(
@@ -777,7 +811,26 @@ class _MessageBubble extends StatelessWidget {
             bottomRight: Radius.circular(isSara ? 18 : 5),
           ),
         ),
-        child: SelectableText(message.text, style: const TextStyle(height: 1.4)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SelectableText(message.text, style: const TextStyle(height: 1.4)),
+            if (supported && onRunCode != null) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: const ValueKey('sara-code-request-execution'),
+                onPressed: () => onRunCode!(normalizedLanguage, code),
+                icon: const Icon(Icons.play_arrow, size: 18),
+                label: const Text('Solicitar ejecución aislada'),
+              ),
+              const Text(
+                'Requiere revisar el código y autorizarlo expresamente.',
+                style: TextStyle(fontSize: 11, color: Colors.white60),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
