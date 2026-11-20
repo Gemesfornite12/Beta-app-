@@ -324,6 +324,24 @@ class SaraVaultClient {
     }
   }
 
+  Future<void> validateLoginCredential({
+    required String itemId,
+    required String origin,
+  }) async {
+    final credential = await _readLoginCredential(itemId);
+    try {
+      if (credential['origin'] != origin ||
+          (credential['username'] as String).trim().isEmpty ||
+          (credential['password'] as String).isEmpty) {
+        throw StateError('La credencial no coincide con el sitio o está incompleta.');
+      }
+    } finally {
+      credential['username'] = '';
+      credential['password'] = '';
+      credential['origin'] = '';
+    }
+  }
+
   Future<void> validateCredentialHandoffKey() async {
     final publicKey = await _request('/v1/credentials/handoff/public-key');
     final keyId = publicKey['key_id'];
