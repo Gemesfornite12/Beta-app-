@@ -181,3 +181,5 @@ android_staging_signed_build:
   rules:
     - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
       when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+      when: manual
