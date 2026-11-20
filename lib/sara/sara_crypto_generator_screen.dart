@@ -1,11 +1,8 @@
 import 'dart:convert';
-import 'dart:io';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:path_provider/path_provider.dart';
-import 'package:share_plus/share_plus.dart';
+import 'package:file_picker/file_picker.dart';
 
 class SaraCryptoGeneratorScreen extends StatefulWidget {
   const SaraCryptoGeneratorScreen({
@@ -70,7 +67,6 @@ class _SaraCryptoGeneratorScreenState extends State<SaraCryptoGeneratorScreen> {
       _error = null;
       _status = null;
     });
-    final temporaryFiles = <File>[];
     try {
       const allowedHosts = {
         'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
@@ -118,8 +114,7 @@ class _SaraCryptoGeneratorScreenState extends State<SaraCryptoGeneratorScreen> {
           ? const ['sara-rsa-public.pem', 'sara-rsa-private-encrypted.pem', 'sara-rsa-private-passphrase.txt']
           : const ['sara-password.txt'];
       if (files.length != expected.length) throw StateError('Faltan archivos de la generación.');
-      final directory = await getTemporaryDirectory();
-      final xFiles = <XFile>[];
+      var savedCount = 0;
       for (var i = 0; i < expected.length; i++) {
         final item = Map<String, dynamic>.from(files[i]);
         if (item['name'] != expected[i] || item['encoding'] != 'base64' ||
@@ -131,31 +126,32 @@ class _SaraCryptoGeneratorScreenState extends State<SaraCryptoGeneratorScreen> {
           bytes.fillRange(0, bytes.length, 0);
           throw StateError('El tamaño del archivo no es válido.');
         }
-        final file = File('${directory.path}/${expected[i]}');
-        await file.writeAsBytes(bytes, flush: true);
-        bytes.fillRange(0, bytes.length, 0);
-        temporaryFiles.add(file);
-        xFiles.add(XFile(file.path, mimeType: item['content_type'] as String? ?? 'application/octet-stream'));
+        final extension = expected[i].split('.').last;
+        try {
+          final saved = await FilePicker.platform.saveFile(
+            dialogTitle: 'Guardar ${expected[i]}',
+            fileName: expected[i],
+            type: FileType.custom,
+            allowedExtensions: [extension],
+            bytes: bytes,
+          );
+          if (saved == null) break;
+          savedCount++;
+        } finally {
+          bytes.fillRange(0, bytes.length, 0);
+        }
       }
       if (!mounted) return;
-      await Share.shareXFiles(
-        xFiles,
-        subject: operation == 'rsa' ? 'Claves RSA de Sara' : 'Contraseña generada por Sara',
-        text: operation == 'rsa'
-            ? 'Guarda los tres archivos. La clave privada está cifrada. Mantén la frase de paso separada y no compartas ambos archivos juntos.'
-            : 'Contraseña aleatoria de 64 caracteres. Guárdala en un lugar seguro.',
-      );
       if (mounted) {
-        setState(() => _status = operation == 'rsa'
-            ? 'Par RSA generado. Comparte o guarda los tres archivos de forma segura.'
-            : 'Contraseña de 64 caracteres generada.');
+        setState(() => _status = savedCount == expected.length
+            ? operation == 'rsa'
+                ? 'Par RSA generado. Los tres archivos se guardaron por separado.'
+                : 'Contraseña de 64 caracteres guardada.'
+            : 'Guardaste $savedCount de ${expected.length} archivos. Puedes volver a generar el conjunto si cancelaste.');
       }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
-      for (final file in temporaryFiles) {
-        try { if (await file.exists()) await file.delete(); } catch (_) {}
-      }
       if (mounted) setState(() => _busy = false);
     }
   }
