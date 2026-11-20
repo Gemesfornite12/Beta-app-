@@ -39,3 +39,7 @@ Sensitive-task approval opens a confirmation dialog showing the complete submitt
 - Push delivery is optional for task execution. Tasks continue in Cloudflare even when push permission is denied or APNs is not configured.
 
 Widget tests inject a fake Firebase ID-token provider and mock HTTP client; they do not contact Firebase or the production Worker.
+
+## Sara Vault login authorization safety
+
+The staging login flow is intentionally disabled. The only valid future phases are separate `login.prepare` and `login.submit` approvals. The first can inspect an allowlisted form but must never fill/submit credentials; the second must bind the same owner/device/task/item/origin to the exact challenge, form action and fingerprint returned by preparation. The current UI rejects and never approves these requests; it does not retrieve a credential or dispatch a login. Do not enable this path until runtime integration and end-to-end tests exist. This branch has not been built or deployed.

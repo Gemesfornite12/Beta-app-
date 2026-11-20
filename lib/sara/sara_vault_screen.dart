@@ -324,9 +324,9 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       _authorizationSecret(authorization)?.label ?? 'Credencial guardada';
 
   Future<void> _reviewAuthorization(Map<String, dynamic> authorization) async {
-    if (authorization['action'] != 'login') {
+    if (authorization['action'] != 'login.prepare' && authorization['action'] != 'login.submit') {
       setState(() {
-        _error = 'Esta solicitud usa una acción antigua o no permitida. Solo se admite iniciar sesión con autorización única.';
+        _error = 'Solicitud de bóveda no permitida. Solo se admiten las fases login.prepare y login.submit; el flujo permanece bloqueado.';
       });
       return;
     }
@@ -367,9 +367,10 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
           'Credencial: $credentialLabel\n'
           'Cuenta: $credentialUsername\n'
           'Sitio: $origin\n\n'
-          'La preparación segura del formulario todavía no está disponible. '
-          'No se descifrará ni enviará esta credencial y no se aprobará la solicitud. '
-          'El permiso de preparación y la confirmación de envío deben funcionar por separado.',
+          'Flujo de dos fases: ${authorization['action']}\n'
+          'La preparación y el envío todavía no están conectados de forma segura. '
+          'No se aprobará, descifrará, rellenará ni enviará esta credencial. '
+          'Se requiere una aprobación independiente para login.prepare y login.submit.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar solicitud')),
@@ -394,7 +395,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       await _refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Solicitud rechazada. El flujo seguro de dos autorizaciones aún está en implementación.')),
+          const SnackBar(content: Text('Solicitud rechazada. El flujo de aprobación doble sigue bloqueado hasta completar y probar la integración.')),
         );
       }
     } catch (error) {
