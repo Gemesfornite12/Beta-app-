@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'sara_browser_screen.dart';
+import 'sara_crypto_generator_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
@@ -518,6 +519,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       case 'vault':
                         _open(const SaraVaultScreen());
                         break;
+                      case 'crypto':
+                        _open(SaraCryptoGeneratorScreen(baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
                       case 'history':
                         _showHistory();
                         break;
@@ -550,6 +554,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       leading: Icon(Icons.vpn_key_outlined), title: Text('API web y credenciales'), dense: true)),
                     PopupMenuItem(value: 'vault', child: ListTile(
                       leading: Icon(Icons.lock_outline), title: Text('Bóveda segura de Sara'), dense: true)),
+                    PopupMenuItem(value: 'crypto', child: ListTile(
+                      leading: Icon(Icons.key), title: Text('Generador RSA y contraseñas'), dense: true)),
                     PopupMenuItem(value: 'history', child: ListTile(
                       leading: Icon(Icons.history), title: Text('Ver historial'), dense: true)),
                     PopupMenuItem(value: 'rename', child: ListTile(
