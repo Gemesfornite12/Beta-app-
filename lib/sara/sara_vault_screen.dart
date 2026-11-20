@@ -357,26 +357,20 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       return;
     }
 
-    final credentialLabel = credential.label;
-    final credentialUsername = credential.username ?? '';
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Sara solicita permiso'),
+        title: const Text('Permitir preparación segura'),
         content: Text(
-          'Credencial: $credentialLabel\n'
-          'Cuenta: $credentialUsername\n'
+          'Credencial: \${credential.label}\n'
+          'Cuenta: \${credential.username}\n'
           'Sitio: $origin\n\n'
-          'La preparación segura del formulario todavía no está disponible. '
-          'No se descifrará ni enviará esta credencial y no se aprobará la solicitud. '
-          'El permiso de preparación y la confirmación de envío deben funcionar por separado.',
+          'Sara abrirá el sitio en un navegador aislado y mostrará una vista previa del formulario. '
+          'Esta autorización solo permite preparar y revisar el formulario. No enviará el usuario ni la contraseña.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar solicitud')),
-          const FilledButton(
-            onPressed: null,
-            child: Text('Preparación bloqueada'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Preparar formulario')),
         ],
       ),
     );
@@ -387,16 +381,67 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       _error = null;
     });
     try {
-      // Preparation is intentionally unavailable until the executor supports a
-      // separate review session and a second, independently approved submit step.
-      // Never approve and dispatch a login from this single-dialog interaction.
-      await _vault.decideAuthorization(authorizationId, approve: false);
-      await _refresh();
-      if (mounted) {
+      if (!accepted) {
+        await _vault.decideAuthorization(authorizationId, approve: false);
+        await _refresh();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Solicitud rechazada. No se abrió el navegador.')),
+          );
+        }
+        return;
+      }
+
+      await _vault.decideAuthorization(authorizationId, approve: true);
+      final preview = await _vault.prepareLogin(
+        authorizationId: authorizationId,
+        taskId: taskId,
+        itemId: itemId,
+        origin: origin,
+      );
+      if (!mounted) return;
+
+      final fields = preview.fields.map((field) {
+        final label = (field['label'] as String? ?? '').trim();
+        final name = (field['name'] as String? ?? '').trim();
+        final type = (field['type'] as String? ?? '').trim();
+        final sensitive = field['sensitive'] == true;
+        final title = label.isNotEmpty ? label : (name.isNotEmpty ? name : 'Campo');
+        return '• $title\${type.isNotEmpty ? ' ($type)' : ''}\${sensitive ? ' — sensible' : ''}';
+      }).join('\n');
+      final reviewed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Revisar formulario detectado'),
+          content: SingleChildScrollView(
+            child: Text(
+              'Sitio: \${preview.origin}\n'
+              'Destino exacto del formulario:\n\${preview.formAction}\n\n'
+              'Campos detectados:\n$fields\n\n'
+              'No se han rellenado campos ni enviado credenciales. '
+              'Marcar como revisado no autoriza el envío.',
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Dejar caducar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Marcar como revisado')),
+          ],
+        ),
+      );
+
+      if (reviewed == true) {
+        await _vault.reviewLoginPreview(preview);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Formulario revisado. El envío sigue bloqueado hasta la segunda autorización independiente.')),
+          );
+        }
+      } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Solicitud rechazada. El flujo seguro de dos autorizaciones aún está en implementación.')),
+          const SnackBar(content: Text('La sesión de preparación caducará automáticamente. No se enviaron credenciales.')),
         );
       }
+      await _refresh();
     } catch (error) {
       if (!mounted) return;
       setState(() {
