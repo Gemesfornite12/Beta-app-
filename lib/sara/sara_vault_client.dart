@@ -357,7 +357,7 @@ class SaraVaultClient {
 
     final screenshotValue = prepared['screenshot_base64'];
     if (screenshotValue is! String || screenshotValue.length < 100 || screenshotValue.length > 140000 ||
-        !RegExp(r'^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?
+        !RegExp(r'^[A-Za-z0-9+/=]+
     final status = session['status'];
     final publicKeyPem = session['broker_public_key_pem'];
     final keyId = session['broker_key_id'];
