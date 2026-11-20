@@ -395,7 +395,7 @@ class SaraVaultClient {
         if (result['accepted'] != true || result['status'] != 'awaiting_owner_review' ||
             sessionId is! String || !_isUuid(sessionId) ||
             formAction is! String || formFingerprint is! String ||
-            !RegExp(r'^[a-f0-9]{64}.hasMatch(formFingerprint) ||
+            !RegExp(r'^[a-f0-9]{64}$').hasMatch(formFingerprint) ||
             expiresAt is! num || preview is! Map ||
             preview['method'] != 'POST' || preview['fields'] is! List) {
           throw StateError('Sara no pudo preparar una vista previa segura del formulario.');
