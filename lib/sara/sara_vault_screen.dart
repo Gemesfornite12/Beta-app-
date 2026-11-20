@@ -392,6 +392,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
         return;
       }
 
+      await _vault.validateCredentialHandoffKey();
       await _vault.decideAuthorization(authorizationId, approve: true);
       final preview = await _vault.prepareLogin(
         authorizationId: authorizationId,
