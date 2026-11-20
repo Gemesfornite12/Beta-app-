@@ -71,3 +71,28 @@ El diálogo de revisión muestra un panel de inspección E2B con estado, caducid
 ### Captura visual de Sara en E2B
 
 Flutter muestra una captura JPEG de Chromium recibida directamente en la respuesta autenticada de preparación. Es una captura única de solo lectura, anterior al descifrado y a cualquier interacción con credenciales. Los controles editables se enmascaran en el navegador; Flutter valida el tamaño máximo (105 KB) y la firma JPEG. La captura no se guarda en D1 ni se registra. Esto no equivale a video ni a streaming en vivo.
+
+
+## Release gate and cross-platform status — 20 November 2026
+
+This branch is a staging implementation branch. Flutter pipeline `3095343744`: `flutter_quality` passed and `android_staging_debug_build` passed, producing unsigned debug artifact `Sara-Staging-Android-Debug-ea55bd19.zip` (job `18231202880`). The separate `android_staging_signed_build` job was manually started on request and must finish successfully before any signed APK can be claimed (job `18231202881`). Debug APKs are not release-signed.
+
+### Android signing
+
+The signed staging job uses protected GitLab CI/CD variables `PRODUCTION_KEYSTORE_B64`, `PRODUCTION_KEYSTORE_PASSWORD`, and optionally `PRODUCTION_KEY_ALIAS` / `PRODUCTION_KEY_PASSWORD`. The keystore is materialized with restrictive permissions and removed by a shell trap; signing secrets and keystore bytes must never be committed, printed, or embedded in the app. A successful build is not proof of the expected signer until the APK is checked with `apksigner verify --print-certs` and its certificate fingerprint is compared with the approved upload/release certificate. Do not distribute the APK or upload it to Play until that comparison and device smoke tests pass.
+
+### iOS build and signing
+
+The shared Flutter application and plugin contain iOS implementations, including the AVFoundation + MediaPipe Tasks Vision face-tracking plugin. Root `codemagic.yaml` defines a signed staging IPA workflow (`sara-ios-cloud-build`) and a separate manually-triggered TestFlight workflow (`sara-ios-testflight-release`). The iOS signing workflow requires the configured Codemagic App Store Connect integration, Apple Developer distribution signing for bundle ID `com.omnistudio.omnistudioFlutterPrototype`, and protected `MAPBOX_ACCESS_TOKEN`. These workflows have not been executed or verified from this GitLab session; a YAML definition is not a signed IPA. TestFlight submission and App Store publication remain separate actions; do not submit or publish without explicit approval.
+
+### Shared modules and remaining parity
+
+Flutter UI/services are shared by Android and iOS where supported, but platform capability does not mean every Beta module is complete. Current code includes partial Authentication, Chat, Social, Maps, Sara screens/tasks, notifications, local Documents, Music, Downloads and Settings. The roadmap records remaining work: voice notes, read/delivery and typing/presence, calls/group administration, Social media uploads/comments/profiles/following/stories, cloud document sync/preview/share, playlists/sync, background downloads, global preferences, verified push/APNs and device testing. Do not mark a module complete until it has UI, real repository/API contract, per-user authorization, error/loading/empty states, automated tests and integration/device tests where required.
+
+### Sara Vault safety gate
+
+The E2B preview is a single pre-credential JPEG frame, not live video. Login preparation remains read-only. Credential decryption, exact-form fill/submit, authenticated-state verification and complete teardown are not implemented end-to-end; keep `vault.login.submit` at HTTP 423. Do not process real credentials. The latest Worker screenshot relay change is committed and CI-verified but not deployed to staging. Northflank executor environment wiring and the Worker↔executor live callback round-trip remain pending.
+
+### Environment and release policy
+
+Keep this work on the staging branch. Do not deploy production, change Firebase/Supabase production rules/data, publish to Play/App Store, or submit to TestFlight as part of CI. Never place service-role keys, signing private keys, passwords, APNs keys, E2B keys or Worker HMAC secrets in source control, Flutter assets, screenshots, traces or logs.

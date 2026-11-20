@@ -89,3 +89,12 @@ Esta rama es una rama de trabajo; su nombre no determina el entorno al que se co
 ## Criterios para cerrar cada módulo
 
 Un módulo solo se marca como completado cuando tiene UI funcional, repositorio real, validación de identidad/autorización, manejo de errores y estados vacíos/carga, pruebas automatizadas y una prueba de integración o dispositivo cuando dependa de servicios/plataforma. Una pantalla provisional no cuenta como función implementada.
+
+
+## Update — release/security gate (2026-11-20)
+
+- Flutter pipeline `3095343744`: quality passed; Android staging Debug build passed and uploaded an artifact. The manual signed Android staging job `18231202881` was started separately and is pending; no signed APK is verified until that job succeeds and the APK signer certificate is checked.
+- iOS: shared Flutter modules and the native AVFoundation/MediaPipe plugin exist. Codemagic signed staging and manual TestFlight workflows are configured in `codemagic.yaml`, but no Codemagic execution or signed IPA artifact has been verified here. Apple signing credentials/capabilities and physical-device testing remain required.
+- Module parity remains partial as listed in the inventory above. Do not convert roadmap items to complete based solely on a screen or a shared Flutter code path.
+- Sara Vault remains fail-closed: pre-credential JPEG only; no live video, no real credential decryption/fill/submit, and HTTP 423 remains mandatory. Northflank environment wiring, Worker deployment of the latest screenshot relay and end-to-end synthetic callback verification are pending.
+- No production deploy, store publication, TestFlight submission or real credential use is authorized by this staging work.
