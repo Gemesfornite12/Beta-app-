@@ -21,7 +21,7 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   private var lifecycleObservers: [NSObjectProtocol] = []
   private var shouldRunWhenActive = false
 
-  override public init() {
+  public override init() {
     super.init()
     let center = NotificationCenter.default
     lifecycleObservers.append(center.addObserver(
@@ -33,11 +33,10 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
       }
     })
     lifecycleObservers.append(center.addObserver(
-      forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+      forName: UIApplication.didBecomeActiveNotification, object: nil, queue: nil
     ) { [weak self] _ in
       self?.cameraQueue.async {
         guard let self, self.shouldRunWhenActive,
-              UIApplication.shared.applicationState == .active,
               let session = self.session, !session.isRunning else { return }
         session.startRunning()
       }
@@ -88,7 +87,7 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   }
 
   private func start(_ result: @escaping FlutterResult) {
-    shouldRunWhenActive = true
+    cameraQueue.sync { shouldRunWhenActive = true }
     if let textureId, session?.isRunning == true {
       result(["textureId": textureId])
       return
@@ -291,9 +290,9 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   }
 
   private func stop(result: @escaping FlutterResult) {
-    shouldRunWhenActive = false
     cameraQueue.async { [weak self] in
       guard let self else { return }
+      self.shouldRunWhenActive = false
       self.cleanupSession()
       DispatchQueue.main.async {
         if let id = self.textureId { self.registrar?.textures().unregisterTexture(id) }
@@ -319,8 +318,10 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
-    shouldRunWhenActive = false
-    cameraQueue.sync { cleanupSession() }
+    cameraQueue.sync {
+      shouldRunWhenActive = false
+      cleanupSession()
+    }
     if let textureId { registrar.textures().unregisterTexture(textureId) }
     textureId = nil
     frameTexture = nil
