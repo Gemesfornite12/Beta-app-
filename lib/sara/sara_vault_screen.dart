@@ -367,13 +367,13 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
           'Credencial: $credentialLabel\n'
           'Cuenta: $credentialUsername\n'
           'Sitio: $origin\n'
-          'Acción: iniciar sesión (rellenar usuario y contraseña y enviar el formulario)\n\n'
+          'Acción: preparar el inicio de sesión y rellenar los campos. El formulario NO se enviará con este permiso.\n\n'
           'El dispositivo descifra la credencial localmente y la cifra antes de enviarla; el ejecutor autorizado la descifra temporalmente solo para completar este formulario. '
           'El permiso caduca en 90 segundos. Sara no puede reutilizarlo.',
         ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Autorizar e iniciar sesión')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Permitir preparar')),
         ],
       ),
     );
