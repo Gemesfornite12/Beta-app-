@@ -58,3 +58,8 @@ The app's `prepareLogin` API fails closed as a second defensive layer. The revie
 ### E2B master-key wrapping primitive
 
 Flutter now has a separate `SaraVaultMasterKeyEnvelope` helper that wraps only the already-unlocked 32-byte vault master key to a per-session E2B RSA public key. Its RSA-OAEP-256 label binds the key ID, owner, device, task, item, HTTPS origin, session and 90-second expiry to match the E2B broker. It does not decrypt a vault item or create plaintext username/password data. This helper is not yet connected to the Worker session API; no key is currently sent and login remains blocked.
+
+ 
+### E2B public-key preview and second-authorization client methods
+
+The Flutter client can now fetch an owner-scoped form preview together with the registered E2B public key, verify its SHA-256 fingerprint and origin/session binding, and request a separate pending `login.submit` authorization only for an `owner_reviewed` preview. This does not approve the second authorization or submit a form. The active UI remains fail-closed until the executor's isolated submit/verify/cleanup path is implemented.
