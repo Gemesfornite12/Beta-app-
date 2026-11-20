@@ -363,20 +363,25 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sara solicita permiso'),
-        content: Text(
+        content: Text(<String>[
+          'Fase: ${authorization['action']}\n'
           'Credencial: $credentialLabel\n'
           'Cuenta: $credentialUsername\n'
-          'Sitio: $origin\n\n'
-          'Flujo de dos fases: ${authorization['action']}\n'
-          'La preparación y el envío todavía no están conectados de forma segura. '
-          'No se aprobará, descifrará, rellenará ni enviará esta credencial. '
-          'Se requiere una aprobación independiente para login.prepare y login.submit.',
-        ),
+          'Origen permitido: $origin\n',
+          if (authorization['action'] == 'login.submit')
+            'Formulario: ${authorization['form_action'] ?? 'no disponible'}\n'
+            'Huella del formulario: ${authorization['form_fingerprint'] ?? 'no disponible'}\n'
+            'Preparación aprobada: ${authorization['prepare_authorization_id'] ?? 'no disponible'}\n'
+            'Sesión/challenge: ${authorization['challenge_id'] ?? 'no disponible'}\n',
+          '\nLa revisión y el envío deben usar exactamente la misma sesión efímera del navegador. '
+          'El ejecutor todavía no conserva ni vincula esa sesión de extremo a extremo. '
+          'No se aprobará, descifrará, rellenará ni enviará esta credencial mientras falte esa garantía.',
+        ].join()),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar solicitud')),
           const FilledButton(
             onPressed: null,
-            child: Text('Preparación bloqueada'),
+            child: Text('Flujo bloqueado'),
           ),
         ],
       ),
@@ -388,14 +393,15 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       _error = null;
     });
     try {
-      // Preparation is intentionally unavailable until the executor supports a
-      // separate review session and a second, independently approved submit step.
+      // Preparation is intentionally unavailable until the executor consumes
+      // phase 1 before opening the browser and keeps the exact live page in a
+      // bounded in-memory session through the separately approved phase 2.
       // Never approve and dispatch a login from this single-dialog interaction.
       await _vault.decideAuthorization(authorizationId, approve: false);
       await _refresh();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Solicitud rechazada. El flujo de aprobación doble sigue bloqueado hasta completar y probar la integración.')),
+          const SnackBar(content: Text('Solicitud rechazada. Falta conectar de forma segura la aprobación y la misma sesión efímera del navegador.')),
         );
       }
     } catch (error) {
