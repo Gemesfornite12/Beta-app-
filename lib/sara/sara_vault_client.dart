@@ -324,6 +324,17 @@ class SaraVaultClient {
     }
   }
 
+  Future<void> validateCredentialHandoffKey() async {
+    final publicKey = await _request('/v1/credentials/handoff/public-key');
+    final keyId = publicKey['key_id'];
+    final pem = publicKey['public_key_pem'];
+    if (publicKey['algorithm'] != SaraCredentialEnvelope.algorithm ||
+        keyId is! String || pem is! String ||
+        SaraCredentialEnvelope.fingerprintSpki(pem) != keyId) {
+      throw StateError('La clave pública de Sara no está disponible o no coincide.');
+    }
+  }
+
   /// Approves the first, preparation-only authorization and returns a
   /// redacted browser preview. This does not authorize form submission.
   Future<SaraVaultLoginPreview> prepareLogin({
