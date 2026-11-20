@@ -293,45 +293,19 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
   Future<void> _deleteSecret(SaraVaultSecret secret) async {
     final accepted = await showDialog<bool>(
       context: context,
-      barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Preparación bloqueada por seguridad'),
-        content: Text(
-          'Credencial: ${credential.label}\n'
-          'Sitio: $origin\n\n'
-          'La implementación anterior descifraba la credencial en Flutter y la '
-          'envolvía para una clave del ejecutor Northflank. Eso no cumple el requisito '
-          'de descifrar exclusivamente dentro de E2B.\n\n'
-          'No se abrirá el navegador ni se enviarán credenciales. Esta solicitud '
-          'se rechazará hasta completar la entrega de clave efímera vinculada a E2B.',
-        ),
+        title: const Text('Eliminar credencial'),
+        content: Text('¿Eliminar "${secret.label}" de la bóveda?'),
         actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cerrar y rechazar'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar')),
         ],
       ),
     );
-
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
+    if (accepted != true) return;
     try {
-      // Dismissal and explicit close both fail closed: no preparation approval.
-      if (accepted == true) {
-        throw StateError('La preparación de credenciales sigue bloqueada.');
-      }
-      await _vault.decideAuthorization(authorizationId, approve: false);
+      await _vault.deleteSecret(secret.id);
       await _refresh();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(
-            'Solicitud rechazada por seguridad. No se abrió el navegador ni se descifraron credenciales.',
-          )),
-        );
-      }
     } catch (error) {
       if (mounted) setState(() => _error = _safeError(error));
     }
@@ -385,18 +359,23 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
 
     final accepted = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Permitir preparación segura'),
+        title: const Text('Preparación bloqueada por seguridad'),
         content: Text(
           'Credencial: ${credential.label}\n'
-          'Cuenta: ${credential.username}\n'
           'Sitio: $origin\n\n'
-          'Sara abrirá el sitio en un navegador aislado y mostrará una vista previa del formulario. '
-          'Esta autorización solo permite preparar y revisar el formulario. No enviará el usuario ni la contraseña.',
+          'La implementación anterior descifraba la credencial en Flutter y la '
+          'envolvía para una clave del ejecutor Northflank. Eso no cumple el requisito '
+          'de descifrar exclusivamente dentro de E2B.\n\n'
+          'No se abrirá el navegador ni se enviarán credenciales. Esta solicitud '
+          'se rechazará hasta completar la entrega de clave efímera vinculada a E2B.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Preparar formulario')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cerrar y rechazar'),
+          ),
         ],
       ),
     );
@@ -407,69 +386,17 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       _error = null;
     });
     try {
-      if (!accepted) {
-        await _vault.decideAuthorization(authorizationId, approve: false);
-        await _refresh();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Solicitud rechazada. No se abrió el navegador.')),
-          );
-        }
-        return;
-      }
-
-      await _vault.validateLoginCredential(itemId: itemId, origin: origin);
-      await _vault.validateCredentialHandoffKey();
-      await _vault.decideAuthorization(authorizationId, approve: true);
-      final preview = await _vault.prepareLogin(
-        authorizationId: authorizationId,
-        taskId: taskId,
-        itemId: itemId,
-        origin: origin,
-      );
-      if (!mounted) return;
-
-      final fields = preview.fields.map((field) {
-        final label = (field['label'] as String? ?? '').trim();
-        final name = (field['name'] as String? ?? '').trim();
-        final type = (field['type'] as String? ?? '').trim();
-        final sensitive = field['sensitive'] == true;
-        final title = label.isNotEmpty ? label : (name.isNotEmpty ? name : 'Campo');
-        return '• $title${type.isNotEmpty ? ' ($type)' : ''}${sensitive ? ' — sensible' : ''}';
-      }).join('\n');
-      final reviewed = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Revisar formulario detectado'),
-          content: SingleChildScrollView(
-            child: Text(
-              'Sitio: ${preview.origin}\n'
-              'Destino exacto del formulario:\n${preview.formAction}\n\n'
-              'Campos detectados:\n$fields\n\n'
-              'No se han rellenado campos ni enviado credenciales. '
-              'Marcar como revisado no autoriza el envío.',
-            ),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Dejar caducar')),
-            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Marcar como revisado')),
-          ],
-        ),
-      );
-
-      if (reviewed == true) {
-        await _vault.reviewLoginPreview(preview);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Formulario revisado. El envío sigue bloqueado hasta la segunda autorización independiente.')),
-          );
-        }
-      } else if (mounted) {
+      // The only visible action closes and rejects the pending authorization.
+      if (accepted) throw StateError('La preparación de credenciales sigue bloqueada.');
+      await _vault.decideAuthorization(authorizationId, approve: false);
+      await _refresh();
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('La sesión de preparación caducará automáticamente. No se enviaron credenciales.')),
+          const SnackBar(content: Text(
+            'Solicitud rechazada por seguridad. No se abrió el navegador ni se descifraron credenciales.',
+          )),
         );
       }
-      await _refresh();
     } catch (error) {
       if (!mounted) return;
       setState(() {
