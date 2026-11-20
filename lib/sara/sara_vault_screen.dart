@@ -366,14 +366,17 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
         content: Text(
           'Credencial: $credentialLabel\n'
           'Cuenta: $credentialUsername\n'
-          'Sitio: $origin\n'
-          'Acción: preparar el inicio de sesión y rellenar los campos. El formulario NO se enviará con este permiso.\n\n'
-          'El dispositivo descifra la credencial localmente y la cifra antes de enviarla; el ejecutor autorizado la descifra temporalmente solo para completar este formulario. '
-          'El permiso caduca en 90 segundos. Sara no puede reutilizarlo.',
+          'Sitio: $origin\n\n'
+          'La preparación segura del formulario todavía no está disponible. '
+          'No se descifrará ni enviará esta credencial y no se aprobará la solicitud. '
+          'El permiso de preparación y la confirmación de envío deben funcionar por separado.',
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Permitir preparar')),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Rechazar solicitud')),
+          const FilledButton(
+            onPressed: null,
+            child: Text('Preparación bloqueada'),
+          ),
         ],
       ),
     );
@@ -384,30 +387,14 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       _error = null;
     });
     try {
-      await _vault.decideAuthorization(authorizationId, approve: accepted);
-      Map<String, dynamic>? execution;
-      if (accepted) {
-        execution = await _vault.executeApprovedLogin(
-          authorizationId: authorizationId,
-          taskId: taskId,
-          itemId: itemId,
-          origin: origin,
-        );
-        if (execution['accepted'] != true) {
-          throw StateError('El ejecutor no aceptó la solicitud de inicio de sesión.');
-        }
-      }
+      // Preparation is intentionally unavailable until the executor supports a
+      // separate review session and a second, independently approved submit step.
+      // Never approve and dispatch a login from this single-dialog interaction.
+      await _vault.decideAuthorization(authorizationId, approve: false);
       await _refresh();
-      if (accepted && mounted) {
-        final submitted = execution?['executor_status'] == 200;
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              submitted
-                  ? 'El ejecutor recibió la solicitud. Sara no puede confirmar que el sitio haya iniciado sesión.'
-                  : 'La solicitud se envió al ejecutor; el inicio de sesión todavía no está confirmado.',
-            ),
-          ),
+          const SnackBar(content: Text('Solicitud rechazada. El flujo seguro de dos autorizaciones aún está en implementación.')),
         );
       }
     } catch (error) {
