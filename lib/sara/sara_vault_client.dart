@@ -47,6 +47,7 @@ class SaraVaultLoginPreview {
     this.status = 'awaiting_owner_review',
     this.brokerPublicKeyPem,
     this.brokerKeyId,
+    this.screenshotBytes,
   });
 
   final String sessionId;
@@ -61,6 +62,8 @@ class SaraVaultLoginPreview {
   final String status;
   final String? brokerPublicKeyPem;
   final String? brokerKeyId;
+  /// Masked JPEG captured before any vault credential is opened; never persisted.
+  final Uint8List? screenshotBytes;
 }
 
 class SaraVaultRecoverySetup {
@@ -352,6 +355,18 @@ class SaraVaultClient {
       throw StateError('Sara no pudo preparar una vista previa segura.');
     }
 
+    final screenshotValue = prepared['screenshot_base64'];
+    if (screenshotValue is! String || screenshotValue.length < 100 || screenshotValue.length > 140000 ||
+        screenshotValue.codeUnits.any((unit) => !((unit >= 65 && unit <= 90) || (unit >= 97 && unit <= 122) || (unit >= 48 && unit <= 57) || unit == 43 || unit == 47 || unit == 61))) {
+      throw StateError('La captura segura de Chromium no está disponible.');
+    }
+    final screenshotBytes = Uint8List.fromList(base64Decode(screenshotValue));
+    if (screenshotBytes.length > 105000 || screenshotBytes.length < 4 ||
+        screenshotBytes[0] != 0xff || screenshotBytes[1] != 0xd8 ||
+        screenshotBytes[screenshotBytes.length - 2] != 0xff || screenshotBytes.last != 0xd9) {
+      screenshotBytes.fillRange(0, screenshotBytes.length, 0);
+      throw StateError('La captura de Chromium no es un JPEG válido.');
+    }
     final session = await _request('/v1/vault/browser-sessions/$sessionId');
     final status = session['status'];
     final publicKeyPem = session['broker_public_key_pem'];
@@ -409,6 +424,7 @@ class SaraVaultClient {
       status: status as String,
       brokerPublicKeyPem: publicKeyPem,
       brokerKeyId: keyId,
+      screenshotBytes: screenshotBytes,
     );
   }
 
