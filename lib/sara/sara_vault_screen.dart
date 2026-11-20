@@ -362,8 +362,8 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Permitir preparación segura'),
         content: Text(
-          'Credencial: \${credential.label}\n'
-          'Cuenta: \${credential.username}\n'
+          'Credencial: ${credential.label}\n'
+          'Cuenta: ${credential.username}\n'
           'Sitio: $origin\n\n'
           'Sara abrirá el sitio en un navegador aislado y mostrará una vista previa del formulario. '
           'Esta autorización solo permite preparar y revisar el formulario. No enviará el usuario ni la contraseña.',
@@ -407,7 +407,7 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
         final type = (field['type'] as String? ?? '').trim();
         final sensitive = field['sensitive'] == true;
         final title = label.isNotEmpty ? label : (name.isNotEmpty ? name : 'Campo');
-        return '• $title\${type.isNotEmpty ? ' ($type)' : ''}\${sensitive ? ' — sensible' : ''}';
+        return '• $title${type.isNotEmpty ? ' ($type)' : ''}${sensitive ? ' — sensible' : ''}';
       }).join('\n');
       final reviewed = await showDialog<bool>(
         context: context,
@@ -415,8 +415,8 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
           title: const Text('Revisar formulario detectado'),
           content: SingleChildScrollView(
             child: Text(
-              'Sitio: \${preview.origin}\n'
-              'Destino exacto del formulario:\n\${preview.formAction}\n\n'
+              'Sitio: ${preview.origin}\n'
+              'Destino exacto del formulario:\n${preview.formAction}\n\n'
               'Campos detectados:\n$fields\n\n'
               'No se han rellenado campos ni enviado credenciales. '
               'Marcar como revisado no autoriza el envío.',
