@@ -39,3 +39,8 @@ Sensitive-task approval opens a confirmation dialog showing the complete submitt
 - Push delivery is optional for task execution. Tasks continue in Cloudflare even when push permission is denied or APNs is not configured.
 
 Widget tests inject a fake Firebase ID-token provider and mock HTTP client; they do not contact Firebase or the production Worker.
+
+
+## Sara Vault — staging login preparation
+
+The Sara Vault screen now supports a first, preparation-only authorization for saved HTTPS web-password items. The app decrypts the selected item locally, fetches and fingerprints the staging RSA public key, creates the RSA-OAEP-256 + AES-256-GCM envelope on-device, and submits only ciphertext to `/v1/vault/execute-login`. It displays the Worker-validated redacted form preview and can mark the exact form action/fingerprint as owner-reviewed. It never submits credentials. The independent second authorization, credential fill, form submission, authenticated-result verification, and automatic session termination after review are not yet implemented; the executor remains fail-closed for those actions. The Flutter changes are staging-only and are not deployed to app stores.
