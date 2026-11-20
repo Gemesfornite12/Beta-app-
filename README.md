@@ -53,3 +53,8 @@ Before approving the first preparation authorization, Flutter now checks that th
 The app no longer decrypts saved login items or creates a credential envelope for the Northflank executor. The previous client-side login handoff is not compliant with the requirement that credential decryption happen only inside an isolated E2B sandbox. The first-stage login authorization is now explicitly rejected in the UI until an E2B-generated ephemeral public key is registered and bound to the exact owner/device/task/item/origin/session. The client must then wrap only its already-unlocked vault master key to that E2B public key; it must never decrypt the stored credential item for browser login.
 
 The app's `prepareLogin` API fails closed as a second defensive layer. The review model and owner-review API remain for the future session flow, but no browser login preparation is currently enabled. This does not affect ordinary vault storage/recovery. Do not use real credentials for browser login until E2B-only key handoff, second independent submit authorization, isolated form handling, authenticated-result verification and sandbox teardown are implemented and tested.
+
+ 
+### E2B master-key wrapping primitive
+
+Flutter now has a separate `SaraVaultMasterKeyEnvelope` helper that wraps only the already-unlocked 32-byte vault master key to a per-session E2B RSA public key. Its RSA-OAEP-256 label binds the key ID, owner, device, task, item, HTTPS origin, session and 90-second expiry to match the E2B broker. It does not decrypt a vault item or create plaintext username/password data. This helper is not yet connected to the Worker session API; no key is currently sent and login remains blocked.
