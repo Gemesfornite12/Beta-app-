@@ -127,6 +127,8 @@ android_staging_debug_build:
   rules:
     - if: '$CI_COMMIT_BRANCH == "build/sara-android-staging-debug-apk-2026-11-13"'
       when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+      when: manual
     - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
