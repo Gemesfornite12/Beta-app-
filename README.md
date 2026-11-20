@@ -57,3 +57,12 @@ The login review UI does not read the saved password. It clearly states that no 
 The Worker can create a session-bound second `login.submit` authorization after owner review, but the Flutter screen does not yet request or approve that second grant. The executor's final submit route remains HTTP 423. Credential fill, submission, authenticated-state verification, CAPTCHA/MFA handoff and cleanup after a submit attempt are not complete.
 
 These changes are staging-only. Worker migrations 0017–0020 have not been applied, no Worker deployment has occurred, and the app has not been released to app stores. Do not use real credentials for browser login yet.
+
+
+## Sara Vault — segunda autorización independiente y vista E2B
+
+En la rama `feat/sara-vault-login-authorization`, Flutter solicita una autorización `login.submit` independiente solo después de que el Worker haya registrado la revisión del formulario en la misma sesión E2B. La solicitud incluye session/task/item/origin/form_action/form_fingerprint; el Worker comprueba que coincidan con la sesión viva y revisada. Flutter muestra el destino exacto y pide una segunda confirmación explícita antes de aprobar o rechazar ese grant.
+
+**Límite de seguridad vigente:** aprobar `login.submit` solo registra el permiso independiente; no ejecuta el envío. El ejecutor sigue bloqueando el envío con HTTP 423 porque aún faltan la entrega de clave/cifrado dentro del sandbox, el rellenado y envío exactos, la verificación de sesión autenticada y el cleanup end-to-end. No usar credenciales reales.
+
+La pantalla de revisión muestra un panel de inspección E2B con origen, acción exacta, huella, campos sin valores y caducidad. Esto es una visualización de metadatos de la sesión, no una transmisión de pantalla: el proveedor/executor actual no expone todavía un stream o capturas seguras para Flutter. No se capturan imágenes cuando pueda haber contraseñas u OTP.

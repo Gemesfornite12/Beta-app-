@@ -431,12 +431,55 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       );
       if (confirmReview == true) {
         await _vault.reviewLoginPreview(preview);
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text(
-              'Revisión registrada. No se descifraron credenciales ni se enviaron datos. El envío final sigue bloqueado.',
-            )),
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Revisión E2B registrada. No se descifraron credenciales ni se enviaron datos.')),
+        );
+        final requestSecondGrant = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Segunda autorización independiente'),
+            content: Text(
+              'Vas a solicitar una autorización separada para este formulario exacto.\\n\\n'
+              'Origen: ${preview.origin}\\nDestino: ${preview.formAction}\\n'
+              'Huella: ${preview.formFingerprint}\\n\\n'
+              'Esto registra tu permiso, pero NO enviará el formulario: el ejecutor E2B mantiene el envío bloqueado con HTTP 423 hasta completar y probar el flujo seguro.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Ahora no')),
+              FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Solicitar segunda autorización')),
+            ],
+          ),
+        );
+        if (requestSecondGrant == true) {
+          final grant = await _vault.requestLoginSubmitAuthorization(preview);
+          if (!mounted) return;
+          final grantId = grant['authorization_id'] as String;
+          final approveGrant = await showDialog<bool>(
+            context: context,
+            barrierDismissible: false,
+            builder: (dialogContext) => AlertDialog(
+              title: const Text('Confirmar permiso de envío'),
+              content: Text(
+                'Autorizarías únicamente el envío al destino ya revisado:\\n\\n'
+                '${preview.formAction}\\n\\n'
+                'La autorización queda vinculada a esta sesión E2B, tarea, credencial, origen y huella del formulario. No se enviará nada en esta versión porque el ejecutor todavía responde HTTP 423.',
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Rechazar permiso')),
+                FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Autorizar envío (sin ejecutar)')),
+              ],
+            ),
           );
+          await _vault.decideAuthorization(grantId, approve: approveGrant == true);
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+              approveGrant == true
+                ? 'Segunda autorización aprobada y vinculada. El envío sigue bloqueado (HTTP 423); no se transmitió ningún dato.'
+                : 'Segunda autorización rechazada. No se transmitió ningún dato.',
+            )));
+          }
         }
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

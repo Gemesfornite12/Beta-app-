@@ -412,6 +412,35 @@ class SaraVaultClient {
     );
   }
 
+  /// Creates the independent second-stage grant request. This does not submit the form.
+  Future<Map<String, dynamic>> requestLoginSubmitAuthorization(
+    SaraVaultLoginPreview preview,
+  ) async {
+    if (!_isUuid(preview.sessionId) || !_isUuid(preview.taskId) || !_isUuid(preview.itemId) ||
+        preview.status != 'owner_reviewed' || preview.expiresAt <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
+      throw ArgumentError('La revisión E2B no está vigente para solicitar el envío.');
+    }
+    final result = await _request(
+      '/v1/vault/login/submit-authorizations',
+      method: 'POST',
+      body: {
+        'session_id': preview.sessionId,
+        'task_id': preview.taskId,
+        'item_id': preview.itemId,
+        'origin': preview.origin,
+        'form_action': preview.formAction,
+        'form_fingerprint': preview.formFingerprint,
+      },
+    );
+    if (result['status'] != 'pending' || result['action'] != 'login.submit' ||
+        result['session_id'] != preview.sessionId ||
+        result['form_fingerprint'] != preview.formFingerprint ||
+        result['authorization_id'] is! String || !_isUuid(result['authorization_id'] as String)) {
+      throw StateError('El servidor no confirmó la segunda autorización vinculada a esta sesión.');
+    }
+    return result;
+  }
+
   Future<void> reviewLoginPreview(SaraVaultLoginPreview preview) async {
     if (!_isUuid(preview.sessionId) || !_isUuid(preview.taskId) || !_isUuid(preview.itemId)) {
       throw ArgumentError('La vista previa de Sara no es válida.');
