@@ -87,14 +87,16 @@ class SaraCredentialEnvelope {
       '$issuedAt', '$expiresAt',
     ].join('\n'));
 
+    SecretBox? secretBox;
+    Uint8List? wrappedKey;
     try {
-      final secretBox = await _aes.encrypt(
+      secretBox = await _aes.encrypt(
         payload,
         secretKey: SecretKey(aesKeyBytes),
         nonce: nonce,
         aad: aad,
       );
-      final wrappedKey = await fast_rsa.RSA.encryptOAEPBytes(
+      wrappedKey = await fast_rsa.RSA.encryptOAEPBytes(
         aesKeyBytes,
         '',
         fast_rsa.Hash.SHA256,
@@ -117,6 +119,10 @@ class SaraCredentialEnvelope {
     } finally {
       payload.fillRange(0, payload.length, 0);
       aesKeyBytes.fillRange(0, aesKeyBytes.length, 0);
+      nonce.fillRange(0, nonce.length, 0);
+      wrappedKey?.fillRange(0, wrappedKey.length, 0);
+      secretBox?.cipherText.fillRange(0, secretBox.cipherText.length, 0);
+      secretBox?.mac.bytes.fillRange(0, secretBox.mac.bytes.length, 0);
     }
   }
 
