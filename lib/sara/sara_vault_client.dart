@@ -54,8 +54,11 @@ class SaraVaultLoginPreview {
   final String origin;
   final String formAction;
   final String formFingerprint;
+  final String method;
   final int expiresAt;
   final List<Map<String, dynamic>> fields;
+  final String brokerPublicKeyPem;
+  final String brokerKeyId;
   final String status;
   final String? brokerPublicKeyPem;
   final String? brokerKeyId;
@@ -308,18 +311,77 @@ class SaraVaultClient {
     }
   }
 
-  /// Login preparation is intentionally blocked until the E2B-only
-  /// master-key handoff is implemented. Never decrypt vault items on-device
-  /// for a browser login or wrap credentials to the Northflank executor key.
+  /// Creates a read-only E2B browser preview after the first owner approval.
+  /// No vault item is decrypted and no credentials are sent during this stage.
   Future<SaraVaultLoginPreview> prepareLogin({
     required String authorizationId,
     required String taskId,
     required String itemId,
     required String origin,
   }) async {
-    throw StateError(
-      'Preparación bloqueada: falta la entrega de clave vinculada a E2B. '
-      'No se descifraron ni enviaron credenciales.',
+    if (!_isUuid(authorizationId) || !_isUuid(taskId) || !_isUuid(itemId)) {
+      throw ArgumentError('La autorización de Sara no es válida.');
+    }
+    final uri = Uri.tryParse(origin);
+    if (uri == null || uri.scheme != 'https' || uri.origin != origin ||
+        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
+      throw ArgumentError('El origen web debe ser HTTPS y exacto.');
+    }
+    final prepared = await _request(
+      '/v1/vault/execute-login',
+      method: 'POST',
+      body: {
+        'authorization_id': authorizationId,
+        'task_id': taskId,
+        'item_id': itemId,
+        'origin': origin,
+      },
+      timeout: const Duration(seconds: 50),
+    );
+    final sessionId = prepared['session_id'];
+    if (sessionId is! String || !_isUuid(sessionId) ||
+        prepared['status'] != 'awaiting_owner_review' ||
+        prepared['origin'] != origin ||
+        prepared['form_action'] is! String ||
+        prepared['form_fingerprint'] is! String ||
+        prepared['expires_at'] is! num) {
+      throw const FormatException('La preparación de E2B devolvió una sesión incompleta.');
+    }
+
+    final details = await _request('/v1/vault/browser-sessions/$sessionId');
+    final brokerPublicKeyPem = details['broker_public_key_pem'];
+    final brokerKeyId = details['broker_key_id'];
+    final preview = details['preview'];
+    if (details['session_id'] != sessionId ||
+        details['status'] != 'awaiting_owner_review' ||
+        details['origin'] != origin ||
+        details['form_action'] != prepared['form_action'] ||
+        details['form_fingerprint'] != prepared['form_fingerprint'] ||
+        brokerPublicKeyPem is! String || brokerKeyId is! String ||
+        preview is! Map<String, dynamic> || preview['method'] != 'POST' ||
+        preview['fields'] is! List ||
+        SaraVaultMasterKeyEnvelope.fingerprintSpki(brokerPublicKeyPem) != brokerKeyId) {
+      throw const FormatException('La vista previa o la clave pública efímera de E2B no coincide.');
+    }
+    final fields = (preview['fields'] as List)
+        .whereType<Map>()
+        .map((field) => Map<String, dynamic>.from(field))
+        .toList(growable: false);
+    if (fields.isEmpty || fields.length > 40) {
+      throw const FormatException('La vista previa del formulario no contiene campos válidos.');
+    }
+    return SaraVaultLoginPreview(
+      sessionId: sessionId,
+      taskId: taskId,
+      itemId: itemId,
+      origin: origin,
+      formAction: prepared['form_action'] as String,
+      formFingerprint: prepared['form_fingerprint'] as String,
+      method: preview['method'] as String,
+      expiresAt: (prepared['expires_at'] as num).toInt(),
+      fields: fields,
+      brokerPublicKeyPem: brokerPublicKeyPem,
+      brokerKeyId: brokerKeyId,
     );
   }
 
