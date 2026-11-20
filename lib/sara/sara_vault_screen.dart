@@ -394,6 +394,22 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (preview.screenshotBytes != null)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      preview.screenshotBytes!,
+                      fit: BoxFit.contain,
+                      gaplessPlayback: true,
+                      errorBuilder: (_, __, ___) => const SizedBox(
+                        height: 120,
+                        child: Center(child: Text('No se pudo mostrar la captura de E2B.')),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                const Text('Captura de Chromium antes de abrir credenciales · valores de campos ocultos',
+                  style: TextStyle(fontSize: 12)),
                 Card(
                   color: Theme.of(context).colorScheme.surfaceContainerHighest,
                   child: ListTile(
