@@ -63,3 +63,8 @@ Flutter now has a separate `SaraVaultMasterKeyEnvelope` helper that wraps only t
 ### E2B public-key preview and second-authorization client methods
 
 The Flutter client can now fetch an owner-scoped form preview together with the registered E2B public key, verify its SHA-256 fingerprint and origin/session binding, and request a separate pending `login.submit` authorization only for an `owner_reviewed` preview. This does not approve the second authorization or submit a form. The active UI remains fail-closed until the executor's isolated submit/verify/cleanup path is implemented.
+
+
+### Sara Vault E2B read-only preparation
+
+The staging Flutter client now calls the metadata-only `/v1/vault/execute-login` route after the owner approves the first `login` authorization. It then retrieves the session's redacted form preview and the E2B broker public key/fingerprint, validates that fingerprint, and displays the exact HTTPS form action and safe field descriptors. The owner can record the preview review; this does not decrypt the vault item, wrap or transmit the master key, fill fields, create the second submit grant, or submit a form. The final submit remains blocked until the second independent authorization and isolated browser execution are implemented.

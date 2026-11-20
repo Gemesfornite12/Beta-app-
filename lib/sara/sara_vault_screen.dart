@@ -363,8 +363,8 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Autorizar revisión segura'),
         content: Text(
-          'Credencial: \${credential.label}\n'
-          'Sitio: \${origin}\n\n'
+          'Credencial: ' + credential.label + '\n'
+          'Sitio: ' + origin + '\n\n'
           'Sara abrirá una sesión temporal aislada en E2B y revisará únicamente '
           'el formulario HTTPS. En esta etapa no se descifra la credencial, no se '
           'rellenan campos y no se envía ningún formulario.',
@@ -418,9 +418,9 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('Origen: \${preview.origin}'),
+                Text('Origen: ' + preview.origin),
                 const SizedBox(height: 8),
-                Text('Método: \${preview.method}'),
+                Text('Método: ' + preview.method),
                 const SizedBox(height: 8),
                 const Text('Destino exacto del formulario:'),
                 SelectableText(preview.formAction),
@@ -430,10 +430,10 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: 5),
                     child: Text(
-                      '• \${field['label'] as String? ?? field['name'] as String? ?? 'Campo'}'
-                      ' · \${field['type'] as String? ?? 'desconocido'}'
-                      '\${field['required'] == true ? ' · obligatorio' : ''}'
-                      '\${field['sensitive'] == true ? ' · sensible' : ''}',
+                      '• ' + (field['label'] as String? ?? field['name'] as String? ?? 'Campo') +
+                      ' · ' + (field['type'] as String? ?? 'desconocido') +
+                      (field['required'] == true ? ' · obligatorio' : '') +
+                      (field['sensitive'] == true ? ' · sensible' : ''),
                     ),
                   ),
                 const SizedBox(height: 12),
