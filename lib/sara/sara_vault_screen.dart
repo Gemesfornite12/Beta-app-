@@ -325,6 +325,143 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
     return label is String && label.trim().isNotEmpty ? label : 'Credencial guardada';
   }
 
+  Future<void> _reviewAuthorization(Map<String, dynamic> authorization) async {
+    if (authorization['action'] != 'login') {
+      setState(() => _error = 'Esta solicitud usa una acción antigua o no permitida.');
+      return;
+    }
+    final authorizationId = authorization['authorization_id'];
+    final taskId = authorization['task_id'];
+    final itemId = authorization['item_id'];
+    final origin = authorization['origin'];
+    final expiresAt = authorization['expires_at'];
+    final uuid = RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', caseSensitive: false);
+    if (authorizationId is! String || !uuid.hasMatch(authorizationId) ||
+        taskId is! String || !uuid.hasMatch(taskId) ||
+        itemId is! String || !uuid.hasMatch(itemId) ||
+        origin is! String || expiresAt is! num ||
+        expiresAt.toInt() <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
+      setState(() => _error = 'La solicitud de Sara está incompleta o caducó. Pide una autorización nueva.');
+      return;
+    }
+    // This flow uses only the authorization metadata; it never reads a password.
+    final credentialLabel = authorization['label'] is String
+        ? authorization['label'] as String
+        : 'Credencial guardada';
+
+    final decision = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Autorizar revisión segura'),
+        content: Text(
+          'Credencial: ' + credentialLabel + '\n' +
+          'Sitio: ' + origin + '\n\n' +
+          'Sara abrirá un navegador temporal aislado en E2B y revisará únicamente '
+          'el formulario HTTPS. No se descifrará la credencial, no se rellenarán '
+          'campos y no se enviará ningún formulario en esta etapa.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, 'reject'), child: const Text('Rechazar')),
+          FilledButton(onPressed: () => Navigator.pop(context, 'prepare'), child: const Text('Autorizar revisión')),
+        ],
+      ),
+    );
+    if (decision == null) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (decision == 'reject') {
+        await _vault.decideAuthorization(authorizationId, approve: false);
+        await _refresh();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Solicitud rechazada. No se abrió el navegador.')),
+          );
+        }
+        return;
+      }
+
+      await _vault.decideAuthorization(authorizationId, approve: true);
+      final preview = await _vault.prepareLogin(
+        authorizationId: authorizationId,
+        taskId: taskId,
+        itemId: itemId,
+        origin: origin,
+      );
+      if (!mounted) return;
+
+      final confirmReview = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Revisar formulario del sitio'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Origen: ' + preview.origin),
+                const SizedBox(height: 8),
+                Text('Método: ' + preview.method),
+                const SizedBox(height: 8),
+                const Text('Destino exacto del formulario:'),
+                SelectableText(preview.formAction),
+                const SizedBox(height: 8),
+                const Text('Huella del formulario:'),
+                SelectableText(preview.formFingerprint),
+                const SizedBox(height: 12),
+                const Text('Campos detectados (sin valores):', style: TextStyle(fontWeight: FontWeight.bold)),
+                for (final field in preview.fields)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(
+                      '• ' + (field['label'] as String? ?? field['name'] as String? ?? 'Campo') +
+                      ' · ' + (field['type'] as String? ?? 'desconocido') +
+                      (field['required'] == true ? ' · obligatorio' : '') +
+                      (field['sensitive'] == true ? ' · sensible' : ''),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                const Text(
+                  'La clave pública efímera de E2B está vinculada a esta sesión. '
+                  'Confirmar aquí registra solamente tu revisión; no autoriza el envío final.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No aprobar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirmar revisión')),
+          ],
+        ),
+      );
+      if (confirmReview == true) {
+        await _vault.reviewLoginPreview(preview);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text(
+              'Revisión registrada. No se descifraron credenciales ni se enviaron datos. El envío final sigue bloqueado.',
+            )),
+          );
+        }
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Vista previa no aprobada. La sesión temporal de E2B caducará automáticamente.')),
+        );
+      }
+      await _refresh();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = _safeError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _revokeDevice(Map<String, dynamic> device) async {
     final id = device['device_id'] as String?;
     if (id == null) return;
