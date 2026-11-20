@@ -325,12 +325,9 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
 
   Future<void> _reviewAuthorization(Map<String, dynamic> authorization) async {
     if (authorization['action'] != 'login') {
-      setState(() {
-        _error = 'Esta solicitud usa una acción antigua o no permitida. Solo se admite iniciar sesión con autorización única.';
-      });
+      setState(() => _error = 'Esta solicitud usa una acción antigua o no permitida.');
       return;
     }
-
     final authorizationId = authorization['authorization_id'];
     final taskId = authorization['task_id'];
     final itemId = authorization['item_id'];
@@ -345,64 +342,120 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
       setState(() => _error = 'La solicitud de Sara está incompleta o caducó. Pide una autorización nueva.');
       return;
     }
-
     final credential = _authorizationSecret(authorization);
-    if (credential == null ||
-        credential.kind != SaraVaultItemKind.webPassword ||
-        credential.origin != origin ||
-        (credential.username ?? '').trim().isEmpty) {
-      setState(() {
-        _error = 'La credencial no coincide con el sitio o no tiene una cuenta de usuario guardada.';
-      });
+    if (credential == null || credential.kind != SaraVaultItemKind.webPassword ||
+        credential.origin != origin || (credential.username ?? '').trim().isEmpty) {
+      setState(() => _error = 'La credencial no coincide con el sitio o no tiene una cuenta de usuario guardada.');
       return;
     }
 
-    final accepted = await showDialog<bool>(
+    final decision = await showDialog<String>(
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Preparación bloqueada por seguridad'),
+        title: const Text('Autorizar revisión segura'),
         content: Text(
-          'Credencial: ${credential.label}\n'
-          'Sitio: $origin\n\n'
-          'La implementación anterior descifraba la credencial en Flutter y la '
-          'envolvía para una clave del ejecutor Northflank. Eso no cumple el requisito '
-          'de descifrar exclusivamente dentro de E2B.\n\n'
-          'No se abrirá el navegador ni se enviarán credenciales. Esta solicitud '
-          'se rechazará hasta completar la entrega de clave efímera vinculada a E2B.',
+          'Credencial: ' + credential.label + '\n' +
+          'Sitio: ' + origin + '\n\n' +
+          'Sara abrirá un navegador temporal aislado en E2B y revisará únicamente '
+          'el formulario HTTPS. No se descifrará la credencial, no se rellenarán '
+          'campos y no se enviará ningún formulario en esta etapa.',
         ),
         actions: [
-          FilledButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cerrar y rechazar'),
-          ),
+          TextButton(onPressed: () => Navigator.pop(context, 'reject'), child: const Text('Rechazar')),
+          FilledButton(onPressed: () => Navigator.pop(context, 'prepare'), child: const Text('Autorizar revisión')),
         ],
       ),
     );
-    if (accepted == null) return;
+    if (decision == null) return;
 
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      // The only visible action closes and rejects the pending authorization.
-      if (accepted) throw StateError('La preparación de credenciales sigue bloqueada.');
-      await _vault.decideAuthorization(authorizationId, approve: false);
-      await _refresh();
-      if (mounted) {
+      if (decision == 'reject') {
+        await _vault.decideAuthorization(authorizationId, approve: false);
+        await _refresh();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Solicitud rechazada. No se abrió el navegador.')),
+          );
+        }
+        return;
+      }
+
+      await _vault.decideAuthorization(authorizationId, approve: true);
+      final preview = await _vault.prepareLogin(
+        authorizationId: authorizationId,
+        taskId: taskId,
+        itemId: itemId,
+        origin: origin,
+      );
+      if (!mounted) return;
+
+      final confirmReview = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => AlertDialog(
+          title: const Text('Revisar formulario del sitio'),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('Origen: ' + preview.origin),
+                const SizedBox(height: 8),
+                Text('Método: ' + preview.method),
+                const SizedBox(height: 8),
+                const Text('Destino exacto del formulario:'),
+                SelectableText(preview.formAction),
+                const SizedBox(height: 12),
+                const Text('Campos detectados (sin valores):', style: TextStyle(fontWeight: FontWeight.bold)),
+                for (final field in preview.fields)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Text(
+                      '• ' + (field['label'] as String? ?? field['name'] as String? ?? 'Campo') +
+                      ' · ' + (field['type'] as String? ?? 'desconocido') +
+                      (field['required'] == true ? ' · obligatorio' : '') +
+                      (field['sensitive'] == true ? ' · sensible' : ''),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                const Text(
+                  'La clave pública efímera de E2B está vinculada a esta sesión. '
+                  'Confirmar aquí registra solamente tu revisión; no autoriza el envío final.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('No aprobar')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Confirmar revisión')),
+          ],
+        ),
+      );
+      if (confirmReview == true) {
+        await _vault.reviewLoginPreview(preview);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text(
+              'Revisión registrada. No se descifraron credenciales ni se enviaron datos. El envío final sigue bloqueado.',
+            )),
+          );
+        }
+      } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text(
-            'Solicitud rechazada por seguridad. No se abrió el navegador ni se descifraron credenciales.',
-          )),
+          const SnackBar(content: Text('Vista previa no aprobada. La sesión temporal de E2B caducará automáticamente.')),
         );
       }
+      await _refresh();
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _error = _safeError(error);
-        _busy = false;
-      });
+      setState(() => _error = _safeError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 

@@ -305,15 +305,294 @@ class SaraVaultClient {
   /// Login preparation is intentionally blocked until the E2B-only
   /// master-key handoff is implemented. Never decrypt vault items on-device
   /// for a browser login or wrap credentials to the Northflank executor key.
+  /// Creates a metadata-only E2B preview. No vault item is decrypted or sent.
   Future<SaraVaultLoginPreview> prepareLogin({
     required String authorizationId,
     required String taskId,
     required String itemId,
     required String origin,
   }) async {
-    throw StateError(
-      'Preparación bloqueada: falta la entrega de clave vinculada a E2B. '
-      'No se descifraron ni enviaron credenciales.',
+    if (!_isUuid(authorizationId) || !_isUuid(taskId) || !_isUuid(itemId)) {
+      throw ArgumentError('La autorización de Sara no es válida.');
+    }
+    final target = Uri.tryParse(origin);
+    if (target == null || target.scheme != 'https' || target.origin != origin ||
+        target.userInfo.isNotEmpty || target.hasQuery || target.hasFragment) {
+      throw ArgumentError('El origen web debe ser HTTPS y exacto.');
+    }
+    final prepared = await _request(
+      '/v1/vault/execute-login',
+      method: 'POST',
+      body: {
+        'authorization_id': authorizationId,
+        'task_id': taskId,
+        'item_id': itemId,
+        'origin': origin,
+      },
+      timeout: const Duration(seconds: 50),
+    );
+    final sessionId = prepared['session_id'];
+    final expiresAt = prepared['expires_at'];
+    final formAction = prepared['form_action'];
+    final formFingerprint = prepared['form_fingerprint'];
+    if (sessionId is! String || !_isUuid(sessionId) ||
+        prepared['status'] != 'awaiting_owner_review' ||
+        prepared['origin'] != origin ||
+        formAction is! String || formFingerprint is! String ||
+        !RegExp(r'^[a-f0-9]{64}
+
+  Future<void> reviewLoginPreview(SaraVaultLoginPreview preview) async {
+    if (!_isUuid(preview.sessionId) || !_isUuid(preview.taskId) || !_isUuid(preview.itemId)) {
+      throw ArgumentError('La vista previa de Sara no es válida.');
+    }
+    final result = await _request(
+      '/v1/vault/browser-sessions/${preview.sessionId}/review',
+      method: 'POST',
+      body: {
+        'task_id': preview.taskId,
+        'item_id': preview.itemId,
+        'origin': preview.origin,
+        'form_action': preview.formAction,
+        'form_fingerprint': preview.formFingerprint,
+      },
+    );
+    if (result['status'] != 'owner_reviewed' || result['submit_authorized'] != false) {
+      throw StateError('Sara no pudo registrar la revisión del formulario.');
+    }
+  }
+
+  Future<void> saveSecret({
+    String? itemId,
+    required SaraVaultItemKind kind,
+    required String label,
+    required String secret,
+    String? origin,
+    String? provider,
+    String? username,
+  }) async {
+    final id = itemId ?? _newUuid();
+    if (label.trim().isEmpty || label.length > 120) {
+      throw ArgumentError.value(label, 'label');
+    }
+    if (secret.isEmpty || secret.length > _maxSecretLength) {
+      throw ArgumentError('El secreto debe tener entre 1 y 8192 caracteres.');
+    }
+    if (kind == SaraVaultItemKind.webPassword) {
+      final uri = Uri.tryParse(origin ?? '');
+      if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty || (uri.port != 443 && uri.hasPort)) {
+        throw ArgumentError('El origen web debe ser HTTPS y no contener credenciales.');
+      }
+    } else if ((provider ?? '').trim().isEmpty || provider!.length > 120) {
+      throw ArgumentError.value(provider, 'provider');
+    }
+
+    final masterKey = await _local.load(ownerUid: _uid);
+    if (masterKey == null) throw StateError('La bÃ³veda no estÃ¡ desbloqueada en este dispositivo.');
+    try {
+      final plaintext = Uint8List.fromList(utf8.encode(jsonEncode({
+        'kind': kind.name,
+        'label': label.trim(),
+        'secret': secret,
+        if (origin != null) 'origin': origin,
+        if (provider != null) 'provider': provider,
+        if (username != null) 'username': username,
+      })));
+      final nonce = _randomBytes(12);
+      try {
+        final box = await _aes.encrypt(
+          plaintext,
+          secretKey: SecretKey(masterKey),
+          nonce: nonce,
+          aad: _itemAad(_uid, id),
+        );
+        final combined = Uint8List.fromList([...box.cipherText, ...box.mac.bytes]);
+        try {
+          await _request('/v1/vault/items/$id', method: 'PUT', body: {
+            'version': 1,
+            'iv': _b64(nonce),
+            'ciphertext': _b64(combined),
+          });
+        } finally {
+          combined.fillRange(0, combined.length, 0);
+          box.cipherText.fillRange(0, box.cipherText.length, 0);
+          box.mac.bytes.fillRange(0, box.mac.bytes.length, 0);
+        }
+      } finally {
+        plaintext.fillRange(0, plaintext.length, 0);
+        nonce.fillRange(0, nonce.length, 0);
+      }
+    } finally {
+      masterKey.fillRange(0, masterKey.length, 0);
+    }
+  }
+
+  Future<List<SaraVaultSecret>> listSecrets() async {
+    final masterKey = await _local.load(ownerUid: _uid);
+    if (masterKey == null) throw StateError('La bÃ³veda no estÃ¡ desbloqueada en este dispositivo.');
+    try {
+      final result = await _request('/v1/vault/items');
+      final rows = result['items'];
+      if (rows is! List) return const [];
+      final secrets = <SaraVaultSecret>[];
+      for (final raw in rows.whereType<Map>()) {
+        final row = Map<String, dynamic>.from(raw);
+        final id = row['item_id'];
+        if (id is! String || !_isUuid(id) || row['version'] != 1) {
+          throw const FormatException('Un registro de la bÃ³veda tiene formato invÃ¡lido.');
+        }
+        final nonce = _decode(row['iv'], 12);
+        final combined = _decode(row['ciphertext'], 28);
+        if (combined.length < 28) {
+          throw const FormatException('Un registro cifrado estÃ¡ incompleto.');
+        }
+        final cipherText = combined.sublist(0, combined.length - 16);
+        final tag = combined.sublist(combined.length - 16);
+        try {
+          final clear = await _aes.decrypt(
+            SecretBox(cipherText, nonce: nonce, mac: Mac(tag)),
+            secretKey: SecretKey(masterKey),
+            aad: _itemAad(_uid, id),
+          );
+          try {
+            final value = jsonDecode(utf8.decode(clear));
+            if (value is! Map<String, dynamic>) {
+              throw const FormatException('Un registro de la bÃ³veda no es vÃ¡lido.');
+            }
+            SaraVaultItemKind? kind;
+            for (final candidate in SaraVaultItemKind.values) {
+              if (candidate.name == value['kind']) kind = candidate;
+            }
+            if (kind == null || value['secret'] is! String || value['label'] is! String) {
+              throw const FormatException('Un registro de la bÃ³veda no es vÃ¡lido.');
+            }
+            secrets.add(SaraVaultSecret(
+              id: id,
+              kind: kind,
+              label: value['label'] as String,
+              origin: value['origin'] as String?,
+              provider: value['provider'] as String?,
+              username: value['username'] as String?,
+            ));
+          } finally {
+            clear.fillRange(0, clear.length, 0);
+          }
+        } finally {
+          nonce.fillRange(0, nonce.length, 0);
+          combined.fillRange(0, combined.length, 0);
+          cipherText.fillRange(0, cipherText.length, 0);
+          tag.fillRange(0, tag.length, 0);
+        }
+      }
+      return secrets;
+    } finally {
+      masterKey.fillRange(0, masterKey.length, 0);
+    }
+  }
+
+  Future<void> deleteSecret(String itemId) async {
+    if (!_isUuid(itemId)) throw ArgumentError.value(itemId, 'itemId');
+    await _request('/v1/vault/items/$itemId', method: 'DELETE');
+  }
+
+  static bool _isUuid(String value) => RegExp(
+        r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        caseSensitive: false,
+      ).hasMatch(value);
+
+  static String _newUuid() {
+    final bytes = _randomBytes(16);
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    bytes.fillRange(0, bytes.length, 0);
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  static Uint8List _randomBytes(int length) {
+    final random = Random.secure();
+    return Uint8List.fromList(List<int>.generate(length, (_) => random.nextInt(256)));
+  }
+
+  static List<int> _itemAad(String uid, String id) =>
+      utf8.encode('sara-vault-item:v1:$uid:$id');
+
+  static String _b64(List<int> bytes) =>
+      base64Url.encode(bytes).replaceAll('=', '');
+
+  static Uint8List _decode(dynamic value, int minimum) {
+    if (value is! String || value.isEmpty || value.length > 24000 ||
+        !RegExp(r'^[A-Za-z0-9_-]+$').hasMatch(value)) {
+      throw const FormatException('Un sobre cifrado de la bÃ³veda no es vÃ¡lido.');
+    }
+    final bytes = Uint8List.fromList(base64Url.decode(base64Url.normalize(value)));
+    if (bytes.length < minimum) {
+      bytes.fillRange(0, bytes.length, 0);
+      throw const FormatException('Un sobre cifrado de la bÃ³veda estÃ¡ incompleto.');
+    }
+    return bytes;
+  }
+}
+).hasMatch(formFingerprint) ||
+        expiresAt is! num ||
+        expiresAt.toInt() <= DateTime.now().millisecondsSinceEpoch ~/ 1000 ||
+        expiresAt.toInt() > DateTime.now().millisecondsSinceEpoch ~/ 1000 + 90) {
+      throw const FormatException('La preparación de E2B devolvió una sesión incompleta o vencida.');
+    }
+
+    final details = await _request('/v1/vault/browser-sessions/$sessionId');
+    final publicKeyPem = details['broker_public_key_pem'];
+    final keyId = details['broker_key_id'];
+    final previewValue = details['preview'];
+    if (details['session_id'] != sessionId ||
+        details['status'] != 'awaiting_owner_review' ||
+        details['origin'] != origin ||
+        details['form_action'] != formAction ||
+        details['form_fingerprint'] != formFingerprint ||
+        publicKeyPem is! String || keyId is! String ||
+        previewValue is! Map ||
+        SaraVaultMasterKeyEnvelope.fingerprintSpki(publicKeyPem) != keyId) {
+      throw const FormatException('La vista previa o la clave pública efímera E2B no coincide.');
+    }
+    final preview = Map<String, dynamic>.from(previewValue);
+    final rawFields = preview['fields'];
+    if (preview['method'] != 'POST' || rawFields is! List ||
+        rawFields.isEmpty || rawFields.length > 40) {
+      throw const FormatException('Los campos de la vista previa no son válidos.');
+    }
+    final allowedFieldKeys = {'tag','type','name','id','label','required','disabled','sensitive'};
+    final fields = <Map<String, dynamic>>[];
+    for (final rawField in rawFields) {
+      if (rawField is! Map) throw const FormatException('Campo de vista previa inválido.');
+      final field = Map<String, dynamic>.from(rawField);
+      if (field.keys.any((key) => !allowedFieldKeys.contains(key)) ||
+          !['input','textarea','select','button'].contains(field['tag']) ||
+          field['type'] is! String || field['name'] is! String ||
+          field['id'] is! String || field['label'] is! String ||
+          field['required'] is! bool || field['disabled'] is! bool ||
+          field['sensitive'] is! bool) {
+        throw const FormatException('Campo de vista previa inválido.');
+      }
+      fields.add(field);
+    }
+    final action = Uri.tryParse(formAction);
+    if (action == null || action.scheme != 'https' || action.origin != origin ||
+        action.userInfo.isNotEmpty || action.hasQuery || action.hasFragment) {
+      throw StateError('La acción del formulario cambió de origen.');
+    }
+    return SaraVaultLoginPreview(
+      sessionId: sessionId,
+      taskId: taskId,
+      itemId: itemId,
+      origin: origin,
+      formAction: formAction,
+      formFingerprint: formFingerprint,
+      expiresAt: expiresAt.toInt(),
+      fields: fields,
+      method: 'POST',
+      status: 'awaiting_owner_review',
+      brokerPublicKeyPem: publicKeyPem,
+      brokerKeyId: keyId,
     );
   }
 
