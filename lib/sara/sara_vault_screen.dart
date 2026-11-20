@@ -311,15 +311,6 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
     }
   }
 
-  SaraVaultSecret? _authorizationSecret(Map<String, dynamic> authorization) {
-    final id = authorization['item_id'];
-    if (id is! String) return null;
-    for (final secret in _secrets) {
-      if (secret.id == id) return secret;
-    }
-    return null;
-  }
-
   String _authorizationSecretLabel(Map<String, dynamic> authorization) {
     final label = authorization['label'];
     return label is String && label.trim().isNotEmpty ? label : 'Credencial guardada';
