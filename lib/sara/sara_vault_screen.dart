@@ -293,19 +293,45 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
   Future<void> _deleteSecret(SaraVaultSecret secret) async {
     final accepted = await showDialog<bool>(
       context: context,
+      barrierDismissible: false,
       builder: (context) => AlertDialog(
-        title: const Text('Eliminar credencial'),
-        content: Text('¿Eliminar "${secret.label}" de la bóveda?'),
+        title: const Text('Preparación bloqueada por seguridad'),
+        content: Text(
+          'Credencial: ${credential.label}\n'
+          'Sitio: $origin\n\n'
+          'La implementación anterior descifraba la credencial en Flutter y la '
+          'envolvía para una clave del ejecutor Northflank. Eso no cumple el requisito '
+          'de descifrar exclusivamente dentro de E2B.\n\n'
+          'No se abrirá el navegador ni se enviarán credenciales. Esta solicitud '
+          'se rechazará hasta completar la entrega de clave efímera vinculada a E2B.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar')),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cerrar y rechazar'),
+          ),
         ],
       ),
     );
-    if (accepted != true) return;
+
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
     try {
-      await _vault.deleteSecret(secret.id);
+      // Dismissal and explicit close both fail closed: no preparation approval.
+      if (accepted == true) {
+        throw StateError('La preparación de credenciales sigue bloqueada.');
+      }
+      await _vault.decideAuthorization(authorizationId, approve: false);
       await _refresh();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text(
+            'Solicitud rechazada por seguridad. No se abrió el navegador ni se descifraron credenciales.',
+          )),
+        );
+      }
     } catch (error) {
       if (mounted) setState(() => _error = _safeError(error));
     }

@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import 'sara_credential_envelope.dart';
 import 'sara_vault_local_key_store.dart';
 import 'sara_vault_recovery.dart';
 
@@ -268,185 +267,19 @@ class SaraVaultClient {
 
 
 
-  Future<Map<String, dynamic>> _readLoginCredential(String itemId) async {
-    if (!_isUuid(itemId)) throw ArgumentError.value(itemId, 'itemId');
-    final masterKey = await _local.load(ownerUid: _uid);
-    if (masterKey == null) throw StateError('La bóveda no está desbloqueada en este dispositivo.');
-    try {
-      final result = await _request('/v1/vault/items');
-      final rows = result['items'];
-      if (rows is! List) throw StateError('No se encontró la credencial guardada.');
-      Map<String, dynamic>? row;
-      for (final raw in rows.whereType<Map>()) {
-        final candidate = Map<String, dynamic>.from(raw);
-        if (candidate['item_id'] == itemId) { row = candidate; break; }
-      }
-      if (row == null || row['version'] != 1) throw StateError('No se encontró la credencial guardada.');
-      final nonce = _decode(row['iv'], 12);
-      final combined = _decode(row['ciphertext'], 28);
-      if (combined.length < 28) {
-        nonce.fillRange(0, nonce.length, 0);
-        combined.fillRange(0, combined.length, 0);
-        throw const FormatException('La credencial cifrada está incompleta.');
-      }
-      final cipherText = combined.sublist(0, combined.length - 16);
-      final tag = combined.sublist(combined.length - 16);
-      try {
-        final clear = await _aes.decrypt(
-          SecretBox(cipherText, nonce: nonce, mac: Mac(tag)),
-          secretKey: SecretKey(masterKey),
-          aad: _itemAad(_uid, itemId),
-        );
-        try {
-          final decoded = jsonDecode(utf8.decode(clear));
-          if (decoded is! Map<String, dynamic> ||
-              decoded['kind'] != SaraVaultItemKind.webPassword.name ||
-              decoded['secret'] is! String || decoded['username'] is! String ||
-              decoded['origin'] is! String) {
-            throw StateError('La credencial no es una contraseña web válida.');
-          }
-          return <String, dynamic>{
-            'username': decoded['username'] as String,
-            'password': decoded['secret'] as String,
-            'origin': decoded['origin'] as String,
-          };
-        } finally {
-          clear.fillRange(0, clear.length, 0);
-        }
-      } finally {
-        nonce.fillRange(0, nonce.length, 0);
-        combined.fillRange(0, combined.length, 0);
-        cipherText.fillRange(0, cipherText.length, 0);
-        tag.fillRange(0, tag.length, 0);
-      }
-    } finally {
-      masterKey.fillRange(0, masterKey.length, 0);
-    }
-  }
-
-  Future<void> validateLoginCredential({
-    required String itemId,
-    required String origin,
-  }) async {
-    final credential = await _readLoginCredential(itemId);
-    try {
-      if (credential['origin'] != origin ||
-          (credential['username'] as String).trim().isEmpty ||
-          (credential['password'] as String).isEmpty) {
-        throw StateError('La credencial no coincide con el sitio o está incompleta.');
-      }
-    } finally {
-      credential['username'] = '';
-      credential['password'] = '';
-      credential['origin'] = '';
-    }
-  }
-
-  Future<void> validateCredentialHandoffKey() async {
-    final publicKey = await _request('/v1/credentials/handoff/public-key');
-    final keyId = publicKey['key_id'];
-    final pem = publicKey['public_key_pem'];
-    if (publicKey['algorithm'] != SaraCredentialEnvelope.algorithm ||
-        keyId is! String || pem is! String ||
-        SaraCredentialEnvelope.fingerprintSpki(pem) != keyId) {
-      throw StateError('La clave pública de Sara no está disponible o no coincide.');
-    }
-  }
-
-  /// Prepares a read-only browser preview. This does not authorize submission.
+  /// Login preparation is intentionally blocked until the E2B-only
+  /// master-key handoff is implemented. Never decrypt vault items on-device
+  /// for a browser login or wrap credentials to the Northflank executor key.
   Future<SaraVaultLoginPreview> prepareLogin({
     required String authorizationId,
     required String taskId,
     required String itemId,
     required String origin,
   }) async {
-    if (!_isUuid(authorizationId) || !_isUuid(taskId) || !_isUuid(itemId)) {
-      throw ArgumentError('El alcance de la solicitud de inicio de sesión no es válido.');
-    }
-    final uri = Uri.tryParse(origin);
-    if (uri == null || uri.scheme != 'https' || uri.origin != origin ||
-        uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) {
-      throw ArgumentError('El sitio debe ser un origen HTTPS exacto.');
-    }
-    final credential = await _readLoginCredential(itemId);
-    try {
-      if (credential['origin'] != origin ||
-          (credential['username'] as String).trim().isEmpty) {
-        throw StateError('La credencial no coincide con el sitio o no tiene usuario.');
-      }
-      final publicKey = await _request('/v1/credentials/handoff/public-key');
-      final keyId = publicKey['key_id'];
-      final pem = publicKey['public_key_pem'];
-      if (publicKey['algorithm'] != SaraCredentialEnvelope.algorithm ||
-          keyId is! String || pem is! String ||
-          SaraCredentialEnvelope.fingerprintSpki(pem) != keyId) {
-        throw StateError('La clave pública de Sara no está disponible o no coincide.');
-      }
-      final envelope = await SaraCredentialEnvelope.encrypt(
-        username: credential['username'] as String,
-        password: credential['password'] as String,
-        publicKeyPem: pem,
-        keyId: keyId,
-        ownerUid: _uid,
-        taskId: taskId,
-        origin: origin,
-        actionId: authorizationId,
-      );
-      try {
-        final result = await _request(
-          '/v1/vault/execute-login',
-          method: 'POST',
-          timeout: const Duration(seconds: 60),
-          body: {
-            'authorization_id': authorizationId,
-            'task_id': taskId,
-            'item_id': itemId,
-            'origin': origin,
-            'envelope': envelope,
-          },
-        );
-        final sessionId = result['session_id'];
-        final formAction = result['form_action'];
-        final formFingerprint = result['form_fingerprint'];
-        final expiresAt = result['expires_at'];
-        final preview = result['preview'];
-        if (result['accepted'] != true || result['status'] != 'awaiting_owner_review' ||
-            sessionId is! String || !_isUuid(sessionId) ||
-            formAction is! String || formFingerprint is! String ||
-            !RegExp(r'^[a-f0-9]{64}$').hasMatch(formFingerprint) ||
-            expiresAt is! num || preview is! Map ||
-            preview['method'] != 'POST' || preview['fields'] is! List) {
-          throw StateError('Sara no pudo preparar una vista previa segura del formulario.');
-        }
-        final fields = (preview['fields'] as List)
-            .whereType<Map>()
-            .map((field) => Map<String, dynamic>.from(field))
-            .toList(growable: false);
-        const allowedFields = {'tag','type','name','id','label','required','disabled','sensitive'};
-        if (fields.isEmpty || fields.length > 40 ||
-            fields.any((field) => field.keys.toSet().difference(allowedFields).isNotEmpty)) {
-          throw StateError('La vista previa del formulario no es válida.');
-        }
-        return SaraVaultLoginPreview(
-          sessionId: sessionId,
-          taskId: taskId,
-          itemId: itemId,
-          origin: origin,
-          formAction: formAction,
-          formFingerprint: formFingerprint,
-          expiresAt: expiresAt.toInt(),
-          fields: fields,
-        );
-      } finally {
-        for (final key in envelope.keys.toList()) {
-          if (envelope[key] is String) envelope[key] = '';
-        }
-      }
-    } finally {
-      credential['username'] = '';
-      credential['password'] = '';
-      credential['origin'] = '';
-    }
+    throw StateError(
+      'Preparación bloqueada: falta la entrega de clave vinculada a E2B. '
+      'No se descifraron ni enviaron credenciales.',
+    );
   }
 
   Future<void> reviewLoginPreview(SaraVaultLoginPreview preview) async {
