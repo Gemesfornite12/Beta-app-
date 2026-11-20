@@ -417,7 +417,7 @@ class SaraVaultClient {
     SaraVaultLoginPreview preview,
   ) async {
     if (!_isUuid(preview.sessionId) || !_isUuid(preview.taskId) || !_isUuid(preview.itemId) ||
-        preview.status != 'owner_reviewed' || preview.expiresAt <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
+        !['awaiting_owner_review', 'owner_reviewed'].contains(preview.status) || preview.expiresAt <= DateTime.now().millisecondsSinceEpoch ~/ 1000) {
       throw ArgumentError('La revisión E2B no está vigente para solicitar el envío.');
     }
     final result = await _request(

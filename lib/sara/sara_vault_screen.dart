@@ -394,6 +394,16 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
+                Card(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  child: ListTile(
+                    leading: const Icon(Icons.visibility_outlined),
+                    title: const Text('Inspección de sesión E2B'),
+                    subtitle: Text('Estado: ${preview.status} · Caduca: ${DateTime.fromMillisecondsSinceEpoch(preview.expiresAt * 1000).toLocal()}'),
+                    trailing: const Chip(label: Text('Sin credenciales')),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 Text('Origen: ${preview.origin}'),
                 const SizedBox(height: 8),
                 Text('Método: ${preview.method}'),
@@ -441,9 +451,9 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
           builder: (dialogContext) => AlertDialog(
             title: const Text('Segunda autorización independiente'),
             content: Text(
-              'Vas a solicitar una autorización separada para este formulario exacto.\\n\\n'
-              'Origen: ${preview.origin}\\nDestino: ${preview.formAction}\\n'
-              'Huella: ${preview.formFingerprint}\\n\\n'
+              'Vas a solicitar una autorización separada para este formulario exacto.\n\n'
+              'Origen: ${preview.origin}\nDestino: ${preview.formAction}\n'
+              'Huella: ${preview.formFingerprint}\n\n'
               'Esto registra tu permiso, pero NO enviará el formulario: el ejecutor E2B mantiene el envío bloqueado con HTTP 423 hasta completar y probar el flujo seguro.',
             ),
             actions: [
@@ -462,8 +472,8 @@ class _SaraVaultScreenState extends State<SaraVaultScreen> {
             builder: (dialogContext) => AlertDialog(
               title: const Text('Confirmar permiso de envío'),
               content: Text(
-                'Autorizarías únicamente el envío al destino ya revisado:\\n\\n'
-                '${preview.formAction}\\n\\n'
+                'Autorizarías únicamente el envío al destino ya revisado:\n\n'
+                '${preview.formAction}\n\n'
                 'La autorización queda vinculada a esta sesión E2B, tarea, credencial, origen y huella del formulario. No se enviará nada en esta versión porque el ejecutor todavía responde HTTP 423.',
               ),
               actions: [

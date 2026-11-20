@@ -65,4 +65,4 @@ En la rama `feat/sara-vault-login-authorization`, Flutter solicita una autorizac
 
 **Límite de seguridad vigente:** aprobar `login.submit` solo registra el permiso independiente; no ejecuta el envío. El ejecutor sigue bloqueando el envío con HTTP 423 porque aún faltan la entrega de clave/cifrado dentro del sandbox, el rellenado y envío exactos, la verificación de sesión autenticada y el cleanup end-to-end. No usar credenciales reales.
 
-La pantalla de revisión muestra un panel de inspección E2B con origen, acción exacta, huella, campos sin valores y caducidad. Esto es una visualización de metadatos de la sesión, no una transmisión de pantalla: el proveedor/executor actual no expone todavía un stream o capturas seguras para Flutter. No se capturan imágenes cuando pueda haber contraseñas u OTP.
+El diálogo de revisión muestra un panel de inspección E2B con estado, caducidad, origen, acción exacta, huella y campos sin valores. Esto es una visualización de metadatos de la sesión, no una transmisión de pantalla: el proveedor/executor actual no expone todavía un stream o capturas seguras para Flutter. No se capturan imágenes cuando pueda haber contraseñas u OTP.
