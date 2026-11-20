@@ -6,7 +6,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
-import 'sara_credential_envelope.dart';
 import 'sara_vault_local_key_store.dart';
 import 'sara_vault_recovery.dart';
 
@@ -241,124 +240,6 @@ class SaraVaultClient {
   }
 
 
-  /// Executes one previously approved login request. Credentials are decrypted
-  /// only in this device process, encrypted to the executor's staging public key,
-  /// and never included in a plaintext HTTP request.
-  Future<Map<String, dynamic>> executeApprovedLogin({
-    required String authorizationId,
-    required String taskId,
-    required String itemId,
-    required String origin,
-  }) async {
-    if (!_isUuid(authorizationId) || !_isUuid(taskId) || !_isUuid(itemId)) {
-      throw ArgumentError('La autorización o la tarea no tienen un identificador válido.');
-    }
-    final target = Uri.tryParse(origin);
-    if (target == null || target.scheme != 'https' || target.host.isEmpty ||
-        target.origin != origin || target.userInfo.isNotEmpty ||
-        target.hasQuery || target.hasFragment || target.port != 443) {
-      throw ArgumentError('El sitio debe ser un origen HTTPS exacto.');
-    }
-
-    final ownerUid = _uid;
-    final masterKey = await _local.load(ownerUid: ownerUid);
-    if (masterKey == null) {
-      throw StateError('Desbloquea la bóveda en este dispositivo antes de autorizar.');
-    }
-
-    Uint8List? nonce;
-    Uint8List? combined;
-    Uint8List? cipherText;
-    Uint8List? tag;
-    Uint8List? clear;
-    Map<String, dynamic>? credentialData;
-    String? username;
-    String? password;
-    try {
-      final records = await _request('/v1/vault/items');
-      final rows = records['items'];
-      if (rows is! List) throw StateError('No se encontró la credencial solicitada.');
-      Map<String, dynamic>? selected;
-      for (final raw in rows.whereType<Map>()) {
-        final row = Map<String, dynamic>.from(raw);
-        if (row['item_id'] == itemId) {
-          selected = row;
-          break;
-        }
-      }
-      if (selected == null || selected['version'] != 1) {
-        throw StateError('La credencial ya no está disponible en la bóveda.');
-      }
-
-      nonce = _decode(selected['iv'], 12);
-      combined = _decode(selected['ciphertext'], 28);
-      if (nonce.length != 12 || combined.length < 28) {
-        throw const FormatException('El registro cifrado está incompleto.');
-      }
-      cipherText = Uint8List.fromList(combined.sublist(0, combined.length - 16));
-      tag = Uint8List.fromList(combined.sublist(combined.length - 16));
-      clear = Uint8List.fromList(await _aes.decrypt(
-        SecretBox(cipherText, nonce: nonce, mac: Mac(tag)),
-        secretKey: SecretKey(masterKey),
-        aad: _itemAad(ownerUid, itemId),
-      ));
-      final decoded = jsonDecode(utf8.decode(clear));
-      if (decoded is! Map<String, dynamic> ||
-          decoded['kind'] != SaraVaultItemKind.webPassword.name ||
-          decoded['origin'] != origin ||
-          decoded['username'] is! String ||
-          (decoded['username'] as String).trim().isEmpty ||
-          decoded['secret'] is! String ||
-          (decoded['secret'] as String).isEmpty) {
-        throw StateError('La credencial no corresponde a este sitio o no contiene usuario y contraseña.');
-      }
-      credentialData = decoded;
-      username = credentialData['username'] as String;
-      password = credentialData['secret'] as String;
-
-      final keyResponse = await _request('/v1/credentials/handoff/public-key');
-      final publicKeyPem = keyResponse['public_key_pem'];
-      final keyId = keyResponse['key_id'];
-      if (publicKeyPem is! String || keyId is! String ||
-          !RegExp(r'^[a-f0-9]{64}$').hasMatch(keyId)) {
-        throw const FormatException('La clave pública del ejecutor no es válida.');
-      }
-
-      final envelope = await SaraCredentialEnvelope.encrypt(
-        username: username,
-        password: password,
-        publicKeyPem: publicKeyPem,
-        keyId: keyId,
-        ownerUid: ownerUid,
-        taskId: taskId,
-        origin: origin,
-        actionId: authorizationId,
-      );
-
-      return await _request(
-        '/v1/vault/execute-login',
-        method: 'POST',
-        body: {
-          'authorization_id': authorizationId,
-          'task_id': taskId,
-          'item_id': itemId,
-          'origin': origin,
-          'envelope': envelope,
-        },
-      );
-    } finally {
-      // Best-effort: wipe mutable plaintext buffers and release String references.
-      if (clear != null) clear.fillRange(0, clear.length, 0);
-      if (nonce != null) nonce.fillRange(0, nonce.length, 0);
-      if (combined != null) combined.fillRange(0, combined.length, 0);
-      if (cipherText != null) cipherText.fillRange(0, cipherText.length, 0);
-      if (tag != null) tag.fillRange(0, tag.length, 0);
-      credentialData?.clear();
-      username = null;
-      password = null;
-      masterKey.fillRange(0, masterKey.length, 0);
-    }
-  }
 
   Future<void> saveSecret({
     String? itemId,
