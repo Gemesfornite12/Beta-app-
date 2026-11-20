@@ -45,7 +45,7 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   }
 
   deinit {
-    lifecycleObservers.forEach(NotificationCenter.default.removeObserver)
+    lifecycleObservers.forEach { NotificationCenter.default.removeObserver($0) }
   }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
