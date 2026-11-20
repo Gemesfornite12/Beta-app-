@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'sara_vault_local_key_store.dart';
+import 'sara_vault_master_key_envelope.dart';
 import 'sara_vault_recovery.dart';
 
 enum SaraVaultItemKind { webPassword, apiToken }
@@ -266,6 +267,40 @@ class SaraVaultClient {
 
 
 
+
+  /// Wraps the unlocked vault master key for one exact E2B browser session.
+  /// This never decrypts the selected vault item or returns the master key.
+  Future<Map<String, dynamic>> wrapMasterKeyForE2b({
+    required String publicKeyPem,
+    required String keyId,
+    required String taskId,
+    required String itemId,
+    required String origin,
+    required String sessionId,
+  }) async {
+    if (!_isUuid(taskId) || !_isUuid(itemId) || !_isUuid(sessionId)) {
+      throw ArgumentError('El alcance de la sesión E2B no es válido.');
+    }
+    final masterKey = await _local.load(ownerUid: _uid);
+    if (masterKey == null) {
+      throw StateError('La bóveda no está desbloqueada en este dispositivo.');
+    }
+    try {
+      return await SaraVaultMasterKeyEnvelope.wrap(
+        masterKey: masterKey,
+        publicKeyPem: publicKeyPem,
+        keyId: keyId,
+        ownerUid: _uid,
+        deviceId: await _deviceId(),
+        taskId: taskId,
+        itemId: itemId,
+        origin: origin,
+        sessionId: sessionId,
+      );
+    } finally {
+      masterKey.fillRange(0, masterKey.length, 0);
+    }
+  }
 
   /// Login preparation is intentionally blocked until the E2B-only
   /// master-key handoff is implemented. Never decrypt vault items on-device
