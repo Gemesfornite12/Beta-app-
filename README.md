@@ -48,30 +48,12 @@ The Sara Vault screen now supports a metadata-only first authorization for saved
 Before approving the first preparation authorization, Flutter now checks that the local vault is unlocked, the selected credential matches the requested origin, and the staging RSA public key fingerprint is valid. Temporary key/plaintext byte buffers are cleared after use.
 
  
-## Sara Vault — E2B-only credential boundary (2026-11-20)
+## Sara Vault staging status (2026-11-20)
 
-The app does not decrypt saved login items or create a credential envelope for the Northflank executor. The first-stage flow is now enabled only for metadata-only E2B preparation: an ephemeral public key is registered and bound to owner/device/task/item/origin/session, and the owner reviews the exact form action and fingerprint. The master key is not yet wrapped or delivered; the encrypted vault item remains in D1. Do not use real credentials for browser login until the master-key handoff, second independent submit authorization, isolated form handling, authenticated-result verification and sandbox teardown are implemented and tested.
+The Flutter client can request a metadata-only E2B preparation after the owner approves the first `login` authorization. It sends only authorization ID, task ID, item ID and exact HTTPS origin. It then retrieves the owner-scoped preview and E2B public key/fingerprint, validates the fingerprint and form origin/action, and displays redacted field descriptors for owner review.
 
- 
-### E2B master-key wrapping primitive
+The login review UI does not read the saved password. It clearly states that no credential is decrypted, no form field is filled and no form is submitted in this stage. The client contains a separate helper that wraps the already-unlocked 32-byte vault master key to a per-session E2B public key, but the active UI does not call it or transmit it.
 
-Flutter now has a separate `SaraVaultMasterKeyEnvelope` helper that wraps only the already-unlocked 32-byte vault master key to a per-session E2B RSA public key. Its RSA-OAEP-256 label binds the key ID, owner, device, task, item, HTTPS origin, session and 90-second expiry to match the E2B broker. It does not decrypt a vault item or create plaintext username/password data. This helper is not yet connected to the Worker session API; no key is currently sent and login remains blocked.
+The Worker can create a session-bound second `login.submit` authorization after owner review, but the Flutter screen does not yet request or approve that second grant. The executor's final submit route remains HTTP 423. Credential fill, submission, authenticated-state verification, CAPTCHA/MFA handoff and cleanup after a submit attempt are not complete.
 
- 
-### E2B public-key preview and second-authorization client methods
-
-The Flutter client fetches an owner-scoped form preview together with the registered E2B public key and verifies its SHA-256 fingerprint and origin/session binding. The UI can record owner review, but it does not yet create or approve the separate `login.submit` grant. No form is submitted.
-
-
-### Sara Vault preview UI quality fix (2026-11-20)
-
-The metadata-only preview dialog now uses standard Dart string interpolation for the origin, method and redacted field labels. This is a lint-only cleanup; it does not change the preview scope, authorization state or blocked submit behavior.
-
-### Sara Vault E2B read-only preparation
-
-The staging Flutter client now calls the metadata-only `/v1/vault/execute-login` route after the owner approves the first `login` authorization. It then retrieves the session's redacted form preview and the E2B broker public key/fingerprint, validates that fingerprint, and displays the exact HTTPS form action and safe field descriptors. The owner can record the preview review; this does not decrypt the vault item, wrap or transmit the master key, fill fields, create the second submit grant, or submit a form. The final submit remains blocked until the second independent authorization and isolated browser execution are implemented.
-
- 
-### Read-only E2B preview
-
-The app now calls the metadata-only Worker preparation route, then fetches the owner-scoped preview and verifies the E2B public-key fingerprint, exact origin, form action and field descriptors. The login review UI does not read the saved password for this flow and clearly states that no credential is decrypted, no field is filled and no form is submitted. It records owner review only; final submit remains blocked with HTTP 423.
+These changes are staging-only. Worker migrations 0017–0020 have not been applied, no Worker deployment has occurred, and the app has not been released to app stores. Do not use real credentials for browser login yet.
