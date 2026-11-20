@@ -68,3 +68,8 @@ The Flutter client can now fetch an owner-scoped form preview together with the 
 ### Sara Vault E2B read-only preparation
 
 The staging Flutter client now calls the metadata-only `/v1/vault/execute-login` route after the owner approves the first `login` authorization. It then retrieves the session's redacted form preview and the E2B broker public key/fingerprint, validates that fingerprint, and displays the exact HTTPS form action and safe field descriptors. The owner can record the preview review; this does not decrypt the vault item, wrap or transmit the master key, fill fields, create the second submit grant, or submit a form. The final submit remains blocked until the second independent authorization and isolated browser execution are implemented.
+
+ 
+### Read-only E2B preview
+
+The app now calls the metadata-only Worker preparation route, then fetches the owner-scoped preview and verifies the E2B public-key fingerprint, exact origin, form action and field descriptors. The login review UI does not read the saved password for this flow and clearly states that no credential is decrypted, no field is filled and no form is submitted. It records owner review only; final submit remains blocked with HTTP 423.
