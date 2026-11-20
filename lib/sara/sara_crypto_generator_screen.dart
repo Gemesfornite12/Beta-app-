@@ -109,6 +109,9 @@ class _SaraCryptoGeneratorScreenState extends State<SaraCryptoGeneratorScreen> {
           parsed['files'] is! List) {
         throw StateError('La respuesta del generador no es válida.');
       }
+      if (operation == 'rsa' && parsed['openssl_verified'] != true) {
+        throw StateError('OpenSSL no confirmó el par RSA. No se descargarán las claves.');
+      }
       final files = (parsed['files'] as List).whereType<Map>().toList();
       final expected = operation == 'rsa'
           ? const ['sara-rsa-public.pem', 'sara-rsa-private-encrypted.pem', 'sara-rsa-private-passphrase.txt']
