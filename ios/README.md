@@ -29,3 +29,11 @@ The iOS application uses the shared Flutter feature code. The native face-tracki
 5. Keep App Store submission disabled until the user explicitly approves a release.
 
 Never commit Apple certificates, provisioning profiles, App Store Connect private keys, APNs keys or signing passwords.
+
+
+## iOS-specific behavior added
+
+- Local Documents, Music and Downloads share selected sandbox files through the iOS system share sheet. This hands files to compatible installed apps; it does not imply an in-app PDF/Office viewer or cloud sync.
+- Music supports device-local playlists. Playlist membership is stored in app preferences and is not cloud-synced or account-portable.
+- The native MediaPipe/AVFoundation camera pauses when the app enters the background and resumes only if the camera had been explicitly started and the app returns to the foreground. Explicit stop/dispose cancels automatic resume.
+- These additions require an iOS/macOS build and physical-device checks. They do not prove APNs delivery, background URLSession downloads, server-backed chat/social parity, or App Store signing.

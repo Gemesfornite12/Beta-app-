@@ -36,6 +36,7 @@ dependencies:
   just_audio: ^0.9.42
   dio: ^5.7.0
   shared_preferences: ^2.3.2
+  share_plus: ^10.1.2
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
 

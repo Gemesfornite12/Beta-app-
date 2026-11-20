@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
 
 const _moduleAccent = Color(0xFFB6A9FF);
 Future<Directory> _moduleDir(String name) async {
@@ -16,6 +17,21 @@ Future<Directory> _moduleDir(String name) async {
 String _safeName(String value) {
   final name = value.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_').trim();
   return name.isEmpty ? 'archivo' : name;
+}
+
+Future<void> _shareLocalFile(BuildContext context, File file, String subject) async {
+  try {
+    await Share.shareXFiles(
+      [XFile(file.path)],
+      subject: subject,
+    );
+  } catch (_) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No se pudo abrir la hoja para compartir.')),
+      );
+    }
+  }
 }
 
 Future<File> _uniqueFile(Directory directory, String requestedName) async {
@@ -207,11 +223,14 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
                     tooltip: 'Acciones del documento',
                     onSelected: (action) {
                       if (action == 'export') _exportDocument(file);
+                      if (action == 'share') _shareLocalFile(context, file, 'Documento de OmniStudio');
                       if (action == 'delete') _delete(file);
                     },
                     itemBuilder: (context) => const [
                       PopupMenuItem(value: 'export', child: ListTile(
                         leading: Icon(Icons.file_download_outlined), title: Text('Exportar copia'))),
+                      PopupMenuItem(value: 'share', child: ListTile(
+                        leading: Icon(Icons.ios_share), title: Text('Compartir / abrir en otra app'))),
                       PopupMenuItem(value: 'delete', child: ListTile(
                         leading: Icon(Icons.delete_outline), title: Text('Eliminar'))),
                     ],
@@ -257,7 +276,10 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   LoopMode _loopMode = LoopMode.off;
   String? _error;
   final TextEditingController _search = TextEditingController();
-  @override void initState() { super.initState(); _loadTracks(); }
+  Map<String, List<String>> _playlists = {};
+  String _selectedPlaylist = 'Todas';
+  static const _playlistsKey = 'omni_music_playlists_v1';
+  @override void initState() { super.initState(); _loadTracks(); _loadPlaylists(); }
   Future<void> _loadTracks() async {
     try {
       final dir = await _moduleDir('music');
@@ -288,6 +310,89 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       if (mounted) setState(() { _busy = false; _error = null; });
     } catch (e) { if (mounted) setState(() { _busy = false; _error = 'No se pudieron importar los audios: $e'; }); }
   }
+  Future<void> _loadPlaylists() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_playlistsKey);
+    if (raw == null) return;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final parsed = <String, List<String>>{};
+      for (final entry in decoded.entries) {
+        if (entry.key is String && entry.value is List) {
+          parsed[entry.key as String] = (entry.value as List).whereType<String>().toList();
+        }
+      }
+      if (mounted) setState(() => _playlists = parsed);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'No se pudieron cargar las playlists locales.');
+    }
+  }
+
+  Future<void> _savePlaylists() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_playlistsKey, jsonEncode(_playlists));
+  }
+
+  Future<void> _createPlaylist() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Nueva playlist'),
+        content: TextField(controller: controller, autofocus: true,
+          maxLength: 40, decoration: const InputDecoration(labelText: 'Nombre')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Crear')),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (name == null || name.isEmpty || !mounted) return;
+    if (_playlists.containsKey(name)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ya existe una playlist con ese nombre.')),
+      );
+      return;
+    }
+    setState(() { _playlists[name] = []; _selectedPlaylist = name; });
+    await _savePlaylists();
+  }
+
+  Future<void> _addTrackToPlaylist(File file) async {
+    if (_playlists.isEmpty) {
+      await _createPlaylist();
+      if (_playlists.isEmpty || !mounted) return;
+    }
+    final names = _playlists.keys.toList()..sort();
+    final selected = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: const Text('Añadir a playlist'),
+        children: names.map((name) => SimpleDialogOption(
+          onPressed: () => Navigator.pop(dialogContext, name),
+          child: Text(name),
+        )).toList(),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final trackName = file.uri.pathSegments.last;
+    final tracks = _playlists[selected]!;
+    if (!tracks.contains(trackName)) tracks.add(trackName);
+    setState(() => _selectedPlaylist = selected);
+    await _savePlaylists();
+  }
+
+  Future<void> _deletePlaylist(String name) async {
+    setState(() {
+      _playlists.remove(name);
+      if (_selectedPlaylist == name) _selectedPlaylist = 'Todas';
+    });
+    await _savePlaylists();
+  }
+
   Future<void> _exportTrack(File file) async {
     try {
       final bytes = await file.readAsBytes();
@@ -370,6 +475,25 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
           ),
         ),
       ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+        child: Row(children: [
+          Expanded(child: DropdownButtonFormField<String>(
+            value: _selectedPlaylist,
+            decoration: const InputDecoration(labelText: 'Biblioteca / playlist'),
+            items: [
+              const DropdownMenuItem(value: 'Todas', child: Text('Todas las pistas')),
+              ..._playlists.keys.map((name) => DropdownMenuItem(value: name, child: Text(name))),
+            ],
+            onChanged: (value) => setState(() => _selectedPlaylist = value ?? 'Todas'),
+          )),
+          IconButton(tooltip: 'Crear playlist', onPressed: _createPlaylist,
+            icon: const Icon(Icons.playlist_add)),
+          if (_selectedPlaylist != 'Todas')
+            IconButton(tooltip: 'Eliminar playlist', onPressed: () => _deletePlaylist(_selectedPlaylist),
+              icon: const Icon(Icons.delete_outline)),
+        ]),
+      ),
       if (_current >= 0) _MusicPlaybackControls(
         player: _player!,
         shuffle: _shuffle,
@@ -389,7 +513,8 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
       Expanded(child: _tracks.isEmpty ? const Center(child: Text('Tu biblioteca local está vacía.')) : Builder(
         builder: (context) {
           final query = _search.text.trim().toLowerCase();
-          final filtered = _tracks.where((file) => file.uri.pathSegments.last.toLowerCase().contains(query)).toList();
+          final selectedNames = _selectedPlaylist == 'Todas' ? null : _playlists[_selectedPlaylist]?.toSet() ?? <String>{};
+          final filtered = _tracks.where((file) => (selectedNames == null || selectedNames.contains(file.uri.pathSegments.last)) && file.uri.pathSegments.last.toLowerCase().contains(query)).toList();
           if (filtered.isEmpty) return const Center(child: Text('No hay pistas que coincidan con la búsqueda.'));
           return ListView.builder(itemCount: filtered.length, itemBuilder: (context, i) {
             final file = filtered[i];
@@ -403,11 +528,17 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
                 tooltip: 'Acciones de la pista',
                 onSelected: (action) {
                   if (action == 'export') _exportTrack(file);
+                  if (action == 'share') _shareLocalFile(context, file, 'Audio de OmniStudio');
+                  if (action == 'add_playlist') _addTrackToPlaylist(file);
                   if (action == 'delete') _removeTrack(actualIndex);
                 },
                 itemBuilder: (context) => const [
                   PopupMenuItem(value: 'export', child: ListTile(
                     leading: Icon(Icons.file_download_outlined), title: Text('Exportar copia'))),
+                  PopupMenuItem(value: 'share', child: ListTile(
+                    leading: Icon(Icons.ios_share), title: Text('Compartir'))),
+                  PopupMenuItem(value: 'add_playlist', child: ListTile(
+                    leading: Icon(Icons.playlist_add), title: Text('Añadir a playlist'))),
                   PopupMenuItem(value: 'delete', child: ListTile(
                     leading: Icon(Icons.delete_outline), title: Text('Eliminar')),
                   ),
@@ -527,11 +658,14 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
               tooltip: 'Acciones del archivo',
               onSelected: (action) {
                 if (action == 'export') _exportDownload(file);
+                if (action == 'share') _shareLocalFile(context, file, 'Archivo descargado de OmniStudio');
                 if (action == 'delete') _delete(file);
               },
               itemBuilder: (context) => const [
                 PopupMenuItem(value: 'export', child: ListTile(
                   leading: Icon(Icons.file_download_outlined), title: Text('Exportar copia'))),
+                PopupMenuItem(value: 'share', child: ListTile(
+                  leading: Icon(Icons.ios_share), title: Text('Compartir / abrir en otra app'))),
                 PopupMenuItem(value: 'delete', child: ListTile(
                   leading: Icon(Icons.delete_outline), title: Text('Eliminar'))),
               ],

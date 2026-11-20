@@ -98,3 +98,10 @@ Un módulo solo se marca como completado cuando tiene UI funcional, repositorio 
 - Module parity remains partial as listed in the inventory above. Do not convert roadmap items to complete based solely on a screen or a shared Flutter code path.
 - Sara Vault remains fail-closed: pre-credential JPEG only; no live video, no real credential decryption/fill/submit, and HTTP 423 remains mandatory. Northflank environment wiring, Worker deployment of the latest screenshot relay and end-to-end synthetic callback verification are pending.
 - No production deploy, store publication, TestFlight submission or real credential use is authorized by this staging work.
+
+
+## iOS implementation increment — 2026-11-20
+
+Completed in the shared/iOS code path: system share-sheet export for local documents/music/downloads; device-local music playlists (create, filter, add tracks, delete); AVFoundation/MediaPipe camera lifecycle pause/resume on app background/foreground with explicit-stop semantics. These changes do not add cloud sync or backend writes.
+
+Still blocked by missing trusted backend contracts/capabilities: chat voice-note storage, delivery/read receipts, typing/presence, calls and channel/group administration; Social private media upload/playback, comments, follow/profile/visibility and stories; document cloud sync and full PDF/Office rendering; true background downloads; app-wide locale/theme application; APNs signing/configuration and physical iPhone acceptance. Do not mark these complete until their existing Beta schemas/rules and service contracts are inspected, per-user authorization is verified, and integration/device tests pass.

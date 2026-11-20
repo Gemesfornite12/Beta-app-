@@ -96,3 +96,10 @@ The E2B preview is a single pre-credential JPEG frame, not live video. Login pre
 ### Environment and release policy
 
 Keep this work on the staging branch. Do not deploy production, change Firebase/Supabase production rules/data, publish to Play/App Store, or submit to TestFlight as part of CI. Never place service-role keys, signing private keys, passwords, APNs keys, E2B keys or Worker HMAC secrets in source control, Flutter assets, screenshots, traces or logs.
+
+
+## iOS module increment — local playlists, share sheet and camera lifecycle
+
+The shared local Documents, Music and Downloads screens expose the native iOS share sheet for files already stored in the app sandbox. iOS can hand a selected file to a compatible installed app; this is export/share, not cloud synchronization or an in-app Office/PDF renderer. The Music module now supports locally persisted playlists (create, filter, add tracks and delete a playlist); playlist data is device-local and is not synchronized between devices or accounts. The MediaPipe iOS camera bridge now pauses capture when the app enters the background and resumes only when a camera session was explicitly started and the app returns to the foreground; stopping/disposal clears that resume intent.
+
+Still not complete: server-backed voice notes/read receipts/typing/presence/calls and channel administration; Social media uploads/comments/follows/profiles/stories; cloud document sync and full Office/PDF preview; background downloads with an iOS background URLSession; global locale/theme wiring; APNs credentials and physical-device delivery. These require the existing Beta backend contracts/rules, additional platform capabilities or Apple account configuration and cannot be safely invented in the client. Sara Vault remains fail-closed at HTTP 423 for final login submission.

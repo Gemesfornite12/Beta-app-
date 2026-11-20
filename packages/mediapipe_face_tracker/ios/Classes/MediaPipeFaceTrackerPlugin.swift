@@ -18,6 +18,35 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   private var textureId: Int64?
   private var lastTimestampMs: Int = 0
   private var photoCapture: PhotoCapture?
+  private var lifecycleObservers: [NSObjectProtocol] = []
+  private var shouldRunWhenActive = false
+
+  override public init() {
+    super.init()
+    let center = NotificationCenter.default
+    lifecycleObservers.append(center.addObserver(
+      forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil
+    ) { [weak self] _ in
+      self?.cameraQueue.async {
+        guard let self, self.shouldRunWhenActive else { return }
+        self.session?.stopRunning()
+      }
+    })
+    lifecycleObservers.append(center.addObserver(
+      forName: UIApplication.willEnterForegroundNotification, object: nil, queue: nil
+    ) { [weak self] _ in
+      self?.cameraQueue.async {
+        guard let self, self.shouldRunWhenActive,
+              UIApplication.shared.applicationState == .active,
+              let session = self.session, !session.isRunning else { return }
+        session.startRunning()
+      }
+    })
+  }
+
+  deinit {
+    lifecycleObservers.forEach(NotificationCenter.default.removeObserver)
+  }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let instance = MediaPipeFaceTrackerPlugin()
@@ -59,6 +88,7 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   }
 
   private func start(_ result: @escaping FlutterResult) {
+    shouldRunWhenActive = true
     if let textureId, session?.isRunning == true {
       result(["textureId": textureId])
       return
@@ -261,6 +291,7 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   }
 
   private func stop(result: @escaping FlutterResult) {
+    shouldRunWhenActive = false
     cameraQueue.async { [weak self] in
       guard let self else { return }
       self.cleanupSession()
@@ -288,6 +319,7 @@ public final class MediaPipeFaceTrackerPlugin: NSObject, FlutterPlugin, FlutterS
   }
 
   public func detachFromEngine(for registrar: FlutterPluginRegistrar) {
+    shouldRunWhenActive = false
     cameraQueue.sync { cleanupSession() }
     if let textureId { registrar.textures().unregisterTexture(textureId) }
     textureId = nil
