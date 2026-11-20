@@ -436,7 +436,7 @@ class SaraVaultClient {
       throw ArgumentError('La vista previa de Sara no es válida.');
     }
     final result = await _request(
-      '/v1/vault/browser-sessions/' + preview.sessionId + '/review',
+      '/v1/vault/browser-sessions/${preview.sessionId}/review',
       method: 'POST',
       body: {
         'task_id': preview.taskId,
