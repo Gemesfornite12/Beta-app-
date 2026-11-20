@@ -43,16 +43,14 @@ Widget tests inject a fake Firebase ID-token provider and mock HTTP client; they
 
 ## Sara Vault — staging login preparation
 
-The Sara Vault screen now supports a first, preparation-only authorization for saved HTTPS web-password items. The app decrypts the selected item locally, fetches and fingerprints the staging RSA public key, creates the RSA-OAEP-256 + AES-256-GCM envelope on-device, and submits only ciphertext to `/v1/vault/execute-login`. It displays the Worker-validated redacted form preview and can mark the exact form action/fingerprint as owner-reviewed. It never submits credentials. The Worker now supports creating a separate session-bound `login.submit` authorization after owner review, but the Flutter screen does not yet request or approve that second grant. Credential fill, form submission, authenticated-result verification, and cleanup after a submit attempt remain blocked by the executor's HTTP 423 gate. The Flutter changes are staging-only and are not deployed to app stores.
+The Sara Vault screen now supports a metadata-only first authorization for saved HTTPS web-password items. After owner approval, Flutter sends only authorization/task/item/origin metadata to `/v1/vault/execute-login`; Worker dispatches the read-only preparation to the E2B executor. Flutter retrieves the redacted form preview and the E2B broker public key/fingerprint, verifies the key binding, and lets the owner record the exact form action/fingerprint review. It does not decrypt the vault item, send the master key or vault ciphertext, fill fields, or submit a form. The second `login.submit` authorization can be created by Worker after review, but Flutter has not yet wired its separate approval and dispatch. Final submit remains HTTP 423.
 
 Before approving the first preparation authorization, Flutter now checks that the local vault is unlocked, the selected credential matches the requested origin, and the staging RSA public key fingerprint is valid. Temporary key/plaintext byte buffers are cleared after use.
 
  
 ## Sara Vault — E2B-only credential boundary (2026-11-20)
 
-The app no longer decrypts saved login items or creates a credential envelope for the Northflank executor. The previous client-side login handoff is not compliant with the requirement that credential decryption happen only inside an isolated E2B sandbox. The first-stage login authorization is now explicitly rejected in the UI until an E2B-generated ephemeral public key is registered and bound to the exact owner/device/task/item/origin/session. The client must then wrap only its already-unlocked vault master key to that E2B public key; it must never decrypt the stored credential item for browser login.
-
-The app's `prepareLogin` API fails closed as a second defensive layer. The review model and owner-review API remain for the future session flow, but no browser login preparation is currently enabled. This does not affect ordinary vault storage/recovery. Do not use real credentials for browser login until E2B-only key handoff, second independent submit authorization, isolated form handling, authenticated-result verification and sandbox teardown are implemented and tested.
+The app does not decrypt saved login items or create a credential envelope for the Northflank executor. The first-stage flow is now enabled only for metadata-only E2B preparation: an ephemeral public key is registered and bound to owner/device/task/item/origin/session, and the owner reviews the exact form action and fingerprint. The master key is not yet wrapped or delivered; the encrypted vault item remains in D1. Do not use real credentials for browser login until the master-key handoff, second independent submit authorization, isolated form handling, authenticated-result verification and sandbox teardown are implemented and tested.
 
  
 ### E2B master-key wrapping primitive
@@ -62,7 +60,7 @@ Flutter now has a separate `SaraVaultMasterKeyEnvelope` helper that wraps only t
  
 ### E2B public-key preview and second-authorization client methods
 
-The Flutter client can now fetch an owner-scoped form preview together with the registered E2B public key, verify its SHA-256 fingerprint and origin/session binding, and request a separate pending `login.submit` authorization only for an `owner_reviewed` preview. This does not approve the second authorization or submit a form. The active UI remains fail-closed until the executor's isolated submit/verify/cleanup path is implemented.
+The Flutter client fetches an owner-scoped form preview together with the registered E2B public key and verifies its SHA-256 fingerprint and origin/session binding. The UI can record owner review, but it does not yet create or approve the separate `login.submit` grant. No form is submitted.
 
 
 ### Sara Vault preview UI quality fix (2026-11-20)
