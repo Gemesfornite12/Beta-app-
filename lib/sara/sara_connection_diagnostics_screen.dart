@@ -121,106 +121,27 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
           taskId is String && taskId.isNotEmpty;
       if (!valid) {
         final code = payload['error'] is String ? payload['error'] as String : 'e2b_probe_failed';
-        // Display only safe upstream diagnostics; never expose response bodies,
-        // headers, signatures, Firebase tokens, or executor secrets.
+        // Only show a short, allowlisted code and an HTTP status.
         final rawUpstreamError = payload['upstream_error'];
         final upstreamError = rawUpstreamError is String &&
-                rawUpstreamError.length <= 80 &&
                 rawUpstreamError.isNotEmpty &&
-                RegExp(r'^[a-z0-9_]+').stringMatch(rawUpstreamError) == rawUpstreamError
-      if (!mounted) return;
-      setState(() { _e2bOk = true; _e2bTaskId = taskId; });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() { _e2bOk = false; _e2bError = error.toString().replaceFirst('Bad state: ', ''); });
-    } finally {
-      if (mounted) setState(() => _e2bBusy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final success = _bridgeOk == true;
-    return Scaffold(
-      appBar: AppBar(title: const Text('Sara · Diagnóstico de conexión')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Row(children: [Icon(Icons.shield_outlined), SizedBox(width: 8), Text('Entorno Staging', style: TextStyle(fontWeight: FontWeight.w700))]),
-              const SizedBox(height: 8),
-              Text(_baseUri.host, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-              const SizedBox(height: 12),
-              const Text('Prueba sintética autenticada. No utiliza contraseñas, cookies, códigos OTP ni cuentas externas.'),
-            ]),
-          )),
-          const SizedBox(height: 12),
-          Card(child: ListTile(
-            leading: Icon(success ? Icons.check_circle : Icons.cloud_outlined, color: success ? Colors.greenAccent : null),
-            title: const Text('Worker → Credential Executor'),
-            subtitle: Text(_bridgeOk == null ? 'Pendiente de comprobación' : success ? 'Puente firmado verificado' : 'No se pudo verificar el puente'),
-          )),
-          if (_taskId != null) Card(child: ListTile(
-            leading: const Icon(Icons.tag), title: const Text('Identificador de prueba'), subtitle: SelectableText(_taskId!),
-          )),
-          Card(child: ListTile(
-            leading: Icon(_e2bOk == true ? Icons.check_circle : Icons.language_outlined,
-              color: _e2bOk == true ? Colors.greenAccent : null),
-            title: const Text('Credential Executor → E2B / Chromium'),
-            subtitle: Text(_e2bOk == true
-              ? 'E2B ejecutó Chromium con Playwright y detectó el formulario sintético.'
-              : _e2bOk == false ? 'La prueba E2B no se completó.' : 'Pendiente de prueba real desde Sara.'),
-          )),
-          if (_e2bTaskId != null) Card(child: ListTile(
-            leading: const Icon(Icons.tag), title: const Text('ID de prueba E2B'), subtitle: SelectableText(_e2bTaskId!),
-          )),
-          if (_e2bError != null) ...[
-            const SizedBox(height: 8),
-            Text(_e2bError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ],
-          const SizedBox(height: 12),
-          FilledButton.icon(
-            key: const ValueKey('sara-run-e2b-chromium-probe'),
-            onPressed: _e2bBusy ? null : _runE2BProbe,
-            icon: _e2bBusy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.public),
-            label: Text(_e2bBusy ? 'Iniciando E2B / Chromium…' : 'Probar E2B + Chromium desde Sara'),
-          ),
-          if (_error != null) ...[
-            const SizedBox(height: 8),
-            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ],
-          const SizedBox(height: 16),
-          FilledButton.icon(
-            key: const ValueKey('sara-run-bridge-diagnostic'),
-            onPressed: _busy ? null : _runBridgeCheck,
-            icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.health_and_safety_outlined),
-            label: Text(_busy ? 'Comprobando…' : 'Probar conexión Worker → Executor'),
-          ),
-          const SizedBox(height: 12),
-          const Text('Esta pantalla no afirma que E2B esté conectado hasta ejecutar y verificar una prueba aislada de navegador.',
-            style: TextStyle(color: Colors.white60, fontSize: 12)),
-        ],
-      ),
-    );
-  }
-}
-).hasMatch(rawUpstreamError)
+                rawUpstreamError.length <= 80 &&
+                rawUpstreamError.codeUnits.every((unit) =>
+                    (unit >= 97 && unit <= 122) ||
+                    (unit >= 48 && unit <= 57) || unit == 95)
             ? rawUpstreamError
             : null;
         final rawUpstreamStatus = payload['upstream_status'];
         final upstreamStatus = rawUpstreamStatus is int &&
-                rawUpstreamStatus >= 400 &&
-                rawUpstreamStatus <= 599
+                rawUpstreamStatus >= 400 && rawUpstreamStatus <= 599
             ? rawUpstreamStatus
             : null;
         final details = <String>[
           code,
-          if (upstreamError != null) 'upstream_error=$upstreamError',
-          if (upstreamStatus != null) 'upstream_status=$upstreamStatus',
+          if (upstreamError != null) 'upstream_error=' + upstreamError,
+          if (upstreamStatus != null) 'upstream_status=' + upstreamStatus.toString(),
         ].join(' · ');
-        throw StateError('La prueba E2B respondió $details (${response.statusCode}).');
+        throw StateError('La prueba E2B respondió ' + details + ' (' + response.statusCode.toString() + ').');
       }
       if (!mounted) return;
       setState(() { _e2bOk = true; _e2bTaskId = taskId; });
