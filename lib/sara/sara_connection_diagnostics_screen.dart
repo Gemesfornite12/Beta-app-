@@ -121,7 +121,27 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
           taskId is String && taskId.isNotEmpty;
       if (!valid) {
         final code = payload['error'] is String ? payload['error'] as String : 'e2b_probe_failed';
-        throw StateError('La prueba E2B respondió $code (${response.statusCode}).');
+        // Only show a short, allowlisted code and an HTTP status.
+        final rawUpstreamError = payload['upstream_error'];
+        final upstreamError = rawUpstreamError is String &&
+                rawUpstreamError.isNotEmpty &&
+                rawUpstreamError.length <= 80 &&
+                rawUpstreamError.codeUnits.every((unit) =>
+                    (unit >= 97 && unit <= 122) ||
+                    (unit >= 48 && unit <= 57) || unit == 95)
+            ? rawUpstreamError
+            : null;
+        final rawUpstreamStatus = payload['upstream_status'];
+        final upstreamStatus = rawUpstreamStatus is int &&
+                rawUpstreamStatus >= 400 && rawUpstreamStatus <= 599
+            ? rawUpstreamStatus
+            : null;
+        final details = <String>[
+          code,
+          if (upstreamError != null) 'upstream_error=$upstreamError',
+          if (upstreamStatus != null) 'upstream_status=$upstreamStatus',
+        ].join(' · ');
+        throw StateError('La prueba E2B respondió $details (${response.statusCode}).');
       }
       if (!mounted) return;
       setState(() { _e2bOk = true; _e2bTaskId = taskId; });
