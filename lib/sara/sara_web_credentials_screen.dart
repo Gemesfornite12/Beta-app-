@@ -164,12 +164,20 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _request('/v1/credentials'),
         _request('/v1/integrations/api'),
         _request('/v1/integrations/api-providers'),
-        _request('/v1/integrations/api-requests'),
       ]);
+      // Keep the rest of the credential screen usable against older Worker versions
+      // (including Production) until the approval API is rolled out there.
+      Map<String, dynamic> requestResult;
+      try {
+        requestResult = await _request('/v1/integrations/api-requests');
+      } catch (error) {
+        if (!error.toString().contains('(404)')) rethrow;
+        requestResult = {'requests': <dynamic>[]};
+      }
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
       final providerRows = results[2]['providers'];
-      final requestRows = results[3]['requests'];
+      final requestRows = requestResult['requests'];
       if (siteRows is! List || apiRows is! List || providerRows is! List || requestRows is! List) {
         throw StateError('El servidor devolvió listas inválidas.');
       }
