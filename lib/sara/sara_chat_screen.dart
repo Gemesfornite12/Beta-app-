@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 
 import 'sara_browser_screen.dart';
 import 'sara_crypto_generator_screen.dart';
+import 'sara_connection_diagnostics_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
@@ -504,6 +505,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   tooltip: 'Herramientas de Sara',
                   onSelected: (value) {
                     switch (value) {
+                      case 'diagnostics':
+                        _open(SaraConnectionDiagnosticsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
                       case 'browser':
                         _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
                         break;
@@ -548,6 +552,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     }
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'diagnostics', child: ListTile(
+                      leading: Icon(Icons.health_and_safety_outlined), title: Text('Diagnóstico de conexión'), dense: true)),
                     PopupMenuItem(value: 'browser', child: ListTile(
                       leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
                     PopupMenuItem(value: 'web', child: ListTile(
