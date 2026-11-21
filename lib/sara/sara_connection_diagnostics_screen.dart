@@ -125,7 +125,9 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
         // headers, signatures, Firebase tokens, or executor secrets.
         final rawUpstreamError = payload['upstream_error'];
         final upstreamError = rawUpstreamError is String &&
-                RegExp(r'^[a-z0-9_]{1,80}
+                rawUpstreamError.length <= 80 &&
+                rawUpstreamError.isNotEmpty &&
+                RegExp(r'^[a-z0-9_]+').stringMatch(rawUpstreamError) == rawUpstreamError
       if (!mounted) return;
       setState(() { _e2bOk = true; _e2bTaskId = taskId; });
     } catch (error) {
