@@ -578,8 +578,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       leading: Icon(Icons.auto_awesome), title: Text('Hacerlo por mÃ­'), dense: true)),
                     PopupMenuItem(value: 'tasks', child: ListTile(
                       leading: Icon(Icons.checklist_outlined), title: Text('Tareas autÃ³nomas'), dense: true)),
-                  ],
-                ),
+                    ];
+                  },
               ],
             ),
           ),
