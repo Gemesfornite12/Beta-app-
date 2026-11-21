@@ -69,15 +69,15 @@ else:
 if "signingConfigs" in text and "STAGING_KEYSTORE_PATH" in text:
     raise SystemExit("Staging signing configuration is already present; refusing duplicate insertion")
 
-match = re.search(r"(?m)^([ \\t]*)buildTypes\\s*\\{", text)
+match = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", text)
 if not match:
     raise SystemExit("Could not locate Android buildTypes block")
 text = text[:match.start()] + signing + text[match.start():]
 
-build_types = re.search(r"(?m)^([ \\t]*)buildTypes\\s*\\{", text)
+build_types = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", text)
 if not build_types:
     raise SystemExit("Could not locate Android buildTypes block after signing setup")
-match = re.search(r"(?m)^([ \\t]*)release\\s*\\{", text[build_types.end():])
+match = re.search(r"(?m)^([ \t]*)release\s*\{", text[build_types.end():])
 if not match:
     raise SystemExit("Could not locate release build type")
 release_start = build_types.end() + match.start()
@@ -97,7 +97,7 @@ if end is None:
 
 block = text[brace + 1:end]
 if "signingConfig" not in block:
-    text = text[:brace + 1] + "\\n" + release_line + text[brace + 1:]
+    text = text[:brace + 1] + "\n" + release_line + text[brace + 1:]
 
 gradle.write_text(text, encoding="utf-8")
 print("Android Staging signing configured using existing protected variables (secret values were not printed).")
