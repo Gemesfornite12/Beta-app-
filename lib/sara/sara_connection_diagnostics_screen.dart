@@ -121,12 +121,11 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
           taskId is String && taskId.isNotEmpty;
       if (!valid) {
         final code = payload['error'] is String ? payload['error'] as String : 'e2b_probe_failed';
-        // Surface only safe, allowlisted upstream diagnostics. Never display response
-        // bodies, headers, signatures, Firebase tokens, or executor secrets.
+        // Display only safe upstream diagnostics; never expose response bodies,
+        // headers, signatures, Firebase tokens, or executor secrets.
         final rawUpstreamError = payload['upstream_error'];
         final upstreamError = rawUpstreamError is String &&
                 RegExp(r'^[a-z0-9_]{1,80}
-      }
       if (!mounted) return;
       setState(() { _e2bOk = true; _e2bTaskId = taskId; });
     } catch (error) {
@@ -210,7 +209,8 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
             : null;
         final rawUpstreamStatus = payload['upstream_status'];
         final upstreamStatus = rawUpstreamStatus is int &&
-                rawUpstreamStatus >= 400 && rawUpstreamStatus <= 599
+                rawUpstreamStatus >= 400 &&
+                rawUpstreamStatus <= 599
             ? rawUpstreamStatus
             : null;
         final details = <String>[
