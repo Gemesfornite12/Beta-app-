@@ -246,7 +246,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       } else {
         _apiName.clear();
         _apiUrl.clear();
-        _apiPurpose.clear();
         if (mounted) _notice('API guardada. La credencial se cifra en el servidor.');
       }
     } catch (error) {
