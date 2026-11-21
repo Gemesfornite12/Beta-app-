@@ -32,13 +32,21 @@ Task history refreshes every 30 seconds only while at least one task is queued o
 
 Sensitive-task approval opens a confirmation dialog showing the complete submitted prompt before sending the decision. The current Worker approval record exposes only a generic summary, not a structured target/resource/action breakdown. The UI warns about that limitation; this is not a complete transaction preview. Before enabling sensitive external writes, extend the API to return structured approval details and require confirmation of the exact recipient, resource, operation, and payload.
 
-### Push notification prerequisites
+### Push notifications — current status
 
-- Android 13+: the generated manifest declares `POST_NOTIFICATIONS`; the app still requests notification permission at runtime.
-- iOS: enable **Push Notifications** for the registered Runner App ID in Apple Developer, add the Push Notifications capability to the Xcode Runner target, and upload an APNs authentication key to the matching Firebase project. Physical-device delivery must be verified; simulator builds do not prove APNs delivery.
-- Push delivery is optional for task execution. Tasks continue in Cloudflare even when push permission is denied or APNs is not configured.
+FCM notifications are functioning in the current app setup. The shared `OmniPushNotifications` service provides:
 
-Widget tests inject a fake Firebase ID-token provider and mock HTTP client; they do not contact Firebase or the production Worker.
+- FCM initialization and token registration for the signed-in Firebase user through the staging Worker endpoint `POST /v1/devices/register`; the request uses the Firebase ID token and includes the device platform.
+- Token refresh handling and account-change handling; registration is not performed without notification permission or a signed-in user.
+- Foreground notification presentation, background FCM handler registration, notification-open handling, and routing events for the app.
+- A per-user local notification inbox with read/unread state and clear-inbox support. Notification and sound preferences are respected for foreground alerts.
+- Local navigation-turn notifications are implemented separately by the Maps screen.
+
+The connected Supabase project contains `public.fcm_device_tokens` with user ID, app ID, platform, token hash, FCM token and timestamps. It also contains `public.sara_push_event_deliveries` for task-push delivery tracking. Device-token writes must remain server-side through the authenticated Worker endpoint; never expose service-role credentials in Flutter.
+
+Platform setup still matters: Android 13+ requires the runtime `POST_NOTIFICATIONS` permission. iOS requires the Push Notifications capability and a matching APNs authentication key in Firebase; APNs delivery should be verified on a physical iOS device. A working FCM flow in the current setup does not by itself prove every platform/device configuration.
+
+Widget tests inject a fake Firebase ID-token provider and mock HTTP client; they do not contact Firebase or the staging Worker, and therefore are not live push-delivery tests.
 
 
 ## Sara Vault — staging login preparation
@@ -87,7 +95,7 @@ The shared Flutter application and plugin contain iOS implementations, including
 
 ### Shared modules and remaining parity
 
-Flutter UI/services are shared by Android and iOS where supported, but platform capability does not mean every Beta module is complete. Current code includes partial Authentication, Chat, Social, Maps, Sara screens/tasks, notifications, local Documents, Music, Downloads and Settings. The roadmap records remaining work: voice notes, read/delivery and typing/presence, calls/group administration, Social media uploads/comments/profiles/following/stories, cloud document sync/preview/share, playlists/sync, background downloads, global preferences, verified push/APNs and device testing. Do not mark a module complete until it has UI, real repository/API contract, per-user authorization, error/loading/empty states, automated tests and integration/device tests where required.
+Flutter UI/services are shared by Android and iOS where supported, but platform capability does not mean every Beta module is complete. Current code includes partial Authentication, Chat, Social, Maps, Sara screens/tasks, notifications, local Documents, Music, Downloads and Settings. The roadmap records remaining work: voice notes, read/delivery and typing/presence, calls/group administration, Social media uploads/comments/profiles/following/stories, cloud document sync/preview/share, playlists/sync, background downloads, global preferences, APNs credentials and physical-device delivery verification. Do not mark a module complete until it has UI, real repository/API contract, per-user authorization, error/loading/empty states, automated tests and integration/device tests where required.
 
 ### Sara Vault safety gate
 
