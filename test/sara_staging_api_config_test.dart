@@ -76,7 +76,6 @@ void main() {
       final payload = switch (request.url.path) {
         '/v1/credentials' => {'credentials': <dynamic>[]},
         '/v1/integrations/api' => {'integrations': <dynamic>[]},
-        '/v1/integrations/api-requests' => {'requests': <dynamic>[]},
         '/v1/integrations/api-providers' => {'providers': <dynamic>[]},
         _ => <String, dynamic>{},
       };
@@ -96,7 +95,6 @@ void main() {
     expect(paths, containsAll([
       '/v1/credentials',
       '/v1/integrations/api',
-      '/v1/integrations/api-requests',
       '/v1/integrations/api-providers',
     ]));
     await tester.scrollUntilVisible(
