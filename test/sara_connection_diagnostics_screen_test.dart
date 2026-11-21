@@ -61,6 +61,28 @@ void main() {
     expect(find.text('e2b-synthetic-task'), findsOneWidget);
   });
 
+
+  testWidgets('shows safe upstream error and status for failed E2B probe', (tester) async {
+    final client = MockClient((request) async {
+      return http.Response(jsonEncode({
+        'ok': false,
+        'error': 'executor_e2b_probe_upstream_failed',
+        'upstream_status': 503,
+        'upstream_error': 'replay_protection_unavailable',
+        'task_id': 'e2b-failed-task',
+      }), 503);
+    });
+    await tester.pumpWidget(MaterialApp(home: SaraConnectionDiagnosticsScreen(
+      uid: 'test-user', baseUri: Uri.parse(staging), client: client,
+      tokenProvider: () async => 'synthetic-firebase-token',
+    )));
+    await tester.tap(find.byKey(const ValueKey('sara-run-e2b-chromium-probe')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('executor_e2b_probe_upstream_failed'), findsOneWidget);
+    expect(find.textContaining('upstream_error=replay_protection_unavailable'), findsOneWidget);
+    expect(find.textContaining('upstream_status=503'), findsOneWidget);
+  });
+
   testWidgets('refuses non-Staging hosts before sending a token', (tester) async {
     var requests = 0;
     final client = MockClient((request) async { requests++; return http.Response('{}', 200); });
