@@ -22,11 +22,11 @@ CI runs Flutter 3.24.0, regenerates platform scaffolds, downloads/verifies the p
 Google sign-in requests only the `email` scope; it does not request extra Google API access. Firebase Authentication's Google provider must be enabled in the project. Android also depends on the registered Android app's Google Services client config and matching signing certificate fingerprints. Real Google account-picker behavior, Firebase account access, and camera behavior still require physical-device testing. Chat and Social are partial increments, not Beta parity. Maps, Documents, Music, and Downloads/settings remain unported placeholders. Sara Vault has a staging-only, read-only login preparation and form-review increment; the second authorization and login submission remain disabled.
 
 
-## Sara autonomous tasks — production
+## Sara mobile bridge — Staging only on this branch
 
-All Sara mobile screens (chat, image/video analysis, credentials, and autonomous tasks) are configured to call the production AI Agent Ultimate Worker:
-`https://ai-agent-ultimate.gonzalez24029.workers.dev`.
-The screen validates the exact HTTPS host to prevent accidental calls to staging or an arbitrary endpoint. The optional `SARA_API_BASE_URL` compile-time define is retained for build tooling but cannot override the production host validation.
+On this Staging feature branch, Sara's mobile modules (chat, image/video analysis, API credentials, crypto tools, and autonomous tasks) use only the Sara Staging Worker:
+`https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev`.
+The app validates the exact HTTPS host and rejects the Production Worker or any other host before sending credentials. The `SARA_API_BASE_URL` compile-time define may select the Staging endpoint for builds, but cannot redirect this branch to Production. The Production health check and release-build job remain reserved for the default/production branches.
 
 Task history refreshes every 30 seconds only while at least one task is queued or running. Concurrent history requests are coalesced, and per-task step requests are cached so ordinary widget rebuilds do not fan out duplicate HTTP requests. Pull-to-refresh and returning to the foreground remain available.
 

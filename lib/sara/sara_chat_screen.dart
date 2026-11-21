@@ -103,7 +103,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   }) async {
     const allowedHosts = {
       'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
-      'ai-agent-ultimate.gonzalez24029.workers.dev',
+      '',
     };
     if (_baseUri.scheme != 'https' ||
         !allowedHosts.contains(_baseUri.host) ||
@@ -157,7 +157,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   String? _explicitTaskTargetUrl(String prompt) {
     final match = RegExp(r'''https://[^\s<>"']+''', caseSensitive: false).firstMatch(prompt);
     if (match == null) return null;
-    final raw = match.group(0)!.replaceFirst(RegExp(r'[),.]+$'), '');
+    final raw = match.group(0)!.replaceFirst(RegExp(r'[),.]+$'));
     final uri = Uri.tryParse(raw);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
         uri.userInfo.isNotEmpty) return null;
@@ -284,7 +284,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     } catch (error) {
       if (mounted) {
         setState(() {
-          _error = error.toString().replaceFirst('Bad state: ', '');
+          _error = error.toString().replaceFirst('Bad state: ');
           _messages.removeLast();
           _composer.text = prompt;
         });
@@ -364,7 +364,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         ),
       );
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
     }
   }
 
@@ -402,7 +402,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       });
       _jumpToBottom();
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -444,7 +444,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       if (conversation is! Map<String, dynamic>) throw StateError('No se pudo guardar el nombre.');
       if (mounted) setState(() => _conversationTitle = conversation['title'] as String? ?? title.trim());
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
     }
   }
 

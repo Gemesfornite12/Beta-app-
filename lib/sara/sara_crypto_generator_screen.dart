@@ -70,7 +70,7 @@ class _SaraCryptoGeneratorScreenState extends State<SaraCryptoGeneratorScreen> {
     try {
       const allowedHosts = {
         'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
-        'ai-agent-ultimate.gonzalez24029.workers.dev',
+        '',
       };
       if (_baseUri.scheme != 'https' || !allowedHosts.contains(_baseUri.host) ||
           _baseUri.userInfo.isNotEmpty || _baseUri.hasQuery || _baseUri.hasFragment) {
@@ -153,7 +153,7 @@ class _SaraCryptoGeneratorScreenState extends State<SaraCryptoGeneratorScreen> {
             : 'Guardaste $savedCount de ${expected.length} archivos. Puedes volver a generar el conjunto si cancelaste.');
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

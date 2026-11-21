@@ -43,7 +43,7 @@ void main() {
     expect(find.text('Todavía no tienes tareas.'), findsOneWidget);
   });
 
-  testWidgets('Sara rejects an unrecognized API host before sending credentials',
+  testWidgets('Sara rejects the Production Worker before sending credentials',
       (tester) async {
     var requests = 0;
     final client = MockClient((request) async {
@@ -54,7 +54,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SaraTasksScreen(
-          baseUri: Uri.parse('https://example.com'),
+          baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
           client: client,
           tokenProvider: () async => 'fake-firebase-id-token',
           enablePushNotifications: false,
