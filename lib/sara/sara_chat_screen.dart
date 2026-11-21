@@ -580,6 +580,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       leading: Icon(Icons.checklist_outlined), title: Text('Tareas autÃ³nomas'), dense: true)),
                     ];
                   },
+                ),
               ],
             ),
           ),
