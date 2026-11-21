@@ -52,7 +52,7 @@ if kotlin:
     }
 
 """
-    release_line = '            signingConfig = signingConfigs.getByName("release")\\n'
+    release_line = '            signingConfig = signingConfigs.getByName("release")\n'
 else:
     signing = """    signingConfigs {
         release {
@@ -64,7 +64,7 @@ else:
     }
 
 """
-    release_line = "            signingConfig signingConfigs.release\\n"
+    release_line = "            signingConfig signingConfigs.release\n"
 
 if "signingConfigs" in text and "STAGING_KEYSTORE_PATH" in text:
     raise SystemExit("Staging signing configuration is already present; refusing duplicate insertion")
