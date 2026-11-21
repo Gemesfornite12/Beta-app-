@@ -45,7 +45,6 @@ production_worker_health:
   script:
     - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/health
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
 
 staging_worker_health:

@@ -489,7 +489,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     children: [
                       const Text('Sara', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
                       Text(
-                        'Asistente de OmniStudio Â· ${_baseUri.host == 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ? 'Staging' : 'ProducciÃ³n'}',
+                        'Asistente de OmniStudio Â· ${_baseUri.host == 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev' ? 'Staging' : 'No permitido'}',
                         style: const TextStyle(fontSize: 11, color: Colors.white60),
                       ),
                     ],

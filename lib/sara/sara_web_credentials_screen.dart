@@ -121,7 +121,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     Map<String, dynamic>? body,
   }) async {
     if (_baseUri.scheme != 'https' ||
-        !const {'', 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'}.contains(_baseUri.host) ||
+        !const {'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'}.contains(_baseUri.host) ||
         _baseUri.port != 443 ||
         _baseUri.userInfo.isNotEmpty ||
         _baseUri.hasQuery ||
