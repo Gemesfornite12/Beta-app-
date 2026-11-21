@@ -91,7 +91,7 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
   }
 
   String _safeError(Object error) =>
-      error.toString().replaceFirst('Bad state: ').replaceFirst('Exception: ');
+      error.toString().replaceFirst('Bad state: ', '').replaceFirst('Exception: ', '');
 
   List<int> _sampleTimes(int durationMs) {
     final safeDuration = durationMs > 1 ? durationMs - 1 : 1;

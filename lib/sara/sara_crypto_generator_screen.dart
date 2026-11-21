@@ -153,7 +153,7 @@ class _SaraCryptoGeneratorScreenState extends State<SaraCryptoGeneratorScreen> {
             : 'Guardaste $savedCount de ${expected.length} archivos. Puedes volver a generar el conjunto si cancelaste.');
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

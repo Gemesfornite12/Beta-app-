@@ -189,7 +189,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
         setState(() {
           _loading = false;
           if (!silent || _tasks.isEmpty) {
-            _error = error.toString().replaceFirst('Bad state: ');
+            _error = error.toString().replaceFirst('Bad state: ', '');
           }
         });
       }
@@ -222,7 +222,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
         );
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
@@ -271,7 +271,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       await _request('/v1/tasks/$taskId/decision', method: 'POST', body: {'decision': decision});
       await _loadTasks(silent: true);
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     }
   }
 
@@ -296,7 +296,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
         );
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     }
   }
 
@@ -373,7 +373,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       await _loadTasks(silent: true);
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error.toString().replaceFirst('Bad state: '));
+        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
       }
     } finally {
       controller.clear();
@@ -396,7 +396,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
         throw StateError('No se pudo abrir el navegador seguro.');
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     }
   }
 

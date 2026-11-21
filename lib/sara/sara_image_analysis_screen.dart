@@ -62,7 +62,7 @@ class _SaraImageAnalysisScreenState extends State<SaraImageAnalysisScreen> {
   }
 
   String _safeError(Object error) =>
-      error.toString().replaceFirst('Bad state: ').replaceFirst('Exception: ');
+      error.toString().replaceFirst('Bad state: ', '').replaceFirst('Exception: ', '');
 
   Future<void> _pickImage() async {
     try {

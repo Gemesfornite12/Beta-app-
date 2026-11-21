@@ -194,7 +194,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       });
     } catch (error) {
       if (mounted) {
-        setState(() => _error = error.toString().replaceFirst('Bad state: '));
+        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
       }
     } finally {
       if (mounted) setState(() => _loading = false);
@@ -229,7 +229,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       await _refresh();
       if (mounted) _notice('Credenciales web guardadas cifradas.');
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => _savingSite = false);
     }
@@ -268,7 +268,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         if (mounted) _notice('API guardada. La credencial se cifra en el servidor.');
       }
     } catch (error) {
-      final message = error.toString().replaceFirst('Bad state: ');
+      final message = error.toString().replaceFirst('Bad state: ', '');
       if (mounted) {
         setState(() => _error = message.contains('api_connector_host_not_allowlisted')
             ? 'Este dominio aún no está aprobado. No se guardó ninguna clave. Vuelve a pulsar Guardar para enviar la solicitud al administrador.'
@@ -304,7 +304,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       await _refresh();
       if (mounted) _notice('Solicitud enviada al administrador. La API no está habilitada todavía.');
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => _sendingProviderRequest = false);
     }
@@ -371,7 +371,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       await _refresh();
       if (mounted) _notice('Credencial eliminada.');
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: '));
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     }
   }
 
