@@ -314,6 +314,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Solicitudes de proveedores API', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
         const Text('Solicitar un proveedor nuevo', style: TextStyle(fontWeight: FontWeight.w700)),
         const Text('Sara enviará la solicitud al administrador. No introduzcas aquí claves ni contraseñas.',
             style: TextStyle(color: Colors.white60, fontSize: 12)),
