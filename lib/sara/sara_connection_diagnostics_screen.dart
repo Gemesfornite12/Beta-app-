@@ -138,10 +138,10 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
             : null;
         final details = <String>[
           code,
-          if (upstreamError != null) 'upstream_error=' + upstreamError,
-          if (upstreamStatus != null) 'upstream_status=' + upstreamStatus.toString(),
+          if (upstreamError != null) 'upstream_error=$upstreamError',
+          if (upstreamStatus != null) 'upstream_status=$upstreamStatus',
         ].join(' · ');
-        throw StateError('La prueba E2B respondió ' + details + ' (' + response.statusCode.toString() + ').');
+        throw StateError('La prueba E2B respondió $details (${response.statusCode}).');
       }
       if (!mounted) return;
       setState(() { _e2bOk = true; _e2bTaskId = taskId; });
