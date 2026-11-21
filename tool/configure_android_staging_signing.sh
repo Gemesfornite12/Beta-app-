@@ -13,16 +13,8 @@ printf '%s' "$STAGING_KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH"
 chmod 600 "$KEYSTORE_PATH"
 test -s "$KEYSTORE_PATH"
 
-if [ -z "${STAGING_KEY_ALIAS:-}" ]; then
-  export STAGING_KEY_ALIAS="$(
-    keytool -list -v -keystore "$KEYSTORE_PATH" \
-      -storepass:env STAGING_KEYSTORE_PASSWORD 2>/dev/null |
-      sed -n 's/^Alias name: //p' | head -n 1
-  )"
-fi
-: "${STAGING_KEY_ALIAS:?Could not determine keystore alias; set STAGING_KEY_ALIAS in GitLab CI/CD Variables}"
-
-export STAGING_KEY_PASSWORD="${STAGING_KEY_PASSWORD:-$STAGING_KEYSTORE_PASSWORD}"
+: "${STAGING_KEY_ALIAS:?Missing protected variable STAGING_KEY_ALIAS}"
+: "${STAGING_KEY_PASSWORD:?Missing protected variable STAGING_KEY_PASSWORD}"
 
 python3 - <<'PY'
 from pathlib import Path
