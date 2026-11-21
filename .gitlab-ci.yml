@@ -47,6 +47,7 @@ production_worker_health:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
 
 android_keystore_verify:
   stage: test
@@ -81,8 +82,8 @@ android_release_build:
     - source tool/configure_android_release_signing.sh
     - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
     - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); start=s.index("buildTypes {"); pos=s.index("release {", start)+len("release {"); s=s[:pos] + "\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"" + s[pos:]; p.write_text(s)'
-    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
-    - flutter build appbundle --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - flutter build appbundle --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "OmniStudio-Android-$CI_COMMIT_SHORT_SHA"
     when: on_success
@@ -94,6 +95,7 @@ android_release_build:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_BRANCH == "fix/android-ios-build-pipeline"'
     - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
 
 
 android_staging_debug_build:

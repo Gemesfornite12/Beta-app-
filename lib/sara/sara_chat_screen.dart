@@ -551,17 +551,19 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         break;
                     }
                   },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(value: 'diagnostics', child: ListTile(
-                      leading: Icon(Icons.health_and_safety_outlined), title: Text('Diagnóstico de conexión'), dense: true)),
-                    PopupMenuItem(value: 'browser', child: ListTile(
-                      leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
-                    PopupMenuItem(value: 'web', child: ListTile(
-                      leading: Icon(Icons.vpn_key_outlined), title: Text('API web y credenciales'), dense: true)),
-                    PopupMenuItem(value: 'vault', child: ListTile(
-                      leading: Icon(Icons.lock_outline), title: Text('Bóveda segura de Sara'), dense: true)),
-                    PopupMenuItem(value: 'crypto', child: ListTile(
-                      leading: Icon(Icons.key), title: Text('Generador RSA y contraseñas'), dense: true)),
+                  itemBuilder: (_) {
+                    final isStaging = _baseUri.host == 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+                    return [
+                      if (isStaging) PopupMenuItem(value: 'diagnostics', child: ListTile(
+                        leading: Icon(Icons.health_and_safety_outlined), title: Text('Diagnóstico de conexión'), dense: true)),
+                      if (isStaging) PopupMenuItem(value: 'browser', child: ListTile(
+                        leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
+                      PopupMenuItem(value: 'web', child: ListTile(
+                        leading: Icon(Icons.vpn_key_outlined), title: Text('API web y credenciales'), dense: true)),
+                      if (isStaging) PopupMenuItem(value: 'vault', child: ListTile(
+                        leading: Icon(Icons.lock_outline), title: Text('Bóveda segura de Sara'), dense: true)),
+                      PopupMenuItem(value: 'crypto', child: ListTile(
+                        leading: Icon(Icons.key), title: Text('Generador RSA y contraseñas'), dense: true)),
                     PopupMenuItem(value: 'history', child: ListTile(
                       leading: Icon(Icons.history), title: Text('Ver historial'), dense: true)),
                     PopupMenuItem(value: 'rename', child: ListTile(
