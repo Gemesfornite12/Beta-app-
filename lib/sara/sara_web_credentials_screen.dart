@@ -63,7 +63,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   final _apiName = TextEditingController();
   final _apiUrl = TextEditingController();
   final _apiSecret = TextEditingController();
-  final _apiPurpose = TextEditingController();
 
   String _authType = 'bearer';
   bool _loading = false;
@@ -89,7 +88,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     _apiName.dispose();
     _apiUrl.dispose();
     _apiSecret.dispose();
-    _apiPurpose.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -286,41 +284,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   }
 
 
-  Future<void> _submitApiProviderRequest() async {
-    if (_savingApi) return;
-    if (_required(_apiName.text) != null || _https(_apiUrl.text) != null) {
-      _notice('Completa el nombre y una dirección HTTPS válida.');
-      return;
-    }
-    if (_apiPurpose.text.trim().isEmpty) {
-      _notice('Explica para qué necesitas conectar este proveedor.');
-      return;
-    }
-    setState(() { _savingApi = true; _error = null; });
-    try {
-      // Only metadata is submitted while a provider is pending. The API secret
-      // stays in the form and is cleared; it is never sent or stored pre-approval.
-      final result = await _request('/v1/integrations/api-requests', method: 'POST', body: {
-        'provider_name': _apiName.text.trim(),
-        'base_url': _apiUrl.text.trim(),
-        'purpose': _apiPurpose.text.trim(),
-      });
-      _apiSecret.clear();
-      await _refresh();
-      if (mounted) {
-        _notice(result['duplicate'] == true
-            ? 'Ya existe una solicitud pendiente para este dominio.'
-            : 'Solicitud enviada automáticamente al panel admin. No se compartió ninguna clave API.');
-      }
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
-    } finally {
-      if (mounted) setState(() => _savingApi = false);
-    }
-  }
-
-  Future<void> _requestApiProvider() => _submitApiProviderRequest();
-
   Widget _approvedApiProvidersPanel() {
     final entries = _approvedProviders.entries.toList()
       ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
@@ -355,19 +318,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     );
   }
 
-  Widget _apiProviderRequestsPanel() => Card(
-    child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Solicitudes de proveedores API', style: TextStyle(fontWeight: FontWeight.w700)),
-      if (_hostRequests.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Todavía no has solicitado proveedores API.', style: TextStyle(color: Colors.white60)))
-      else ..._hostRequests.map((item) {
-        final status = item['status'] as String? ?? 'pending';
-        final label = status == 'pending' ? 'Pendiente de revisión' : status == 'approved' ? 'Aprobada' : 'Rechazada';
-        return ListTile(contentPadding: EdgeInsets.zero, leading: Icon(status == 'approved' ? Icons.verified_outlined : status == 'rejected' ? Icons.cancel_outlined : Icons.hourglass_top),
-          title: Text('${item['provider_name'] ?? 'Proveedor'} · ${item['host'] ?? ''}'),
-          subtitle: Text(label + (item['review_note'] is String ? '\nNota: ${item['review_note']}' : '')));
-      }),
-    ])),
-  );
   void _notice(String value) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
