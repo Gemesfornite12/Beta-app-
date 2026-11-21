@@ -157,7 +157,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   String? _explicitTaskTargetUrl(String prompt) {
     final match = RegExp(r'''https://[^\s<>"']+''', caseSensitive: false).firstMatch(prompt);
     if (match == null) return null;
-    final raw = match.group(0)!.replaceFirst(RegExp(r'[),.]+;
+    final raw = match.group(0)!.replaceFirst(RegExp(r'[),.]+$'), '');
     final uri = Uri.tryParse(raw);
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
         uri.userInfo.isNotEmpty) return null;
