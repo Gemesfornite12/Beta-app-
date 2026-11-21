@@ -28,7 +28,7 @@ void main() {
     expect(captured?.url.path, '/v1/executor/bridge-ping');
     expect(captured?.headers['authorization'], 'Bearer synthetic-firebase-token');
     expect(find.text('Puente firmado verificado'), findsOneWidget);
-    expect(find.textContaining('bridge-ping no inicia E2B'), findsOneWidget);
+    expect(find.text('Pendiente de prueba real desde Sara.'), findsOneWidget);
   });
 
 
