@@ -63,14 +63,19 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   final _apiName = TextEditingController();
   final _apiUrl = TextEditingController();
   final _apiSecret = TextEditingController();
+  final _requestProviderName = TextEditingController();
+  final _requestUrl = TextEditingController();
+  final _requestPurpose = TextEditingController();
 
   String _authType = 'bearer';
   bool _loading = false;
   bool _savingSite = false;
   bool _savingApi = false;
+  bool _sendingProviderRequest = false;
   String? _error;
   List<Map<String, dynamic>> _sites = [];
   List<Map<String, dynamic>> _apis = [];
+  List<Map<String, dynamic>> _providerRequests = [];
   Map<String, String> _approvedProviders = {};
 
   @override
@@ -88,6 +93,9 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     _apiName.dispose();
     _apiUrl.dispose();
     _apiSecret.dispose();
+    _requestProviderName.dispose();
+    _requestUrl.dispose();
+    _requestPurpose.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -156,17 +164,20 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _request('/v1/credentials'),
         _request('/v1/integrations/api'),
         _request('/v1/integrations/api-providers'),
+        _request('/v1/integrations/api-requests'),
       ]);
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
       final providerRows = results[2]['providers'];
-      if (siteRows is! List || apiRows is! List || providerRows is! List) {
+      final requestRows = results[3]['requests'];
+      if (siteRows is! List || apiRows is! List || providerRows is! List || requestRows is! List) {
         throw StateError('El servidor devolvió listas inválidas.');
       }
       if (!mounted) return;
       setState(() {
         _sites = siteRows.whereType<Map<String, dynamic>>().toList();
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
+        _providerRequests = requestRows.whereType<Map<String, dynamic>>().toList();
         _approvedProviders = {
           for (final row in providerRows.whereType<Map<String, dynamic>>())
             if (row['provider_name'] is String && row['host'] is String)
@@ -259,6 +270,78 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       if (mounted) setState(() => _savingApi = false);
     }
   }
+
+
+  Future<void> _submitProviderRequest() async {
+    final name = _requestProviderName.text.trim();
+    final url = Uri.tryParse(_requestUrl.text.trim());
+    final purpose = _requestPurpose.text.trim();
+    if (name.isEmpty || name.length > 80 || purpose.isEmpty || purpose.length > 500 ||
+        url == null || url.scheme != 'https' || url.host.isEmpty ||
+        url.userInfo.isNotEmpty || url.hasQuery || url.hasFragment) {
+      _notice('Completa el nombre, una URL HTTPS válida y el motivo de la solicitud.');
+      return;
+    }
+    if (_sendingProviderRequest) return;
+    setState(() { _sendingProviderRequest = true; _error = null; });
+    try {
+      await _request('/v1/integrations/api-requests', method: 'POST', body: {
+        'provider_name': name,
+        'base_url': url.origin,
+        'purpose': purpose,
+      });
+      _requestProviderName.clear();
+      _requestUrl.clear();
+      _requestPurpose.clear();
+      await _refresh();
+      if (mounted) _notice('Solicitud enviada al administrador. La API no está habilitada todavía.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _sendingProviderRequest = false);
+    }
+  }
+
+  Widget _providerRequestsPanel() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Solicitar un proveedor nuevo', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text('Sara enviará la solicitud al administrador. No introduzcas aquí claves ni contraseñas.',
+            style: TextStyle(color: Colors.white60, fontSize: 12)),
+        const SizedBox(height: 10),
+        TextField(controller: _requestProviderName, decoration: _field('Nombre del proveedor')),
+        const SizedBox(height: 10),
+        TextField(controller: _requestUrl, decoration: _field('URL base HTTPS', hint: 'https://api.ejemplo.com'), keyboardType: TextInputType.url),
+        const SizedBox(height: 10),
+        TextField(controller: _requestPurpose, decoration: _field('¿Para qué necesita Sara esta API?'), maxLines: 3, maxLength: 500),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: FilledButton.icon(
+          onPressed: _sendingProviderRequest ? null : _submitProviderRequest,
+          icon: _sendingProviderRequest
+            ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.outgoing_mail),
+          label: const Text('Enviar solicitud al administrador'),
+        )),
+        const Divider(height: 24),
+        const Text('Mis solicitudes', style: TextStyle(fontWeight: FontWeight.w700)),
+        if (_providerRequests.isEmpty)
+          const Text('Todavía no has enviado solicitudes.', style: TextStyle(color: Colors.white60))
+        else
+          ..._providerRequests.map((request) {
+            final status = request['status'] as String? ?? 'pending';
+            final label = status == 'approved' ? 'Aprobada' : status == 'rejected' ? 'Rechazada' : 'Pendiente';
+            final icon = status == 'approved' ? Icons.verified : status == 'rejected' ? Icons.cancel_outlined : Icons.hourglass_top;
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(icon),
+              title: Text(request['provider_name'] as String? ?? 'Proveedor'),
+              subtitle: Text('${request['hostname'] ?? ''} · $label${request['review_note'] is String ? ' · ${request['review_note']}' : ''}'),
+            );
+          }),
+      ]),
+    ),
+  );
 
   Future<void> _delete(String path, String label) async {
     final confirmed = await showDialog<bool>(
