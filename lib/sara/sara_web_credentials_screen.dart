@@ -69,7 +69,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   bool _loading = false;
   bool _savingSite = false;
   bool _savingApi = false;
-  List<Map<String, dynamic>> _hostRequests = [];
   String? _error;
   List<Map<String, dynamic>> _sites = [];
   List<Map<String, dynamic>> _apis = [];
@@ -158,21 +157,18 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       final results = await Future.wait([
         _request('/v1/credentials'),
         _request('/v1/integrations/api'),
-        _request('/v1/integrations/api-requests'),
         _request('/v1/integrations/api-providers'),
       ]);
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
-      final hostRows = results[2]['requests'];
-      final providerRows = results[3]['providers'];
-      if (siteRows is! List || apiRows is! List || hostRows is! List || providerRows is! List) {
+      final providerRows = results[2]['providers'];
+      if (siteRows is! List || apiRows is! List || providerRows is! List) {
         throw StateError('El servidor devolvió listas inválidas.');
       }
       if (!mounted) return;
       setState(() {
         _sites = siteRows.whereType<Map<String, dynamic>>().toList();
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
-        _hostRequests = hostRows.whereType<Map<String, dynamic>>().toList();
         _approvedProviders = {
           for (final row in providerRows.whereType<Map<String, dynamic>>())
             if (row['provider_name'] is String && row['host'] is String)
@@ -234,7 +230,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   Future<void> _saveApi() async {
     if (!_apiForm.currentState!.validate() || _savingApi) return;
     if (!_isApiHostApproved(_apiUrl.text)) {
-      await _submitApiProviderRequest();
+      _notice('Este dominio no está autorizado todavía. No se envió ni guardó la clave API. Solicita al administrador que lo incluya en la lista permitida.');
       return;
     }
     setState(() { _savingApi = true; _error = null; });
@@ -533,29 +529,17 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               icon: _savingApi ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.key),
               label: Text(_isApiHostApproved(_apiUrl.text)
                 ? 'Guardar credenciales API'
-                : 'Enviar API a aprobación'),
+                : 'Dominio no autorizado'),
             )),
           ]),
         ),
         const SizedBox(height: 10),
-        const SizedBox(height: 10),
-        TextFormField(
-          key: const ValueKey('api-purpose'),
-          controller: _apiPurpose,
-          decoration: _field('Motivo para solicitar este proveedor', hint: 'Ej.: conectar GitLab para consultar mis repositorios'),
-          maxLines: 2,
-        ),
-        const SizedBox(height: 10),
-        SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _savingApi ? null : _requestApiProvider, icon: const Icon(Icons.approval_outlined), label: const Text('Solicitar aprobación del proveedor'))),
-        const SizedBox(height: 10),
         _savedList('APIs guardadas', 'Todavía no hay conectores API.', _apis, 'name', 'base_url', '/v1/integrations/api'),
         const SizedBox(height: 12),
         _approvedApiProvidersPanel(),
-        const SizedBox(height: 12),
-        _apiProviderRequestsPanel(),
         const SizedBox(height: 18),
         const Text(
-          'Catálogo inicial de proveedores conocidos y modo API personalizada. Los dominios nuevos quedan pendientes hasta que un administrador los autorice aquí. La clave API no se guarda mientras la solicitud esté pendiente. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
+          'Las claves API se cifran en el servidor y solo se aceptan dominios autorizados por el administrador. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
           style: TextStyle(fontSize: 12, height: 1.45, color: Colors.white70),
         ),
       ]),
