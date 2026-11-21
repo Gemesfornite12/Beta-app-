@@ -554,29 +554,29 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   itemBuilder: (_) {
                     final isStaging = _baseUri.host == 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
                     return [
-                      if (isStaging) PopupMenuItem(value: 'diagnostics', child: ListTile(
+                      if (isStaging) const PopupMenuItem(value: 'diagnostics', child: ListTile(
                         leading: Icon(Icons.health_and_safety_outlined), title: Text('Diagnóstico de conexión'), dense: true)),
-                      if (isStaging) PopupMenuItem(value: 'browser', child: ListTile(
+                      if (isStaging) const PopupMenuItem(value: 'browser', child: ListTile(
                         leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
-                      PopupMenuItem(value: 'web', child: ListTile(
+                      const PopupMenuItem(value: 'web', child: ListTile(
                         leading: Icon(Icons.vpn_key_outlined), title: Text('API web y credenciales'), dense: true)),
-                      if (isStaging) PopupMenuItem(value: 'vault', child: ListTile(
+                      if (isStaging) const PopupMenuItem(value: 'vault', child: ListTile(
                         leading: Icon(Icons.lock_outline), title: Text('Bóveda segura de Sara'), dense: true)),
-                      PopupMenuItem(value: 'crypto', child: ListTile(
+                      const PopupMenuItem(value: 'crypto', child: ListTile(
                         leading: Icon(Icons.key), title: Text('Generador RSA y contraseñas'), dense: true)),
-                    PopupMenuItem(value: 'history', child: ListTile(
+                    const PopupMenuItem(value: 'history', child: ListTile(
                       leading: Icon(Icons.history), title: Text('Ver historial'), dense: true)),
-                    PopupMenuItem(value: 'rename', child: ListTile(
+                    const PopupMenuItem(value: 'rename', child: ListTile(
                       leading: Icon(Icons.drive_file_rename_outline), title: Text('Cambiar nombre'), dense: true)),
-                    PopupMenuItem(value: 'image', child: ListTile(
+                    const PopupMenuItem(value: 'image', child: ListTile(
                       leading: Icon(Icons.image_outlined), title: Text('Analizar imagen'), dense: true)),
-                    PopupMenuItem(value: 'video', child: ListTile(
+                    const PopupMenuItem(value: 'video', child: ListTile(
                       leading: Icon(Icons.video_library_outlined), title: Text('Analizar vÃ­deo'), dense: true)),
-                    PopupMenuItem(value: 'guide', child: ListTile(
+                    const PopupMenuItem(value: 'guide', child: ListTile(
                       leading: Icon(Icons.assistant_outlined), title: Text('Guiarme paso a paso'), dense: true)),
-                    PopupMenuItem(value: 'do_it_for_me', child: ListTile(
+                    const PopupMenuItem(value: 'do_it_for_me', child: ListTile(
                       leading: Icon(Icons.auto_awesome), title: Text('Hacerlo por mÃ­'), dense: true)),
-                    PopupMenuItem(value: 'tasks', child: ListTile(
+                    const PopupMenuItem(value: 'tasks', child: ListTile(
                       leading: Icon(Icons.checklist_outlined), title: Text('Tareas autÃ³nomas'), dense: true)),
                     ];
                   },
