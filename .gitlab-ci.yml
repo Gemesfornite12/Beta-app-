@@ -37,6 +37,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "build/sara-android-staging-debug-apk-2026-11-13"'
     - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
 
 production_worker_health:
   stage: test
@@ -156,7 +157,7 @@ android_staging_signed_build:
     - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
-    - source tool/configure_android_release_signing.sh
+    - source tool/configure_android_staging_signing.sh
     - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
     - |
       python3 - <<'PY'
@@ -182,4 +183,6 @@ android_staging_signed_build:
     - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
       when: manual
