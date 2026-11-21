@@ -578,6 +578,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         const SizedBox(height: 12),
         _approvedApiProvidersPanel(),
         const SizedBox(height: 18),
+        _providerRequestsPanel(),
+        const SizedBox(height: 18),
         const Text(
           'Las claves API se cifran en el servidor y solo se aceptan dominios autorizados por el administrador. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
           style: TextStyle(fontSize: 12, height: 1.45, color: Colors.white70),
