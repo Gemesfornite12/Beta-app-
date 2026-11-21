@@ -69,7 +69,6 @@ void main() {
         'error': 'executor_e2b_probe_upstream_failed',
         'upstream_status': 503,
         'upstream_error': 'replay_protection_unavailable',
-        'task_id': 'e2b-failed-task',
       }), 503);
     });
     await tester.pumpWidget(MaterialApp(home: SaraConnectionDiagnosticsScreen(
