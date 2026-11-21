@@ -31,6 +31,36 @@ void main() {
     expect(find.textContaining('bridge-ping no inicia E2B'), findsOneWidget);
   });
 
+
+  testWidgets('runs the E2B Chromium synthetic probe from Sara Staging', (tester) async {
+    http.Request? captured;
+    final client = MockClient((request) async {
+      captured = request;
+      return http.Response(jsonEncode({
+        'ok': true,
+        'task_id': 'e2b-synthetic-task',
+        'environment': 'staging',
+        'provider': 'e2b',
+        'browser': 'chromium',
+        'playwright': true,
+        'syntheticFormDetected': true,
+        'verified': true,
+      }), 200);
+    });
+    await tester.pumpWidget(MaterialApp(home: SaraConnectionDiagnosticsScreen(
+      uid: 'test-user', baseUri: Uri.parse(staging), client: client,
+      tokenProvider: () async => 'synthetic-firebase-token',
+    )));
+    await tester.tap(find.byKey(const ValueKey('sara-run-e2b-chromium-probe')));
+    await tester.pumpAndSettle();
+    expect(captured?.method, 'POST');
+    expect(captured?.url.host, Uri.parse(staging).host);
+    expect(captured?.url.path, '/v1/executor/e2b-probe');
+    expect(captured?.headers['authorization'], 'Bearer synthetic-firebase-token');
+    expect(find.textContaining('E2B ejecutó Chromium con Playwright'), findsOneWidget);
+    expect(find.text('e2b-synthetic-task'), findsOneWidget);
+  });
+
   testWidgets('refuses non-Staging hosts before sending a token', (tester) async {
     var requests = 0;
     final client = MockClient((request) async { requests++; return http.Response('{}', 200); });
