@@ -175,7 +175,7 @@ if ANDROID_CONFIG.exists():
 # Keep network access available in regenerated Android release manifests for Sara's HTTPS API.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
-internet_permission = '    <uses-permission android:name="android.permission.INTERNET" />\\n'
+internet_permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
 if "android.permission.INTERNET" not in manifest:
     manifest = manifest.replace("<application", internet_permission + "    <application", 1)
 
