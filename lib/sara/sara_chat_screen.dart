@@ -49,9 +49,14 @@ class SaraChatScreen extends StatefulWidget {
 }
 
 class _SaraChatMessage {
-  const _SaraChatMessage({required this.text, required this.fromSara});
+  const _SaraChatMessage({
+    required this.text,
+    required this.fromSara,
+    this.approvalPrompt,
+  });
   final String text;
   final bool fromSara;
+  final String? approvalPrompt;
 }
 
 class _SaraConversation {
@@ -265,9 +270,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       final result = await _request('/v1/chat', method: 'POST', body: payload);
       if (result['status'] == 'approval_required') {
         if (mounted) {
-          setState(() => _messages.add(const _SaraChatMessage(
-            text: 'Esta solicitud requiere autorizaciÃ³n adicional. No he ejecutado ninguna acciÃ³n.',
+          setState(() => _messages.add(_SaraChatMessage(
+            text: 'Esta solicitud requiere autorizaciÃ³n adicional. No he ejecutado ninguna acciÃ³n. Puedes revisar la solicitud y enviarla a Tareas de Sara para que el servidor aplique su flujo de autorización.',
             fromSara: true,
+            approvalPrompt: prompt,
           )));
         }
       } else {
@@ -611,7 +617,20 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         );
                       }
                       final message = _messages[index];
-                      return _MessageBubble(message: message);
+                      return _MessageBubble(
+                        message: message,
+                        onReviewApproval: message.approvalPrompt == null
+                            ? null
+                            : () => _open(Scaffold(
+                                  appBar: AppBar(title: const Text('Sara · Revisar autorización')),
+                                  body: SaraTasksScreen(
+                                    baseUri: _baseUri,
+                                    initialExecutionMode: 'auto',
+                                    initialPrompt: message.approvalPrompt,
+                                    autoStartTask: false,
+                                  ),
+                                )),
+                      );
                     },
                   ),
           ),
@@ -772,8 +791,9 @@ class _WelcomePanel extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+  const _MessageBubble({required this.message, this.onReviewApproval});
   final _SaraChatMessage message;
+  final VoidCallback? onReviewApproval;
 
   @override
   Widget build(BuildContext context) {
@@ -795,7 +815,22 @@ class _MessageBubble extends StatelessWidget {
             bottomRight: Radius.circular(isSara ? 18 : 5),
           ),
         ),
-        child: SelectableText(message.text, style: const TextStyle(height: 1.4)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SelectableText(message.text, style: const TextStyle(height: 1.4)),
+            if (onReviewApproval != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('sara-review-approval'),
+                onPressed: onReviewApproval,
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                label: const Text('Revisar en Tareas de Sara'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
