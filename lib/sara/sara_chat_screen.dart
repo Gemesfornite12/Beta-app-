@@ -171,7 +171,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
   bool _isReadOnlyBrowserRequest(String prompt) {
     final value = prompt.toLowerCase();
-    return RegExp(r'\\b(?:abre|abrir|visita|visitar|navega|navegar|revisa|revisar|comprueba|comprobar|consulta|consultar|lee|leer|inspecciona|inspeccionar|busca|buscar)\\b')
+    return RegExp(r'\b(?:abre|abrir|visita|visitar|navega|navegar|revisa|revisar|comprueba|comprobar|consulta|consultar|lee|leer|inspecciona|inspeccionar|busca|buscar)\b')
         .hasMatch(value);
   }
 
