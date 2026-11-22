@@ -209,7 +209,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               text: 'Abriendo Navegación Web mediante la API de Sara.',
               fromSara: true,
             )));
-            _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
+            _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
           }
         } else if (widget.onOpenModule != null &&
             const {'inicio', 'social', 'chat', 'mapas', 'documentos',
