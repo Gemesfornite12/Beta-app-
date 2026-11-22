@@ -169,6 +169,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return uri.toString();
   }
 
+  bool _isReadOnlyBrowserRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    return RegExp(r'\\b(?:abre|abrir|visita|visitar|navega|navegar|revisa|revisar|comprueba|comprobar|consulta|consultar|lee|leer|inspecciona|inspeccionar|busca|buscar)\\b')
+        .hasMatch(value);
+  }
+
   bool _isGoogleAccountCreation(String prompt) {
     final value = prompt.toLowerCase();
     return (value.contains('google') || value.contains('gmail')) &&
@@ -225,6 +231,28 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     } catch (_) {
       // The app-action API is additive: if it is unavailable, keep normal chat
       // and task routing available instead of blocking the conversation.
+    }
+    final directBrowserUrl = _explicitTaskTargetUrl(prompt);
+    if (directBrowserUrl != null &&
+        _isReadOnlyBrowserRequest(prompt) &&
+        !_isGitLabApiTask(prompt)) {
+      if (mounted) {
+        setState(() => _messages.add(const _SaraChatMessage(
+          text: 'Voy a abrir la navegación de solo lectura de Sara directamente con E2B Chromium. Esta consulta no se enviará a Tareas autónomas.',
+          fromSara: true,
+        )));
+        _open(SaraBrowserScreen(
+          uid: widget.uid,
+          baseUri: _baseUri,
+          initialUrl: directBrowserUrl,
+          autoVisit: true,
+          client: widget.client,
+          tokenProvider: widget.tokenProvider,
+        ));
+      }
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+      return;
     }
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
