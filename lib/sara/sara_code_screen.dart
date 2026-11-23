@@ -31,9 +31,12 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
   bool _loading = false, _loadingRepos = false, _generating = false, _preparing = false, _executing = false;
 
   @override
-  void initState() { super.initState(); _refresh(); }
+  void initState() { super.initState(); _code.addListener(_onEditorChanged); _fileEditor.addListener(_onEditorChanged); _refresh(); }
+
+  void _onEditorChanged() { if (mounted) setState(() {}); }
   @override
   void dispose() {
+    _code.removeListener(_onEditorChanged); _fileEditor.removeListener(_onEditorChanged);
     _tabs.dispose(); _prompt.dispose(); _context.dispose(); _code.dispose(); _fileEditor.dispose(); _commitMessage.dispose();
     if (widget.client == null) _http.close();
     super.dispose();
