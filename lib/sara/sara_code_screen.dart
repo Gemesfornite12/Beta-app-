@@ -195,9 +195,9 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
       if (_provider == 'github') {
         final parts = _repoParts(repo);
         if (parts.length != 2) throw StateError('Nombre de repositorio GitHub no válido.');
-        path = '/v1/integrations/github/repositories/\${parts[0]}/\${parts[1]}/branches?per_page=100';
+        path = '/v1/integrations/github/repositories/${parts[0]}/${parts[1]}/branches?per_page=100';
       } else {
-        path = '/v1/integrations/gitlab/projects/\${_repoProjectId(repo)}/branches';
+        path = '/v1/integrations/gitlab/projects/${_repoProjectId(repo)}/branches';
       }
       final data = await _api(path);
       if (data['branches'] is! List) throw StateError('El servidor no devolvió ramas.');
@@ -217,9 +217,9 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
       final String path;
       if (_provider == 'github') {
         final parts = _repoParts(repo);
-        path = '/v1/integrations/github/repos/\${parts[0]}/\${parts[1]}/contents?path=\${Uri.encodeQueryComponent(_repoPath)}&ref=\${Uri.encodeQueryComponent(_branch)}';
+        path = '/v1/integrations/github/repos/${parts[0]}/${parts[1]}/contents?path=${Uri.encodeQueryComponent(_repoPath)}&ref=${Uri.encodeQueryComponent(_branch)}';
       } else {
-        path = '/v1/integrations/gitlab/projects/\${_repoProjectId(repo)}/tree?path=\${Uri.encodeQueryComponent(_repoPath)}&ref=\${Uri.encodeQueryComponent(_branch)}';
+        path = '/v1/integrations/gitlab/projects/${_repoProjectId(repo)}/tree?path=${Uri.encodeQueryComponent(_repoPath)}&ref=${Uri.encodeQueryComponent(_branch)}';
       }
       final data = await _api(path);
       if (data['items'] is! List) throw StateError('No se pudo leer la carpeta del repositorio.');
@@ -246,9 +246,9 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
       final String endpoint;
       if (_provider == 'github') {
         final parts = _repoParts(repo);
-        endpoint = '/v1/integrations/github/repos/\${parts[0]}/\${parts[1]}/contents?path=\${Uri.encodeQueryComponent(path)}&ref=\${Uri.encodeQueryComponent(_branch)}';
+        endpoint = '/v1/integrations/github/repos/${parts[0]}/${parts[1]}/contents?path=${Uri.encodeQueryComponent(path)}&ref=${Uri.encodeQueryComponent(_branch)}';
       } else {
-        endpoint = '/v1/integrations/gitlab/projects/\${_repoProjectId(repo)}/files?file_path=\${Uri.encodeQueryComponent(path)}&ref=\${Uri.encodeQueryComponent(_branch)}';
+        endpoint = '/v1/integrations/gitlab/projects/${_repoProjectId(repo)}/files?file_path=${Uri.encodeQueryComponent(path)}&ref=${Uri.encodeQueryComponent(_branch)}';
       }
       final data = await _api(endpoint);
       if (data['content'] is! String) throw StateError('El archivo no es texto compatible.');
@@ -267,10 +267,10 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
     final count = a.length > b.length ? a.length : b.length;
     for (var i = 0; i < count && i < 500; i++) {
       if (i < a.length && i < b.length && a[i] == b[i]) {
-        out.add('  \${a[i]}');
+        out.add('  ${a[i]}');
       } else {
-        if (i < a.length) out.add('- \${a[i]}');
-        if (i < b.length) out.add('+ \${b[i]}');
+        if (i < a.length) out.add('- ${a[i]}');
+        if (i < b.length) out.add('+ ${b[i]}');
       }
     }
     if (count > 500) out.add('… diff truncado …');
@@ -302,8 +302,8 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
       final yes = await showDialog<bool>(context: context, barrierDismissible: false, builder: (ctx) => AlertDialog(
         title: const Text('Revisar cambios antes de guardar'),
         content: SizedBox(width: 600, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text('Proveedor: \${_provider.toUpperCase()}'),
-          Text('Repositorio: \${_repoName(repo)}'),
+          Text('Proveedor: ${_provider.toUpperCase()}'),
+          Text('Repositorio: ${_repoName(repo)}'),
           Text('Rama: $_branch'), Text('Archivo: $_filePath'), Text('Commit: $message'),
           const SizedBox(height: 10), const Text('Diferencias ( - eliminado / + agregado ):', style: TextStyle(fontWeight: FontWeight.bold)),
           SelectableText(diff, style: const TextStyle(fontFamily: 'monospace', fontSize: 11)),
@@ -317,15 +317,15 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
         if (mounted) setState(() => _message = 'Guardado cancelado. No se envió ningún cambio.');
         return;
       }
-      final key = 'sara-\${DateTime.now().microsecondsSinceEpoch}-\${id.substring(0, 8)}';
+      final key = 'sara-${DateTime.now().microsecondsSinceEpoch}-${id.substring(0, 8)}';
       final Map<String, dynamic> writeBody;
       final String writePath;
       if (_provider == 'github') {
         final parts = _repoParts(repo);
-        writePath = '/v1/integrations/github/repos/\${parts[0]}/\${parts[1]}/contents?path=\${Uri.encodeQueryComponent(_filePath)}';
+        writePath = '/v1/integrations/github/repos/${parts[0]}/${parts[1]}/contents?path=${Uri.encodeQueryComponent(_filePath)}';
         writeBody = {'content': content, 'message': message, 'branch': _branch, 'sha': _fileLastCommitId, 'approval_id': id};
       } else {
-        writePath = '/v1/integrations/gitlab/projects/\${_repoProjectId(repo)}/files';
+        writePath = '/v1/integrations/gitlab/projects/${_repoProjectId(repo)}/files';
         writeBody = {'file_path': _filePath, 'content': content, 'message': message, 'branch': _branch, 'last_commit_id': _fileLastCommitId, 'approval_id': id};
       }
       final saved = await _api(writePath, method: 'PUT', body: writeBody, extraHeaders: {'idempotency-key': key});
