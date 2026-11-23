@@ -58,7 +58,8 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
   Future<Map<String, dynamic>> _api(String path, {String method = 'GET', Map<String, dynamic>? body, Map<String, String>? extraHeaders}) async {
     const hosts = {'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev', 'ai-agent-ultimate.gonzalez24029.workers.dev'};
     if (widget.baseUri.scheme != 'https' || !hosts.contains(widget.baseUri.host)) throw StateError('Servidor no permitido.');
-    final h = <String, String>{'accept': 'application/json', 'authorization': 'Bearer ' + await _token(), if (body != null) 'content-type': 'application/json', ...?extraHeaders};
+    final token = await _token();
+    final h = <String, String>{'accept': 'application/json', 'authorization': 'Bearer $token', if (body != null) 'content-type': 'application/json', ...?extraHeaders};
     final uri = widget.baseUri.resolve(path);
     final r = method == 'POST'
       ? await _http.post(uri, headers: h, body: jsonEncode(body)).timeout(const Duration(seconds: 120))
@@ -69,7 +70,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
           : await _http.get(uri, headers: h).timeout(const Duration(seconds: 30));
     final d = jsonDecode(r.body);
     if (d is! Map<String, dynamic>) throw StateError('Respuesta inválida del servidor.');
-    if (r.statusCode < 200 || r.statusCode >= 300) throw StateError((d['error'] ?? 'request_failed').toString() + ' (' + r.statusCode.toString() + ')');
+    if (r.statusCode < 200 || r.statusCode >= 300) throw StateError('${d['error'] ?? 'request_failed'} (${r.statusCode})');
     return d;
   }
 
@@ -79,7 +80,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
     setState(() { _loading = true; _error = null; });
     try {
       for (final p in ['github', 'gitlab']) {
-        final d = await _api('/v1/integrations/' + p);
+        final d = await _api('/v1/integrations/$p');
         _connected[p] = d['connected'] == true;
       }
       if (mounted) setState(() {});
@@ -90,7 +91,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
 
   Future<void> _connect(String p) async {
     try {
-      final d = await _api('/v1/integrations/' + p + '/connect', method: 'POST', body: const {});
+      final d = await _api('/v1/integrations/$p/connect', method: 'POST', body: const {});
       final u = d['authorization_url'] is String ? Uri.tryParse(d['authorization_url']) : null;
       if (u == null || u.scheme != 'https' || !{'github.com', 'gitlab.com'}.contains(u.host)) throw StateError('Enlace OAuth no válido.');
       if (!await launchUrl(u, mode: LaunchMode.externalApplication)) throw StateError('No se pudo abrir OAuth.');
@@ -102,7 +103,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
     if (_connected[_provider] != true) return;
     setState(() { _loadingRepos = true; _repos.clear(); _error = null; });
     try {
-      final d = await _api('/v1/integrations/' + _provider + '/repos?per_page=50');
+      final d = await _api('/v1/integrations/$_provider/repos?per_page=50');
       if (d['repositories'] is! List) throw StateError('Lista de repositorios inválida.');
       _repos.addAll((d['repositories'] as List).whereType<Map<String, dynamic>>());
       if (mounted) setState(() {});
@@ -135,13 +136,14 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
       _approvalId = d['approval_id']; _codeHash = d['code_hash'];
       if (mounted) setState(() {});
       final policy = d['policy'] is Map<String, dynamic> ? d['policy'] as Map<String, dynamic> : <String, dynamic>{};
+      if (!mounted) return;
       final yes = await showDialog<bool>(context: context, barrierDismissible: false, builder: (ctx) => AlertDialog(
         title: const Text('Aprobar ejecución'),
         content: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-          Text('Lenguaje: ' + _language),
-          Text('Vence: ' + (d['expires_at'] ?? 'en 5 minutos').toString()),
-          Text('Red: ' + (policy['network_access'] == false ? 'desactivada' : 'no confirmada')),
-          Text('Secretos: ' + (policy['secrets_access'] == false ? 'sin acceso' : 'no confirmado')),
+          Text('Lenguaje: $_language'),
+          Text('Vence: ${d['expires_at'] ?? 'en 5 minutos'}'),
+          Text('Red: ${policy['network_access'] == false ? 'desactivada' : 'no confirmada'}'),
+          Text('Secretos: ${policy['secrets_access'] == false ? 'sin acceso' : 'no confirmado'}'),
           const SizedBox(height: 8), const Text('Código exacto:'),
           SelectableText(_code.text, maxLines: 8),
         ])),
@@ -168,7 +170,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
     setState(() { _executing = true; _error = null; });
     try {
       final d = await _api('/v1/executor/code/approve', method: 'POST', body: {'approval_id': _approvalId, 'code_hash': _codeHash});
-      if (mounted) setState(() { _execution = d; _approvalId = null; _codeHash = null; _message = 'Estado de ejecución: ' + (d['status'] ?? 'desconocido').toString(); });
+      if (mounted) setState(() { _execution = d; _approvalId = null; _codeHash = null; _message = 'Estado de ejecución: ${d['status'] ?? 'desconocido'}'; });
     } catch (e) { if (mounted) setState(() { _error = _err(e); _approvalId = null; _codeHash = null; }); }
     finally { if (mounted) setState(() => _executing = false); }
   }
@@ -299,6 +301,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
       final id = approval['approval_id'];
       if (id is! String) throw StateError('El servidor no creó una aprobación válida.');
       final diff = _diffPreview(_fileOriginal, content);
+      if (!mounted) return;
       final yes = await showDialog<bool>(context: context, barrierDismissible: false, builder: (ctx) => AlertDialog(
         title: const Text('Revisar cambios antes de guardar'),
         content: SizedBox(width: 600, child: SingleChildScrollView(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -367,7 +370,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
     leading: CircleAvatar(child: Icon(icon)), title: Text(label), subtitle: Text(_connected[id] == true ? 'Conectado' : 'No conectado'),
     trailing: _connected[id] == true
       ? IconButton(tooltip: 'Desconectar', icon: const Icon(Icons.link_off), onPressed: () async {
-          try { await _api('/v1/integrations/' + id, method: 'DELETE'); await _refresh(); }
+          try { await _api('/v1/integrations/$id', method: 'DELETE'); await _refresh(); }
           catch (e) { if (mounted) setState(() => _error = _err(e)); }
         })
       : FilledButton.tonal(onPressed: () => _connect(id), child: const Text('Conectar')),
@@ -387,7 +390,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
     const SizedBox(height: 10),
     FilledButton.icon(onPressed: _generating ? null : _generate, icon: _generating ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome), label: Text(_generating ? 'Generando…' : 'Generar con Qwen')),
     if (_message != null) Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(_message!, style: const TextStyle(fontWeight: FontWeight.w600))),
-    if (_model != null) Text('Modelo: ' + _model!, style: Theme.of(context).textTheme.bodySmall),
+    if (_model != null) Text('Modelo: $_model', style: Theme.of(context).textTheme.bodySmall),
     const SizedBox(height: 12), const Text('Editor de código', style: TextStyle(fontWeight: FontWeight.bold)),
     const SizedBox(height: 8),
     TextField(controller: _code, minLines: 12, maxLines: 24, autocorrect: false, enableSuggestions: false, keyboardType: TextInputType.multiline,
@@ -399,11 +402,11 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
     const Text('Solo staging. Sandbox sin red ni acceso a secretos. Aprobación de un solo uso; caduca en cinco minutos.'),
     if (_executing) const LinearProgressIndicator(),
     if (_execution != null) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Resultado: ' + (_execution!['status'] ?? 'sin estado').toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
-      if (_execution!['exit_code'] != null) Text('Código de salida: ' + _execution!['exit_code'].toString()),
+      Text('Resultado: ${_execution!['status'] ?? 'sin estado'}', style: const TextStyle(fontWeight: FontWeight.bold)),
+      if (_execution!['exit_code'] != null) Text('Código de salida: ${_execution!['exit_code']}'),
       if (_execution!['stdout'] != null) SelectableText(_execution!['stdout'].toString()),
-      if (_execution!['stderr'] != null) SelectableText('stderr: ' + _execution!['stderr'].toString()),
-      if (_execution!['error'] != null) Text('Error: ' + _execution!['error'].toString()),
+      if (_execution!['stderr'] != null) SelectableText('stderr: ${_execution!['stderr']}'),
+      if (_execution!['error'] != null) Text('Error: ${_execution!['error']}'),
     ]))),
   ]);
 
@@ -461,7 +464,7 @@ class _SaraCodeScreenState extends State<SaraCodeScreen> with SingleTickerProvid
       ])),
       if (_connected[_provider] != true)
         Expanded(child: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Conecta ' + _provider + ' para listar repositorios.'), const SizedBox(height: 8),
+          Text('Conecta $_provider para listar repositorios.'), const SizedBox(height: 8),
           FilledButton.tonal(onPressed: () => _connect(_provider), child: const Text('Conectar cuenta')),
         ])))
       else if (_loadingRepos) const Expanded(child: Center(child: CircularProgressIndicator()))
