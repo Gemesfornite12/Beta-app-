@@ -126,7 +126,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           uri.host.isEmpty ||
           uri.userInfo.isNotEmpty ||
           result['session_id'] != widget.sessionId ||
-          result['view_only'] != true) {
+          result['view_only'] != false) {
         throw StateError(
           'Sara no confirmó un Live View HTTPS de solo lectura para esta sesión.',
         );
@@ -159,14 +159,13 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         '/v1/browser/e2b/session/resume',
       );
       if (result['session_id'] != widget.sessionId ||
-          result['resumed'] != true ||
           result['same_sandbox'] != true ||
           result['same_page'] != true) {
         throw StateError(
           'Sara no confirmó que puede continuar en la misma sesión y página.',
         );
       }
-      if (result['captcha_clear'] != true) {
+      if (result['captcha_clear'] != true || result['resumed'] != true) {
         if (!mounted) return;
         setState(() {
           _status =
@@ -205,7 +204,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               leading: Icon(Icons.desktop_windows_outlined),
               title: Text('Sesión E2B supervisada'),
               subtitle: Text(
-                'La vista usa la sesión existente. No se crea otro navegador.',
+                'El control humano usa el mismo navegador y la misma sesión de Sara.',
               ),
             ),
             SelectableText('Sesión: ${widget.sessionId}'),
