@@ -159,7 +159,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
-    const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|entrar|accede|acceder|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|iniciar|instala|conecta|inicia sesi[oó]n|iniciar sesi[oó]n|login|log in)';
+    const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|entrar|accede|acceder|navega|visita|revisa|comprueba|supervisa|supervisar|monitorea|monitorear|monitoriza|monitorizar|inspecciona|inspeccionar|observa|observar|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|iniciar|instala|conecta|inicia sesi[oó]n|iniciar sesi[oó]n|login|log in)';
     if (RegExp('^(?:sara[, ]+)?$action\\b').hasMatch(value)) return true;
     if (RegExp('^(?:sara[, ]+)?(?:puedes|podr[ií]as|quiero que|necesito que|ay[uú]dame a|me ayudas a|por favor)\\b.*\\b$action\\b').hasMatch(value)) return true;
     return RegExp('^haz que sara\\b.*\\b$action\\b').hasMatch(value);
@@ -972,7 +972,7 @@ class _MessageBubble extends StatelessWidget {
                 key: const ValueKey('sara-open-desktop-live-view'),
                 onPressed: onOpenDesktop,
                 icon: const Icon(Icons.desktop_windows_outlined, size: 18),
-                label: const Text('Ver escritorio de Sara'),
+                label: const Text('Abrir Live View'),
               ),
             ],
             if (onReviewApproval != null) ...[
