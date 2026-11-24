@@ -58,12 +58,14 @@ class _SaraChatMessage {
     this.approvalPrompt,
     this.humanControlUrl,
     this.sessionId,
+    this.targetUrl,
   });
   final String text;
   final bool fromSara;
   final String? approvalPrompt;
   final String? humanControlUrl;
   final String? sessionId;
+  final String? targetUrl;
 }
 
 class _SaraConversation {
@@ -271,6 +273,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               fromSara: true,
               humanControlUrl: safeControlUrl,
               sessionId: sessionId is String ? sessionId : null,
+              targetUrl: directBrowserUrl,
             )));
           }
         }
@@ -734,11 +737,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                                   launchUrl(uri, mode: LaunchMode.externalApplication);
                                 }
                               },
-                        onOpenDesktop: message.sessionId == null
+                        onOpenDesktop: message.sessionId == null || message.targetUrl == null
                             ? null
                             : () => _open(SaraDesktopSessionScreen(
                                   uid: widget.uid,
                                   sessionId: message.sessionId!,
+                                  targetUrl: message.targetUrl!,
                                   baseUri: _baseUri,
                                   client: widget.client,
                                   tokenProvider: widget.tokenProvider,

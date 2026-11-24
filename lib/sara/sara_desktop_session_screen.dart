@@ -12,6 +12,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
     super.key,
     required this.uid,
     required this.sessionId,
+    required this.targetUrl,
     this.baseUri,
     this.client,
     this.tokenProvider,
@@ -19,6 +20,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
 
   final String uid;
   final String sessionId;
+  final String targetUrl;
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
@@ -118,6 +120,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     try {
       final result = await _request(
         '/v1/browser/e2b/session/desktop-stream',
+        body: {'url': widget.targetUrl},
       );
       final rawUrl = result['stream_url'];
       final uri = rawUrl is String ? Uri.tryParse(rawUrl) : null;
@@ -157,6 +160,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     try {
       final result = await _request(
         '/v1/browser/e2b/session/resume',
+        body: {'url': widget.targetUrl},
       );
       if (result['session_id'] != widget.sessionId ||
           result['same_sandbox'] != true ||
