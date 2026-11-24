@@ -132,7 +132,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
     const allowedHosts = {
-      'ai-agent-ultimate.gonzalez24029.workers.dev',
+      '',
       'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
     };
     if (_baseUri.scheme != 'https' ||

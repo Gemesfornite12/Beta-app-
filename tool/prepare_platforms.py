@@ -172,6 +172,13 @@ if ANDROID_CONFIG.exists():
     validate_android_config()
     write_android_firebase_options()
 
+# Keep network access available in regenerated Android release manifests for Sara's HTTPS API.
+android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
+manifest = android_manifest.read_text(encoding="utf-8")
+internet_permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
+if "android.permission.INTERNET" not in manifest:
+    manifest = manifest.replace("<application", internet_permission + "    <application", 1)
+
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")

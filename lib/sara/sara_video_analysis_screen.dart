@@ -139,7 +139,7 @@ class _SaraVideoAnalysisScreenState extends State<SaraVideoAnalysisScreen> {
     });
     try {
       if (_baseUri.scheme != 'https' ||
-          !const {'ai-agent-ultimate.gonzalez24029.workers.dev', 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'}.contains(_baseUri.host) ||
+          !const {'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'}.contains(_baseUri.host) ||
           _baseUri.port != 443 ||
           _baseUri.userInfo.isNotEmpty ||
           _baseUri.hasQuery ||

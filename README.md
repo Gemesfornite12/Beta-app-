@@ -22,11 +22,11 @@ CI runs Flutter 3.24.0, regenerates platform scaffolds, downloads/verifies the p
 Google sign-in requests only the `email` scope; it does not request extra Google API access. Firebase Authentication's Google provider must be enabled in the project. Android also depends on the registered Android app's Google Services client config and matching signing certificate fingerprints. Real Google account-picker behavior, Firebase account access, and camera behavior still require physical-device testing. Chat and Social are partial increments, not Beta parity. Maps, Documents, Music, and Downloads/settings remain unported placeholders. Sara Vault has a staging-only, read-only login preparation and form-review increment; the second authorization and login submission remain disabled.
 
 
-## Sara autonomous tasks — production
+## Sara mobile bridge — Staging only on this branch
 
-All Sara mobile screens (chat, image/video analysis, credentials, and autonomous tasks) are configured to call the production AI Agent Ultimate Worker:
-`https://ai-agent-ultimate.gonzalez24029.workers.dev`.
-The screen validates the exact HTTPS host to prevent accidental calls to staging or an arbitrary endpoint. The optional `SARA_API_BASE_URL` compile-time define is retained for build tooling but cannot override the production host validation.
+On this Staging feature branch, Sara's mobile modules (chat, image/video analysis, API credentials, crypto tools, and autonomous tasks) use only the Sara Staging Worker:
+`https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev`.
+The app validates the exact HTTPS host and rejects the Production Worker or any other host before sending credentials. The `SARA_API_BASE_URL` compile-time define may select the Staging endpoint for builds, but cannot redirect this branch to Production. The Production health check and release-build job remain reserved for the default/production branches.
 
 Task history refreshes every 30 seconds only while at least one task is queued or running. Concurrent history requests are coalesced, and per-task step requests are cached so ordinary widget rebuilds do not fan out duplicate HTTP requests. Pull-to-refresh and returning to the foreground remain available.
 
@@ -111,3 +111,18 @@ Keep this work on the staging branch. Do not deploy production, change Firebase/
 The shared local Documents, Music and Downloads screens expose the native iOS share sheet for files already stored in the app sandbox. iOS can hand a selected file to a compatible installed app; this is export/share, not cloud synchronization or an in-app Office/PDF renderer. The Music module now supports locally persisted playlists (create, filter, add tracks and delete a playlist); playlist data is device-local and is not synchronized between devices or accounts. The MediaPipe iOS camera bridge now pauses capture when the app enters the background and resumes only when a camera session was explicitly started and the app returns to the foreground; stopping/disposal clears that resume intent.
 
 Still not complete: server-backed voice notes/read receipts/typing/presence/calls and channel administration; Social media uploads/comments/follows/profiles/stories; cloud document sync and full Office/PDF preview; background downloads with an iOS background URLSession; global locale/theme wiring; APNs credentials and physical-device delivery. These require the existing Beta backend contracts/rules, additional platform capabilities or Apple account configuration and cannot be safely invented in the client. Sara Vault remains fail-closed at HTTP 423 for final login submission.
+
+## Sara direct E2B browser integration — Android and iOS (Staging)
+
+The Sara browser screen in Flutter now calls the direct authenticated Staging Worker endpoint `POST /v1/browser/visit` for read-only HTTPS page inspection.
+
+- Android and iOS share the same Dart implementation in `lib/sara/sara_browser_screen.dart`; no platform-specific browser API or credential storage is used.
+- The app obtains the current Firebase ID token from Firebase Authentication (or the injected token provider in tests) and sends it as `Authorization: Bearer ...`. The token is never persisted by this feature or logged.
+- Request JSON: `{ "url": "https://example.com" }`. The client validates HTTPS URLs and pins requests to the exact Sara Staging Worker host before attaching the token.
+- The client verifies `ok: true`, `e2b_verified: true`, `provider: "e2b"`, `browser: "chromium"`, and `mode: "read_only"` before showing the returned title, final URL, HTTP status and page text.
+- A chat prompt containing an explicit HTTPS URL and a read-only navigation verb (for example, “abre”, “visita”, “revisa”, “consulta” or “lee”) opens this direct browser screen. It does not create a task or enqueue a Workflow. GitLab API requests and write-oriented tasks remain on their existing approved paths.
+- This endpoint performs a bounded read-only page visit. It is not a live interactive browser session, does not click buttons or submit forms, and does not complete logins, purchases, account creation or other writes.
+- Android and iOS use the same HTTPS endpoint. The Staging branch/build configuration remains pinned to `https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev`; no Production host is enabled by this integration.
+
+**Verification boundary:** source integration and automated mock tests are part of this branch. A successful Flutter CI run is required before marking the change verified. Physical Android and iOS device tests and a live authenticated E2B request remain separate acceptance checks. No app-store release or Production deployment is implied.
+
