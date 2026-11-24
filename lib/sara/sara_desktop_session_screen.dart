@@ -167,6 +167,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         );
       }
       if (result['captcha_clear'] != true) {
+        if (!mounted) return;
         setState(() {
           _status =
               'La verificación humana sigue pendiente. Sara permanece pausada.';
