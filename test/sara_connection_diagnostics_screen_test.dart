@@ -31,18 +31,16 @@ void main() {
     expect(find.text('Pendiente de prueba real desde Sara.'), findsOneWidget);
   });
 
-
   testWidgets('starts a real E2B Chromium session from Sara Staging', (tester) async {
     http.Request? captured;
     final client = MockClient((request) async {
       captured = request;
       return http.Response(jsonEncode({
         'ok': true,
-        'ok': true,
         'session_id': 'e2b-session-123',
         'provider': 'e2b',
         'browser': 'chromium',
-      }), 200);
+      }), 201);
     });
     await tester.pumpWidget(MaterialApp(home: SaraConnectionDiagnosticsScreen(
       uid: 'test-user', baseUri: Uri.parse(staging), client: client,
@@ -58,7 +56,6 @@ void main() {
     expect(find.textContaining('Sesión real de Chromium iniciada'), findsOneWidget);
     expect(find.text('e2b-session-123'), findsOneWidget);
   });
-
 
   testWidgets('shows E2B failure stage and HTTP status', (tester) async {
     final client = MockClient((request) async {
