@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'sara_browser_screen.dart';
 import 'sara_code_screen.dart';
@@ -54,10 +55,12 @@ class _SaraChatMessage {
     required this.text,
     required this.fromSara,
     this.approvalPrompt,
+    this.humanControlUrl,
   });
   final String text;
   final bool fromSara;
   final String? approvalPrompt;
+  final String? humanControlUrl;
 }
 
 class _SaraConversation {
@@ -193,8 +196,87 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
+    final directBrowserUrl = _explicitTaskTargetUrl(prompt);
+    if (directBrowserUrl != null &&
+        _isReadOnlyBrowserRequest(prompt) &&
+        !_isGitLabApiTask(prompt)) {
+      try {
+        // Route browser requests through Sara's authenticated chat API so the Worker
+        // creates and owns the persistent E2B session.
+        final result = await _request('/v1/chat', method: 'POST', body: {
+          'prompt': prompt,
+          'web_search': _webSearch,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        });
+        if (result['status'] == 'approval_required') {
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: 'Esta solicitud requiere autorización adicional. No se inició ninguna acción.',
+              fromSara: true,
+              approvalPrompt: prompt,
+            )));
+          }
+        } else {
+          final answer = result['answer'];
+          final conversationId = result['conversation_id'];
+          if (answer is! String || answer.trim().isEmpty) {
+            throw StateError('Sara no devolvió el resultado de E2B.');
+          }
+          if (conversationId is String && conversationId.isNotEmpty) {
+            _conversationId = conversationId;
+          }
+          final provider = result['provider'];
+          final browser = result['browser'];
+          final sessionId = result['session_id'];
+          final verified = result['e2b_verified'] == true;
+          final details = <String>[
+            if (verified) 'E2B verificado: sí',
+            if (provider is String) 'Proveedor: $provider',
+            if (browser is String) 'Navegador: $browser',
+            if (sessionId is String) 'session_id: $sessionId',
+          ];
+          final controlValue = result['human_control_url'];
+          String? safeControlUrl;
+          if (controlValue is String) {
+            final controlUri = Uri.tryParse(controlValue);
+            final expectedPath = _baseUri.resolve('/v1/browser/e2b/human-control').path;
+            if (controlUri != null &&
+                controlUri.scheme == 'https' &&
+                controlUri.origin == _baseUri.origin &&
+                controlUri.path == expectedPath &&
+                controlUri.query.isEmpty &&
+                controlUri.fragment.startsWith('ticket=')) {
+              safeControlUrl = controlUri.toString();
+            }
+          }
+          final displayText = details.isEmpty
+              ? answer
+              : '$answer\n\n${details.join('\n')}';
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: displayText,
+              fromSara: true,
+              humanControlUrl: safeControlUrl,
+            )));
+          }
+        }
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _error = error.toString().replaceFirst('Bad state: ', '');
+            _messages.removeLast();
+            _composer.text = prompt;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+      }
+      return;
+    }
     try {
       final appAction = await _request(
+
         '/v1/app/actions/resolve',
         method: 'POST',
         body: {'prompt': prompt},
@@ -232,28 +314,6 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     } catch (_) {
       // The app-action API is additive: if it is unavailable, keep normal chat
       // and task routing available instead of blocking the conversation.
-    }
-    final directBrowserUrl = _explicitTaskTargetUrl(prompt);
-    if (directBrowserUrl != null &&
-        _isReadOnlyBrowserRequest(prompt) &&
-        !_isGitLabApiTask(prompt)) {
-      if (mounted) {
-        setState(() => _messages.add(const _SaraChatMessage(
-          text: 'Voy a abrir la navegación de solo lectura de Sara directamente con E2B Chromium. Esta consulta no se enviará a Tareas autónomas.',
-          fromSara: true,
-        )));
-        _open(SaraBrowserScreen(
-          uid: widget.uid,
-          baseUri: _baseUri,
-          initialUrl: directBrowserUrl,
-          autoVisit: true,
-          client: widget.client,
-          tokenProvider: widget.tokenProvider,
-        ));
-      }
-      if (mounted) setState(() => _sending = false);
-      _jumpToBottom();
-      return;
     }
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
@@ -652,6 +712,14 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       final message = _messages[index];
                       return _MessageBubble(
                         message: message,
+                        onOpenHumanControl: message.humanControlUrl == null
+                            ? null
+                            : () {
+                                final uri = Uri.tryParse(message.humanControlUrl!);
+                                if (uri != null) {
+                                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                                }
+                              },
                         onReviewApproval: message.approvalPrompt == null
                             ? null
                             : () => _open(Scaffold(
@@ -824,9 +892,10 @@ class _WelcomePanel extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, this.onReviewApproval});
+  const _MessageBubble({required this.message, this.onReviewApproval, this.onOpenHumanControl});
   final _SaraChatMessage message;
   final VoidCallback? onReviewApproval;
+  final VoidCallback? onOpenHumanControl;
 
   @override
   Widget build(BuildContext context) {
@@ -853,6 +922,15 @@ class _MessageBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SelectableText(message.text, style: const TextStyle(height: 1.4)),
+            if (onOpenHumanControl != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('sara-open-human-control'),
+                onPressed: onOpenHumanControl,
+                icon: const Icon(Icons.open_in_browser, size: 18),
+                label: const Text('Abrir Live View · enlace temporal'),
+              ),
+            ],
             if (onReviewApproval != null) ...[
               const SizedBox(height: 10),
               OutlinedButton.icon(
