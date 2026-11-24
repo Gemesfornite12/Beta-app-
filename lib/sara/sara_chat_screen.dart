@@ -4,9 +4,13 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 import 'sara_browser_screen.dart';
+import 'sara_desktop_session_screen.dart';
+import 'sara_code_screen.dart';
 import 'sara_crypto_generator_screen.dart';
+import 'sara_connection_diagnostics_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
@@ -48,9 +52,20 @@ class SaraChatScreen extends StatefulWidget {
 }
 
 class _SaraChatMessage {
-  const _SaraChatMessage({required this.text, required this.fromSara});
+  const _SaraChatMessage({
+    required this.text,
+    required this.fromSara,
+    this.approvalPrompt,
+    this.humanControlUrl,
+    this.sessionId,
+    this.targetUrl,
+  });
   final String text;
   final bool fromSara;
+  final String? approvalPrompt;
+  final String? humanControlUrl;
+  final String? sessionId;
+  final String? targetUrl;
 }
 
 class _SaraConversation {
@@ -163,6 +178,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return uri.toString();
   }
 
+  bool _isReadOnlyBrowserRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    return RegExp(r'\b(?:abre|abrir|visita|visitar|navega|navegar|revisa|revisar|comprueba|comprobar|consulta|consultar|lee|leer|inspecciona|inspeccionar|busca|buscar)\b')
+        .hasMatch(value);
+  }
+
   bool _isGoogleAccountCreation(String prompt) {
     final value = prompt.toLowerCase();
     return (value.contains('google') || value.contains('gmail')) &&
@@ -180,8 +201,99 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
+    final directBrowserUrl = _explicitTaskTargetUrl(prompt);
+    if (directBrowserUrl != null &&
+        _isReadOnlyBrowserRequest(prompt) &&
+        !_isGitLabApiTask(prompt)) {
+      try {
+        // Route browser requests through Sara's authenticated chat API so the Worker
+        // creates and owns the persistent E2B session.
+        final result = await _request('/v1/chat', method: 'POST', body: {
+          'prompt': prompt,
+          'web_search': _webSearch,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        });
+        if (result['status'] == 'approval_required') {
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: 'Esta solicitud requiere autorización adicional. No se inició ninguna acción.',
+              fromSara: true,
+              approvalPrompt: prompt,
+            )));
+          }
+        } else {
+          final answer = result['answer'];
+          final conversationId = result['conversation_id'];
+          if (answer is! String || answer.trim().isEmpty) {
+            throw StateError('Sara no devolvió el resultado de E2B.');
+          }
+          if (conversationId is String && conversationId.isNotEmpty) {
+            _conversationId = conversationId;
+          }
+          final provider = result['provider'];
+          final browser = result['browser'];
+          final sessionId = result['session_id'];
+          final verified = result['e2b_verified'] == true;
+          final details = <String>[
+            if (verified) 'E2B verificado: sí',
+            if (provider is String) 'Proveedor: $provider',
+            if (browser is String) 'Navegador: $browser',
+            if (sessionId is String) 'session_id: $sessionId',
+          ];
+          dynamic controlValue = result['human_control_url'];
+          if (controlValue is! String && sessionId is String) {
+            // The initial /v1/chat response starts the persistent E2B session but
+            // does not mint a human-control ticket. Request one for that same session.
+            final issued = await _request(
+              '/v1/browser/e2b/session/human-ticket',
+              method: 'POST',
+              body: {'session_id': sessionId, 'url': directBrowserUrl},
+            );
+            controlValue = issued['human_control_url'];
+          }
+          String? safeControlUrl;
+          if (controlValue is String) {
+            final controlUri = Uri.tryParse(controlValue);
+            final expectedPath = _baseUri.resolve('/v1/browser/e2b/human-control').path;
+            if (controlUri != null &&
+                controlUri.scheme == 'https' &&
+                controlUri.origin == _baseUri.origin &&
+                controlUri.path == expectedPath &&
+                controlUri.query.isEmpty &&
+                controlUri.fragment.startsWith('ticket=')) {
+              safeControlUrl = controlUri.toString();
+            }
+          }
+          final displayText = details.isEmpty
+              ? answer
+              : '$answer\n\n${details.join('\n')}';
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: displayText,
+              fromSara: true,
+              humanControlUrl: safeControlUrl,
+              sessionId: sessionId is String ? sessionId : null,
+              targetUrl: directBrowserUrl,
+            )));
+          }
+        }
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _error = error.toString().replaceFirst('Bad state: ', '');
+            _messages.removeLast();
+            _composer.text = prompt;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+      }
+      return;
+    }
     try {
       final appAction = await _request(
+
         '/v1/app/actions/resolve',
         method: 'POST',
         body: {'prompt': prompt},
@@ -197,7 +309,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               text: 'Abriendo Navegación Web mediante la API de Sara.',
               fromSara: true,
             )));
-            _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
+            _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
           }
         } else if (widget.onOpenModule != null &&
             const {'inicio', 'social', 'chat', 'mapas', 'documentos',
@@ -264,9 +376,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       final result = await _request('/v1/chat', method: 'POST', body: payload);
       if (result['status'] == 'approval_required') {
         if (mounted) {
-          setState(() => _messages.add(const _SaraChatMessage(
-            text: 'Esta solicitud requiere autorizaciÃ³n adicional. No he ejecutado ninguna acciÃ³n.',
+          setState(() => _messages.add(_SaraChatMessage(
+            text: 'Esta solicitud requiere autorizaciÃ³n adicional. No he ejecutado ninguna acciÃ³n. Puedes revisar la solicitud y enviarla a Tareas de Sara para que el servidor aplique su flujo de autorización.',
             fromSara: true,
+            approvalPrompt: prompt,
           )));
         }
       } else {
@@ -504,6 +617,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   tooltip: 'Herramientas de Sara',
                   onSelected: (value) {
                     switch (value) {
+                      case 'code':
+                        _open(SaraCodeScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
+                      case 'diagnostics':
+                        _open(SaraConnectionDiagnosticsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
                       case 'browser':
                         _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
                         break;
@@ -548,6 +667,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     }
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'code', child: ListTile(leading: Icon(Icons.code), title: Text('Sara Code · GitHub y GitLab'), dense: true)),
+                    PopupMenuItem(value: 'diagnostics', child: ListTile(
+                      leading: Icon(Icons.health_and_safety_outlined), title: Text('Diagnóstico de conexión'), dense: true)),
                     PopupMenuItem(value: 'browser', child: ListTile(
                       leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
                     PopupMenuItem(value: 'web', child: ListTile(
@@ -605,7 +727,38 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         );
                       }
                       final message = _messages[index];
-                      return _MessageBubble(message: message);
+                      return _MessageBubble(
+                        message: message,
+                        onOpenHumanControl: message.humanControlUrl == null
+                            ? null
+                            : () {
+                                final uri = Uri.tryParse(message.humanControlUrl!);
+                                if (uri != null) {
+                                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                                }
+                              },
+                        onOpenDesktop: message.sessionId == null || message.targetUrl == null
+                            ? null
+                            : () => _open(SaraDesktopSessionScreen(
+                                  uid: widget.uid,
+                                  sessionId: message.sessionId!,
+                                  targetUrl: message.targetUrl!,
+                                  baseUri: _baseUri,
+                                  client: widget.client,
+                                  tokenProvider: widget.tokenProvider,
+                                )),
+                        onReviewApproval: message.approvalPrompt == null
+                            ? null
+                            : () => _open(Scaffold(
+                                  appBar: AppBar(title: const Text('Sara · Revisar autorización')),
+                                  body: SaraTasksScreen(
+                                    baseUri: _baseUri,
+                                    initialExecutionMode: 'auto',
+                                    initialPrompt: message.approvalPrompt,
+                                    autoStartTask: false,
+                                  ),
+                                )),
+                      );
                     },
                   ),
           ),
@@ -766,8 +919,11 @@ class _WelcomePanel extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+  const _MessageBubble({required this.message, this.onReviewApproval, this.onOpenHumanControl, this.onOpenDesktop});
   final _SaraChatMessage message;
+  final VoidCallback? onReviewApproval;
+  final VoidCallback? onOpenHumanControl;
+  final VoidCallback? onOpenDesktop;
 
   @override
   Widget build(BuildContext context) {
@@ -789,7 +945,40 @@ class _MessageBubble extends StatelessWidget {
             bottomRight: Radius.circular(isSara ? 18 : 5),
           ),
         ),
-        child: SelectableText(message.text, style: const TextStyle(height: 1.4)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SelectableText(message.text, style: const TextStyle(height: 1.4)),
+            if (onOpenHumanControl != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('sara-open-human-control'),
+                onPressed: onOpenHumanControl,
+                icon: const Icon(Icons.open_in_browser, size: 18),
+                label: const Text('Abrir Live View · enlace temporal'),
+              ),
+            ],
+            if (onOpenDesktop != null) ...[
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                key: const ValueKey('sara-open-desktop-live-view'),
+                onPressed: onOpenDesktop,
+                icon: const Icon(Icons.desktop_windows_outlined, size: 18),
+                label: const Text('Ver escritorio de Sara'),
+              ),
+            ],
+            if (onReviewApproval != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('sara-review-approval'),
+                onPressed: onReviewApproval,
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                label: const Text('Revisar en Tareas de Sara'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
