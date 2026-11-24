@@ -34,11 +34,13 @@ void main() {
     });
 
     await tester.pumpWidget(MaterialApp(
-      home: SaraChatScreen(
-        uid: 'test-user',
-        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
-        client: client,
-        tokenProvider: () async => 'fake-firebase-id-token',
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
       ),
     ));
 
