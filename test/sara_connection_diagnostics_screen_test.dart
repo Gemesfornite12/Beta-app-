@@ -8,7 +8,7 @@ import 'package:omnistudio_flutter_prototype/sara/sara_connection_diagnostics_sc
 void main() {
   const staging = 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
 
-  testWidgets('sends authenticated synthetic bridge ping to Staging', (tester) async {
+  testWidgets('sends authenticated bridge ping to Staging', (tester) async {
     http.Request? captured;
     final client = MockClient((request) async {
       captured = request;
@@ -28,7 +28,7 @@ void main() {
     expect(captured?.url.path, '/v1/executor/bridge-ping');
     expect(captured?.headers['authorization'], 'Bearer synthetic-firebase-token');
     expect(find.text('Puente firmado verificado'), findsOneWidget);
-    expect(find.text('Pendiente de prueba real desde Sara.'), findsOneWidget);
+    expect(find.text('Pendiente de iniciar una sesión real de Chromium.'), findsOneWidget);
   });
 
   testWidgets('starts a real E2B Chromium session from Sara Staging', (tester) async {
