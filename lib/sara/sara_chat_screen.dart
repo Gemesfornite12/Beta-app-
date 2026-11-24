@@ -159,7 +159,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
-    const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|instala|conecta|inicia sesi[oó]n)';
+    const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|entrar|accede|acceder|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|iniciar|instala|conecta|inicia sesi[oó]n|iniciar sesi[oó]n|login|log in)';
     if (RegExp('^(?:sara[, ]+)?$action\\b').hasMatch(value)) return true;
     if (RegExp('^(?:sara[, ]+)?(?:puedes|podr[ií]as|quiero que|necesito que|ay[uú]dame a|me ayudas a|por favor)\\b.*\\b$action\\b').hasMatch(value)) return true;
     return RegExp('^haz que sara\\b.*\\b$action\\b').hasMatch(value);
@@ -184,10 +184,11 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return uri.toString();
   }
 
-  bool _isReadOnlyBrowserRequest(String prompt) {
+  bool _isSupervisedBrowserRequest(String prompt) {
     final value = prompt.toLowerCase();
-    return RegExp(r'\b(?:abre|abrir|visita|visitar|navega|navegar|revisa|revisar|comprueba|comprobar|consulta|consultar|lee|leer|inspecciona|inspeccionar|busca|buscar)\b')
-        .hasMatch(value);
+    return _isDirectTaskRequest(prompt) ||
+        RegExp(r'\b(?:inicia(?:r)?\s+sesi[oó]n|accede(?:r)?|entra(?:r)?|login|log\s+in)\b')
+            .hasMatch(value);
   }
 
   bool _isGoogleAccountCreation(String prompt) {
@@ -209,7 +210,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     _jumpToBottom();
     final directBrowserUrl = _explicitTaskTargetUrl(prompt);
     if (directBrowserUrl != null &&
-        _isReadOnlyBrowserRequest(prompt) &&
+        _isSupervisedBrowserRequest(prompt) &&
         !_isGitLabApiTask(prompt)) {
       try {
         // Route browser requests through Sara's authenticated chat API so the Worker
