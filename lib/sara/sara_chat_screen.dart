@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'sara_browser_screen.dart';
+import 'sara_desktop_session_screen.dart';
 import 'sara_code_screen.dart';
 import 'sara_crypto_generator_screen.dart';
 import 'sara_connection_diagnostics_screen.dart';
@@ -56,11 +57,13 @@ class _SaraChatMessage {
     required this.fromSara,
     this.approvalPrompt,
     this.humanControlUrl,
+    this.sessionId,
   });
   final String text;
   final bool fromSara;
   final String? approvalPrompt;
   final String? humanControlUrl;
+  final String? sessionId;
 }
 
 class _SaraConversation {
@@ -267,6 +270,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               text: displayText,
               fromSara: true,
               humanControlUrl: safeControlUrl,
+              sessionId: sessionId is String ? sessionId : null,
             )));
           }
         }
@@ -730,6 +734,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                                   launchUrl(uri, mode: LaunchMode.externalApplication);
                                 }
                               },
+                        onOpenDesktop: message.sessionId == null
+                            ? null
+                            : () => _open(SaraDesktopSessionScreen(
+                                  uid: widget.uid,
+                                  sessionId: message.sessionId!,
+                                  baseUri: _baseUri,
+                                  client: widget.client,
+                                  tokenProvider: widget.tokenProvider,
+                                )),
                         onReviewApproval: message.approvalPrompt == null
                             ? null
                             : () => _open(Scaffold(
@@ -902,10 +915,11 @@ class _WelcomePanel extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, this.onReviewApproval, this.onOpenHumanControl});
+  const _MessageBubble({required this.message, this.onReviewApproval, this.onOpenHumanControl, this.onOpenDesktop});
   final _SaraChatMessage message;
   final VoidCallback? onReviewApproval;
   final VoidCallback? onOpenHumanControl;
+  final VoidCallback? onOpenDesktop;
 
   @override
   Widget build(BuildContext context) {
@@ -939,6 +953,15 @@ class _MessageBubble extends StatelessWidget {
                 onPressed: onOpenHumanControl,
                 icon: const Icon(Icons.open_in_browser, size: 18),
                 label: const Text('Abrir Live View · enlace temporal'),
+              ),
+            ],
+            if (onOpenDesktop != null) ...[
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                key: const ValueKey('sara-open-desktop-live-view'),
+                onPressed: onOpenDesktop,
+                icon: const Icon(Icons.desktop_windows_outlined, size: 18),
+                label: const Text('Ver escritorio de Sara'),
               ),
             ],
             if (onReviewApproval != null) ...[
