@@ -236,7 +236,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
             if (sessionId is String) 'session_id: $sessionId',
           ];
           dynamic controlValue = result['human_control_url'];
-          if (controlValue is! String && sessionId is String && directBrowserUrl != null) {
+          if (controlValue is! String && sessionId is String) {
             // The initial /v1/chat response starts the persistent E2B session but
             // does not mint a human-control ticket. Request one for that same session.
             final issued = await _request(
