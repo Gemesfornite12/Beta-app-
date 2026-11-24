@@ -146,7 +146,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
-      throw StateError('Sara respondiÃ³: $code (${response.statusCode}).');
+      final stage = decoded['e2b_stage'] is String ? decoded['e2b_stage'] as String : null;
+      final details = <String>[code, if (stage != null) 'etapa=$stage'].join(' · ');
+      throw StateError('Sara respondiÃ³: $details (${response.statusCode}).');
     }
     return decoded;
   }

@@ -32,19 +32,16 @@ void main() {
   });
 
 
-  testWidgets('runs the E2B Chromium synthetic probe from Sara Staging', (tester) async {
+  testWidgets('starts a real E2B Chromium session from Sara Staging', (tester) async {
     http.Request? captured;
     final client = MockClient((request) async {
       captured = request;
       return http.Response(jsonEncode({
         'ok': true,
-        'task_id': 'e2b-synthetic-task',
-        'environment': 'staging',
+        'ok': true,
+        'session_id': 'e2b-session-123',
         'provider': 'e2b',
         'browser': 'chromium',
-        'playwright': true,
-        'syntheticFormDetected': true,
-        'verified': true,
       }), 200);
     });
     await tester.pumpWidget(MaterialApp(home: SaraConnectionDiagnosticsScreen(
@@ -55,21 +52,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(captured?.method, 'POST');
     expect(captured?.url.host, Uri.parse(staging).host);
-    expect(captured?.url.path, '/v1/executor/e2b-probe');
+    expect(captured?.url.path, '/v1/browser/e2b/session/start');
+    expect(jsonDecode(captured!.body)['url'], 'https://example.com/');
     expect(captured?.headers['authorization'], 'Bearer synthetic-firebase-token');
-    expect(find.textContaining('E2B ejecutó Chromium con Playwright'), findsOneWidget);
-    expect(find.text('e2b-synthetic-task'), findsOneWidget);
+    expect(find.textContaining('Sesión real de Chromium iniciada'), findsOneWidget);
+    expect(find.text('e2b-session-123'), findsOneWidget);
   });
 
 
-  testWidgets('shows safe upstream error and status for failed E2B probe', (tester) async {
+  testWidgets('shows E2B failure stage and HTTP status', (tester) async {
     final client = MockClient((request) async {
       return http.Response(jsonEncode({
-        'ok': false,
-        'error': 'executor_e2b_probe_upstream_failed',
-        'upstream_status': 503,
-        'upstream_error': 'replay_protection_unavailable',
-      }), 503);
+        'error': 'e2b_session_start_failed',
+        'stage': 'workspace_prepare',
+      }), 502);
     });
     await tester.pumpWidget(MaterialApp(home: SaraConnectionDiagnosticsScreen(
       uid: 'test-user', baseUri: Uri.parse(staging), client: client,
@@ -77,9 +73,9 @@ void main() {
     )));
     await tester.tap(find.byKey(const ValueKey('sara-run-e2b-chromium-probe')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('executor_e2b_probe_upstream_failed'), findsOneWidget);
-    expect(find.textContaining('upstream_error=replay_protection_unavailable'), findsOneWidget);
-    expect(find.textContaining('upstream_status=503'), findsOneWidget);
+    expect(find.textContaining('e2b_session_start_failed'), findsOneWidget);
+    expect(find.textContaining('etapa=workspace_prepare'), findsOneWidget);
+    expect(find.textContaining('(502)'), findsOneWidget);
   });
 
   testWidgets('refuses non-Staging hosts before sending a token', (tester) async {

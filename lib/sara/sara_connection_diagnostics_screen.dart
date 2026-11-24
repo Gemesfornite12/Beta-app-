@@ -3,8 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-/// Staging-only synthetic Worker → Credential Executor bridge check.
-/// This endpoint does not launch Chromium or E2B.
+/// Staging-only diagnostics for the authenticated Worker bridge and a real E2B Chromium session.
 class SaraConnectionDiagnosticsScreen extends StatefulWidget {
   const SaraConnectionDiagnosticsScreen({super.key, required this.uid, this.baseUri, this.client, this.tokenProvider});
   final String uid;
@@ -102,9 +101,14 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
       }
       final token = await _getToken();
       final response = await _client.post(
-        _baseUri.resolve('/v1/executor/e2b-probe'),
-        headers: {'accept': 'application/json', 'authorization': 'Bearer $token'},
-      ).timeout(const Duration(seconds: 90));
+        _baseUri.resolve('/v1/browser/e2b/session/start'),
+        headers: {
+          'accept': 'application/json',
+          'authorization': 'Bearer $token',
+          'content-type': 'application/json',
+        },
+        body: jsonEncode({'url': 'https://example.com/'}),
+      ).timeout(const Duration(seconds: 120));
       Map<String, dynamic> payload;
       try {
         final decoded = jsonDecode(response.body);
@@ -113,35 +117,15 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
       } on FormatException {
         throw StateError('El Worker devolvió una respuesta E2B no válida.');
       }
-      final taskId = payload['task_id'];
-      final valid = response.statusCode == 200 && payload['ok'] == true &&
-          payload['verified'] == true && payload['environment'] == 'staging' &&
+      final taskId = payload['session_id'];
+      final valid = response.statusCode == 201 &&
           payload['provider'] == 'e2b' && payload['browser'] == 'chromium' &&
-          payload['playwright'] == true && payload['syntheticFormDetected'] == true &&
           taskId is String && taskId.isNotEmpty;
       if (!valid) {
-        final code = payload['error'] is String ? payload['error'] as String : 'e2b_probe_failed';
-        // Only show a short, allowlisted code and an HTTP status.
-        final rawUpstreamError = payload['upstream_error'];
-        final upstreamError = rawUpstreamError is String &&
-                rawUpstreamError.isNotEmpty &&
-                rawUpstreamError.length <= 80 &&
-                rawUpstreamError.codeUnits.every((unit) =>
-                    (unit >= 97 && unit <= 122) ||
-                    (unit >= 48 && unit <= 57) || unit == 95)
-            ? rawUpstreamError
-            : null;
-        final rawUpstreamStatus = payload['upstream_status'];
-        final upstreamStatus = rawUpstreamStatus is int &&
-                rawUpstreamStatus >= 400 && rawUpstreamStatus <= 599
-            ? rawUpstreamStatus
-            : null;
-        final details = <String>[
-          code,
-          if (upstreamError != null) 'upstream_error=$upstreamError',
-          if (upstreamStatus != null) 'upstream_status=$upstreamStatus',
-        ].join(' · ');
-        throw StateError('La prueba E2B respondió $details (${response.statusCode}).');
+        final code = payload['error'] is String ? payload['error'] as String : 'e2b_session_start_failed';
+        final stage = payload['stage'] is String ? payload['stage'] as String : null;
+        final details = <String>[code, if (stage != null) 'etapa=$stage'].join(' · ');
+        throw StateError('La sesión E2B respondió $details (${response.statusCode}).');
       }
       if (!mounted) return;
       setState(() { _e2bOk = true; _e2bTaskId = taskId; });
@@ -183,13 +167,13 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
           Card(child: ListTile(
             leading: Icon(_e2bOk == true ? Icons.check_circle : Icons.language_outlined,
               color: _e2bOk == true ? Colors.greenAccent : null),
-            title: const Text('Credential Executor → E2B / Chromium'),
+            title: const Text('Worker → E2B / Chromium real'),
             subtitle: Text(_e2bOk == true
-              ? 'E2B ejecutó Chromium con Playwright y detectó el formulario sintético.'
-              : _e2bOk == false ? 'La prueba E2B no se completó.' : 'Pendiente de prueba real desde Sara.'),
+              ? 'Sesión real de Chromium iniciada y verificada en E2B.'
+              : _e2bOk == false ? 'La prueba E2B no se completó.' : 'Pendiente de iniciar una sesión real de Chromium.'),
           )),
           if (_e2bTaskId != null) Card(child: ListTile(
-            leading: const Icon(Icons.tag), title: const Text('ID de prueba E2B'), subtitle: SelectableText(_e2bTaskId!),
+            leading: const Icon(Icons.tag), title: const Text('ID de sesión E2B'), subtitle: SelectableText(_e2bTaskId!),
           )),
           if (_e2bError != null) ...[
             const SizedBox(height: 8),
@@ -214,7 +198,7 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
             label: Text(_busy ? 'Comprobando…' : 'Probar conexión Worker → Executor'),
           ),
           const SizedBox(height: 12),
-          const Text('Esta pantalla no afirma que E2B esté conectado hasta ejecutar y verificar una prueba aislada de navegador.',
+          const Text('La prueba inicia una sesión real de Chromium en Staging y muestra la etapa exacta si falla.',
             style: TextStyle(color: Colors.white60, fontSize: 12)),
         ],
       ),
