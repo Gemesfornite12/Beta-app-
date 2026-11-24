@@ -37,7 +37,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   late final Uri _baseUri =
       widget.baseUri ?? Uri.parse(SaraDesktopSessionScreen.stagingApiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
-  String? _streamUrl;
   String? _status;
   String? _error;
   bool _loading = false;
@@ -136,7 +135,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _streamUrl = uri.toString();
         _status = 'Escritorio conectado · control humano';
       });
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -180,7 +178,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (mounted) {
         setState(() {
           _status = 'Verificación despejada. Sara puede continuar en esta sesión.';
-          _streamUrl = null;
         });
       }
     } catch (error) {
