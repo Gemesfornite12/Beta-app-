@@ -241,8 +241,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       if (conversationId is String && conversationId.isNotEmpty) {
         _conversationId = conversationId;
       }
+      final pageIncluded = result['page_context_included'] == true;
       if (mounted) setState(() => _messages.add(_SaraChatMessage(
-        text: analysis,
+        text: analysis + (pageIncluded ? '\n\nTambién analicé la página web abierta en Chromium.' : ''),
         fromSara: true,
       )));
     } catch (error) {
@@ -309,6 +310,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       }
 
       final analyses = <String>[];
+      var pageContextIncluded = false;
       for (var start = 0; start < frameData.length; start += 8) {
         final end = (start + 8 < frameData.length) ? start + 8 : frameData.length;
         final result = await _request('/v1/video/analyze', method: 'POST', body: {
@@ -325,6 +327,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         if (analysis is! String || analysis.trim().isEmpty) {
           throw StateError('Sara no devolvió el análisis del segmento ${1 + (start ~/ 8)}.');
         }
+        pageContextIncluded = pageContextIncluded || result['page_context_included'] == true;
         if (conversationId is String && conversationId.isNotEmpty) {
           _conversationId = conversationId;
         }
@@ -334,6 +337,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       final summary = [
         'Análisis de vídeo de ${times.length} fotogramas muestreados.',
         'El audio no se procesó; las conclusiones se basan únicamente en imágenes.',
+        if (pageContextIncluded) 'También se analizó la página web abierta en Chromium junto con los fotogramas.',
         ...analyses,
       ].join('\n\n');
       if (mounted) setState(() => _messages.add(_SaraChatMessage(
