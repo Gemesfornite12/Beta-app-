@@ -242,10 +242,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         _conversationId = conversationId;
       }
       final pageIncluded = result['page_context_included'] == true;
-      if (mounted) setState(() => _messages.add(_SaraChatMessage(
-        text: analysis + (pageIncluded ? '\n\nTambién analicé la página web abierta en Chromium.' : ''),
-        fromSara: true,
-      )));
+      if (mounted) {
+        setState(() => _messages.add(_SaraChatMessage(
+          text: analysis + (pageIncluded ? '\n\nTambién analicé la página web abierta en Chromium.' : ''),
+          fromSara: true,
+        )));
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
@@ -340,10 +342,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         if (pageContextIncluded) 'También se analizó la página web abierta en Chromium junto con los fotogramas.',
         ...analyses,
       ].join('\n\n');
-      if (mounted) setState(() => _messages.add(_SaraChatMessage(
-        text: summary,
-        fromSara: true,
-      )));
+      if (mounted) {
+        setState(() => _messages.add(_SaraChatMessage(
+          text: summary,
+          fromSara: true,
+        )));
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
@@ -395,7 +399,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final browser = result['browser'];
           final sessionId = result['session_id'];
           final verified = result['e2b_verified'] == true;
-          if (sessionId is String && directBrowserUrl != null) {
+          if (sessionId is String) {
             _activeE2BSessionId = sessionId;
             _activeE2BPageUrl = directBrowserUrl;
           }
