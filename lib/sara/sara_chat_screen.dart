@@ -1,9 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'sara_browser_screen.dart';
@@ -82,6 +86,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   final ScrollController _scroll = ScrollController();
   final List<_SaraChatMessage> _messages = [];
   String? _conversationId;
+  String? _activeE2BSessionId;
+  String? _activeE2BPageUrl;
   String _conversationTitle = 'Sara';
   String? _error;
   bool _sending = false;
@@ -198,6 +204,158 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         RegExp(r'\b(?:cuenta|account|gmail)\b').hasMatch(value);
   }
 
+  Future<void> _pickAndAnalyzeImage() async {
+    if (_sending) return;
+    try {
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 80,
+      );
+      if (selected == null || !mounted) return;
+      final bytes = await selected.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 950000) {
+        throw StateError('La imagen supera el límite de tamaño. Elige una imagen más pequeña.');
+      }
+      setState(() {
+        _sending = true;
+        _error = null;
+        _messages.add(_SaraChatMessage(text: '📷 Imagen adjunta: ${selected.name}', fromSara: false));
+      });
+      _jumpToBottom();
+      final result = await _request('/v1/image/analyze', method: 'POST', body: {
+        'instructions': 'Analiza esta imagen dentro de la conversación actual. Describe lo visible, identifica objetos y texto, y relaciona el resultado con la página web que Sara esté observando si existe una sesión activa. Separa observaciones de inferencias.',
+        'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
+        if (_conversationId != null) 'conversation_id': _conversationId,
+        if (_activeE2BSessionId != null && _activeE2BPageUrl != null) ...{
+          'session_id': _activeE2BSessionId,
+          'url': _activeE2BPageUrl,
+        },
+      });
+      final analysis = result['analysis'];
+      final conversationId = result['conversation_id'];
+      if (analysis is! String || analysis.trim().isEmpty) {
+        throw StateError('Sara no devolvió el análisis de la imagen.');
+      }
+      if (conversationId is String && conversationId.isNotEmpty) {
+        _conversationId = conversationId;
+      }
+      final pageIncluded = result['page_context_included'] == true;
+      if (mounted) {
+        setState(() => _messages.add(_SaraChatMessage(
+          text: analysis + (pageIncluded ? '\n\nTambién analicé la página web abierta en Chromium.' : ''),
+          fromSara: true,
+        )));
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+    }
+  }
+
+  List<int> _videoSampleTimes(int durationMs) {
+    const maxFrames = 32;
+    if (durationMs <= 1) return [0];
+    final count = durationMs < maxFrames ? durationMs : maxFrames;
+    if (count <= 1) return [0];
+    final last = durationMs - 1;
+    return List<int>.generate(
+      count,
+      (index) => ((last * index) / (count - 1)).round(),
+    ).toSet().toList()..sort();
+  }
+
+  Future<void> _pickAndAnalyzeVideo() async {
+    if (_sending) return;
+    try {
+      final selected = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      if (selected == null || !mounted) return;
+      final controller = VideoPlayerController.file(File(selected.path));
+      Duration duration;
+      try {
+        await controller.initialize().timeout(const Duration(seconds: 30));
+        duration = controller.value.duration;
+      } finally {
+        await controller.dispose();
+      }
+      if (duration <= Duration.zero) throw StateError('No se pudo leer la duración del vídeo.');
+      setState(() {
+        _sending = true;
+        _error = null;
+        _messages.add(_SaraChatMessage(
+          text: '🎬 Vídeo adjunto: ${selected.name} · ${duration.inMinutes}:${duration.inSeconds.remainder(60).toString().padLeft(2, '0')}',
+          fromSara: false,
+        ));
+      });
+      _jumpToBottom();
+
+      final times = _videoSampleTimes(duration.inMilliseconds);
+      final frameData = <Map<String, dynamic>>[];
+      for (final timeMs in times) {
+        final bytes = await VideoThumbnail.thumbnailData(
+          video: selected.path,
+          imageFormat: ImageFormat.JPEG,
+          timeMs: timeMs,
+          maxWidth: 480,
+          quality: 60,
+        );
+        if (bytes == null || bytes.isEmpty) {
+          throw StateError('No se pudo extraer un fotograma del vídeo en ${timeMs}ms.');
+        }
+        frameData.add({
+          'timestamp_ms': timeMs,
+          'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
+        });
+      }
+
+      final analyses = <String>[];
+      var pageContextIncluded = false;
+      for (var start = 0; start < frameData.length; start += 8) {
+        final end = (start + 8 < frameData.length) ? start + 8 : frameData.length;
+        final result = await _request('/v1/video/analyze', method: 'POST', body: {
+          'instructions': 'Analiza este segmento de fotogramas del vídeo, en orden cronológico. Los fotogramas son muestras distribuidas a lo largo del vídeo. Describe escenas, acciones, objetos y texto visible; relaciona el contenido con la página web observada por Sara si existe contexto. No inventes audio ni diálogos.',
+          'frames': frameData.sublist(start, end),
+          if (_conversationId != null) 'conversation_id': _conversationId,
+          if (_activeE2BSessionId != null && _activeE2BPageUrl != null) ...{
+            'session_id': _activeE2BSessionId,
+            'url': _activeE2BPageUrl,
+          },
+        });
+        final analysis = result['analysis'];
+        final conversationId = result['conversation_id'];
+        if (analysis is! String || analysis.trim().isEmpty) {
+          throw StateError('Sara no devolvió el análisis del segmento ${1 + (start ~/ 8)}.');
+        }
+        pageContextIncluded = pageContextIncluded || result['page_context_included'] == true;
+        if (conversationId is String && conversationId.isNotEmpty) {
+          _conversationId = conversationId;
+        }
+        analyses.add('Segmento ${1 + (start ~/ 8)} (fotogramas ${start + 1}–$end):\n$analysis');
+      }
+
+      final summary = [
+        'Análisis de vídeo de ${times.length} fotogramas muestreados.',
+        'El audio no se procesó; las conclusiones se basan únicamente en imágenes.',
+        if (pageContextIncluded) 'También se analizó la página web abierta en Chromium junto con los fotogramas.',
+        ...analyses,
+      ].join('\n\n');
+      if (mounted) {
+        setState(() => _messages.add(_SaraChatMessage(
+          text: summary,
+          fromSara: true,
+        )));
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+    }
+  }
+
   Future<void> _send() async {
     final prompt = _composer.text.trim();
     if (prompt.isEmpty || _sending) return;
@@ -241,6 +399,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final browser = result['browser'];
           final sessionId = result['session_id'];
           final verified = result['e2b_verified'] == true;
+          if (sessionId is String) {
+            _activeE2BSessionId = sessionId;
+            _activeE2BPageUrl = directBrowserUrl;
+          }
           final details = <String>[
             if (verified) 'E2B verificado: sí',
             if (provider is String) 'Proveedor: $provider',
@@ -417,6 +579,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   void _newConversation() {
     setState(() {
       _conversationId = null;
+      _activeE2BSessionId = null;
+      _activeE2BPageUrl = null;
       _conversationTitle = 'Sara';
       _messages.clear();
       _error = null;
@@ -501,16 +665,27 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         throw StateError('No se pudo recuperar esta conversaciÃ³n.');
       }
       final restored = <_SaraChatMessage>[];
+      String? restoredSessionId;
+      String? restoredPageUrl;
       for (final item in rawMessages.whereType<Map<String, dynamic>>()) {
         final role = item['role'];
         final content = item['content'];
         if ((role == 'user' || role == 'assistant') && content is String) {
+          final sessionMatch = RegExp(
+            r'\[SARA_E2B_SESSION session_id=([0-9a-f-]{36}) origin=([^\]]+)\]',
+          ).firstMatch(content);
+          if (sessionMatch != null) {
+            restoredSessionId = sessionMatch.group(1);
+            restoredPageUrl = sessionMatch.group(2);
+          }
           restored.add(_SaraChatMessage(text: content, fromSara: role == 'assistant'));
         }
       }
       if (!mounted) return;
       setState(() {
         _conversationId = id;
+        _activeE2BSessionId = restoredSessionId;
+        _activeE2BPageUrl = restoredPageUrl;
         _conversationTitle = (conversation['title'] as String?)?.trim().isNotEmpty == true
             ? (conversation['title'] as String).trim()
             : 'Sara';
@@ -712,8 +887,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       _composer.text = text;
                       _send();
                     },
-                    onImage: () => _open(SaraImageAnalysisScreen()),
-                    onVideo: () => _open(SaraVideoAnalysisScreen()),
+                    onImage: _pickAndAnalyzeImage,
+                    onVideo: _pickAndAnalyzeVideo,
                   )
                 : ListView.builder(
                     key: const ValueKey('sara-chat-messages'),
@@ -781,13 +956,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                 Row(
                   children: [
                     IconButton(
-                      tooltip: 'Analizar imagen',
-                      onPressed: _sending ? null : () => _open(SaraImageAnalysisScreen()),
+                      key: const ValueKey('sara-chat-attach-image'),
+                      tooltip: 'Adjuntar imagen para analizar',
+                      onPressed: _sending ? null : _pickAndAnalyzeImage,
                       icon: const Icon(Icons.image_outlined),
                     ),
                     IconButton(
-                      tooltip: 'Analizar vÃ­deo',
-                      onPressed: _sending ? null : () => _open(SaraVideoAnalysisScreen()),
+                      key: const ValueKey('sara-chat-attach-video'),
+                      tooltip: 'Adjuntar vídeo para analizar',
+                      onPressed: _sending ? null : _pickAndAnalyzeVideo,
                       icon: const Icon(Icons.video_library_outlined),
                     ),
                     const Spacer(),
