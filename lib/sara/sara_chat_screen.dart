@@ -238,7 +238,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       if (analysis is! String || analysis.trim().isEmpty) {
         throw StateError('Sara no devolvió el análisis de la imagen.');
       }
-      if (conversationId is String && conversationId.isNotEmpty) _conversationId = conversationId;
+      if (conversationId is String && conversationId.isNotEmpty) {
+        _conversationId = conversationId;
+      }
       if (mounted) setState(() => _messages.add(_SaraChatMessage(
         text: analysis,
         fromSara: true,
@@ -323,7 +325,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         if (analysis is! String || analysis.trim().isEmpty) {
           throw StateError('Sara no devolvió el análisis del segmento ${1 + (start ~/ 8)}.');
         }
-        if (conversationId is String && conversationId.isNotEmpty) _conversationId = conversationId;
+        if (conversationId is String && conversationId.isNotEmpty) {
+          _conversationId = conversationId;
+        }
         analyses.add('Segmento ${1 + (start ~/ 8)} (fotogramas ${start + 1}–$end):\n$analysis');
       }
 
