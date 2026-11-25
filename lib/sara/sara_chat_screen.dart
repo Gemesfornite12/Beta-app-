@@ -219,12 +219,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       setState(() {
         _sending = true;
         _error = null;
-        _messages.add(_SaraChatMessage(text: '📷 Imagen adjunta: \${selected.name}', fromSara: false));
+        _messages.add(_SaraChatMessage(text: '📷 Imagen adjunta: ${selected.name}', fromSara: false));
       });
       _jumpToBottom();
       final result = await _request('/v1/image/analyze', method: 'POST', body: {
         'instructions': 'Analiza esta imagen dentro de la conversación actual. Describe lo visible, identifica objetos y texto, y relaciona el resultado con la página web que Sara esté observando si existe una sesión activa. Separa observaciones de inferencias.',
-        'image_data_url': 'data:image/jpeg;base64,\${base64Encode(bytes)}',
+        'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
         if (_conversationId != null) 'conversation_id': _conversationId,
       });
       final analysis = result['analysis'];
@@ -275,7 +275,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         _sending = true;
         _error = null;
         _messages.add(_SaraChatMessage(
-          text: '🎬 Vídeo adjunto: \${selected.name} · \${duration.inMinutes}:\${duration.inSeconds.remainder(60).toString().padLeft(2, '0')}',
+          text: '🎬 Vídeo adjunto: ${selected.name} · ${duration.inMinutes}:${duration.inSeconds.remainder(60).toString().padLeft(2, '0')}',
           fromSara: false,
         ));
       });
@@ -292,11 +292,11 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           quality: 60,
         );
         if (bytes == null || bytes.isEmpty) {
-          throw StateError('No se pudo extraer un fotograma del vídeo en \${timeMs}ms.');
+          throw StateError('No se pudo extraer un fotograma del vídeo en ${timeMs}ms.');
         }
         frameData.add({
           'timestamp_ms': timeMs,
-          'image_data_url': 'data:image/jpeg;base64,\${base64Encode(bytes)}',
+          'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
         });
       }
 
@@ -311,14 +311,14 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         final analysis = result['analysis'];
         final conversationId = result['conversation_id'];
         if (analysis is! String || analysis.trim().isEmpty) {
-          throw StateError('Sara no devolvió el análisis del segmento \${1 + (start ~/ 8)}.');
+          throw StateError('Sara no devolvió el análisis del segmento ${1 + (start ~/ 8)}.');
         }
         if (conversationId is String && conversationId.isNotEmpty) _conversationId = conversationId;
-        analyses.add('Segmento \${1 + (start ~/ 8)} (fotogramas \${start + 1}–$end):\n$analysis');
+        analyses.add('Segmento ${1 + (start ~/ 8)} (fotogramas ${start + 1}–$end):\n$analysis');
       }
 
       final summary = [
-        'Análisis de vídeo de \${times.length} fotogramas muestreados.',
+        'Análisis de vídeo de ${times.length} fotogramas muestreados.',
         'El audio no se procesó; las conclusiones se basan únicamente en imágenes.',
         ...analyses,
       ].join('\n\n');
