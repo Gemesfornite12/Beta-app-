@@ -227,8 +227,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     if (mounted) {
       setState(() => _messages.add(_SaraChatMessage(
         text: 'Análisis visual del vídeo ('
-            '\${result['frames_analyzed'] ?? 0} fotogramas):\\n\\n'
-            '\$analysis\\n\\n'
+            '${result['frames_analyzed'] ?? 0} fotogramas):\n\n'
+            '$analysis\n\n'
             'Nota: el audio todavía no se ha analizado.',
         fromSara: true,
         sessionId: sessionId,
