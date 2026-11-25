@@ -194,28 +194,42 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     if (targetUrl == null) return false;
     final uri = Uri.tryParse(targetUrl);
     if (uri == null ||
-        !{'youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'}
-            .contains(uri.host.toLowerCase())) return false;
+        !{
+          'youtube.com',
+          'www.youtube.com',
+          'm.youtube.com',
+          'youtu.be',
+        }.contains(uri.host.toLowerCase())) {
+      return false;
+    }
     final value = prompt.toLowerCase();
-    return RegExp(r'\b(?:analiza|analizar|expl[ií]ca|explicar|resume|resumir|describe|describir|qu[eé] pasa|qu[eé] ocurre|de qu[eé] trata)\b')
-        .hasMatch(value);
+    return RegExp(
+      r'\b(?:analiza|analizar|expl[ií]ca(?:r|me)?|resume|resumir|describe|describir|qu[eé] pasa|qu[eé] ocurre|de qu[eé] trata|cu[eé]ntame|dime)\b',
+    ).hasMatch(value);
   }
 
   Future<void> _analyzeYouTubeUrl(String targetUrl, String prompt) async {
-    final started = await _request('/v1/browser/e2b/session/start',
-        method: 'POST', body: {'url': targetUrl});
+    final started = await _request(
+      '/v1/browser/e2b/session/start',
+      method: 'POST',
+      body: {'url': targetUrl},
+    );
     final sessionId = started['session_id'];
     if (sessionId is! String || sessionId.isEmpty) {
       throw StateError('Sara no pudo iniciar Chromium E2B para ese vídeo.');
     }
     _activeE2BSessionId = sessionId;
     _activeE2BPageUrl = targetUrl;
-    final result = await _request('/v1/video/analyze', method: 'POST', body: {
-      'session_id': sessionId,
-      'url': targetUrl,
-      'instructions': prompt,
-      if (_conversationId != null) 'conversation_id': _conversationId,
-    });
+    final result = await _request(
+      '/v1/video/analyze',
+      method: 'POST',
+      body: {
+        'session_id': sessionId,
+        'url': targetUrl,
+        'instructions': prompt,
+        if (_conversationId != null) 'conversation_id': _conversationId,
+      },
+    );
     final analysis = result['analysis'];
     final conversationId = result['conversation_id'];
     if (analysis is! String || analysis.trim().isEmpty) {
