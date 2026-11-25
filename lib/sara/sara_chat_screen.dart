@@ -917,12 +917,14 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                 Row(
                   children: [
                     IconButton(
-                      tooltip: 'Analizar imagen',
+                      key: const ValueKey('sara-chat-attach-image'),
+                      tooltip: 'Adjuntar imagen para analizar',
                       onPressed: _sending ? null : _pickAndAnalyzeImage,
                       icon: const Icon(Icons.image_outlined),
                     ),
                     IconButton(
-                      tooltip: 'Analizar vÃ­deo',
+                      key: const ValueKey('sara-chat-attach-video'),
+                      tooltip: 'Adjuntar vídeo para analizar',
                       onPressed: _sending ? null : _pickAndAnalyzeVideo,
                       icon: const Icon(Icons.video_library_outlined),
                     ),
