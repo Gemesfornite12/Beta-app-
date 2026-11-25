@@ -86,6 +86,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   final ScrollController _scroll = ScrollController();
   final List<_SaraChatMessage> _messages = [];
   String? _conversationId;
+  String? _activeE2BSessionId;
+  String? _activeE2BPageUrl;
   String _conversationTitle = 'Sara';
   String? _error;
   bool _sending = false;
@@ -226,6 +228,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         'instructions': 'Analiza esta imagen dentro de la conversación actual. Describe lo visible, identifica objetos y texto, y relaciona el resultado con la página web que Sara esté observando si existe una sesión activa. Separa observaciones de inferencias.',
         'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
         if (_conversationId != null) 'conversation_id': _conversationId,
+        if (_activeE2BSessionId != null && _activeE2BPageUrl != null) ...{
+          'session_id': _activeE2BSessionId,
+          'url': _activeE2BPageUrl,
+        },
       });
       final analysis = result['analysis'];
       final conversationId = result['conversation_id'];
@@ -307,6 +313,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           'instructions': 'Analiza este segmento de fotogramas del vídeo, en orden cronológico. Los fotogramas son muestras distribuidas a lo largo del vídeo. Describe escenas, acciones, objetos y texto visible; relaciona el contenido con la página web observada por Sara si existe contexto. No inventes audio ni diálogos.',
           'frames': frameData.sublist(start, end),
           if (_conversationId != null) 'conversation_id': _conversationId,
+          if (_activeE2BSessionId != null && _activeE2BPageUrl != null) ...{
+            'session_id': _activeE2BSessionId,
+            'url': _activeE2BPageUrl,
+          },
         });
         final analysis = result['analysis'];
         final conversationId = result['conversation_id'];
@@ -377,6 +387,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final browser = result['browser'];
           final sessionId = result['session_id'];
           final verified = result['e2b_verified'] == true;
+          if (sessionId is String && directBrowserUrl != null) {
+            _activeE2BSessionId = sessionId;
+            _activeE2BPageUrl = directBrowserUrl;
+          }
           final details = <String>[
             if (verified) 'E2B verificado: sí',
             if (provider is String) 'Proveedor: $provider',
@@ -553,6 +567,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   void _newConversation() {
     setState(() {
       _conversationId = null;
+      _activeE2BSessionId = null;
+      _activeE2BPageUrl = null;
       _conversationTitle = 'Sara';
       _messages.clear();
       _error = null;
@@ -637,10 +653,19 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         throw StateError('No se pudo recuperar esta conversaciÃ³n.');
       }
       final restored = <_SaraChatMessage>[];
+      String? restoredSessionId;
+      String? restoredPageUrl;
       for (final item in rawMessages.whereType<Map<String, dynamic>>()) {
         final role = item['role'];
         final content = item['content'];
         if ((role == 'user' || role == 'assistant') && content is String) {
+          final sessionMatch = RegExp(
+            r'\[SARA_E2B_SESSION session_id=([0-9a-f-]{36}) origin=([^\]]+)\]',
+          ).firstMatch(content);
+          if (sessionMatch != null) {
+            restoredSessionId = sessionMatch.group(1);
+            restoredPageUrl = sessionMatch.group(2);
+          }
           restored.add(_SaraChatMessage(text: content, fromSara: role == 'assistant'));
         }
       }
