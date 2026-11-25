@@ -16,6 +16,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
     this.baseUri,
     this.client,
     this.tokenProvider,
+    this.autoStartLiveView = true,
   });
 
   final String uid;
@@ -24,6 +25,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
+  final bool autoStartLiveView;
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
@@ -47,7 +49,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startLiveView());
+    if (widget.autoStartLiveView) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _startLiveView());
+    }
   }
 
   @override
