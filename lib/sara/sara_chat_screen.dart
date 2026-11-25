@@ -208,28 +208,61 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     ).hasMatch(value);
   }
 
+  bool _isExplicitSteelBrowserRequest(String prompt) =>
+      RegExp(r'\\b(?:steel(?:\\s+browser)?|freestyle)\\b', caseSensitive: false)
+          .hasMatch(prompt);
+
   Future<void> _analyzeYouTubeUrl(String targetUrl, String prompt) async {
-    final started = await _request(
-      '/v1/browser/e2b/session/start',
-      method: 'POST',
-      body: {'url': targetUrl},
-    );
-    final sessionId = started['session_id'];
-    if (sessionId is! String || sessionId.isEmpty) {
-      throw StateError('Sara no pudo iniciar Chromium E2B para ese vídeo.');
+    final useSteel = _isExplicitSteelBrowserRequest(prompt);
+    late final Map<String, dynamic> result;
+    String? sessionId;
+    if (useSteel) {
+      // Steel is opt-in. Create the session and navigate explicitly before capture;
+      // /v1/video/analyze alone cannot bootstrap a Steel session.
+      await _request(
+        '/v1/browser/steel/session',
+        method: 'POST',
+        body: {'action': 'create'},
+      );
+      await _request(
+        '/v1/browser/steel/session',
+        method: 'POST',
+        body: {'action': 'navigate', 'url': targetUrl},
+      );
+      result = await _request(
+        '/v1/video/analyze',
+        method: 'POST',
+        body: {
+          'provider': 'steel',
+          'url': targetUrl,
+          'instructions': prompt,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        },
+      );
+    } else {
+      final started = await _request(
+        '/v1/browser/e2b/session/start',
+        method: 'POST',
+        body: {'url': targetUrl},
+      );
+      sessionId = started['session_id'] as String?;
+      if (sessionId == null || sessionId.isEmpty) {
+        throw StateError('Sara no pudo iniciar Chromium E2B para ese vídeo.');
+      }
+      _activeE2BSessionId = sessionId;
+      _activeE2BPageUrl = targetUrl;
+      result = await _request(
+        '/v1/video/analyze',
+        method: 'POST',
+        body: {
+          'provider': 'e2b',
+          'session_id': sessionId,
+          'url': targetUrl,
+          'instructions': prompt,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        },
+      );
     }
-    _activeE2BSessionId = sessionId;
-    _activeE2BPageUrl = targetUrl;
-    final result = await _request(
-      '/v1/video/analyze',
-      method: 'POST',
-      body: {
-        'session_id': sessionId,
-        'url': targetUrl,
-        'instructions': prompt,
-        if (_conversationId != null) 'conversation_id': _conversationId,
-      },
-    );
     final analysis = result['analysis'];
     final conversationId = result['conversation_id'];
     if (analysis is! String || analysis.trim().isEmpty) {
@@ -240,12 +273,17 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     }
     if (mounted) {
       setState(() => _messages.add(_SaraChatMessage(
-        text: 'Análisis visual del vídeo ('
-            '${result['frames_analyzed'] ?? 0} fotogramas):\n\n'
-            '$analysis\n\n'
-            'Nota: el audio todavía no se ha analizado.',
+        text: useSteel
+            ? 'Análisis de vídeo mediante Steel Browser (\n'
+                '${result['frames_analyzed'] ?? 0} fotogramas):\n\n'
+                '${result['answer'] ?? analysis}\n\n'
+                'Transcripción completa: ${result['audio_transcription_complete'] == true ? "sí" : "no confirmada"}.'
+            : 'Análisis visual del vídeo ('
+                '${result['frames_analyzed'] ?? 0} fotogramas):\n\n'
+                '$analysis\n\n'
+                'Nota: el audio todavía no se ha analizado.',
         fromSara: true,
-        sessionId: sessionId,
+        sessionId: useSteel ? null : sessionId,
         targetUrl: targetUrl,
       )));
     }

@@ -111,6 +111,71 @@ void main() {
     expect(find.text('Abrir Live View'), findsOneWidget);
   });
 
+  testWidgets('explicit Steel YouTube analysis creates, navigates, then calls video analyzer with provider steel',
+      (tester) async {
+    final paths = <String>[];
+    final bodies = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      final body = request.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(request.body) as Map<String, dynamic>;
+      bodies.add(body);
+      if (request.url.path == '/v1/browser/steel/session') {
+        if (body['action'] == 'create') {
+          return http.Response(jsonEncode({'ok': true, 'provider': 'steel', 'session_id': 'steel-test'}), 201);
+        }
+        if (body['action'] == 'navigate') {
+          expect(body['url'], 'https://youtube.com/shorts/zjjw9Carw6A');
+          return http.Response(jsonEncode({'ok': true, 'provider': 'steel', 'page': {'url': body['url']}}), 200);
+        }
+      }
+      if (request.url.path == '/v1/video/analyze') {
+        expect(body['provider'], 'steel');
+        expect(body['url'], 'https://youtube.com/shorts/zjjw9Carw6A');
+        expect(body.containsKey('session_id'), isFalse);
+        return http.Response(jsonEncode({
+          'analysis': 'Escenas observadas.',
+          'answer': 'Análisis Steel y transcripción.',
+          'frames_analyzed': 6,
+          'conversation_id': 'steel-video-conversation',
+          'audio_transcription_complete': true,
+          'audio_segments_transcribed': 13,
+          'audio_coverage_ms': 101000,
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Analiza este YouTube Short usando Steel Browser. Transcribe todo el audio: https://youtube.com/shorts/zjjw9Carw6A',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, [
+      '/v1/browser/steel/session',
+      '/v1/browser/steel/session',
+      '/v1/video/analyze',
+    ]);
+    expect(bodies[0]['action'], 'create');
+    expect(bodies[1]['action'], 'navigate');
+    expect(bodies[2]['provider'], 'steel');
+    expect(find.textContaining('Transcripción completa: sí'), findsOneWidget);
+    expect(paths, isNot(contains('/v1/browser/e2b/session/start')));
+  });
+
   testWidgets('YouTube Short analysis captures E2B frames and calls the video analyzer',
       (tester) async {
     final paths = <String>[];
