@@ -672,6 +672,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       if (!mounted) return;
       setState(() {
         _conversationId = id;
+        _activeE2BSessionId = restoredSessionId;
+        _activeE2BPageUrl = restoredPageUrl;
         _conversationTitle = (conversation['title'] as String?)?.trim().isNotEmpty == true
             ? (conversation['title'] as String).trim()
             : 'Sara';
