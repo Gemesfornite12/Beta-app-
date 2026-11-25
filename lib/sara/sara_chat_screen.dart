@@ -209,7 +209,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   }
 
   bool _isExplicitSteelBrowserRequest(String prompt) =>
-      RegExp(r'\\b(?:steel(?:\\s+browser)?|freestyle)\\b', caseSensitive: false)
+      RegExp(r'\b(?:steel(?:\s+browser)?|freestyle)\b', caseSensitive: false)
           .hasMatch(prompt);
 
   Future<void> _analyzeYouTubeUrl(String targetUrl, String prompt) async {
@@ -274,7 +274,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     if (mounted) {
       setState(() => _messages.add(_SaraChatMessage(
         text: useSteel
-            ? 'Análisis de vídeo mediante Steel Browser (\n'
+            ? 'Análisis de vídeo mediante Steel Browser ('
                 '${result['frames_analyzed'] ?? 0} fotogramas):\n\n'
                 '${result['answer'] ?? analysis}\n\n'
                 'Transcripción completa: ${result['audio_transcription_complete'] == true ? "sí" : "no confirmada"}.'
