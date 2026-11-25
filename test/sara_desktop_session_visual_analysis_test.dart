@@ -65,6 +65,7 @@ void main() {
             ),
             client: client,
             tokenProvider: () async => 'test-firebase-id-token',
+            autoStartLiveView: false,
           ),
         ),
       );
