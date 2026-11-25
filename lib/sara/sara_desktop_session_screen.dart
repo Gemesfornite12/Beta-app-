@@ -16,6 +16,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
     this.baseUri,
     this.client,
     this.tokenProvider,
+    this.autoStartLiveView = true,
   });
 
   final String uid;
@@ -24,6 +25,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
+  final bool autoStartLiveView;
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
@@ -41,11 +43,15 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   String? _error;
   bool _loading = false;
   bool _resuming = false;
+  bool _analyzing = false;
+  String? _visualAnalysis;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _startLiveView());
+    if (widget.autoStartLiveView) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _startLiveView());
+    }
   }
 
   @override
@@ -74,6 +80,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   Future<Map<String, dynamic>> _request(
     String path, {
     Map<String, dynamic> body = const {},
+    Duration timeout = const Duration(seconds: 30),
   }) async {
     final stagingHost =
         Uri.parse(SaraDesktopSessionScreen.stagingApiBaseUrl).host;
@@ -95,7 +102,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           },
           body: jsonEncode({'session_id': widget.sessionId, ...body}),
         )
-        .timeout(const Duration(seconds: 30));
+        .timeout(timeout);
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
       throw StateError('Sara devolvió una respuesta inválida.');
@@ -145,6 +152,48 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       }
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _analyzeCurrentPage() async {
+    if (_analyzing || _loading || _resuming) return;
+    setState(() {
+      _analyzing = true;
+      _error = null;
+      _visualAnalysis = null;
+      _status = 'Sara está capturando y analizando la página actual…';
+    });
+    try {
+      final result = await _request(
+        '/v1/browser/e2b/session/visual-analyze',
+        body: {'url': widget.targetUrl},
+        timeout: const Duration(seconds: 120),
+      );
+      final analysis = result['analysis'];
+      if (result['visual_analysis'] != true ||
+          result['session_id'] != widget.sessionId ||
+          result['url'] != widget.targetUrl ||
+          analysis is! String ||
+          analysis.trim().isEmpty) {
+        throw StateError(
+          'Sara no confirmó el análisis visual de esta sesión y página.',
+        );
+      }
+      if (mounted) {
+        setState(() {
+          _visualAnalysis = analysis;
+          _status = 'Análisis visual completado · imagen no almacenada';
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _status = 'No se pudo analizar la página actual.';
+          _error = error.toString().replaceFirst('Bad state: ', '');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _analyzing = false);
     }
   }
 
@@ -228,6 +277,36 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               icon: const Icon(Icons.open_in_browser),
               label: Text(_loading ? 'Conectando…' : 'Abrir / reconectar Live View'),
             ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const ValueKey('sara-analyze-current-page'),
+              onPressed: (_loading || _resuming || _analyzing)
+                  ? null
+                  : _analyzeCurrentPage,
+              icon: _analyzing
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.visibility_outlined),
+              label: Text(
+                _analyzing
+                    ? 'Analizando lo que ve Sara…'
+                    : 'Analizar visualmente esta página',
+              ),
+            ),
+            if (_visualAnalysis != null) ...[
+              const SizedBox(height: 16),
+              const Text(
+                'Lo que Sara ve',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              SelectableText(
+                _visualAnalysis!,
+                key: const ValueKey('sara-visual-analysis-result'),
+              ),
+            ],
             const SizedBox(height: 12),
             FilledButton.icon(
               key: const ValueKey('sara-continue-with-sara'),
