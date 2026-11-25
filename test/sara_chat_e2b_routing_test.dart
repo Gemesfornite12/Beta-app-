@@ -111,4 +111,64 @@ void main() {
     expect(find.text('Abrir Live View'), findsOneWidget);
   });
 
+  testWidgets('YouTube Short analysis captures E2B frames and calls the video analyzer',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/browser/e2b/session/start') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['url'],
+            'https://youtube.com/shorts/0RYT60W-bYI?si=example');
+        return http.Response(jsonEncode({
+          'session_id': '00000000-0000-4000-8000-000000000003',
+          'provider': 'e2b',
+          'browser': 'chromium',
+        }), 201);
+      }
+      if (request.url.path == '/v1/video/analyze') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['session_id'],
+            '00000000-0000-4000-8000-000000000003');
+        expect(body['url'],
+            'https://youtube.com/shorts/0RYT60W-bYI?si=example');
+        return http.Response(jsonEncode({
+          'analysis': 'El Short muestra una escena de prueba.',
+          'frames_analyzed': 6,
+          'conversation_id': 'video-conversation-test',
+          'audio_analyzed': false,
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse(
+              'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Analiza este Short: https://youtube.com/shorts/0RYT60W-bYI?si=example',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, [
+      '/v1/browser/e2b/session/start',
+      '/v1/video/analyze',
+    ]);
+    expect(find.textContaining('El Short muestra una escena de prueba.'),
+        findsOneWidget);
+    expect(find.textContaining('6 fotogramas'), findsOneWidget);
+    expect(find.textContaining('audio todavía no se ha analizado'),
+        findsOneWidget);
+  });
 }
