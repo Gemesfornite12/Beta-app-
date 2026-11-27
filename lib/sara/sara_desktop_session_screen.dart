@@ -142,7 +142,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _status = 'Escritorio conectado · control humano';
+        _status = 'Live View conectado · control manual del usuario';
       });
       await launchUrl(uri, mode: LaunchMode.externalApplication);
     } catch (error) {
@@ -254,7 +254,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               leading: Icon(Icons.desktop_windows_outlined),
               title: Text('Sesión E2B supervisada'),
               subtitle: Text(
-                'El control humano usa el mismo navegador y la misma sesión de Sara.',
+                'Para Gmail, inicia sesión aquí manualmente. No escribas contraseñas ni códigos 2FA en el chat. Durante el control manual, Sara debe permanecer pausada y no analizar campos sensibles.',
               ),
             ),
             SelectableText('Sesión: ${widget.sessionId}'),
@@ -317,7 +317,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.play_arrow),
-              label: Text(_resuming ? 'Comprobando…' : 'Continuar con Sara'),
+              label: Text(_resuming ? 'Comprobando…' : 'Listo, Sara, retoma el control'),
             ),
             const SizedBox(height: 12),
             const Text(

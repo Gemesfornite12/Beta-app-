@@ -180,6 +180,14 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return mentionsGitLab && createsResource && projectResource;
   }
 
+  bool _isGmailManualLoginRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    final mentionsGmail = RegExp(r'\\b(?:gmail|google\\s+(?:mail|correo)|correo\\s+de\\s+google)\\b').hasMatch(value);
+    final asksLogin = RegExp(r'\\b(?:inicia(?:r)?\\s+sesi[oó]n|accede(?:r)?|entra(?:r)?|login|log\\s+in|abre(?:r)?\\s+(?:mi\\s+)?correo)\\b').hasMatch(value);
+    final accountCreation = RegExp(r'\\b(?:crear|crea|registra)\\b.*\\b(?:cuenta|account)\\b').hasMatch(value);
+    return mentionsGmail && asksLogin && !accountCreation;
+  }
+
   String? _explicitTaskTargetUrl(String prompt) {
     final match = RegExp(r'''https://[^\s<>"']+''', caseSensitive: false).firstMatch(prompt);
     if (match == null) return null;
@@ -464,7 +472,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
-    final directBrowserUrl = _explicitTaskTargetUrl(prompt);
+    final directBrowserUrl = _explicitTaskTargetUrl(prompt) ??\n        (_isGmailManualLoginRequest(prompt) ? 'https://accounts.google.com/' : null);
     if (_isYouTubeVideoAnalysisRequest(prompt, directBrowserUrl)) {
       try {
         await _analyzeYouTubeUrl(directBrowserUrl!, prompt);
