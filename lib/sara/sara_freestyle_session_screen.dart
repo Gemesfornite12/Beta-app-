@@ -258,12 +258,53 @@ class _SaraFreestyleSessionScreenState
     }
   }
 
+  Future<void> _closeSession() async {
+    if (_busy || _state == 'closed') return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Cerrar sesión del navegador'),
+        content: const Text('Se cerrará Chromium y se revocará el acceso a esta sesión. Sara no podrá retomarla.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Revocar sesión'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _postJson('close');
+      _refreshTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          _state = 'closed';
+          _screenshot = null;
+        });
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = _cleanError(error));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   String _cleanError(Object error) =>
       error.toString().replaceFirst('Bad state: ', '');
 
   @override
   Widget build(BuildContext context) {
     final human = _state == 'human';
+    final closed = _state == 'closed';
     return Scaffold(
       appBar: AppBar(title: const Text('Sara · Chromium en vivo')),
       body: SafeArea(
@@ -274,9 +315,11 @@ class _SaraFreestyleSessionScreenState
                 maxLines: 2, overflow: TextOverflow.ellipsis),
             const SizedBox(height: 6),
             Text(
-              human
-                  ? 'Control manual activo · Sara está pausada'
-                  : 'Sara tiene el control de esta sesión',
+              closed
+                  ? 'Sesión cerrada · acceso revocado'
+                  : human
+                      ? 'Control manual activo · Sara está pausada'
+                      : 'Sara tiene el control de esta sesión',
               key: const ValueKey('freestyle-session-state'),
             ),
             const SizedBox(height: 12),
@@ -285,14 +328,19 @@ class _SaraFreestyleSessionScreenState
                   key: const ValueKey('freestyle-session-error'),
                   style: TextStyle(color: Theme.of(context).colorScheme.error)),
             if (_busy) const LinearProgressIndicator(),
-            if (!human)
+            if (!closed && !human)
               FilledButton.icon(
                 key: const ValueKey('freestyle-take-control'),
                 onPressed: _busy ? null : _takeControl,
                 icon: const Icon(Icons.pan_tool_alt),
                 label: const Text('Tomar control manual'),
               ),
-            if (_screenshot == null)
+            if (closed)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: Text('El navegador se cerró y la sesión fue revocada.')),
+              )
+            else if (_screenshot == null)
               const AspectRatio(
                 aspectRatio: 16 / 10,
                 child: Center(child: CircularProgressIndicator()),
@@ -330,7 +378,7 @@ class _SaraFreestyleSessionScreenState
                 );
               }),
             const SizedBox(height: 10),
-            if (human) ...[
+            if (human && !closed) ...[
               Row(
                 children: [
                   Expanded(
@@ -387,6 +435,18 @@ class _SaraFreestyleSessionScreenState
                 'Al confirmar, Sara continúa automáticamente la tarea autorizada en esta misma sesión.',
               ),
             ],
+            if (!closed)
+              OutlinedButton.icon(
+                key: const ValueKey('freestyle-close-session'),
+                onPressed: _busy ? null : _closeSession,
+                icon: const Icon(Icons.lock_outline),
+                label: const Text('Cerrar sesión y revocar acceso'),
+              ),
+            if (closed)
+              FilledButton(
+                onPressed: () => Navigator.of(context).maybePop(),
+                child: const Text('Volver al chat'),
+              ),
           ],
         ),
       ),

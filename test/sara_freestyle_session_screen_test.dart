@@ -32,6 +32,8 @@ void main() {
           return http.Response.bytes(png, 200, headers: {'content-type': 'image/png'});
         case 'manual_input':
           return http.Response(jsonEncode({'ok': true, 'accepted': true}), 200);
+        case 'close':
+          return http.Response(jsonEncode({'ok': true, 'closed': true}), 200);
         case 'manual_resume':
           return http.Response(
             jsonEncode({
@@ -116,5 +118,12 @@ void main() {
     expect(resume['action'], 'manual_resume');
     expect(resume['session_id'], sessionId);
     expect(find.text('Sara tiene el control de esta sesión'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('freestyle-close-session')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Revocar sesión'));
+    await tester.pumpAndSettle();
+    expect(actions.last['action'], 'close');
+    expect(find.text('Sesión cerrada · acceso revocado'), findsOneWidget);
   });
 }
