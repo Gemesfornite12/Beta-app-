@@ -73,8 +73,11 @@ void main() {
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
-    await tester.ensureVisible(resumeButton);
-    await tester.pump();
+    await tester.scrollUntilVisible(
+      resumeButton,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(resumeButton, findsOneWidget);
 
     await tester.tap(resumeButton);
