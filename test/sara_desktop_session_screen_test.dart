@@ -73,12 +73,10 @@ void main() {
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
-    await tester.scrollUntilVisible(
-      resumeButton,
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
+    for (var attempt = 0; attempt < 12 && resumeButton.evaluate().isEmpty; attempt++) {
+      await tester.drag(find.byType(ListView), const Offset(0, -400));
+      await tester.pumpAndSettle();
+    }
     expect(resumeButton, findsOneWidget);
     await tester.tap(resumeButton);
     for (var i = 0; i < 12; i++) {
