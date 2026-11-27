@@ -12,6 +12,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import 'sara_browser_screen.dart';
 import 'sara_desktop_session_screen.dart';
+import 'sara_freestyle_session_screen.dart';
 import 'sara_code_screen.dart';
 import 'sara_crypto_generator_screen.dart';
 import 'sara_connection_diagnostics_screen.dart';
@@ -63,6 +64,7 @@ class _SaraChatMessage {
     this.humanControlUrl,
     this.sessionId,
     this.targetUrl,
+    this.browserProvider,
   });
   final String text;
   final bool fromSara;
@@ -70,6 +72,7 @@ class _SaraChatMessage {
   final String? humanControlUrl;
   final String? sessionId;
   final String? targetUrl;
+  final String? browserProvider;
 }
 
 class _SaraConversation {
@@ -525,7 +528,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
             if (sessionId is String) 'session_id: $sessionId',
           ];
           dynamic controlValue = result['human_control_url'];
-          if (controlValue is! String && sessionId is String) {
+          if (controlValue is! String && sessionId is String && provider != 'freestyle') {
             // The initial /v1/chat response starts the persistent E2B session but
             // does not mint a human-control ticket. Request one for that same session.
             final issued = await _request(
@@ -558,6 +561,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               humanControlUrl: safeControlUrl,
               sessionId: sessionId is String ? sessionId : null,
               targetUrl: directBrowserUrl,
+              browserProvider: provider is String ? provider : null,
             )));
           }
         }
@@ -1036,14 +1040,25 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                               },
                         onOpenDesktop: message.sessionId == null || message.targetUrl == null
                             ? null
-                            : () => _open(SaraDesktopSessionScreen(
-                                  uid: widget.uid,
-                                  sessionId: message.sessionId!,
-                                  targetUrl: message.targetUrl!,
-                                  baseUri: _baseUri,
-                                  client: widget.client,
-                                  tokenProvider: widget.tokenProvider,
-                                )),
+                            : () => _open(
+                                  message.browserProvider == 'freestyle'
+                                      ? SaraFreestyleSessionScreen(
+                                          uid: widget.uid,
+                                          sessionId: message.sessionId!,
+                                          targetUrl: message.targetUrl!,
+                                          baseUri: _baseUri,
+                                          client: widget.client,
+                                          tokenProvider: widget.tokenProvider,
+                                        )
+                                      : SaraDesktopSessionScreen(
+                                          uid: widget.uid,
+                                          sessionId: message.sessionId!,
+                                          targetUrl: message.targetUrl!,
+                                          baseUri: _baseUri,
+                                          client: widget.client,
+                                          tokenProvider: widget.tokenProvider,
+                                        ),
+                                ),
                         onReviewApproval: message.approvalPrompt == null
                             ? null
                             : () => _open(Scaffold(
