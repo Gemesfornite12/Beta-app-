@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -94,14 +95,9 @@ class _SaraFreestyleSessionScreenState
             'content-type': 'application/json',
             'authorization': 'Bearer $token',
           },
-          body: _encodeBody(body),
+          body: jsonEncode(body),
         )
         .timeout(timeout);
-  }
-
-  String _encodeBody(Map<String, dynamic> body) {
-    // Kept local to avoid storing or logging any manual input payload.
-    return Uri.encodeQueryComponent(''); // replaced by JSON encoder below
   }
 
   Future<Map<String, dynamic>> _postJson(String action,
@@ -125,8 +121,11 @@ class _SaraFreestyleSessionScreenState
   }
 
   Map<String, dynamic> _decodeJson(String value) {
-    // JSON is decoded through the framework codec in the helper below.
-    return _jsonDecode(value);
+    final decoded = jsonDecode(value);
+    if (decoded is! Map<String, dynamic>) {
+      throw StateError('Sara devolvió una respuesta inválida.');
+    }
+    return decoded;
   }
 
   Future<void> _takeControl() async {
