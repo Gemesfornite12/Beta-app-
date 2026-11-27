@@ -9,6 +9,12 @@ import 'package:omnistudio_flutter_prototype/sara/sara_desktop_session_screen.da
 void main() {
   testWidgets('Live View uses the existing Freestyle Playwright session and safe manual handoff',
       (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
     const sessionId = '00000000-0000-4000-8000-000000000123';
     final actions = <String>[];
     final client = MockClient((request) async {
@@ -73,10 +79,6 @@ void main() {
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
-    for (var attempt = 0; attempt < 12 && resumeButton.evaluate().isEmpty; attempt++) {
-      await tester.drag(find.byType(ListView), const Offset(0, -400));
-      await tester.pumpAndSettle();
-    }
     expect(resumeButton, findsOneWidget);
     await tester.tap(resumeButton);
     for (var i = 0; i < 12; i++) {
