@@ -126,3 +126,29 @@ The Sara browser screen in Flutter now calls the direct authenticated Staging Wo
 
 **Verification boundary:** source integration and automated mock tests are part of this branch. A successful Flutter CI run is required before marking the change verified. Physical Android and iOS device tests and a live authenticated E2B request remain separate acceptance checks. No app-store release or Production deployment is implied.
 
+## Sara Playwright Live View — Staging (2026-11-27)
+
+This Flutter branch adds the client for Sara's same-session browser handoff. It is distinct from the read-only E2B page viewer and the earlier Sara Vault preview.
+
+### User flow
+1. The signed-in user creates a browser session through the Staging Worker with the current Firebase ID token.
+2. The user selects manual control; the screen consumes the authenticated multipart MJPEG stream from that browser session.
+3. Mouse, keyboard and text input are sent as manual input.
+4. On resume, the stream is cancelled and Sara resumes AI control in the same browser session.
+5. Closing the session releases the remote browser and local stream resources.
+
+### Security behavior
+- This branch targets the Sara Staging Worker, not Production.
+- Session ownership is enforced server-side using the authenticated Firebase UID; a UID supplied by UI/request JSON is not proof of ownership.
+- Credentials and verification codes are typed directly into the browser. Do not put them in prompts, logs, analytics, AI screenshots or source control.
+- During manual control the Worker blocks AI navigation, inspection, commands and screenshot capture. The MJPEG stream is displayed to the user, not exposed as an AI screenshot endpoint.
+- Explicitly close sessions after testing.
+
+### Build and verification boundary
+- Flutter uses continuous multipart MJPEG rather than periodic screenshot polling.
+- Widget tests mock HTTP and exercise the status → manual_start → stream flow and frame parsing. They do not prove live backend connectivity or real-browser behavior.
+- Backend health evidence: [Northflank pipeline 3125043921](https://gitlab.com/Gemesfornite12/Sara-AI-Egress-Proxy-for-northflank/-/pipelines/3125043921). Worker Staging evidence: [pipeline 3125039856](https://gitlab.com/Gemesfornite12/ai-agent-ultimate/-/pipelines/3125039856).
+- Flutter CI record: [pipeline 3125054217](https://gitlab.com/Gemesfornite12/OmniStudio-Flutter-Prototype/-/pipelines/3125054217). Check the live Android build job before claiming an APK exists.
+- Real-device streaming, manual login/2FA, credential isolation, same-session resume, cross-user denial, cleanup and network-egress protections remain acceptance tests.
+- This README update does not publish an APK, release to an app store, deploy Production or change Production configuration.
+
