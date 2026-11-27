@@ -9,13 +9,13 @@ This branch introduces an in-app controller for the existing Freestyle Playwrigh
 - Firebase ID-token authentication on every Worker request and a local UID/current-user match.
 - A session-status refresh when reopening the screen, so the UI reflects the server-owned AI/human state.
 - Manual takeover and release using the same Worker session ID.
-- In-app PNG screenshot refresh while manual mode is active.
+- In-app masked PNG screenshot refresh in both AI and manual modes, always using the same Chromium session.
 - Pointer/tap coordinates mapped to the fixed 1440×900 Playwright viewport, explicit right-click toggle, and vertical scrolling.
 - Keyboard text, Enter, Tab, Escape, and Backspace input.
-- No manual screenshot polling while AI mode is active.
+- Tap, scroll, right-click, and keyboard events are enabled only in manual mode; screenshots are shown to the user and are never forwarded to the model.
 - No model/chat request is made with manual screenshot bytes or typed input.
 
-The screenshot is polled every two seconds while human mode is active. It is not a WebSocket/video stream.
+The masked screenshot is polled every two seconds in both modes so the user can watch Sara's same browser session. It is not a WebSocket/video stream, and screenshot bytes are never supplied to the AI model.
 
 ## Worker API
 
