@@ -73,9 +73,10 @@ void main() {
     expect(input['input']['type'], 'text');
     expect(input['input']['text'], 'manual test input');
 
-    await tester.tap(
-      find.byKey(const ValueKey('freestyle-live-screenshot')),
-      offset: const Offset(12, 12),
+    final screenshotFinder =
+        find.byKey(const ValueKey('freestyle-live-screenshot'));
+    await tester.tapAt(
+      tester.getCenter(screenshotFinder) + const Offset(12, 12),
     );
     await tester.pumpAndSettle();
     final mouseInput = actions.lastWhere((a) => a['action'] == 'manual_input');
@@ -85,9 +86,8 @@ void main() {
 
     await tester.tap(find.text('Clic derecho'));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('freestyle-live-screenshot')),
-      offset: const Offset(14, 14),
+    await tester.tapAt(
+      tester.getCenter(screenshotFinder) + const Offset(14, 14),
     );
     await tester.pumpAndSettle();
     final rightClick = actions.lastWhere((a) => a['action'] == 'manual_input');
