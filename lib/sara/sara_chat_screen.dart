@@ -515,7 +515,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final answer = result['answer'];
           final conversationId = result['conversation_id'];
           if (answer is! String || answer.trim().isEmpty) {
-            throw StateError('Sara no devolvió el resultado de E2B.');
+            throw StateError('Sara no devolvió el resultado del navegador.');
           }
           if (conversationId is String && conversationId.isNotEmpty) {
             _conversationId = conversationId;
@@ -524,7 +524,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final browser = result['browser'];
           final sessionId = result['session_id'];
           final verified = result['e2b_verified'] == true;
-          if (sessionId is String) {
+          if (sessionId is String && provider != 'freestyle') {
             _activeE2BSessionId = sessionId;
             _activeE2BPageUrl = directBrowserUrl;
           }
@@ -536,8 +536,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           ];
           dynamic controlValue = result['human_control_url'];
           if (controlValue is! String && sessionId is String && provider != 'freestyle') {
-            // The initial /v1/chat response starts the persistent E2B session but
-            // does not mint a human-control ticket. Request one for that same session.
+            // Legacy E2B sessions receive their separate temporary human-control ticket.
             final issued = await _request(
               '/v1/browser/e2b/session/human-ticket',
               method: 'POST',
