@@ -146,7 +146,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'Sara, inicia sesión Gmail');
     await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
     await tester.pumpAndSettle();
-    expect(paths, ['/v1/chat', '/v1/browser/e2b/session/human-ticket']);
+    expect(paths, ['/v1/chat']);
     expect(sentPrompt, contains('https://accounts.google.com/'));
     expect(sentPrompt, contains('Live View'));
     expect(find.byKey(const ValueKey('sara-open-desktop-live-view')), findsOneWidget);
