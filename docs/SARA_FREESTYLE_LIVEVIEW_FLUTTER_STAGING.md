@@ -10,7 +10,7 @@ This branch introduces an in-app controller for the existing Freestyle Playwrigh
 - A session-status refresh when reopening the screen, so the UI reflects the server-owned AI/human state.
 - Manual takeover and release using the same Worker session ID.
 - In-app PNG screenshot refresh while manual mode is active.
-- Pointer/tap coordinates mapped to the fixed 1440×900 Playwright viewport, long-press right-click, and vertical scrolling.
+- Pointer/tap coordinates mapped to the fixed 1440×900 Playwright viewport, explicit right-click toggle, and vertical scrolling.
 - Keyboard text, Enter, Tab, Escape, and Backspace input.
 - No manual screenshot polling while AI mode is active.
 - No model/chat request is made with manual screenshot bytes or typed input.
