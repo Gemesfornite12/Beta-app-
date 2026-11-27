@@ -73,6 +73,8 @@ void main() {
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.pumpAndSettle();
     expect(resumeButton, findsOneWidget);
     await tester.tap(resumeButton);
     for (var i = 0; i < 12; i++) {
