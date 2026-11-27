@@ -60,16 +60,10 @@ class _SaraFreestyleSessionScreenState
       final result = await _postJson('status');
       if (!mounted) return;
       final state = result['state'];
-      if (state == 'human') {
-        setState(() => _state = 'human');
+      if (state == 'human' || state == 'ai') {
+        setState(() => _state = state as String);
         await _refreshScreenshot(silent: true);
-        _refreshTimer?.cancel();
-        _refreshTimer = Timer.periodic(
-          const Duration(seconds: 2),
-          (_) => _refreshScreenshot(silent: true),
-        );
-      } else if (state == 'ai') {
-        setState(() => _state = 'ai');
+        _startRefreshTimer();
       } else {
         throw StateError('El servidor devolvió un estado de sesión inválido.');
       }
@@ -158,6 +152,14 @@ class _SaraFreestyleSessionScreenState
     return decoded;
   }
 
+  void _startRefreshTimer() {
+    _refreshTimer?.cancel();
+    _refreshTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _refreshScreenshot(silent: true),
+    );
+  }
+
   Future<void> _takeControl() async {
     if (_busy) return;
     setState(() {
@@ -169,11 +171,7 @@ class _SaraFreestyleSessionScreenState
       if (!mounted) return;
       setState(() => _state = 'human');
       await _refreshScreenshot();
-      _refreshTimer?.cancel();
-      _refreshTimer = Timer.periodic(
-        const Duration(seconds: 2),
-        (_) => _refreshScreenshot(silent: true),
-      );
+      _startRefreshTimer();
     } catch (error) {
       if (mounted) setState(() => _error = _cleanError(error));
     } finally {
@@ -182,7 +180,6 @@ class _SaraFreestyleSessionScreenState
   }
 
   Future<void> _refreshScreenshot({bool silent = false}) async {
-    if (_state != 'human') return;
     try {
       final response = await _postRaw({
         'action': 'screenshot',
@@ -231,7 +228,6 @@ class _SaraFreestyleSessionScreenState
       _busy = true;
       _error = null;
     });
-    _refreshTimer?.cancel();
     try {
       final result = await _postJson('manual_resume');
       if (result['same_session'] != true || result['state'] != 'ai') {
@@ -240,17 +236,12 @@ class _SaraFreestyleSessionScreenState
       if (mounted) {
         setState(() {
           _state = 'ai';
-          _screenshot = null;
         });
       }
     } catch (error) {
       if (mounted) {
         setState(() {
           _error = _cleanError(error);
-          _refreshTimer = Timer.periodic(
-            const Duration(seconds: 2),
-            (_) => _refreshScreenshot(silent: true),
-          );
         });
       }
     } finally {
@@ -292,45 +283,45 @@ class _SaraFreestyleSessionScreenState
                 icon: const Icon(Icons.pan_tool_alt),
                 label: const Text('Tomar control manual'),
               ),
+            if (_screenshot == null)
+              const AspectRatio(
+                aspectRatio: 16 / 10,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else
+              LayoutBuilder(builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                final height = width * 900 / 1440;
+                return GestureDetector(
+                  key: const ValueKey('freestyle-live-screenshot'),
+                  onTapDown: human ? (details) {
+                    final x = (details.localPosition.dx / width * 1440)
+                        .clamp(0, 1440)
+                        .toDouble();
+                    final y = (details.localPosition.dy / height * 900)
+                        .clamp(0, 900)
+                        .toDouble();
+                    final button = _rightClickNext ? 'right' : 'left';
+                    if (_rightClickNext) setState(() => _rightClickNext = false);
+                    _sendInput({'type': 'mouse', 'x': x, 'y': y, 'button': button});
+                  } : null,
+                  onVerticalDragUpdate: human ? (details) {
+                    _sendInput({
+                      'type': 'wheel',
+                      'deltaX': 0,
+                      'deltaY': (details.delta.dy * 900 / height).clamp(-2000, 2000),
+                    });
+                  } : null,
+                  child: SizedBox(
+                    width: width,
+                    height: height,
+                    child: Image.memory(_screenshot!, fit: BoxFit.fill,
+                        gaplessPlayback: true),
+                  ),
+                );
+              }),
+            const SizedBox(height: 10),
             if (human) ...[
-              if (_screenshot == null)
-                const AspectRatio(
-                  aspectRatio: 16 / 10,
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else
-                LayoutBuilder(builder: (context, constraints) {
-                  final width = constraints.maxWidth;
-                  final height = width * 900 / 1440;
-                  return GestureDetector(
-                    key: const ValueKey('freestyle-live-screenshot'),
-                    onTapDown: (details) {
-                      final x = (details.localPosition.dx / width * 1440)
-                          .clamp(0, 1440)
-                          .toDouble();
-                      final y = (details.localPosition.dy / height * 900)
-                          .clamp(0, 900)
-                          .toDouble();
-                      final button = _rightClickNext ? 'right' : 'left';
-                      if (_rightClickNext) setState(() => _rightClickNext = false);
-                      _sendInput({'type': 'mouse', 'x': x, 'y': y, 'button': button});
-                    },
-                    onVerticalDragUpdate: (details) {
-                      _sendInput({
-                        'type': 'wheel',
-                        'deltaX': 0,
-                        'deltaY': (details.delta.dy * 900 / height).clamp(-2000, 2000),
-                      });
-                    },
-                    child: SizedBox(
-                      width: width,
-                      height: height,
-                      child: Image.memory(_screenshot!, fit: BoxFit.fill,
-                          gaplessPlayback: true),
-                    ),
-                  );
-                }),
-              const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
