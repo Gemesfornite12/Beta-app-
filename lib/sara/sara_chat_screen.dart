@@ -60,14 +60,12 @@ class _SaraChatMessage {
     required this.text,
     required this.fromSara,
     this.approvalPrompt,
-    this.humanControlUrl,
     this.sessionId,
     this.targetUrl,
   });
   final String text;
   final bool fromSara;
   final String? approvalPrompt;
-  final String? humanControlUrl;
   final String? sessionId;
   final String? targetUrl;
 }
@@ -1052,14 +1050,6 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       final message = _messages[index];
                       return _MessageBubble(
                         message: message,
-                        onOpenHumanControl: message.humanControlUrl == null
-                            ? null
-                            : () {
-                                final uri = Uri.tryParse(message.humanControlUrl!);
-                                if (uri != null) {
-                                  launchUrl(uri, mode: LaunchMode.externalApplication);
-                                }
-                              },
                         onOpenDesktop: message.sessionId == null || message.targetUrl == null
                             ? null
                             : () => _open(SaraDesktopSessionScreen(
@@ -1244,10 +1234,8 @@ class _WelcomePanel extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message, this.onReviewApproval, this.onOpenHumanControl, this.onOpenDesktop});
   final _SaraChatMessage message;
   final VoidCallback? onReviewApproval;
-  final VoidCallback? onOpenHumanControl;
   final VoidCallback? onOpenDesktop;
 
   @override
@@ -1275,15 +1263,6 @@ class _MessageBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SelectableText(message.text, style: const TextStyle(height: 1.4)),
-            if (onOpenHumanControl != null) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                key: const ValueKey('sara-open-human-control'),
-                onPressed: onOpenHumanControl,
-                icon: const Icon(Icons.open_in_browser, size: 18),
-                label: const Text('Abrir Live View · enlace temporal'),
-              ),
-            ],
             if (onOpenDesktop != null) ...[
               const SizedBox(height: 10),
               FilledButton.icon(
