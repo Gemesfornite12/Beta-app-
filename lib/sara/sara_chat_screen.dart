@@ -687,7 +687,22 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         if (conversationId is String && conversationId.isNotEmpty) {
           _conversationId = conversationId;
         }
-        if (mounted) setState(() => _messages.add(_SaraChatMessage(text: answer, fromSara: true)));
+        final provider = result['provider'];
+        final sessionId = result['session_id'];
+        final targetUrl = result['target_url'];
+        if (sessionId is String && provider == 'freestyle') {
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: answer,
+              fromSara: true,
+              sessionId: sessionId,
+              targetUrl: targetUrl is String ? targetUrl : 'https://example.com',
+              browserProvider: 'freestyle',
+            )));
+          }
+        } else {
+          if (mounted) setState(() => _messages.add(_SaraChatMessage(text: answer, fromSara: true)));
+        }
       }
     } catch (error) {
       if (mounted) {
