@@ -33,7 +33,7 @@ void main() {
           }), 200);
         case 'screenshot':
           return http.Response.bytes(
-            <int>[137, 80, 78, 71, 13, 10, 26, 10],
+            base64.decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII='),
             200,
             headers: {'content-type': 'image/png'},
           );
