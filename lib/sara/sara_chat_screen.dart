@@ -327,7 +327,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   bool _isSupervisedBrowserRequest(String prompt) {
     final value = prompt.toLowerCase();
     if (_explicitTaskTargetUrl(prompt) != null || _isGmailManualLoginRequest(prompt)) return true;
-    final browserContext = RegExp(r'\\b(?:navegador|browser|live\\s*view|p[aá]gina\\s+web|sitio\\s+web|web|internet|sitio|website|login|log\\s+in|inicia(?:r)?\\s+sesi[oó]n|accede(?:r)?|entra(?:r)?)\\b').hasMatch(value);
+    final browserContext = RegExp(r'\b(?:navegador|browser|live\s*view|p[aá]gina\s+web|sitio\s+web|web|internet|sitio|website|login|log\s+in|inicia(?:r)?\s+sesi[oó]n|accede(?:r)?|entra(?:r)?|gmail|google|youtube|facebook|instagram|tiktok|github|gitlab|outlook|microsoft|whatsapp|linkedin|discord|amazon|twitter)\b').hasMatch(value);
     return browserContext && _isDirectTaskRequest(prompt);
   }
 
