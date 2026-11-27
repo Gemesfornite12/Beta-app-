@@ -312,6 +312,22 @@ class _SaraFreestyleSessionScreenState
                           .toDouble();
                       _sendInput({'type': 'mouse', 'x': x, 'y': y});
                     },
+                    onLongPressStart: (details) {
+                      final x = (details.localPosition.dx / width * 1440)
+                          .clamp(0, 1440)
+                          .toDouble();
+                      final y = (details.localPosition.dy / height * 900)
+                          .clamp(0, 900)
+                          .toDouble();
+                      _sendInput({'type': 'mouse', 'x': x, 'y': y, 'button': 'right'});
+                    },
+                    onVerticalDragUpdate: (details) {
+                      _sendInput({
+                        'type': 'wheel',
+                        'deltaX': 0,
+                        'deltaY': (details.delta.dy * 900 / height).clamp(-2000, 2000),
+                      });
+                    },
                     child: SizedBox(
                       width: width,
                       height: height,
