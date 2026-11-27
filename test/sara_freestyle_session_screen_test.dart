@@ -75,7 +75,7 @@ void main() {
 
     await tester.tap(
       find.byKey(const ValueKey('freestyle-live-screenshot')),
-      position: const Offset(12, 12),
+      offset: const Offset(12, 12),
     );
     await tester.pumpAndSettle();
     final mouseInput = actions.lastWhere((a) => a['action'] == 'manual_input');
