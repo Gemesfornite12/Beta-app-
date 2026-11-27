@@ -180,6 +180,34 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return mentionsGitLab && createsResource && projectResource;
   }
 
+  String _browserStartUrl(String prompt) {
+    final explicit = _explicitTaskTargetUrl(prompt);
+    if (explicit != null) return explicit;
+    final value = prompt.toLowerCase();
+    const destinations = <String, String>{
+      'gmail': 'https://accounts.google.com/',
+      'google': 'https://accounts.google.com/',
+      'youtube': 'https://www.youtube.com/',
+      'facebook': 'https://www.facebook.com/',
+      'instagram': 'https://www.instagram.com/',
+      'tiktok': 'https://www.tiktok.com/',
+      'github': 'https://github.com/',
+      'gitlab': 'https://gitlab.com/',
+      'outlook': 'https://outlook.live.com/',
+      'microsoft': 'https://login.microsoftonline.com/',
+      'whatsapp': 'https://web.whatsapp.com/',
+      'linkedin': 'https://www.linkedin.com/',
+      'discord': 'https://discord.com/app',
+      'amazon': 'https://www.amazon.com/',
+      'twitter': 'https://x.com/',
+    };
+    for (final entry in destinations.entries) {
+      if (RegExp(r'\\b' + RegExp.escape(entry.key) + r'\\b').hasMatch(value)) return entry.value;
+    }
+    final terms = prompt.replaceAll(RegExp(r'(?i)\\b(?:sara|por favor|abre|abrir|entra|entrar|accede|acceder|inicia(?:r)? sesi[oó]n|login|supervisa|supervisar|navega|navegar)\\b'), '').trim();
+    return Uri.https('www.google.com', '/search', {'q': terms.isEmpty ? prompt : terms}).toString();
+  }
+
   bool _isGmailManualLoginRequest(String prompt) {
     final value = prompt.toLowerCase();
     final mentionsGmail = RegExp(r'\b(?:gmail|google\s+(?:mail|correo)|correo\s+de\s+google)\b').hasMatch(value);
@@ -298,9 +326,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   }
   bool _isSupervisedBrowserRequest(String prompt) {
     final value = prompt.toLowerCase();
-    return _isDirectTaskRequest(prompt) ||
-        RegExp(r'\b(?:inicia(?:r)?\s+sesi[oó]n|accede(?:r)?|entra(?:r)?|login|log\s+in)\b')
-            .hasMatch(value);
+    if (_explicitTaskTargetUrl(prompt) != null || _isGmailManualLoginRequest(prompt)) return true;
+    final browserContext = RegExp(r'\\b(?:navegador|browser|live\\s*view|p[aá]gina\\s+web|sitio\\s+web|web|internet|sitio|website|login|log\\s+in|inicia(?:r)?\\s+sesi[oó]n|accede(?:r)?|entra(?:r)?)\\b').hasMatch(value);
+    return browserContext && _isDirectTaskRequest(prompt);
   }
 
   bool _isGoogleAccountCreation(String prompt) {
@@ -472,7 +500,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
-    final directBrowserUrl = _explicitTaskTargetUrl(prompt) ??\n        (_isGmailManualLoginRequest(prompt) ? 'https://accounts.google.com/' : null);
+    final directBrowserUrl = _explicitTaskTargetUrl(prompt);\n    final browserStartUrl = _isSupervisedBrowserRequest(prompt) ? _browserStartUrl(prompt) : directBrowserUrl;
     if (_isYouTubeVideoAnalysisRequest(prompt, directBrowserUrl)) {
       try {
         await _analyzeYouTubeUrl(directBrowserUrl!, prompt);
@@ -524,7 +552,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final verified = result['e2b_verified'] == true;
           if (sessionId is String) {
             _activeE2BSessionId = sessionId;
-            _activeE2BPageUrl = directBrowserUrl;
+            _activeE2BPageUrl = browserStartUrl;
           }
           final details = <String>[
             if (verified) 'E2B verificado: sí',
@@ -565,7 +593,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               fromSara: true,
               humanControlUrl: safeControlUrl,
               sessionId: sessionId is String ? sessionId : null,
-              targetUrl: directBrowserUrl,
+              targetUrl: browserStartUrl,
             )));
           }
         }

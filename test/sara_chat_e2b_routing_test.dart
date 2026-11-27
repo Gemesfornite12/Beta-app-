@@ -111,6 +111,49 @@ void main() {
     expect(find.text('Abrir Live View'), findsOneWidget);
   });
 
+
+  testWidgets('Gmail login without URL starts supervised browser and exposes Live View', (tester) async {
+    final paths = <String>[];
+    String? sentPrompt;
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        sentPrompt = body['prompt'] as String?;
+        return http.Response(jsonEncode({
+          'answer': 'Navegador preparado para iniciar sesión manualmente.',
+          'conversation_id': 'gmail-login-test',
+          'provider': 'e2b',
+          'browser': 'chromium',
+          'session_id': '00000000-0000-4000-8000-000000000099',
+          'e2b_verified': true,
+        }), 200);
+      }
+      if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
+        return http.Response(jsonEncode({
+          'human_control_url':
+              'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/browser/e2b/human-control#ticket=test-ticket',
+        }), 201);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SaraChatScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      )),
+    ));
+    await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'Sara, inicia sesión Gmail');
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+    expect(paths, ['/v1/chat', '/v1/browser/e2b/session/human-ticket']);
+    expect(sentPrompt, contains('https://accounts.google.com/'));
+    expect(sentPrompt, contains('Live View'));
+    expect(find.byKey(const ValueKey('sara-open-desktop-live-view')), findsOneWidget);
+  });
+
   testWidgets('explicit Steel YouTube analysis creates, navigates, then calls video analyzer with provider steel',
       (tester) async {
     final paths = <String>[];
