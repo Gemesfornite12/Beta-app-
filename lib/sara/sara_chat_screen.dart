@@ -204,7 +204,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     for (final entry in destinations.entries) {
       if (RegExp(r'\b' + RegExp.escape(entry.key) + r'\b').hasMatch(value)) return entry.value;
     }
-    final terms = prompt.replaceAll(RegExp(r'(?i)\b(?:sara|por favor|abre|abrir|entra|entrar|accede|acceder|inicia(?:r)? sesi[oó]n|login|supervisa|supervisar|navega|navegar)\\b'), '').trim();
+    final terms = prompt.replaceAll(RegExp(r'\b(?:sara|por favor|abre|abrir|entra|entrar|accede|acceder|inicia(?:r)? sesi[oó]n|login|supervisa|supervisar|navega|navegar)\b', caseSensitive: false), '').trim();
     return Uri.https('www.google.com', '/search', {'q': terms.isEmpty ? prompt : terms}).toString();
   }
 
@@ -500,7 +500,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
-    final directBrowserUrl = _explicitTaskTargetUrl(prompt);\n    final browserStartUrl = _isSupervisedBrowserRequest(prompt) ? _browserStartUrl(prompt) : directBrowserUrl;
+    final directBrowserUrl = _explicitTaskTargetUrl(prompt);
+    final browserStartUrl = _isSupervisedBrowserRequest(prompt) ? _browserStartUrl(prompt) : directBrowserUrl;
     if (_isYouTubeVideoAnalysisRequest(prompt, directBrowserUrl)) {
       try {
         await _analyzeYouTubeUrl(directBrowserUrl!, prompt);
