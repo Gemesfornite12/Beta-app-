@@ -2,8 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>OmniStudio usa tu ubicación para mostrar dónde estás y calcular rutas que solicites.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>La cámara se usa localmente para la vista previa, captura de fotos y seguimiento facial de los filtros de OmniStudio.</string>
+	<string>La cÃ¡mara se usa localmente para la vista previa, captura de fotos y seguimiento facial de los filtros de OmniStudio.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 </dict>

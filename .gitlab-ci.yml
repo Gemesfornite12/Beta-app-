@@ -32,8 +32,14 @@ flutter_quality:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-ios-build-pipeline"'
     - if: '$CI_COMMIT_BRANCH == "build/sara-android-staging-debug-apk-2026-11-13"'
+    - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
 
 production_worker_health:
   stage: test
@@ -41,8 +47,17 @@ production_worker_health:
   script:
     - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/health
   rules:
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+staging_worker_health:
+  stage: test
+  image: curlimages/curl:8.10.1
+  script:
+    - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/health
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
 
 android_keystore_verify:
   stage: test
@@ -77,8 +92,8 @@ android_release_build:
     - source tool/configure_android_release_signing.sh
     - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
     - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); start=s.index("buildTypes {"); pos=s.index("release {", start)+len("release {"); s=s[:pos] + "\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"" + s[pos:]; p.write_text(s)'
-    - flutter build apk --release
-    - flutter build appbundle --release
+    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - flutter build appbundle --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "OmniStudio-Android-$CI_COMMIT_SHORT_SHA"
     when: on_success
@@ -89,6 +104,7 @@ android_release_build:
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
     - if: '$CI_COMMIT_BRANCH == "fix/android-ios-build-pipeline"'
+    - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
 
 
 android_staging_debug_build:
@@ -113,7 +129,7 @@ android_staging_debug_build:
     - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
-    - flutter build apk --debug --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev
+    - flutter build apk --debug --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "Sara-Staging-Android-Debug-$CI_COMMIT_SHORT_SHA"
     when: on_success
@@ -122,4 +138,66 @@ android_staging_debug_build:
       - build/app/outputs/flutter-apk/app-debug.apk
   rules:
     - if: '$CI_COMMIT_BRANCH == "build/sara-android-staging-debug-apk-2026-11-13"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+      when: manual
+
+android_staging_signed_build:
+  stage: build
+  image: ghcr.io/cirruslabs/flutter:3.24.0
+  needs:
+    - job: flutter_quality
+      artifacts: false
+  variables:
+    PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
+  timeout: 60m
+  script:
+    - flutter --version
+    - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+    - python3 tool/prepare_platforms.py
+    - rm -rf android ios
+    - cp -R .ci_scaffold/android ./android
+    - cp -R .ci_scaffold/ios ./ios
+    - rm -rf .ci_scaffold
+    - mkdir -p packages/mediapipe_face_tracker/android/src/main/assets packages/mediapipe_face_tracker/ios/Resources
+    - curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task
+    - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+    - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
+    - flutter pub get
+    - source tool/configure_android_staging_signing.sh
+    - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
+    - |
+      python3 - <<'PY'
+      from pathlib import Path
+      p = Path("android/app/build.gradle")
+      content = p.read_text()
+      start = content.index("buildTypes {")
+      marker = "release {"
+      pos = content.index(marker, start) + len(marker)
+      if "proguard-rules.pro" not in content:
+          insertion = '\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"'
+          content = content[:pos] + insertion + content[pos:]
+      p.write_text(content)
+      PY
+    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+  artifacts:
+    name: "OmniStudio-Android-Staging-Signed-$CI_COMMIT_SHORT_SHA"
+    when: on_success
+    expire_in: 7 days
+    paths:
+      - build/app/outputs/flutter-apk/app-release.apk
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
       when: manual

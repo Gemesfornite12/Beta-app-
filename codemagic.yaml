@@ -1,0 +1,122 @@
+workflows:
+  sara-ios-cloud-build:
+    name: Sara iOS Signed Build (Staging)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    integrations:
+      app_store_connect: OmniStudio Codemagic iOS
+    environment:
+      flutter: 3.24.0
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.omnistudio.omnistudioFlutterPrototype
+      vars:
+        SARA_API_BASE_URL: "https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev"
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: "ci/codemagic-ios-cloud-build-staging-2026-11-13"
+          include: true
+          source: true
+        - pattern: "main"
+          include: false
+          source: true
+      cancel_previous_builds: true
+    cache:
+      cache_paths:
+        - $FLUTTER_ROOT/.pub-cache
+        - $HOME/Library/Caches/CocoaPods
+    scripts:
+      - name: Generate canonical Flutter platform projects
+        script: |
+          flutter --version
+          flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          python3 tool/prepare_platforms.py
+          rm -rf android ios
+          cp -R .ci_scaffold/android ./android
+          cp -R .ci_scaffold/ios ./ios
+          rm -rf .ci_scaffold
+      - name: Fetch and verify pinned MediaPipe model
+        script: |
+          mkdir -p packages/mediapipe_face_tracker/ios/Resources
+          curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+          echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | shasum -a 256 --check
+      - name: Install Flutter dependencies
+        script: flutter pub get
+      - name: Analyze Dart code
+        script: flutter analyze
+      - name: Run Flutter tests
+        script: flutter test
+      - name: Configure Apple code signing
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build signed iOS IPA
+        script: |
+          flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN --export-options-plist=/Users/builder/export_options.plist
+      - name: Build iOS simulator app
+        script: |
+          flutter build ios --simulator --debug --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/ios/iphonesimulator/**/*.app
+      - /tmp/xcodebuild_logs/*.log
+      - flutter_drive.log
+
+  sara-ios-testflight-release:
+    name: Sara iOS TestFlight (manual release)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    integrations:
+      app_store_connect: OmniStudio Codemagic iOS
+    environment:
+      flutter: 3.24.0
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.omnistudio.omnistudioFlutterPrototype
+      vars:
+        SARA_API_BASE_URL: "https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev"
+    scripts:
+      - name: Generate canonical Flutter platform projects
+        script: |
+          flutter --version
+          flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+          python3 tool/prepare_platforms.py
+          rm -rf android ios
+          cp -R .ci_scaffold/android ./android
+          cp -R .ci_scaffold/ios ./ios
+          rm -rf .ci_scaffold
+      - name: Fetch and verify pinned MediaPipe model
+        script: |
+          mkdir -p packages/mediapipe_face_tracker/ios/Resources
+          curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+          echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | shasum -a 256 --check
+      - name: Install dependencies and validate
+        script: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Configure Apple code signing
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles
+      - name: Build signed IPA
+        script: |
+          flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN --export-options-plist=/Users/builder/export_options.plist
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
+        submit_to_app_store: false

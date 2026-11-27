@@ -21,6 +21,7 @@ class SocialScreen extends StatefulWidget {
 class _SocialScreenState extends State<SocialScreen> {
   late Future<List<SocialPost>> _feed;
   final TextEditingController _composerController = TextEditingController();
+  final TextEditingController _feedSearchController = TextEditingController();
   final Map<String, bool> _likedByPost = {};
   final Map<String, bool> _likePending = {};
   final Map<String, String> _likeErrors = {};
@@ -103,6 +104,7 @@ class _SocialScreenState extends State<SocialScreen> {
   @override
   void dispose() {
     _composerController.dispose();
+    _feedSearchController.dispose();
     super.dispose();
   }
 
@@ -183,6 +185,23 @@ class _SocialScreenState extends State<SocialScreen> {
                 'Pendiente: subir o abrir fotos/videos privados, comentarios, seguir '
                 'perfiles, administrar perfiles y privacidad, e historias.',
           ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: TextField(
+              key: const ValueKey('social-feed-search'),
+              controller: _feedSearchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Buscar publicaciones, personas o temas',
+                suffixIcon: _feedSearchController.text.isEmpty ? null : IconButton(
+                  tooltip: 'Limpiar búsqueda',
+                  onPressed: () { _feedSearchController.clear(); setState(() {}); },
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            ),
+          ),
           Expanded(
             child: FutureBuilder<List<SocialPost>>(
               future: _feed,
@@ -203,13 +222,25 @@ class _SocialScreenState extends State<SocialScreen> {
                     ]),
                   );
                 }
-                final posts = snapshot.data ?? const <SocialPost>[];
+                final allPosts = snapshot.data ?? const <SocialPost>[];
+                final query = _feedSearchController.text.trim().toLowerCase();
+                final posts = query.isEmpty ? allPosts : allPosts.where((post) {
+                  final searchable = [
+                    post.caption,
+                    post.username,
+                    post.displayName,
+                    ...post.topics,
+                  ].join(' ').toLowerCase();
+                  return searchable.contains(query);
+                }).toList();
                 if (posts.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Padding(
-                      padding: EdgeInsets.all(28),
+                      padding: const EdgeInsets.all(28),
                       child: Text(
-                        'No hay publicaciones que esta cuenta pueda ver.',
+                        query.isEmpty
+                            ? 'No hay publicaciones que esta cuenta pueda ver.'
+                            : 'No hay publicaciones que coincidan con la búsqueda.',
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -311,6 +342,30 @@ class _PostCard extends StatelessWidget {
   final String? likeError;
   final VoidCallback onLike;
 
+  Widget _buildAuthorAvatar() {
+    final url = post.avatarUrl.trim();
+    if (url.isEmpty) {
+      return const CircleAvatar(child: Icon(Icons.person_outline));
+    }
+    final uri = Uri.tryParse(url);
+    if (uri == null || !{'http', 'https'}.contains(uri.scheme) || uri.host.isEmpty) {
+      return const CircleAvatar(child: Icon(Icons.person_outline));
+    }
+    return CircleAvatar(
+      backgroundColor: const Color(0xFF292638),
+      child: ClipOval(
+        child: Image.network(
+          url,
+          width: 40,
+          height: 40,
+          fit: BoxFit.cover,
+          errorBuilder: (context, error, stackTrace) =>
+              const Icon(Icons.person_outline),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final author = post.displayName.isNotEmpty ? post.displayName : post.username;
@@ -322,7 +377,7 @@ class _PostCard extends StatelessWidget {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            const CircleAvatar(child: Icon(Icons.person_outline)),
+            _buildAuthorAvatar(),
             const SizedBox(width: 10),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

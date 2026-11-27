@@ -7,7 +7,7 @@ import re
 import shutil
 
 ANDROID_APPLICATION_ID = "com.omnistudio.omnistudioFlutterPrototype"
-IOS_BUNDLE_ID = "com.omnistudio.omnistudioF"
+IOS_BUNDLE_ID = "com.omnistudio.omnistudioFlutterPrototype"
 ANDROID_CONFIG = Path("config/firebase/google-services.json")
 IOS_CONFIG = Path("config/firebase/GoogleService-Info.plist")
 
@@ -172,6 +172,13 @@ if ANDROID_CONFIG.exists():
     validate_android_config()
     write_android_firebase_options()
 
+# Keep network access available in regenerated Android release manifests for Sara's HTTPS API.
+android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
+manifest = android_manifest.read_text(encoding="utf-8")
+internet_permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
+if "android.permission.INTERNET" not in manifest:
+    manifest = manifest.replace("<application", internet_permission + "    <application", 1)
+
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
@@ -181,6 +188,23 @@ if "android.permission.CAMERA" not in manifest:
 notification_permission = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
 if "android.permission.POST_NOTIFICATIONS" not in manifest:
     manifest = manifest.replace(permission, permission + notification_permission, 1)
+
+# Preserve foreground location permissions in every regenerated Android manifest.
+location_permissions = (
+    '    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n'
+    '    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n'
+)
+for location_permission in location_permissions.splitlines(keepends=True):
+    if location_permission.strip() not in manifest:
+        manifest = manifest.replace("<application", location_permission + "    <application", 1)
+if "android.permission.ACCESS_COARSE_LOCATION" not in manifest or "android.permission.ACCESS_FINE_LOCATION" not in manifest:
+    raise RuntimeError("Generated Android manifest is missing foreground location permissions")
+background_location_permission = '    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />\n'
+foreground_service_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+foreground_location_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />\n'
+for extra_permission in (background_location_permission, foreground_service_permission, foreground_location_permission):
+    if extra_permission.strip() not in manifest:
+        manifest = manifest.replace("<application", extra_permission + "    <application", 1)
 android_manifest.write_text(manifest, encoding="utf-8")
 
 # MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.
@@ -229,11 +253,37 @@ for gradle_path in (
         raise RuntimeError("Could not set API 24 in generated Android Gradle file")
 
     # Firebase/MediaPipe plugins require Android NDK 26.1.10909125.
-    if "ndkVersion" not in text:
-        if gradle_path.suffix == ".kts":
-            text = text.replace("android {", 'android {\n    ndkVersion = "26.1.10909125"', 1)
+    gradle_lines = text.splitlines()
+    ndk_line = next((i for i, line in enumerate(gradle_lines) if line.strip().startswith("ndkVersion")), None)
+    ndk_value = 'ndkVersion = "26.1.10909125"' if gradle_path.suffix == ".kts" else 'ndkVersion "26.1.10909125"'
+    if ndk_line is None:
+        android_line = next((i for i, line in enumerate(gradle_lines) if line.strip() == "android {"), None)
+        if android_line is None:
+            raise RuntimeError("Could not find Android block to set NDK version")
+        gradle_lines.insert(android_line + 1, "    " + ndk_value)
+    else:
+        indent = gradle_lines[ndk_line][:len(gradle_lines[ndk_line]) - len(gradle_lines[ndk_line].lstrip())]
+        gradle_lines[ndk_line] = indent + ndk_value
+    text = chr(10).join(gradle_lines) + chr(10)
+
+    # flutter_local_notifications requires core library desugaring and its dependency.
+    if gradle_path.suffix == ".kts":
+        enabled_line = "        isCoreLibraryDesugaringEnabled = true"
+        dependency_line = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")'
+    else:
+        enabled_line = "        coreLibraryDesugaringEnabled true"
+        dependency_line = "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'"
+
+    if "isCoreLibraryDesugaringEnabled" not in text and "coreLibraryDesugaringEnabled true" not in text:
+        if "compileOptions {" not in text:
+            raise RuntimeError("Could not find Android compileOptions block for desugaring")
+        text = text.replace("compileOptions {", "compileOptions {" + chr(10) + enabled_line, 1)
+
+    if "desugar_jdk_libs" not in text:
+        if "dependencies {" in text:
+            text = text.replace("dependencies {", "dependencies {" + chr(10) + dependency_line, 1)
         else:
-            text = text.replace("android {", 'android {\n    ndkVersion "26.1.10909125"', 1)
+            text += chr(10) + "dependencies {" + chr(10) + dependency_line + chr(10) + "}" + chr(10)
 
     if ANDROID_CONFIG.exists():
         validate_android_config()
@@ -340,6 +390,12 @@ if IOS_CONFIG.exists():
         raise RuntimeError("The provided iOS Firebase config has no reversed OAuth client ID")
     shutil.copy2(IOS_CONFIG, ".ci_scaffold/ios/Runner/GoogleService-Info.plist")
     plist_values = plistlib.loads(plist_text.encode("utf-8"))
+    plist_values["NSLocationWhenInUseUsageDescription"] = "OmniStudio usa tu ubicación para mostrar dónde estás y calcular las rutas que solicites."
+    plist_values["NSLocationAlwaysAndWhenInUseUsageDescription"] = "Durante una navegación que actives, OmniStudio usa tu ubicación en segundo plano para avisarte de las próximas maniobras, incluso con la pantalla apagada."
+    background_modes = set(plist_values.get("UIBackgroundModes", []))
+    background_modes.add("location")
+    background_modes.add("remote-notification")
+    plist_values["UIBackgroundModes"] = sorted(background_modes)
     url_types = plist_values.setdefault("CFBundleURLTypes", [])
     if not any(reversed_client_id in entry.get("CFBundleURLSchemes", []) for entry in url_types):
         url_types.append({"CFBundleTypeRole": "Editor", "CFBundleURLSchemes": [reversed_client_id]})
@@ -481,3 +537,4 @@ if platform_line:
 else:
     podfile = static_frameworks + "\n" + podfile
 ios_podfile.write_text(podfile, encoding="utf-8")
+

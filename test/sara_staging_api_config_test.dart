@@ -5,8 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_tasks_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_image_analysis_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_video_analysis_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_web_credentials_screen.dart';
 
 void main() {
+
+  test('all Sara modules default to the shared Staging Worker', () {
+    const staging = 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+    expect(SaraImageAnalysisScreen.apiBaseUrl, staging);
+    expect(SaraVideoAnalysisScreen.apiBaseUrl, staging);
+    expect(SaraWebCredentialsScreen.apiBaseUrl, staging);
+  });
+
   testWidgets('Sara tasks can use the exact Staging Worker on Android and iOS builds',
       (tester) async {
     Uri? requestedUri;
@@ -32,7 +43,7 @@ void main() {
     expect(find.text('Todavía no tienes tareas.'), findsOneWidget);
   });
 
-  testWidgets('Sara rejects an unrecognized API host before sending credentials',
+  testWidgets('Sara rejects the Production Worker before sending credentials',
       (tester) async {
     var requests = 0;
     final client = MockClient((request) async {
@@ -43,7 +54,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SaraTasksScreen(
-          baseUri: Uri.parse('https://example.com'),
+          baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
           client: client,
           tokenProvider: () async => 'fake-firebase-id-token',
           enablePushNotifications: false,
@@ -54,5 +65,43 @@ void main() {
 
     expect(requests, 0);
     expect(find.textContaining('Worker HTTPS oficial'), findsOneWidget);
+  });
+
+  testWidgets('Sara API credentials use the Staging Worker and load provider requests',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      expect(request.url.host, 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev');
+      paths.add(request.url.path);
+      final payload = switch (request.url.path) {
+        '/v1/credentials' => {'credentials': <dynamic>[]},
+        '/v1/integrations/api' => {'integrations': <dynamic>[]},
+        '/v1/integrations/api-providers' => {'providers': <dynamic>[]},
+        _ => <String, dynamic>{},
+      };
+      return http.Response(jsonEncode(payload), 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraWebCredentialsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(paths, containsAll([
+      '/v1/credentials',
+      '/v1/integrations/api',
+      '/v1/integrations/api-providers',
+    ]));
+    await tester.scrollUntilVisible(
+      find.text('Solicitudes de proveedores API'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Solicitudes de proveedores API'), findsOneWidget);
   });
 }
