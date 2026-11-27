@@ -49,7 +49,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   String? _error;
   bool _loading = false;
   bool _manualControl = false;
-  bool _refreshing = false;
   bool _sendingInput = false;
   bool _resuming = false;
 
@@ -136,41 +135,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
     return decoded;
   }
-
-  Future<Uint8List> _fetchScreenshot() async {
-    _validateStagingHost();
-    final token = await _token();
-    final response = await _client
-        .post(
-          _baseUri.resolve('/v1/browser/playwright/session'),
-          headers: {
-            'accept': 'image/png',
-            'content-type': 'application/json',
-            'authorization': 'Bearer $token',
-          },
-          body: jsonEncode({
-            'action': 'screenshot',
-            'session_id': widget.sessionId,
-          }),
-        )
-        .timeout(const Duration(seconds: 30));
-    if (response.statusCode != 200 ||
-        !(response.headers['content-type'] ?? '').toLowerCase().startsWith('image/png') ||
-        response.bodyBytes.length < 8) {
-      String code = 'playwright_screenshot_failed';
-      try {
-        final decoded = jsonDecode(response.body);
-        if (decoded is Map && decoded['error'] is String) {
-          code = decoded['error'] as String;
-        }
-      } catch (_) {
-        // Keep the generic error when the server did not return JSON.
-      }
-      throw StateError('No se pudo actualizar Live View: $code.');
-    }
-    return response.bodyBytes;
-  }
-
 
   Future<void> _startMjpegStream() async {
     _validateStagingHost();
