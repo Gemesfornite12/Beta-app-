@@ -206,7 +206,7 @@ class _SaraFreestyleSessionScreenState
     if (_state != 'human') return;
     try {
       await _postJson('manual_input', extra: {'input': input});
-      await _refreshScreenshot(silent: true);
+      if (input['type'] != 'wheel') await _refreshScreenshot(silent: true);
     } catch (error) {
       if (mounted) setState(() => _error = _cleanError(error));
     }
