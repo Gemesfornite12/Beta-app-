@@ -49,6 +49,35 @@ class _SaraFreestyleSessionScreenState
   bool _sendingText = false;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadStatus());
+  }
+
+  Future<void> _loadStatus() async {
+    try {
+      final result = await _postJson('status');
+      if (!mounted) return;
+      final state = result['state'];
+      if (state == 'human') {
+        setState(() => _state = 'human');
+        await _refreshScreenshot(silent: true);
+        _refreshTimer?.cancel();
+        _refreshTimer = Timer.periodic(
+          const Duration(seconds: 2),
+          (_) => _refreshScreenshot(silent: true),
+        );
+      } else if (state == 'ai') {
+        setState(() => _state = 'ai');
+      } else {
+        throw StateError('El servidor devolvió un estado de sesión inválido.');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = _cleanError(error));
+    }
+  }
+
+  @override
   void dispose() {
     _refreshTimer?.cancel();
     _text.dispose();
