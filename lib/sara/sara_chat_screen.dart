@@ -568,7 +568,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
             final issued = await _request(
               '/v1/browser/e2b/session/human-ticket',
               method: 'POST',
-              body: {'session_id': sessionId, 'url': directBrowserUrl},
+              body: {'session_id': sessionId, 'url': browserStartUrl},
             );
             controlValue = issued['human_control_url'];
           }
