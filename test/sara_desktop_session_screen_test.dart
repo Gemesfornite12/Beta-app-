@@ -42,7 +42,7 @@ void main() {
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=',
           );
           final frameHeaders = ascii.encode(
-            '--frame\\r\\nContent-Type: image/png\\r\\nContent-Length: ${png.length}\\r\\n\\r\\n',
+            '--frame\r\nContent-Type: image/png\r\nContent-Length: ${png.length}\r\n\r\n',
           );
           return http.Response.bytes(
             [...frameHeaders, ...png, 13, 10],
