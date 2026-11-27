@@ -519,7 +519,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       }
       return;
     }
-    if (directBrowserUrl != null &&
+    if (browserStartUrl != null &&
         _isSupervisedBrowserRequest(prompt) &&
         !_isGitLabApiTask(prompt)) {
       try {
