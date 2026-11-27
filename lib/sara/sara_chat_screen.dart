@@ -182,9 +182,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
   bool _isGmailManualLoginRequest(String prompt) {
     final value = prompt.toLowerCase();
-    final mentionsGmail = RegExp(r'\\b(?:gmail|google\\s+(?:mail|correo)|correo\\s+de\\s+google)\\b').hasMatch(value);
-    final asksLogin = RegExp(r'\\b(?:inicia(?:r)?\\s+sesi[oó]n|accede(?:r)?|entra(?:r)?|login|log\\s+in|abre(?:r)?\\s+(?:mi\\s+)?correo)\\b').hasMatch(value);
-    final accountCreation = RegExp(r'\\b(?:crear|crea|registra)\\b.*\\b(?:cuenta|account)\\b').hasMatch(value);
+    final mentionsGmail = RegExp(r'\b(?:gmail|google\s+(?:mail|correo)|correo\s+de\s+google)\b').hasMatch(value);
+    final asksLogin = RegExp(r'\b(?:inicia(?:r)?\s+sesi[oó]n|accede(?:r)?|entra(?:r)?|login|log\s+in|abre(?:r)?\s+(?:mi\s+)?correo)\b').hasMatch(value);
+    final accountCreation = RegExp(r'\b(?:crear|crea|registra)\b.*\b(?:cuenta|account)\b').hasMatch(value);
     return mentionsGmail && asksLogin && !accountCreation;
   }
 
