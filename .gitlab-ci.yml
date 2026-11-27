@@ -40,6 +40,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-freestyle-liveview-control-staging-20261126"'
 
 production_worker_health:
   stage: test
@@ -200,4 +201,5 @@ android_staging_signed_build:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
       when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-freestyle-liveview-control-staging-20261126"'
       when: manual
