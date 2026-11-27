@@ -383,6 +383,10 @@ class _SaraFreestyleSessionScreenState
               const Text(
                 'Las capturas se muestran solo durante el control manual. Los campos de contraseña y códigos de verificación se enmascaran.',
               ),
+              const SizedBox(height: 8),
+              const Text(
+                'Después de retomar el control, vuelve al chat y escribe «continúa» para que Sara inspeccione esta misma sesión.',
+              ),
             ],
           ],
         ),
