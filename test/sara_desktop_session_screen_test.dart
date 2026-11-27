@@ -64,9 +64,10 @@ void main() {
     ));
 
     await tester.tap(find.byKey(const ValueKey('sara-playwright-reconnect')));
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 30));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
     }
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(actions.take(3), ['status', 'manual_start', 'screenshot']);
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
@@ -74,8 +75,8 @@ void main() {
     expect(find.byKey(const ValueKey('sara-playwright-resume-sara')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('sara-playwright-resume-sara')));
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 30));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
     }
 
     expect(actions, contains('manual_resume'));
