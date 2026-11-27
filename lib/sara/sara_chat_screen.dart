@@ -806,11 +806,20 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final sessionMatch = RegExp(
             r'\[SARA_PLAYWRIGHT_SESSION session_id=([0-9a-f-]{36}) origin=([^\]]+)\]',
           ).firstMatch(content);
+          if (content.contains('[SARA_PLAYWRIGHT_SESSION_CLOSED session_id=')) {
+            restoredSessionId = null;
+            restoredPageUrl = null;
+          }
           if (sessionMatch != null) {
             restoredSessionId = sessionMatch.group(1);
             restoredPageUrl = sessionMatch.group(2);
           }
-          restored.add(_SaraChatMessage(text: content, fromSara: role == 'assistant'));
+          restored.add(_SaraChatMessage(
+            text: content,
+            fromSara: role == 'assistant',
+            sessionId: role == 'assistant' ? sessionMatch?.group(1) : null,
+            targetUrl: role == 'assistant' ? sessionMatch?.group(2) : null,
+          ));
         }
       }
       if (!mounted) return;
