@@ -125,6 +125,7 @@ void main() {
     expect(resume['session_id'], sessionId);
     expect(find.text('Sara tiene el control de esta sesión'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('freestyle-close-session')));
     await tester.tap(find.byKey(const ValueKey('freestyle-close-session')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Revocar sesión'));
