@@ -1092,6 +1092,11 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                                           baseUri: _baseUri,
                                           client: widget.client,
                                           tokenProvider: widget.tokenProvider,
+                                          onResume: () async {
+                                            if (!mounted) return;
+                                            _composer.text = 'continúa';
+                                            await _send();
+                                          },
                                         )
                                       : SaraDesktopSessionScreen(
                                           uid: widget.uid,

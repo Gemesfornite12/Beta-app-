@@ -6,7 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-/// In-app manual control for the existing Freestyle Playwright session.
+/// In-app Live View for the authenticated Northflank Playwright session.
 /// Screenshots and input are sent only to the authenticated Worker endpoint;
 /// this widget never sends manual screen captures or typed text to the model.
 class SaraFreestyleSessionScreen extends StatefulWidget {
@@ -18,6 +18,7 @@ class SaraFreestyleSessionScreen extends StatefulWidget {
     this.baseUri,
     this.client,
     this.tokenProvider,
+    this.onResume,
   });
 
   final String uid;
@@ -26,6 +27,7 @@ class SaraFreestyleSessionScreen extends StatefulWidget {
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
+  final Future<void> Function()? onResume;
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
@@ -241,6 +243,10 @@ class _SaraFreestyleSessionScreenState
           _state = 'ai';
         });
       }
+      if (widget.onResume != null) {
+        await widget.onResume!.call();
+        if (mounted) Navigator.of(context).pop();
+      }
     } catch (error) {
       if (mounted) {
         setState(() {
@@ -378,7 +384,7 @@ class _SaraFreestyleSessionScreenState
               ),
               const SizedBox(height: 8),
               const Text(
-                'Después de retomar el control, vuelve al chat y escribe «continúa» para que Sara inspeccione esta misma sesión.',
+                'Al confirmar, Sara continúa automáticamente la tarea autorizada en esta misma sesión.',
               ),
             ],
           ],
