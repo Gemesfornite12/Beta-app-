@@ -47,6 +47,7 @@ class _SaraFreestyleSessionScreenState
   String _state = 'ai';
   bool _busy = false;
   bool _sendingText = false;
+  bool _rightClickNext = false;
 
   @override
   void initState() {
@@ -310,16 +311,9 @@ class _SaraFreestyleSessionScreenState
                       final y = (details.localPosition.dy / height * 900)
                           .clamp(0, 900)
                           .toDouble();
-                      _sendInput({'type': 'mouse', 'x': x, 'y': y});
-                    },
-                    onLongPressStart: (details) {
-                      final x = (details.localPosition.dx / width * 1440)
-                          .clamp(0, 1440)
-                          .toDouble();
-                      final y = (details.localPosition.dy / height * 900)
-                          .clamp(0, 900)
-                          .toDouble();
-                      _sendInput({'type': 'mouse', 'x': x, 'y': y, 'button': 'right'});
+                      final button = _rightClickNext ? 'right' : 'left';
+                      if (_rightClickNext) setState(() => _rightClickNext = false);
+                      _sendInput({'type': 'mouse', 'x': x, 'y': y, 'button': button});
                     },
                     onVerticalDragUpdate: (details) {
                       _sendInput({
@@ -367,6 +361,11 @@ class _SaraFreestyleSessionScreenState
                       onPressed: () => _sendInput({'type': 'key', 'key': key}),
                       child: Text(key),
                     ),
+                  OutlinedButton.icon(
+                    onPressed: () => setState(() => _rightClickNext = !_rightClickNext),
+                    icon: const Icon(Icons.mouse),
+                    label: Text(_rightClickNext ? 'Clic derecho activo' : 'Clic derecho'),
+                  ),
                   OutlinedButton(
                     onPressed: () => _refreshScreenshot(),
                     child: const Text('Actualizar'),
