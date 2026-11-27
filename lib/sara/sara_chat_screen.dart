@@ -690,13 +690,13 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         final provider = result['provider'];
         final sessionId = result['session_id'];
         final targetUrl = result['target_url'];
-        if (sessionId is String && provider == 'freestyle') {
+        if (sessionId is String && provider == 'freestyle' && targetUrl is String) {
           if (mounted) {
             setState(() => _messages.add(_SaraChatMessage(
               text: answer,
               fromSara: true,
               sessionId: sessionId,
-              targetUrl: targetUrl is String ? targetUrl : 'https://example.com',
+              targetUrl: targetUrl,
               browserProvider: 'freestyle',
             )));
           }
