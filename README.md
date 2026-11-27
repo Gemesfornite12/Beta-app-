@@ -126,3 +126,15 @@ The Sara browser screen in Flutter now calls the direct authenticated Staging Wo
 
 **Verification boundary:** source integration and automated mock tests are part of this branch. A successful Flutter CI run is required before marking the change verified. Physical Android and iOS device tests and a live authenticated E2B request remain separate acceptance checks. No app-store release or Production deployment is implied.
 
+
+
+## Freestyle Playwright Live View — Staging implementation
+
+Branch: `feat/sara-freestyle-liveview-control-staging-20261126`.
+
+- `SaraFreestyleSessionScreen` embeds the same Freestyle Chromium session in the app, polls masked screenshots while manual control is active, and sends tap/keyboard input through the authenticated Worker route.
+- The screen restores the server's current AI/human control state when reopened.
+- Sara chat opens this screen for sessions returned with `provider: freestyle`; legacy E2B messages continue using the old desktop screen.
+- Direct Google account-creation requests are routed through the Freestyle session response path.
+
+CI and end-to-end Staging acceptance are pending. The screen is not yet included in a deployed APK; no production build or deployment is claimed.
