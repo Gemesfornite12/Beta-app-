@@ -63,14 +63,10 @@ class _SaraFreestyleSessionScreenState
       if (!mounted) return;
       final state = result['state'];
       if (state == 'human' || state == 'ai') {
-        setState(() {
-          _state = state as String;
-          _busy = false;
-        });
-        // The control lock is restored as soon as the authoritative session state
-        // arrives; screenshot refresh must not block the user's ability to take over.
+        setState(() => _state = state as String);
+        // Restore the authoritative control state without waiting for a screenshot.
         _startRefreshTimer();
-        await _refreshScreenshot(silent: true);
+        unawaited(_refreshScreenshot(silent: true));
       } else {
         throw StateError('El servidor devolvió un estado de sesión inválido.');
       }
