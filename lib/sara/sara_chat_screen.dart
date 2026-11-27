@@ -301,8 +301,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   bool _isGoogleAccountCreation(String prompt) {
     final value = prompt.toLowerCase();
     return (value.contains('google') || value.contains('gmail')) &&
-        RegExp(r'\b(?:crear|crea|registra|abrir|abre)\b').hasMatch(value) &&
+        RegExp(r'\b(?:crear|crea|create|registra|registrar|sign\s*up)\b').hasMatch(value) &&
         RegExp(r'\b(?:cuenta|account|gmail)\b').hasMatch(value);
+  }
+
+  bool _isGoogleMailRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    return (value.contains('google') || value.contains('gmail')) &&
+        RegExp(r'\b(?:abre|abrir|open|inicia(?:r)?|inicie|accede(?:r)?|entra(?:r)?|login|log\s*in|sign\s*in|visita(?:r)?)\b')
+            .hasMatch(value);
   }
 
   Future<void> _pickAndAnalyzeImage() async {
@@ -485,8 +492,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       }
       return;
     }
+    final googleMailRequest = _isGoogleMailRequest(prompt);
     final shouldStartSupervisedBrowser =
         _isGoogleAccountCreation(prompt) ||
+        googleMailRequest ||
         (directBrowserUrl != null &&
             _isSupervisedBrowserRequest(prompt) &&
             !_isGitLabApiTask(prompt));
@@ -494,7 +503,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       final browserTargetUrl = directBrowserUrl ??
           (_isGoogleAccountCreation(prompt)
               ? 'https://accounts.google.com/signup'
-              : null);
+              : googleMailRequest
+                  ? 'https://mail.google.com/'
+                  : null);
       try {
         // Route browser requests through Sara's authenticated chat API so the Worker
         // creates and owns the persistent Staging browser session.
@@ -630,10 +641,13 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     }
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
+      final googleMailRequest = _isGoogleMailRequest(prompt);
       final gitLabApiTask = _isGitLabApiTask(prompt);
       final targetUrl = googleSignup
           ? 'https://accounts.google.com/signup'
-          : _explicitTaskTargetUrl(prompt);
+          : googleMailRequest
+              ? 'https://mail.google.com/'
+              : _explicitTaskTargetUrl(prompt);
       final canStartInBrowser = targetUrl != null && !gitLabApiTask;
       final canStartAutomatically = canStartInBrowser || gitLabApiTask;
       final initialMode = gitLabApiTask
