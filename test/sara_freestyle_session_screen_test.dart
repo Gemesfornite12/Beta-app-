@@ -94,9 +94,11 @@ void main() {
     expect(mouseInput['input']['x'], greaterThan(0));
     expect(mouseInput['input']['y'], greaterThan(0));
 
-    await tester.ensureVisible(find.text('Clic derecho'));
+    final scrollable = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(find.text('Clic derecho'), 250, scrollable: scrollable);
     await tester.tap(find.text('Clic derecho'));
     await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(screenshotFinder, -250, scrollable: scrollable);
     await tester.tapAt(
       tester.getCenter(screenshotFinder) + const Offset(14, 14),
     );
@@ -112,12 +114,14 @@ void main() {
     final wheel = actions.lastWhere((a) => a['action'] == 'manual_input');
     expect(wheel['input']['type'], 'wheel');
 
+    await tester.scrollUntilVisible(find.text('Enter'), 250, scrollable: scrollable);
     await tester.tap(find.text('Enter'));
     await tester.pumpAndSettle();
     final keyInput = actions.lastWhere((a) => a['action'] == 'manual_input');
     expect(keyInput['input']['type'], 'key');
     expect(keyInput['input']['key'], 'Enter');
 
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('freestyle-resume-sara')), 250, scrollable: scrollable);
     await tester.tap(find.byKey(const ValueKey('freestyle-resume-sara')));
     await tester.pumpAndSettle();
     final resume = actions.last;
@@ -125,7 +129,7 @@ void main() {
     expect(resume['session_id'], sessionId);
     expect(find.text('Sara tiene el control de esta sesión'), findsOneWidget);
 
-    await tester.ensureVisible(find.byKey(const ValueKey('freestyle-close-session')));
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('freestyle-close-session')), 250, scrollable: scrollable);
     await tester.tap(find.byKey(const ValueKey('freestyle-close-session')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Revocar sesión'));
