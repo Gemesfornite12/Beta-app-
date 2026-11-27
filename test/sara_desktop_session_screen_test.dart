@@ -72,9 +72,12 @@ void main() {
     expect(actions.take(3), ['status', 'manual_start', 'screenshot']);
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
-    expect(find.byKey(const ValueKey('sara-playwright-resume-sara')), findsOneWidget);
+    final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
+    await tester.ensureVisible(resumeButton);
+    await tester.pump();
+    expect(resumeButton, findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('sara-playwright-resume-sara')));
+    await tester.tap(resumeButton);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
