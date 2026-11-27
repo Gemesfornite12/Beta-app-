@@ -302,22 +302,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
-  Future<void> _refreshScreenshot() async {
-    if (!mounted || !_manualControl || _refreshing) return;
-    _refreshing = true;
-    try {
-      final image = await _fetchScreenshot();
-      if (mounted) setState(() => _screenshot = image);
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error =
-            error.toString().replaceFirst('Bad state: ', ''));
-      }
-    } finally {
-      _refreshing = false;
-    }
-  }
-
   Future<void> _sendInput(Map<String, dynamic> input) async {
     if (!_manualControl || _sendingInput) return;
     setState(() {
