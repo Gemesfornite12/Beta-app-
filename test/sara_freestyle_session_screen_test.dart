@@ -83,6 +83,24 @@ void main() {
     expect(mouseInput['input']['x'], greaterThan(0));
     expect(mouseInput['input']['y'], greaterThan(0));
 
+    await tester.tap(find.text('Clic derecho'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('freestyle-live-screenshot')),
+      offset: const Offset(14, 14),
+    );
+    await tester.pumpAndSettle();
+    final rightClick = actions.lastWhere((a) => a['action'] == 'manual_input');
+    expect(rightClick['input']['button'], 'right');
+
+    await tester.drag(
+      find.byKey(const ValueKey('freestyle-live-screenshot')),
+      const Offset(0, -40),
+    );
+    await tester.pumpAndSettle();
+    final wheel = actions.lastWhere((a) => a['action'] == 'manual_input');
+    expect(wheel['input']['type'], 'wheel');
+
     await tester.tap(find.text('Enter'));
     await tester.pumpAndSettle();
     final keyInput = actions.lastWhere((a) => a['action'] == 'manual_input');
