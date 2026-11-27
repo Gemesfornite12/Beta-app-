@@ -42,6 +42,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   late final http.Client _client = widget.client ?? http.Client();
   final TextEditingController _textController = TextEditingController();
   Timer? _refreshTimer;
+  StreamSubscription<List<int>>? _streamSubscription;
+  final List<int> _streamBuffer = <int>[];
   Uint8List? _screenshot;
   String? _status;
   String? _error;
@@ -62,6 +64,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _streamSubscription?.cancel();
     _textController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
@@ -168,6 +171,105 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     return response.bodyBytes;
   }
 
+
+  Future<void> _startMjpegStream() async {
+    _validateStagingHost();
+    final token = await _token();
+    final request = http.Request(
+      'POST',
+      _baseUri.resolve('/v1/browser/playwright/session'),
+    );
+    request.headers.addAll({
+      'accept': 'multipart/x-mixed-replace',
+      'content-type': 'application/json',
+      'authorization': 'Bearer $token',
+    });
+    request.body = jsonEncode({
+      'action': 'stream',
+      'session_id': widget.sessionId,
+    });
+    final response = await _client.send(request).timeout(const Duration(seconds: 25));
+    final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+    if (response.statusCode != 200 ||
+        !contentType.startsWith('multipart/x-mixed-replace')) {
+      final bytes = await response.stream.toBytes();
+      String code = 'playwright_stream_failed';
+      try {
+        final decoded = jsonDecode(utf8.decode(bytes));
+        if (decoded is Map && decoded['error'] is String) {
+          code = decoded['error'] as String;
+        }
+      } catch (_) {}
+      throw StateError('No se pudo iniciar Live View: $code (\${response.statusCode}).');
+    }
+    _streamBuffer.clear();
+    _streamSubscription = response.stream.listen(
+      _handleMjpegChunk,
+      onError: (Object error) {
+        if (mounted) setState(() => _error = 'Transmisión Live View interrumpida.');
+      },
+      onDone: () {
+        if (mounted && _manualControl) {
+          setState(() => _status = 'Live View desconectado · Sara continúa pausada');
+        }
+      },
+      cancelOnError: true,
+    );
+    if (mounted) setState(() => _status = 'Live View continuo activo · control manual');
+  }
+
+  int _findBytes(List<int> data, List<int> pattern, [int start = 0]) {
+    if (pattern.isEmpty || data.length < pattern.length) return -1;
+    for (var i = start; i <= data.length - pattern.length; i++) {
+      var matched = true;
+      for (var j = 0; j < pattern.length; j++) {
+        if (data[i + j] != pattern[j]) {
+          matched = false;
+          break;
+        }
+      }
+      if (matched) return i;
+    }
+    return -1;
+  }
+
+  void _handleMjpegChunk(List<int> chunk) {
+    _streamBuffer.addAll(chunk);
+    const boundary = <int>[45, 45, 102, 114, 97, 109, 101, 13, 10];
+    const headerEnd = <int>[13, 10, 13, 10];
+    const crlf = <int>[13, 10];
+    while (true) {
+      final start = _findBytes(_streamBuffer, boundary);
+      if (start < 0) {
+        if (_streamBuffer.length > 16) {
+          _streamBuffer.removeRange(0, _streamBuffer.length - 16);
+        }
+        return;
+      }
+      if (start > 0) _streamBuffer.removeRange(0, start);
+      final end = _findBytes(_streamBuffer, headerEnd, boundary.length);
+      if (end < 0) return;
+      final headers = ascii.decode(_streamBuffer.sublist(boundary.length, end), allowInvalid: true);
+      final lengthMatch = RegExp(r'content-length:\s*(\d+)', caseSensitive: false).firstMatch(headers);
+      if (lengthMatch == null) {
+        _streamBuffer.removeRange(0, end + headerEnd.length);
+        continue;
+      }
+      final length = int.tryParse(lengthMatch.group(1)!) ?? 0;
+      if (length < 8 || length > 2000000) {
+        _streamBuffer.clear();
+        if (mounted) setState(() => _error = 'Tamaño de frame Live View inválido.');
+        return;
+      }
+      final frameStart = end + headerEnd.length;
+      final frameEnd = frameStart + length;
+      if (_streamBuffer.length < frameEnd + crlf.length) return;
+      final frame = Uint8List.fromList(_streamBuffer.sublist(frameStart, frameEnd));
+      _streamBuffer.removeRange(0, frameEnd + crlf.length);
+      if (mounted) setState(() => _screenshot = frame);
+    }
+  }
+
   Future<void> _connectLiveView() async {
     if (_loading) return;
     setState(() {
@@ -183,18 +285,13 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       } else if (state != 'human') {
         throw StateError('El servidor devolvió un estado de sesión desconocido.');
       }
-      final image = await _fetchScreenshot();
       if (!mounted) return;
       setState(() {
         _manualControl = true;
-        _screenshot = image;
-        _status = 'Live View activo · control humano · Sara está pausada';
+        _screenshot = null;
+        _status = 'Abriendo transmisión Live View · control humano · Sara está pausada';
       });
-      _refreshTimer?.cancel();
-      _refreshTimer = Timer.periodic(
-        const Duration(milliseconds: 1100),
-        (_) => _refreshScreenshot(),
-      );
+      await _startMjpegStream();
     } catch (error) {
       if (mounted) {
         setState(() => _error =
@@ -229,7 +326,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     });
     try {
       await _request('manual_input', extra: {'input': input});
-      await _refreshScreenshot();
     } catch (error) {
       if (mounted) {
         setState(() => _error =
@@ -257,6 +353,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     try {
       await _request('manual_resume');
       _refreshTimer?.cancel();
+      await _streamSubscription?.cancel();
+      _streamSubscription = null;
+      _streamBuffer.clear();
       if (!mounted) return;
       setState(() {
         _manualControl = false;
