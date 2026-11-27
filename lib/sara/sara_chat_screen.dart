@@ -8,7 +8,6 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import 'sara_browser_screen.dart';
 import 'sara_desktop_session_screen.dart';
@@ -1234,6 +1233,8 @@ class _WelcomePanel extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({required this.message, this.onReviewApproval, this.onOpenDesktop});
+
   final _SaraChatMessage message;
   final VoidCallback? onReviewApproval;
   final VoidCallback? onOpenDesktop;
