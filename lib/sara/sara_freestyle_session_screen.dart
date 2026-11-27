@@ -174,7 +174,7 @@ class _SaraFreestyleSessionScreenState
   }
 
   Future<void> _sendInput(Map<String, dynamic> input) async {
-    if (_state != 'human' || _sendingText) return;
+    if (_state != 'human') return;
     try {
       await _postJson('manual_input', extra: {'input': input});
       await _refreshScreenshot(silent: true);
