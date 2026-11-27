@@ -57,7 +57,10 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
+    final takeover = tester.widget<FilledButton>(find.byKey(const ValueKey('freestyle-take-control')));
+    expect(takeover.onPressed, isNotNull, reason: 'Initial Firebase-owned session status must finish loading before manual takeover.');
     await tester.tap(find.byKey(const ValueKey('freestyle-take-control')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('freestyle-keyboard-input')), findsOneWidget);
