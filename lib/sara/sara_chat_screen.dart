@@ -525,8 +525,11 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       try {
         // Route browser requests through Sara's authenticated chat API so the Worker
         // creates and owns the persistent E2B session.
+        final browserPrompt = directBrowserUrl == null
+            ? '$prompt\n\nAbre esta dirección en el navegador supervisado y muestra Live View: $browserStartUrl. La persona usuaria introducirá manualmente sus credenciales y códigos de verificación; no los solicites en el chat ni los envíes al modelo.'
+            : prompt;
         final result = await _request('/v1/chat', method: 'POST', body: {
-          'prompt': prompt,
+          'prompt': browserPrompt,
           'web_search': _webSearch,
           if (_conversationId != null) 'conversation_id': _conversationId,
         });
