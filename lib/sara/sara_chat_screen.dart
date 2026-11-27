@@ -202,7 +202,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       'twitter': 'https://x.com/',
     };
     for (final entry in destinations.entries) {
-      if (RegExp(r'\\b' + RegExp.escape(entry.key) + r'\\b').hasMatch(value)) return entry.value;
+      if (RegExp(r'\b' + RegExp.escape(entry.key) + r'\b').hasMatch(value)) return entry.value;
     }
     final terms = prompt.replaceAll(RegExp(r'(?i)\\b(?:sara|por favor|abre|abrir|entra|entrar|accede|acceder|inicia(?:r)? sesi[oó]n|login|supervisa|supervisar|navega|navegar)\\b'), '').trim();
     return Uri.https('www.google.com', '/search', {'q': terms.isEmpty ? prompt : terms}).toString();
