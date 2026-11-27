@@ -63,9 +63,14 @@ void main() {
 
     final takeover = tester.widget<FilledButton>(find.byKey(const ValueKey('freestyle-take-control')));
     expect(takeover.onPressed, isNotNull, reason: 'Initial Firebase-owned session status must finish loading before manual takeover.');
+    await tester.ensureVisible(find.byKey(const ValueKey('freestyle-take-control')));
     await tester.tap(find.byKey(const ValueKey('freestyle-take-control')));
+    await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('freestyle-keyboard-input')), findsOneWidget);
+    expect(actions.map((a) => a['action']), contains('manual_start'),
+        reason: 'Manual takeover request was not sent: $actions');
+    expect(find.byKey(const ValueKey('freestyle-keyboard-input')), findsOneWidget,
+        reason: 'Manual takeover did not reveal the keyboard input: $actions');
     expect(actions.map((a) => a['action']), containsAll(['manual_start', 'screenshot']));
 
     await tester.enterText(
