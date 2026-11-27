@@ -21,6 +21,8 @@ void main() {
       expect(request.headers['authorization'], 'Bearer firebase-test-token');
       expect(body['session_id'], sessionId);
       switch (body['action']) {
+        case 'status':
+          return http.Response(jsonEncode({'ok': true, 'state': 'ai', 'session_id': sessionId}), 200);
         case 'manual_start':
           return http.Response(
             jsonEncode({'ok': true, 'state': 'human', 'session_id': sessionId}),
