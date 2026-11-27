@@ -37,7 +37,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SaraTasksScreen(
-          baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
           client: client,
           tokenProvider: () async => 'fake-firebase-id-token',
           enablePushNotifications: false,
@@ -88,7 +88,7 @@ void main() {
     });
 
     final screen = SaraTasksScreen(
-      baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
+      baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
       client: client,
       tokenProvider: () async => 'fake-firebase-id-token',
       enablePushNotifications: false,
@@ -124,7 +124,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SaraTasksScreen(
-          baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
           client: client,
           tokenProvider: () async => 'fake-firebase-id-token',
           enablePushNotifications: false,
@@ -134,6 +134,79 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pump(const Duration(seconds: 65));
     expect(taskRequests, 1);
+  });
+
+
+  testWidgets('automatic mode submits GitLab project requests without requiring a browser URL', (tester) async {
+    Map<String, dynamic>? submitted;
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/tasks' && request.method == 'GET') {
+        return http.Response(jsonEncode({'tasks': []}), 200);
+      }
+      if (request.url.path == '/v1/tasks' && request.method == 'POST') {
+        submitted = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({'task_id': taskId, 'status': 'queued'}), 202);
+      }
+      return http.Response(jsonEncode({'error': 'not_found'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraTasksScreen(
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+          enablePushNotifications: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Automático · Sara decide'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('sara-task-prompt')), 'Crear un repositorio privado en GitLab llamado app-demo');
+    await tester.tap(find.byKey(const ValueKey('sara-submit-task')));
+    await tester.pumpAndSettle();
+
+    expect(submitted?['execution_mode'], 'guide');
+    expect(submitted?['prompt'], contains('GitLab'));
+    expect(submitted?.containsKey('target_url'), isFalse);
+  });
+
+  testWidgets('browser mode can infer a known provider without a mandatory URL', (tester) async {
+    Map<String, dynamic>? submitted;
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/tasks' && request.method == 'GET') {
+        return http.Response(jsonEncode({'tasks': []}), 200);
+      }
+      if (request.url.path == '/v1/tasks' && request.method == 'POST') {
+        submitted = jsonDecode(request.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode({'task_id': taskId, 'status': 'queued'}), 202);
+      }
+      return http.Response(jsonEncode({'error': 'not_found'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraTasksScreen(
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+          enablePushNotifications: false,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sara-task-mode')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sara, hazlo por mí').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('sara-task-prompt')), 'Abre GitLab y revisa mis proyectos');
+    await tester.tap(find.byKey(const ValueKey('sara-submit-task')));
+    await tester.pumpAndSettle();
+
+    expect(submitted?['execution_mode'], 'do_it_for_me');
+    expect(submitted?['prompt'], contains('GitLab'));
+    expect(submitted?.containsKey('target_url'), isFalse);
   });
 
   testWidgets('do-it-for-me mode submits the public HTTPS target to Sara', (tester) async {
@@ -221,6 +294,8 @@ void main() {
 
     expect(find.text('Introduce el nombre que debe usar Sara.'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('sara-task-continuation-$taskId')), 'Usa Ana');
+    await tester.ensureVisible(find.text('Continuar tarea'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Continuar tarea'));
     await tester.pumpAndSettle();
 

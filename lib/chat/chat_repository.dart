@@ -194,6 +194,50 @@ class FirebaseChatRepository implements ChatRepository {
     return user;
   }
 
+  /// Rechecks channel membership before reading or writing messages. The feed
+  /// filter is not treated as an authorization boundary; Firebase rules remain
+  /// authoritative and this check provides an additional client-side guard.
+  Future<void> _requireChannelMembership(String uid, String channelId) async {
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    if (email.isEmpty) {
+      throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    }
+
+    ChatChannel? channel;
+    try {
+      final snapshot = await _realtimeDatabase.ref('chats/$channelId').get();
+      if (snapshot.value is Map) {
+        channel = ChatChannel.fromData(
+          channelId,
+          Map<Object?, Object?>.from(snapshot.value as Map),
+        );
+      }
+    } catch (_) {
+      // Preserve read-only compatibility with the existing Firestore channel.
+    }
+
+    if (channel == null) {
+      try {
+        final doc = await _firestore.collection('chat_channels').doc(channelId).get();
+        final data = doc.data();
+        if (doc.exists && data != null) {
+          channel = ChatChannel.fromData(
+            doc.id,
+            Map<Object?, Object?>.from(data),
+          );
+        }
+      } catch (_) {
+        // The final denial below is intentionally fail-closed.
+      }
+    }
+
+    _requireUserForUid(uid);
+    if (channel == null || !channel.includesEmail(email)) {
+      throw StateError('No tienes acceso a esta conversación.');
+    }
+  }
+
   Future<void> _updateChannelPreview({
     required String uid,
     required String channelId,
@@ -280,7 +324,7 @@ class FirebaseChatRepository implements ChatRepository {
 
   @override
   Future<List<ChatMessage>> loadMessages(String uid, String channelId) async {
-    _requireUserForUid(uid);
+    await _requireChannelMembership(uid, channelId);
     try {
       final snapshot = await _realtimeDatabase
           .ref('chats/$channelId/messages')
@@ -295,7 +339,7 @@ class FirebaseChatRepository implements ChatRepository {
 
   @override
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId) async* {
-    _requireUserForUid(uid);
+    await _requireChannelMembership(uid, channelId);
     try {
       await for (final event
           in _realtimeDatabase.ref('chats/$channelId/messages').onValue) {
@@ -316,12 +360,31 @@ class FirebaseChatRepository implements ChatRepository {
     }
   }
 
+  /// Stores one emoji reaction in the existing Beta RTDB message field.
+  /// The authenticated account and UID are checked before every write.
+  Future<void> setReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String reaction,
+  }) async {
+    await _requireChannelMembership(uid, channelId);
+    const allowed = {'', '😀', '😂', '😍', '👍', '❤️', '😮', '😢', '🙏'};
+    if (!allowed.contains(reaction)) {
+      throw ArgumentError('Reacción no válida.');
+    }
+    await _realtimeDatabase
+        .ref('chats/$channelId/messages/$messageId')
+        .update({'reactions': reaction});
+  }
+
   @override
   Future<void> sendText(String uid, String channelId, String text) async {
     final messageText = text.trim();
     if (messageText.isEmpty) {
       throw ArgumentError('Escribe un mensaje antes de enviarlo.');
     }
+    await _requireChannelMembership(uid, channelId);
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
     if (email.isEmpty) {
@@ -379,6 +442,7 @@ class FirebaseChatRepository implements ChatRepository {
     if (mediaType == 'video' && (thumbnailPath == null || thumbnailPath.isEmpty)) {
       throw StateError('No se pudo preparar una miniatura real del video.');
     }
+    await _requireChannelMembership(uid, channelId);
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
     if (email.isEmpty) {

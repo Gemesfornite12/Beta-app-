@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import 'chat_attachment_picker.dart';
 import 'chat_repository.dart';
+import 'gif_file_validation.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -29,6 +30,7 @@ class _ChatScreenState extends State<ChatScreen> {
   ChatChannel? _selectedChannel;
   Stream<List<ChatMessage>>? _messages;
   final _messageController = TextEditingController();
+  final _messageSearchController = TextEditingController();
   bool _sending = false;
   String? _sendError;
   LocalChatAttachment? _pendingAttachment;
@@ -54,6 +56,7 @@ class _ChatScreenState extends State<ChatScreen> {
       unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
     }
     _messageController.dispose();
+    _messageSearchController.dispose();
     _messageScrollController
       ..removeListener(_updateJumpButton)
       ..dispose();
@@ -143,6 +146,13 @@ class _ChatScreenState extends State<ChatScreen> {
             onTap: () => Navigator.pop(context, 'image'),
           ),
           ListTile(
+            key: const ValueKey('pick-chat-gif'),
+            leading: const Icon(Icons.gif_box_outlined),
+            title: const Text('Elegir GIF animado'),
+            subtitle: const Text('Conserva la animación original'),
+            onTap: () => Navigator.pop(context, 'gif'),
+          ),
+          ListTile(
             key: const ValueKey('pick-chat-video'),
             leading: const Icon(Icons.video_library_outlined),
             title: const Text('Elegir video'),
@@ -153,9 +163,11 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     if (mediaType == null || !mounted) return;
     try {
-      final selected = mediaType == 'image'
-          ? await _attachmentPicker.pickImage()
-          : await _attachmentPicker.pickVideo();
+      final selected = switch (mediaType) {
+        'image' => await _attachmentPicker.pickImage(),
+        'gif' => await _attachmentPicker.pickGif(),
+        _ => await _attachmentPicker.pickVideo(),
+      };
       if (selected == null) return;
       if (!mounted) {
         await _attachmentPicker.deleteTemporaryPreview(selected);
@@ -169,6 +181,62 @@ class _ChatScreenState extends State<ChatScreen> {
       if (previous != null) await _attachmentPicker.deleteTemporaryPreview(previous);
     } catch (error) {
       if (mounted) setState(() => _sendError = error.toString());
+    }
+  }
+
+  /// Receives GIF bytes committed by Android keyboards such as Gboard.
+  /// Flutter's Android text-input engine handles the native Content API and
+  /// forwards the MIME type and bytes here; iOS is not changed.
+  Future<void> _handleKeyboardContent(KeyboardInsertedContent content) async {
+    if (_sending) return;
+    final mimeType = content.mimeType.split(';').first.trim().toLowerCase();
+    if (mimeType != 'image/gif') {
+      if (mounted) {
+        setState(() => _sendError = 'El teclado insertó un formato no compatible. Usa un GIF.');
+      }
+      return;
+    }
+    final bytes = content.data;
+    if (bytes == null || bytes.length < 6 || bytes.length > 50 * 1024 * 1024) {
+      if (mounted) {
+        setState(() => _sendError = 'El GIF del teclado está vacío o supera 50 MiB.');
+      }
+      return;
+    }
+    if (!hasValidGifSignature(bytes)) {
+      if (mounted) {
+        setState(() => _sendError = 'El contenido recibido no tiene una cabecera GIF válida.');
+      }
+      return;
+    }
+
+    final directory = Directory(
+      '${Directory.systemTemp.path}/omni_chat_keyboard_gif_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    try {
+      await directory.create(recursive: true);
+      final path = '${directory.path}/keyboard.gif';
+      await File(path).writeAsBytes(bytes, flush: true);
+      final attachment = LocalChatAttachment(
+        filePath: path,
+        fileName: 'keyboard.gif',
+        mimeType: 'image/gif',
+        mediaType: 'gif',
+        temporaryDirectoryPath: directory.path,
+      );
+      if (!mounted) {
+        await directory.delete(recursive: true);
+        return;
+      }
+      final previous = _pendingAttachment;
+      setState(() {
+        _pendingAttachment = attachment;
+        _sendError = null;
+      });
+      if (previous != null) await _attachmentPicker.deleteTemporaryPreview(previous);
+    } catch (error) {
+      if (await directory.exists()) await directory.delete(recursive: true);
+      if (mounted) setState(() => _sendError = 'No se pudo preparar el GIF del teclado: $error');
     }
   }
 
@@ -229,6 +297,51 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
+  Future<void> _reactToMessage(ChatMessage message) async {
+    final repository = widget.repository;
+    if (repository is! FirebaseChatRepository) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Las reacciones no están disponibles en este repositorio.')),
+      );
+      return;
+    }
+    final reaction = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Wrap(
+          alignment: WrapAlignment.spaceEvenly,
+          children: [
+            for (final emoji in const ['👍', '❤️', '😂', '😍', '😮', '😢', '🙏', '😀'])
+              IconButton(
+                tooltip: 'Reaccionar $emoji',
+                icon: Text(emoji, style: const TextStyle(fontSize: 28)),
+                onPressed: () => Navigator.pop(context, emoji),
+              ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, ''),
+              child: const Text('Quitar reacción'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (reaction == null || !mounted) return;
+    try {
+      await repository.setReaction(
+        uid: widget.uid,
+        channelId: message.channelId,
+        messageId: message.id,
+        reaction: reaction,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo guardar la reacción.')),
+        );
+      }
+    }
+  }
+
   Future<void> _sendMessage() async {
     if (_sending) return;
     if (_pendingAttachment != null) {
@@ -270,7 +383,7 @@ class _ChatScreenState extends State<ChatScreen> {
       children: [
         const _ReadOnlyNotice(
           text: 'Chat · conversaciones directas y grupos en tiempo real. Puedes '
-              'enviar texto, fotos, videos y GIFs. Notas de voz, llamadas, otras '
+              'enviar texto, emojis del teclado, fotos, GIFs animados y videos. Notas de voz, llamadas, otras '
               'reacciones y administración de grupos siguen pendientes.',
         ),
         Expanded(
@@ -398,8 +511,25 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Conversación directa o grupo · puedes enviar texto, fotos, videos y GIFs. '
-                'Notas de voz, llamadas, otras reacciones y administración de grupos siguen pendientes.',
+            text: 'Conversación directa o grupo · texto, fotos, videos, GIFs y reacciones básicas. '
+                'Notas de voz, llamadas, estados de entrega/lectura, presencia y administración siguen pendientes.',
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
+            child: TextField(
+              key: const ValueKey('chat-message-search'),
+              controller: _messageSearchController,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                prefixIcon: const Icon(Icons.search),
+                hintText: 'Buscar en esta conversación',
+                suffixIcon: _messageSearchController.text.isEmpty ? null : IconButton(
+                  tooltip: 'Limpiar búsqueda',
+                  onPressed: () { _messageSearchController.clear(); setState(() {}); },
+                  icon: const Icon(Icons.close),
+                ),
+              ),
+            ),
           ),
           Expanded(
             child: StreamBuilder<List<ChatMessage>>(
@@ -413,21 +543,27 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (snapshot.hasError) return _LoadError(onRetry: _reload);
                 final messages = snapshot.data ?? const <ChatMessage>[];
                 _handleMessageUpdate(messages);
+                final query = _messageSearchController.text.trim().toLowerCase();
+                final visibleMessages = query.isEmpty ? messages : messages.where((message) =>
+                  message.text.toLowerCase().contains(query) ||
+                  message.senderName.toLowerCase().contains(query) ||
+                  message.senderEmail.toLowerCase().contains(query)).toList();
                 return RefreshIndicator(
                   onRefresh: _refreshMessages,
                   child: Stack(
                     children: [
-                      messages.isEmpty
+                      visibleMessages.isEmpty
                           ? ListView(
                               controller: _messageScrollController,
                               physics: const AlwaysScrollableScrollPhysics(),
-                              children: const [
-                                SizedBox(height: 110),
+                              children: [
+                                const SizedBox(height: 110),
                                 _EmptyState(
                                   icon: Icons.forum_outlined,
-                                  title: 'Todavía no hay mensajes',
-                                  detail: 'Los mensajes aparecerán aquí cuando se '
-                                      'envíen o lleguen al canal.',
+                                  title: query.isEmpty ? 'Todavía no hay mensajes' : 'No hay coincidencias',
+                                  detail: query.isEmpty
+                                      ? 'Los mensajes aparecerán aquí cuando se envíen o lleguen al canal.'
+                                      : 'Prueba con otro texto o nombre de participante.',
                                 ),
                               ],
                             )
@@ -436,10 +572,11 @@ class _ChatScreenState extends State<ChatScreen> {
                               controller: _messageScrollController,
                               physics: const AlwaysScrollableScrollPhysics(),
                               padding: const EdgeInsets.all(16),
-                              itemCount: messages.length,
+                              itemCount: visibleMessages.length,
                               itemBuilder: (context, index) => _MessageTile(
-                                message: messages[index],
+                                message: visibleMessages[index],
                                 ownEmail: widget.email,
+                                onLongPress: () => _reactToMessage(messages[index]),
                               ),
                             ),
                       if (_showJumpToLatest && messages.isNotEmpty)
@@ -533,6 +670,10 @@ class _ChatScreenState extends State<ChatScreen> {
                       minLines: 1,
                       maxLines: 5,
                       textInputAction: TextInputAction.newline,
+                      contentInsertionConfiguration: ContentInsertionConfiguration(
+                        allowedMimeTypes: const ['image/gif'],
+                        onContentInserted: _handleKeyboardContent,
+                      ),
                       onChanged: (_) {
                         if (_sendError != null) setState(() => _sendError = null);
                       },
@@ -565,9 +706,10 @@ class _ChatScreenState extends State<ChatScreen> {
 }
 
 class _MessageTile extends StatelessWidget {
-  const _MessageTile({required this.message, required this.ownEmail});
+  const _MessageTile({required this.message, required this.ownEmail, required this.onLongPress});
   final ChatMessage message;
   final String? ownEmail;
+  final VoidCallback onLongPress;
 
   @override
   Widget build(BuildContext context) {
@@ -582,7 +724,9 @@ class _MessageTile extends StatelessWidget {
     };
     return Align(
       alignment: isOwn ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
+      child: GestureDetector(
+        onLongPress: onLongPress,
+        child: Container(
         constraints: const BoxConstraints(maxWidth: 340),
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
@@ -620,6 +764,7 @@ class _MessageTile extends StatelessWidget {
               Text(message.reactions, style: const TextStyle(fontSize: 12)),
             ],
           ],
+        ),
         ),
       ),
     );

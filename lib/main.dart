@@ -5,19 +5,29 @@ import 'dart:math' as math;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mapbox;
 
 import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
+import 'auth/sign_in_screen.dart';
 import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'sara/sara_chat_screen.dart';
+import 'maps/omnistudio_maps_screen.dart';
+import 'notifications/omni_push_notifications.dart';
+import 'notifications/notification_center_screen.dart';
+import 'modules/local_modules.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  const mapboxAccessToken = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
+  if (mapboxAccessToken.isNotEmpty) {
+    mapbox.MapboxOptions.setAccessToken(mapboxAccessToken);
+  }
   runApp(FirebaseBootstrapApp(
     initializeFirebase: () async {
       // Use client options parsed from the registered Android Firebase config.
@@ -72,6 +82,9 @@ class _FirebaseBootstrapAppState extends State<FirebaseBootstrapApp> {
     });
     try {
       await widget.initializeFirebase().timeout(widget.timeout);
+      // Notification setup is best-effort: missing APNs/FCM configuration must
+      // never block sign-in or the rest of the app from starting.
+      unawaited(OmniPushNotifications.initialize().catchError((Object _) {}));
       if (!mounted || attempt != _attempt) return;
       // This factory must only run after Firebase.initializeApp completes successfully.
       final gateway = widget.authGatewayFactory();
@@ -291,112 +304,6 @@ class AuthGate extends StatelessWidget {
       );
 }
 
-class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.authGateway});
-  final AuthGateway authGateway;
-
-  @override
-  State<SignInScreen> createState() => _SignInScreenState();
-}
-
-class _SignInScreenState extends State<SignInScreen> {
-  final _emailController = TextEditingController();
-  final _passwordController = TextEditingController();
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _emailController.dispose();
-    _passwordController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run(Future<void> Function() action) async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await action();
-    } on SignInCancelled {
-      // Canceling the provider's account picker leaves the login gate unchanged.
-    } catch (_) {
-      if (mounted) setState(() => _error = 'No se pudo iniciar sesión. Revisa tus datos o inténtalo de nuevo.');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Icon(Icons.auto_awesome, size: 52, color: Color(0xFFB6A9FF)),
-                  const SizedBox(height: 16),
-                  const Text('Iniciar sesión en OmniStudio', textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 8),
-                  const Text('Usa tu cuenta existente de OmniStudio.', textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70)),
-                  const SizedBox(height: 24),
-                  TextField(
-                    key: const ValueKey('auth-email'),
-                    controller: _emailController,
-                    onChanged: (_) => setState(() {}),
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.username, AutofillHints.email],
-                    textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(labelText: 'Correo electrónico'),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    key: const ValueKey('auth-password'),
-                    controller: _passwordController,
-                    onChanged: (_) => setState(() {}),
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
-                    onSubmitted: (_) => _emailController.text.trim().isEmpty || _passwordController.text.isEmpty
-                        ? null
-                        : _run(() => widget.authGateway.signInWithEmail(
-                            _emailController.text, _passwordController.text)),
-                    decoration: const InputDecoration(labelText: 'Contraseña'),
-                  ),
-                  if (_error != null) ...[
-                    const SizedBox(height: 12),
-                    Text(_error!, key: const ValueKey('auth-error'),
-                        textAlign: TextAlign.center, style: const TextStyle(color: Colors.redAccent)),
-                  ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    key: const ValueKey('email-sign-in'),
-                    onPressed: _busy || _emailController.text.trim().isEmpty || _passwordController.text.isEmpty
-                        ? null
-                        : () => _run(() => widget.authGateway.signInWithEmail(
-                            _emailController.text, _passwordController.text)),
-                    child: _busy ? const CircularProgressIndicator() : const Text('Iniciar sesión'),
-                  ),
-                  const SizedBox(height: 12),
-                  OutlinedButton.icon(
-                    key: const ValueKey('google-sign-in'),
-                    onPressed: _busy ? null : () => _run(widget.authGateway.signInWithGoogle),
-                    icon: const Icon(Icons.account_circle_outlined),
-                    label: const Text('Continuar con Google'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-}
 
 enum BetaSection {
   inicio('inicio', 'Inicio', Icons.home_outlined),
@@ -404,6 +311,7 @@ enum BetaSection {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
+  notificaciones('notificaciones', 'Notificaciones', Icons.notifications_outlined),
   documentos('documentos', 'Documentos', Icons.description_outlined),
   musica('musica', 'Música', Icons.music_note_outlined),
   descargasAjustes('descargas-ajustes', 'Descargas/ajustes', Icons.settings_outlined);
@@ -453,22 +361,31 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             email: widget.user.email,
             repository: widget.chatRepository ?? FirebaseChatRepository(),
           ),
-        BetaSection.mapas => const _PendingPage(
-            section: BetaSection.mapas,
-            description: 'La navegación y las rutas se integrarán en una fase posterior.',
+        BetaSection.mapas => const OmniStudioMapsScreen(),
+        BetaSection.notificaciones => NotificationCenterScreen(uid: widget.user.uid),
+        BetaSection.sara => SaraChatScreen(
+            uid: widget.user.uid,
+            onOpenModule: (module) {
+              final target = switch (module) {
+                'inicio' => BetaSection.inicio,
+                'social' => BetaSection.socialCamera,
+                'chat' => BetaSection.chat,
+                'mapas' => BetaSection.mapas,
+                'documentos' => BetaSection.documentos,
+                'musica' => BetaSection.musica,
+                'descargas_ajustes' => BetaSection.descargasAjustes,
+                'sara' => BetaSection.sara,
+                _ => null,
+              };
+              if (target != null) _selectSection(target);
+            },
           ),
-        BetaSection.sara => SaraChatScreen(uid: widget.user.uid),
-        BetaSection.documentos => const _PendingPage(
-            section: BetaSection.documentos,
-            description: 'La creación y sincronización de documentos están pendientes.',
-          ),
-        BetaSection.musica => const _PendingPage(
-            section: BetaSection.musica,
-            description: 'El estudio y los proyectos musicales todavía no están disponibles.',
-          ),
-        BetaSection.descargasAjustes => const _PendingPage(
-            section: BetaSection.descargasAjustes,
-            description: 'Las descargas y los ajustes de la app se añadirán en próximas fases.',
+        BetaSection.documentos => const LocalDocumentsScreen(),
+        BetaSection.musica => const LocalMusicScreen(),
+        BetaSection.descargasAjustes => _DownloadsSettingsHome(
+            email: widget.user.email ?? '',
+            displayName: widget.user.displayName ?? '',
+            onSignOut: widget.authGateway.signOut,
           ),
       };
 
@@ -546,6 +463,28 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
       );
 }
 
+
+class _DownloadsSettingsHome extends StatelessWidget {
+  const _DownloadsSettingsHome({required this.email, required this.displayName, required this.onSignOut});
+  final String email;
+  final String displayName;
+  final VoidCallback onSignOut;
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: 2,
+    child: Column(children: [
+      const TabBar(tabs: [
+        Tab(icon: Icon(Icons.download_outlined), text: 'Descargas'),
+        Tab(icon: Icon(Icons.settings_outlined), text: 'Ajustes'),
+      ]),
+      Expanded(child: TabBarView(children: [
+        const LocalDownloadsScreen(),
+        LocalSettingsScreen(email: email, displayName: displayName, onSignOut: onSignOut),
+      ])),
+    ]),
+  );
+}
+
 class _HomePage extends StatelessWidget {
   const _HomePage({required this.onOpenSection});
   final ValueChanged<BetaSection> onOpenSection;
@@ -569,42 +508,21 @@ class _HomePage extends StatelessWidget {
                 leading: Icon(section.icon, color: const Color(0xFFB6A9FF)),
                 title: Text(section.label),
                 subtitle: Text(switch (section) {
-                  BetaSection.socialCamera => 'Feed, texto y Me gusta · cámara local',
-                  BetaSection.chat => 'Chat · texto, fotos, videos y GIFs en tiempo real',
-                  _ => 'Siguiente fase · aún no conectado',
+                  BetaSection.socialCamera => 'Feed · publicaciones, Me gusta y búsqueda',
+                  BetaSection.chat => 'Chat · texto, medios, GIFs, reacciones y búsqueda',
+                  BetaSection.mapas => 'Mapas · GPS, búsqueda y rutas',
+                  BetaSection.sara => 'Sara IA · chat, navegador y análisis',
+                  BetaSection.notificaciones => 'Notificaciones · avisos y actividad reciente',
+                  BetaSection.documentos => 'Documentos · notas, importar y buscar',
+                  BetaSection.musica => 'Música · biblioteca y reproducción local',
+                  BetaSection.descargasAjustes => 'Descargas y Ajustes · archivos y preferencias',
+                  BetaSection.inicio => 'Inicio',
                 }),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => onOpenSection(section),
               ),
             ),
         ],
-      );
-}
-
-class _PendingPage extends StatelessWidget {
-  const _PendingPage({required this.section, required this.description});
-  final BetaSection section;
-  final String description;
-
-  @override
-  Widget build(BuildContext context) => Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(28),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(section.icon, size: 54, color: const Color(0xFFB6A9FF)),
-              const SizedBox(height: 18),
-              Text(section.label, textAlign: TextAlign.center,
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 14),
-              const Chip(label: Text('Siguiente fase · aún no conectado')),
-              const SizedBox(height: 12),
-              Text(description, textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white70, height: 1.5)),
-            ],
-          ),
-        ),
       );
 }
 
@@ -624,6 +542,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
   bool _starting = true;
   String? _cameraError;
   String? _capturedPhotoPath;
+  FaceTrackingResult? _capturedTracking;
   bool _takingPhoto = false;
 
   @override
@@ -692,7 +611,10 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
         return;
       }
       final previousPath = _capturedPhotoPath;
-      setState(() => _capturedPhotoPath = path);
+      setState(() {
+        _capturedPhotoPath = path;
+        _capturedTracking = _tracking;
+      });
       if (previousPath != null && previousPath != path) {
         unawaited(_deleteCapturedPhoto(previousPath));
       }
@@ -717,7 +639,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
       };
   @override
   Widget build(BuildContext context) {
-    final frame = _tracking;
+    final frame = _capturedPhotoPath != null ? _capturedTracking : _tracking;
     final points = frame?.faces.isNotEmpty == true ? frame!.faces.first : null;
     return SafeArea(
       child: Column(
@@ -734,7 +656,11 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                       fit: StackFit.expand,
                       children: [
                         if (_capturedPhotoPath case final photoPath?)
-                          CapturedPhotoPreview(path: photoPath)
+                          Transform(
+                            alignment: Alignment.center,
+                            transform: Matrix4.identity()..scale(-1.0, 1.0),
+                            child: CapturedPhotoPreview(path: photoPath, fit: BoxFit.cover),
+                          )
                         else if (_tracker.textureId != null)
                           ColoredBox(
                             color: const Color(0xFF191724),
@@ -753,7 +679,7 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
                                     ]),
                             ),
                           ),
-                        if (_capturedPhotoPath == null && points != null && frame != null)
+                        if (points != null && frame != null)
                           _FaceAccessory(
                             filter: _filter,
                             points: points,
@@ -808,11 +734,11 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _FilterChoice(label: 'Orejas', emoji: '🐰', selected: _filter == PrototypeFilter.ears,
+                _FilterChoice(label: 'Orejas', icon: Icons.hearing, selected: _filter == PrototypeFilter.ears,
                     onTap: () => setState(() => _filter = PrototypeFilter.ears)),
-                _FilterChoice(label: 'Gafas', emoji: '🕶️', selected: _filter == PrototypeFilter.glasses,
+                _FilterChoice(label: 'Gafas', icon: Icons.visibility_outlined, selected: _filter == PrototypeFilter.glasses,
                     onTap: () => setState(() => _filter = PrototypeFilter.glasses)),
-                _FilterChoice(label: 'Corona', emoji: '👑', selected: _filter == PrototypeFilter.crown,
+                _FilterChoice(label: 'Corona', icon: Icons.workspace_premium_outlined, selected: _filter == PrototypeFilter.crown,
                     onTap: () => setState(() => _filter = PrototypeFilter.crown)),
               ],
             ),
@@ -839,15 +765,16 @@ class _CameraFilterScreenState extends State<CameraFilterScreen> with WidgetsBin
 
 /// Shows a camera capture returned as a local temporary file; it never uploads or saves it.
 class CapturedPhotoPreview extends StatelessWidget {
-  const CapturedPhotoPreview({super.key, required this.path});
+  const CapturedPhotoPreview({super.key, required this.path, this.fit = BoxFit.contain});
 
   final String path;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) => Image.file(
         File(path),
         key: const ValueKey('captured-photo-preview'),
-        fit: BoxFit.contain,
+        fit: fit,
         errorBuilder: (context, error, stackTrace) => const Center(
           child: Text('La vista previa local no está disponible'),
         ),
@@ -886,20 +813,97 @@ class _FaceAccessory extends StatelessWidget {
       PrototypeFilter.crown => headWidth * .72,
       PrototypeFilter.ears => headWidth * .88,
     }.clamp(36.0, viewport.width * .8).toDouble();
-    final fontSize = width * (filter == PrototypeFilter.ears ? .78 : .72);
+    final height = width * (filter == PrototypeFilter.ears ? .72 : .58);
     return Positioned(
       left: position.dx - width / 2,
-      top: position.dy - fontSize / 2,
+      top: position.dy - height / 2,
       width: width,
-      height: fontSize,
+      height: height,
       child: Transform.rotate(
         angle: angle,
-        child: FittedBox(fit: BoxFit.contain,
-          child: Text(filter == PrototypeFilter.glasses ? '🕶️' : filter == PrototypeFilter.ears ? '🐰' : '👑',
-              style: TextStyle(fontSize: fontSize))),
+        child: CustomPaint(
+          key: ValueKey('face-filter-${filter.name}'),
+          painter: _AccessoryPainter(filter),
+        ),
       ),
     );
   }
+}
+
+class _AccessoryPainter extends CustomPainter {
+  const _AccessoryPainter(this.filter);
+  final PrototypeFilter filter;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ink = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(2.5, size.width * .045)
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..color = const Color(0xFFFFD54F);
+    final fill = Paint()..style = PaintingStyle.fill;
+    switch (filter) {
+      case PrototypeFilter.glasses:
+        final lensW = size.width * .40;
+        final lensH = size.height * .65;
+        final y = (size.height - lensH) / 2;
+        final left = RRect.fromRectAndRadius(
+          Rect.fromLTWH(size.width * .035, y, lensW, lensH), Radius.circular(lensH * .24));
+        final right = RRect.fromRectAndRadius(
+          Rect.fromLTWH(size.width * .565, y, lensW, lensH), Radius.circular(lensH * .24));
+        canvas.drawRRect(left, ink);
+        canvas.drawRRect(right, ink);
+        canvas.drawLine(Offset(size.width * .435, size.height * .48),
+            Offset(size.width * .565, size.height * .48), ink);
+        canvas.drawLine(Offset(0, size.height * .37), Offset(size.width * .08, size.height * .34), ink);
+        canvas.drawLine(Offset(size.width * .92, size.height * .34), Offset(size.width, size.height * .37), ink);
+        break;
+      case PrototypeFilter.crown:
+        final crown = Path()
+          ..moveTo(size.width * .10, size.height * .82)
+          ..lineTo(size.width * .02, size.height * .20)
+          ..lineTo(size.width * .31, size.height * .48)
+          ..lineTo(size.width * .50, size.height * .04)
+          ..lineTo(size.width * .69, size.height * .48)
+          ..lineTo(size.width * .98, size.height * .20)
+          ..lineTo(size.width * .90, size.height * .82)
+          ..close();
+        fill.color = const Color(0xFFFFC928).withOpacity(.92);
+        canvas.drawPath(crown, fill);
+        canvas.drawPath(crown, ink);
+        canvas.drawLine(Offset(size.width * .10, size.height * .91),
+            Offset(size.width * .90, size.height * .91), ink);
+        for (final x in [.02, .50, .98]) {
+          canvas.drawCircle(Offset(size.width * x, size.height * (x == .50 ? .04 : .20)),
+              size.width * .045, fill);
+        }
+        break;
+      case PrototypeFilter.ears:
+        final left = Path()
+          ..moveTo(size.width * .06, size.height * .78)
+          ..cubicTo(size.width * .00, size.height * .40, size.width * .08, size.height * .08, size.width * .34, size.height * .12)
+          ..cubicTo(size.width * .45, size.height * .42, size.width * .36, size.height * .72, size.width * .22, size.height * .90)
+          ..close();
+        final right = Path()
+          ..moveTo(size.width * .94, size.height * .78)
+          ..cubicTo(size.width, size.height * .40, size.width * .92, size.height * .08, size.width * .66, size.height * .12)
+          ..cubicTo(size.width * .55, size.height * .42, size.width * .64, size.height * .72, size.width * .78, size.height * .90)
+          ..close();
+        fill.color = const Color(0xFFFFB0C8).withOpacity(.88);
+        canvas.drawPath(left, fill);
+        canvas.drawPath(right, fill);
+        canvas.drawPath(left, ink);
+        canvas.drawPath(right, ink);
+        final inner = Paint()..style = PaintingStyle.stroke..strokeWidth = math.max(2, size.width * .025).toDouble()..color = const Color(0xFFFF5D9E);
+        canvas.drawLine(Offset(size.width * .18, size.height * .72), Offset(size.width * .27, size.height * .29), inner);
+        canvas.drawLine(Offset(size.width * .82, size.height * .72), Offset(size.width * .73, size.height * .29), inner);
+        break;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _AccessoryPainter oldDelegate) => oldDelegate.filter != filter;
 }
 
 /// Rotates normalized frame coordinates before the preview's center-crop and
@@ -926,16 +930,16 @@ Offset rotateNormalizedPoint(Offset point, int degrees) => switch ((degrees % 36
     };
 
 class _FilterChoice extends StatelessWidget {
-  const _FilterChoice({required this.label, required this.emoji,
+  const _FilterChoice({required this.label, required this.icon,
     required this.selected, required this.onTap});
   final String label;
-  final String emoji;
+  final IconData icon;
   final bool selected;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => ChoiceChip(
-        label: Text('$emoji  $label'),
+        label: Row(mainAxisSize: MainAxisSize.min, children: [Icon(icon, size: 18), const SizedBox(width: 6), Text(label)]),
         selected: selected,
         onSelected: (_) => onTap(),
         selectedColor: const Color(0xFF5B4BDB),
