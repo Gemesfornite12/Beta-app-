@@ -7,7 +7,7 @@ import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_chat_screen.dart';
 
 void main() {
-  testWidgets('login requests with an explicit HTTPS URL start the supervised E2B session from chat',
+  testWidgets('login requests with an explicit HTTPS URL start the supervised Freestyle session from chat',
       (tester) async {
     final paths = <String>[];
     final client = MockClient((request) async {
@@ -18,10 +18,10 @@ void main() {
         return http.Response(jsonEncode({
           'answer': 'El navegador supervisado está listo.',
           'conversation_id': 'conversation-test',
-          'provider': 'e2b',
+          'provider': 'freestyle',
           'browser': 'chromium',
           'session_id': '00000000-0000-4000-8000-000000000001',
-          'e2b_verified': true,
+          'freestyle_verified': true,
         }), 200);
       }
       if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
@@ -53,12 +53,11 @@ void main() {
 
     expect(paths, [
       '/v1/chat',
-      '/v1/browser/e2b/session/human-ticket',
     ]);
     expect(paths, isNot(contains('/v1/app/actions/resolve')));
-    expect(find.textContaining('E2B verificado: sí'), findsOneWidget);
+    expect(find.textContaining('Sesión persistente verificada: sí'), findsOneWidget);
   });
-  testWidgets('supervisar an explicit HTTPS URL routes to E2B and displays Live View button',
+  testWidgets('supervisar an explicit HTTPS URL routes to Freestyle and displays Live View button',
       (tester) async {
     final paths = <String>[];
     final client = MockClient((request) async {
@@ -69,10 +68,10 @@ void main() {
         return http.Response(jsonEncode({
           'answer': 'La navegación supervisada está lista.',
           'conversation_id': 'conversation-supervise-test',
-          'provider': 'e2b',
+          'provider': 'freestyle',
           'browser': 'chromium',
           'session_id': '00000000-0000-4000-8000-000000000002',
-          'e2b_verified': true,
+          'freestyle_verified': true,
         }), 200);
       }
       if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
@@ -104,7 +103,6 @@ void main() {
 
     expect(paths, [
       '/v1/chat',
-      '/v1/browser/e2b/session/human-ticket',
     ]);
     expect(paths, isNot(contains('/v1/app/actions/resolve')));
     expect(find.byKey(const ValueKey('sara-open-desktop-live-view')), findsOneWidget);
@@ -112,7 +110,7 @@ void main() {
   });
 
 
-  testWidgets('Gmail login without URL starts supervised browser and exposes Live View', (tester) async {
+  testWidgets('Gmail login without URL starts Freestyle and exposes Live View', (tester) async {
     final paths = <String>[];
     String? sentPrompt;
     final client = MockClient((request) async {
@@ -123,10 +121,10 @@ void main() {
         return http.Response(jsonEncode({
           'answer': 'Navegador preparado para iniciar sesión manualmente.',
           'conversation_id': 'gmail-login-test',
-          'provider': 'e2b',
+          'provider': 'freestyle',
           'browser': 'chromium',
           'session_id': '00000000-0000-4000-8000-000000000099',
-          'e2b_verified': true,
+          'freestyle_verified': true,
         }), 200);
       }
       if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
