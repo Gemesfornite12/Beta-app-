@@ -73,6 +73,22 @@ void main() {
     expect(input['input']['type'], 'text');
     expect(input['input']['text'], 'manual test input');
 
+    await tester.tap(
+      find.byKey(const ValueKey('freestyle-live-screenshot')),
+      position: const Offset(12, 12),
+    );
+    await tester.pumpAndSettle();
+    final mouseInput = actions.lastWhere((a) => a['action'] == 'manual_input');
+    expect(mouseInput['input']['type'], 'mouse');
+    expect(mouseInput['input']['x'], greaterThan(0));
+    expect(mouseInput['input']['y'], greaterThan(0));
+
+    await tester.tap(find.text('Enter'));
+    await tester.pumpAndSettle();
+    final keyInput = actions.lastWhere((a) => a['action'] == 'manual_input');
+    expect(keyInput['input']['type'], 'key');
+    expect(keyInput['input']['key'], 'Enter');
+
     await tester.tap(find.byKey(const ValueKey('freestyle-resume-sara')));
     await tester.pumpAndSettle();
     final resume = actions.last;
