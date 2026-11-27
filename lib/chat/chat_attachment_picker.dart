@@ -1,8 +1,11 @@
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
+
+import 'gif_file_validation.dart';
 
 class LocalChatAttachment {
   const LocalChatAttachment({
@@ -11,6 +14,7 @@ class LocalChatAttachment {
     required this.mimeType,
     required this.mediaType,
     this.thumbnailPath,
+    this.temporaryDirectoryPath,
   });
 
   final String filePath;
@@ -18,12 +22,14 @@ class LocalChatAttachment {
   final String mimeType;
   final String mediaType;
   final String? thumbnailPath;
+  final String? temporaryDirectoryPath;
 
   String get previewPath => thumbnailPath ?? filePath;
 }
 
 abstract interface class ChatAttachmentPicker {
   Future<LocalChatAttachment?> pickImage();
+  Future<LocalChatAttachment?> pickGif();
   Future<LocalChatAttachment?> pickVideo();
   Future<void> deleteTemporaryPreview(LocalChatAttachment attachment);
 }
@@ -54,6 +60,44 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
       fileName: file.name,
       mimeType: normalizedMime,
       mediaType: isGif ? 'gif' : 'image',
+    );
+  }
+
+  /// Selects a GIF as a file and verifies its actual header before preserving
+  /// and uploading the original bytes. The extension alone is not trusted.
+  @override
+  Future<LocalChatAttachment?> pickGif() async {
+    final result = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['gif'],
+      allowMultiple: false,
+      withData: false,
+    );
+    final file = result?.files.single;
+    final path = file?.path;
+    if (file == null || path == null || path.isEmpty) return null;
+    if (!file.name.toLowerCase().endsWith('.gif')) {
+      throw const FormatException('Selecciona un archivo GIF.');
+    }
+    final localFile = File(path);
+    if (!await localFile.exists() || await localFile.length() < 6) {
+      throw const FormatException('El archivo GIF está vacío o incompleto.');
+    }
+    final handle = await localFile.open(mode: FileMode.read);
+    late final List<int> header;
+    try {
+      header = await handle.read(6);
+    } finally {
+      await handle.close();
+    }
+    if (!hasValidGifSignature(header)) {
+      throw const FormatException('El archivo no contiene una cabecera GIF válida.');
+    }
+    return LocalChatAttachment(
+      filePath: path,
+      fileName: file.name,
+      mimeType: 'image/gif',
+      mediaType: 'gif',
     );
   }
 
@@ -97,6 +141,16 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
 
   @override
   Future<void> deleteTemporaryPreview(LocalChatAttachment attachment) async {
+    final temporaryDirectoryPath = attachment.temporaryDirectoryPath;
+    if (temporaryDirectoryPath != null) {
+      try {
+        final directory = Directory(temporaryDirectoryPath);
+        if (await directory.exists()) await directory.delete(recursive: true);
+      } on FileSystemException {
+        // The OS may already have cleared the temporary directory.
+      }
+      return;
+    }
     final previewPath = attachment.thumbnailPath;
     if (previewPath == null) return;
     try {

@@ -5,9 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_tasks_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_image_analysis_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_video_analysis_screen.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_web_credentials_screen.dart';
 
 void main() {
+
+  test('all Sara modules default to the shared Staging Worker', () {
+    const staging = 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+    expect(SaraImageAnalysisScreen.apiBaseUrl, staging);
+    expect(SaraVideoAnalysisScreen.apiBaseUrl, staging);
+    expect(SaraWebCredentialsScreen.apiBaseUrl, staging);
+  });
+
   testWidgets('Sara tasks can use the exact Staging Worker on Android and iOS builds',
       (tester) async {
     Uri? requestedUri;
@@ -33,7 +43,7 @@ void main() {
     expect(find.text('Todavía no tienes tareas.'), findsOneWidget);
   });
 
-  testWidgets('Sara rejects an unrecognized API host before sending credentials',
+  testWidgets('Sara rejects the Production Worker before sending credentials',
       (tester) async {
     var requests = 0;
     final client = MockClient((request) async {
@@ -44,7 +54,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SaraTasksScreen(
-          baseUri: Uri.parse('https://example.com'),
+          baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
           client: client,
           tokenProvider: () async => 'fake-firebase-id-token',
           enablePushNotifications: false,
@@ -66,7 +76,6 @@ void main() {
       final payload = switch (request.url.path) {
         '/v1/credentials' => {'credentials': <dynamic>[]},
         '/v1/integrations/api' => {'integrations': <dynamic>[]},
-        '/v1/integrations/api-requests' => {'requests': <dynamic>[]},
         '/v1/integrations/api-providers' => {'providers': <dynamic>[]},
         _ => <String, dynamic>{},
       };
@@ -86,7 +95,6 @@ void main() {
     expect(paths, containsAll([
       '/v1/credentials',
       '/v1/integrations/api',
-      '/v1/integrations/api-requests',
       '/v1/integrations/api-providers',
     ]));
     await tester.scrollUntilVisible(
