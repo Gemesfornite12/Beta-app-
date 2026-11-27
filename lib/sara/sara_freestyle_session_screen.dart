@@ -45,7 +45,7 @@ class _SaraFreestyleSessionScreenState
   Uint8List? _screenshot;
   String? _error;
   String _state = 'ai';
-  bool _busy = false;
+  bool _busy = true; // Disable session actions until the initial status is restored.
   bool _sendingText = false;
   bool _rightClickNext = false;
 
@@ -69,6 +69,9 @@ class _SaraFreestyleSessionScreenState
       }
     } catch (error) {
       if (mounted) setState(() => _error = _cleanError(error));
+    } finally {
+      // Do not allow a manual takeover to race the initial status restoration.
+      if (mounted) setState(() => _busy = false);
     }
   }
 
