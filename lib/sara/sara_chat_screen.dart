@@ -485,12 +485,19 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       }
       return;
     }
-    if (directBrowserUrl != null &&
-        _isSupervisedBrowserRequest(prompt) &&
-        !_isGitLabApiTask(prompt)) {
+    final shouldStartSupervisedBrowser =
+        _isGoogleAccountCreation(prompt) ||
+        (directBrowserUrl != null &&
+            _isSupervisedBrowserRequest(prompt) &&
+            !_isGitLabApiTask(prompt));
+    if (shouldStartSupervisedBrowser) {
+      final browserTargetUrl = directBrowserUrl ??
+          (_isGoogleAccountCreation(prompt)
+              ? 'https://accounts.google.com/signup'
+              : null);
       try {
         // Route browser requests through Sara's authenticated chat API so the Worker
-        // creates and owns the persistent E2B session.
+        // creates and owns the persistent Staging browser session.
         final result = await _request('/v1/chat', method: 'POST', body: {
           'prompt': prompt,
           'web_search': _webSearch,
@@ -534,7 +541,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
             final issued = await _request(
               '/v1/browser/e2b/session/human-ticket',
               method: 'POST',
-              body: {'session_id': sessionId, 'url': directBrowserUrl},
+              body: {'session_id': sessionId, 'url': browserTargetUrl},
             );
             controlValue = issued['human_control_url'];
           }
@@ -560,7 +567,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               fromSara: true,
               humanControlUrl: safeControlUrl,
               sessionId: sessionId is String ? sessionId : null,
-              targetUrl: directBrowserUrl,
+              targetUrl: result['target_url'] is String
+                  ? result['target_url'] as String
+                  : browserTargetUrl,
               browserProvider: provider is String ? provider : null,
             )));
           }
