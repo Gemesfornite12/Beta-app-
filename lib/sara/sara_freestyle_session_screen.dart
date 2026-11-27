@@ -380,7 +380,7 @@ class _SaraFreestyleSessionScreenState
                 label: const Text('Listo, Sara, retoma el control'),
               ),
               const Text(
-                'Las capturas se muestran solo durante el control manual. Los campos de contraseña y códigos de verificación se enmascaran.',
+                'La vista muestra capturas enmascaradas. Durante el control manual puedes interactuar; los campos de contraseña, correo y códigos se ocultan.',
               ),
               const SizedBox(height: 8),
               const Text(
