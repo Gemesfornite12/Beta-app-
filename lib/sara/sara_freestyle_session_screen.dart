@@ -362,7 +362,7 @@ class _SaraFreestyleSessionScreenState
               Wrap(
                 spacing: 8,
                 children: [
-                  for (final key in ['Enter', 'Tab', 'Escape', 'Backspace'])
+                  for (final key in ['Enter', 'Tab', 'Shift+Tab', 'Escape', 'Backspace', 'Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'])
                     OutlinedButton(
                       onPressed: () => _sendInput({'type': 'key', 'key': key}),
                       child: Text(key),
