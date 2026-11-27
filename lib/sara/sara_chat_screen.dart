@@ -1,15 +1,24 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
 
 import 'sara_browser_screen.dart';
+import 'sara_desktop_session_screen.dart';
+import 'sara_code_screen.dart';
+import 'sara_crypto_generator_screen.dart';
+import 'sara_connection_diagnostics_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
 import 'sara_web_credentials_screen.dart';
+import 'sara_vault_screen.dart';
 
 /// Conversational Sara interface for Android and iOS.
 /// Conversations are persisted by the authenticated Cloudflare Worker.
@@ -46,9 +55,18 @@ class SaraChatScreen extends StatefulWidget {
 }
 
 class _SaraChatMessage {
-  const _SaraChatMessage({required this.text, required this.fromSara});
+  const _SaraChatMessage({
+    required this.text,
+    required this.fromSara,
+    this.approvalPrompt,
+    this.sessionId,
+    this.targetUrl,
+  });
   final String text;
   final bool fromSara;
+  final String? approvalPrompt;
+  final String? sessionId;
+  final String? targetUrl;
 }
 
 class _SaraConversation {
@@ -65,6 +83,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   final ScrollController _scroll = ScrollController();
   final List<_SaraChatMessage> _messages = [];
   String? _conversationId;
+  String? _activeE2BSessionId;
+  String? _activeE2BPageUrl;
   String _conversationTitle = 'Sara';
   String? _error;
   bool _sending = false;
@@ -129,14 +149,20 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'] is String ? decoded['error'] as String : 'request_failed';
-      throw StateError('Sara respondiÃ³: $code (${response.statusCode}).');
+      final stage = decoded['stage'] is String
+          ? decoded['stage'] as String
+          : decoded['e2b_stage'] is String
+              ? decoded['e2b_stage'] as String
+              : null;
+      final details = <String>[code, if (stage != null) 'etapa=$stage'].join(' · ');
+      throw StateError('Sara respondiÃ³: $details (${response.statusCode}).');
     }
     return decoded;
   }
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
-    const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|navega|visita|revisa|comprueba|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|instala|conecta|inicia sesi[oó]n)';
+    const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|entrar|accede|acceder|navega|visita|revisa|comprueba|supervisa|supervisar|monitorea|monitorear|monitoriza|monitorizar|inspecciona|inspeccionar|observa|observar|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|iniciar|instala|conecta|inicia sesi[oó]n|iniciar sesi[oó]n|login|log in)';
     if (RegExp('^(?:sara[, ]+)?$action\\b').hasMatch(value)) return true;
     if (RegExp('^(?:sara[, ]+)?(?:puedes|podr[ií]as|quiero que|necesito que|ay[uú]dame a|me ayudas a|por favor)\\b.*\\b$action\\b').hasMatch(value)) return true;
     return RegExp('^haz que sara\\b.*\\b$action\\b').hasMatch(value);
@@ -151,6 +177,42 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return mentionsGitLab && createsResource && projectResource;
   }
 
+  String _browserStartUrl(String prompt) {
+    final explicit = _explicitTaskTargetUrl(prompt);
+    if (explicit != null) return explicit;
+    final value = prompt.toLowerCase();
+    const destinations = <String, String>{
+      'gmail': 'https://accounts.google.com/',
+      'google': 'https://accounts.google.com/',
+      'youtube': 'https://www.youtube.com/',
+      'facebook': 'https://www.facebook.com/',
+      'instagram': 'https://www.instagram.com/',
+      'tiktok': 'https://www.tiktok.com/',
+      'github': 'https://github.com/',
+      'gitlab': 'https://gitlab.com/',
+      'outlook': 'https://outlook.live.com/',
+      'microsoft': 'https://login.microsoftonline.com/',
+      'whatsapp': 'https://web.whatsapp.com/',
+      'linkedin': 'https://www.linkedin.com/',
+      'discord': 'https://discord.com/app',
+      'amazon': 'https://www.amazon.com/',
+      'twitter': 'https://x.com/',
+    };
+    for (final entry in destinations.entries) {
+      if (RegExp(r'\b' + RegExp.escape(entry.key) + r'\b').hasMatch(value)) return entry.value;
+    }
+    final terms = prompt.replaceAll(RegExp(r'\b(?:sara|por favor|abre|abrir|entra|entrar|accede|acceder|inicia(?:r)? sesi[oó]n|login|supervisa|supervisar|navega|navegar)\b', caseSensitive: false), '').trim();
+    return Uri.https('www.google.com', '/search', {'q': terms.isEmpty ? prompt : terms}).toString();
+  }
+
+  bool _isGmailManualLoginRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    final mentionsGmail = RegExp(r'\b(?:gmail|google\s+(?:mail|correo)|correo\s+de\s+google)\b').hasMatch(value);
+    final asksLogin = RegExp(r'\b(?:inicia(?:r)?\s+sesi[oó]n|accede(?:r)?|entra(?:r)?|login|log\s+in|abre(?:r)?\s+(?:mi\s+)?correo)\b').hasMatch(value);
+    final accountCreation = RegExp(r'\b(?:crear|crea|registra)\b.*\b(?:cuenta|account)\b').hasMatch(value);
+    return mentionsGmail && asksLogin && !accountCreation;
+  }
+
   String? _explicitTaskTargetUrl(String prompt) {
     final match = RegExp(r'''https://[^\s<>"']+''', caseSensitive: false).firstMatch(prompt);
     if (match == null) return null;
@@ -161,11 +223,268 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return uri.toString();
   }
 
+  bool _isYouTubeVideoAnalysisRequest(String prompt, String? targetUrl) {
+    if (targetUrl == null) return false;
+    final uri = Uri.tryParse(targetUrl);
+    if (uri == null ||
+        !{
+          'youtube.com',
+          'www.youtube.com',
+          'm.youtube.com',
+          'youtu.be',
+        }.contains(uri.host.toLowerCase())) {
+      return false;
+    }
+    final value = prompt.toLowerCase();
+    return RegExp(
+      r'\b(?:analiza|analizar|expl[ií]ca(?:r|me)?|resume|resumir|describe|describir|qu[eé] pasa|qu[eé] ocurre|de qu[eé] trata|cu[eé]ntame|dime)\b',
+    ).hasMatch(value);
+  }
+
+  bool _isExplicitSteelBrowserRequest(String prompt) =>
+      RegExp(r'\b(?:steel(?:\s+browser)?|freestyle)\b', caseSensitive: false)
+          .hasMatch(prompt);
+
+  Future<void> _analyzeYouTubeUrl(String targetUrl, String prompt) async {
+    final useSteel = _isExplicitSteelBrowserRequest(prompt);
+    late final Map<String, dynamic> result;
+    String? sessionId;
+    if (useSteel) {
+      // Steel is opt-in. Create the session and navigate explicitly before capture;
+      // /v1/video/analyze alone cannot bootstrap a Steel session.
+      await _request(
+        '/v1/browser/steel/session',
+        method: 'POST',
+        body: {'action': 'create'},
+      );
+      await _request(
+        '/v1/browser/steel/session',
+        method: 'POST',
+        body: {'action': 'navigate', 'url': targetUrl},
+      );
+      result = await _request(
+        '/v1/video/analyze',
+        method: 'POST',
+        body: {
+          'provider': 'steel',
+          'url': targetUrl,
+          'instructions': prompt,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        },
+      );
+    } else {
+      final started = await _request(
+        '/v1/browser/e2b/session/start',
+        method: 'POST',
+        body: {'url': targetUrl},
+      );
+      sessionId = started['session_id'] as String?;
+      if (sessionId == null || sessionId.isEmpty) {
+        throw StateError('Sara no pudo iniciar Chromium E2B para ese vídeo.');
+      }
+      _activeE2BSessionId = sessionId;
+      _activeE2BPageUrl = targetUrl;
+      result = await _request(
+        '/v1/video/analyze',
+        method: 'POST',
+        body: {
+          'provider': 'e2b',
+          'session_id': sessionId,
+          'url': targetUrl,
+          'instructions': prompt,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        },
+      );
+    }
+    final analysis = result['analysis'];
+    final conversationId = result['conversation_id'];
+    if (analysis is! String || analysis.trim().isEmpty) {
+      throw StateError('Sara no pudo extraer fotogramas del vídeo.');
+    }
+    if (conversationId is String && conversationId.isNotEmpty) {
+      _conversationId = conversationId;
+    }
+    if (mounted) {
+      setState(() => _messages.add(_SaraChatMessage(
+        text: useSteel
+            ? 'Análisis de vídeo mediante Steel Browser ('
+                '${result['frames_analyzed'] ?? 0} fotogramas):\n\n'
+                '${result['answer'] ?? analysis}\n\n'
+                'Transcripción completa: ${result['audio_transcription_complete'] == true ? "sí" : "no confirmada"}.'
+            : 'Análisis visual del vídeo ('
+                '${result['frames_analyzed'] ?? 0} fotogramas):\n\n'
+                '$analysis\n\n'
+                'Nota: el audio todavía no se ha analizado.',
+        fromSara: true,
+        sessionId: useSteel ? null : sessionId,
+        targetUrl: targetUrl,
+      )));
+    }
+  }
+  bool _isSupervisedBrowserRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    if (_explicitTaskTargetUrl(prompt) != null || _isGmailManualLoginRequest(prompt)) return true;
+    final browserContext = RegExp(r'\b(?:navegador|browser|live\s*view|p[aá]gina\s+web|sitio\s+web|web|internet|sitio|website|login|log\s+in|inicia(?:r)?\s+sesi[oó]n|accede(?:r)?|entra(?:r)?|gmail|google|youtube|facebook|instagram|tiktok|github|gitlab|outlook|microsoft|whatsapp|linkedin|discord|amazon|twitter)\b').hasMatch(value);
+    return browserContext && _isDirectTaskRequest(prompt);
+  }
+
   bool _isGoogleAccountCreation(String prompt) {
     final value = prompt.toLowerCase();
     return (value.contains('google') || value.contains('gmail')) &&
         RegExp(r'\b(?:crear|crea|registra|abrir|abre)\b').hasMatch(value) &&
         RegExp(r'\b(?:cuenta|account|gmail)\b').hasMatch(value);
+  }
+
+  Future<void> _pickAndAnalyzeImage() async {
+    if (_sending) return;
+    try {
+      final selected = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 80,
+      );
+      if (selected == null || !mounted) return;
+      final bytes = await selected.readAsBytes();
+      if (bytes.isEmpty || bytes.length > 950000) {
+        throw StateError('La imagen supera el límite de tamaño. Elige una imagen más pequeña.');
+      }
+      setState(() {
+        _sending = true;
+        _error = null;
+        _messages.add(_SaraChatMessage(text: '📷 Imagen adjunta: ${selected.name}', fromSara: false));
+      });
+      _jumpToBottom();
+      final result = await _request('/v1/image/analyze', method: 'POST', body: {
+        'instructions': 'Analiza esta imagen dentro de la conversación actual. Describe lo visible, identifica objetos y texto, y relaciona el resultado con la página web que Sara esté observando si existe una sesión activa. Separa observaciones de inferencias.',
+        'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
+        if (_conversationId != null) 'conversation_id': _conversationId,
+        if (_activeE2BSessionId != null && _activeE2BPageUrl != null) ...{
+          'session_id': _activeE2BSessionId,
+          'url': _activeE2BPageUrl,
+        },
+      });
+      final analysis = result['analysis'];
+      final conversationId = result['conversation_id'];
+      if (analysis is! String || analysis.trim().isEmpty) {
+        throw StateError('Sara no devolvió el análisis de la imagen.');
+      }
+      if (conversationId is String && conversationId.isNotEmpty) {
+        _conversationId = conversationId;
+      }
+      final pageIncluded = result['page_context_included'] == true;
+      if (mounted) {
+        setState(() => _messages.add(_SaraChatMessage(
+          text: analysis + (pageIncluded ? '\n\nTambién analicé la página web abierta en Chromium.' : ''),
+          fromSara: true,
+        )));
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+    }
+  }
+
+  List<int> _videoSampleTimes(int durationMs) {
+    const maxFrames = 32;
+    if (durationMs <= 1) return [0];
+    final count = durationMs < maxFrames ? durationMs : maxFrames;
+    if (count <= 1) return [0];
+    final last = durationMs - 1;
+    return List<int>.generate(
+      count,
+      (index) => ((last * index) / (count - 1)).round(),
+    ).toSet().toList()..sort();
+  }
+
+  Future<void> _pickAndAnalyzeVideo() async {
+    if (_sending) return;
+    try {
+      final selected = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      if (selected == null || !mounted) return;
+      final controller = VideoPlayerController.file(File(selected.path));
+      Duration duration;
+      try {
+        await controller.initialize().timeout(const Duration(seconds: 30));
+        duration = controller.value.duration;
+      } finally {
+        await controller.dispose();
+      }
+      if (duration <= Duration.zero) throw StateError('No se pudo leer la duración del vídeo.');
+      setState(() {
+        _sending = true;
+        _error = null;
+        _messages.add(_SaraChatMessage(
+          text: '🎬 Vídeo adjunto: ${selected.name} · ${duration.inMinutes}:${duration.inSeconds.remainder(60).toString().padLeft(2, '0')}',
+          fromSara: false,
+        ));
+      });
+      _jumpToBottom();
+
+      final times = _videoSampleTimes(duration.inMilliseconds);
+      final frameData = <Map<String, dynamic>>[];
+      for (final timeMs in times) {
+        final bytes = await VideoThumbnail.thumbnailData(
+          video: selected.path,
+          imageFormat: ImageFormat.JPEG,
+          timeMs: timeMs,
+          maxWidth: 480,
+          quality: 60,
+        );
+        if (bytes == null || bytes.isEmpty) {
+          throw StateError('No se pudo extraer un fotograma del vídeo en ${timeMs}ms.');
+        }
+        frameData.add({
+          'timestamp_ms': timeMs,
+          'image_data_url': 'data:image/jpeg;base64,${base64Encode(bytes)}',
+        });
+      }
+
+      final analyses = <String>[];
+      var pageContextIncluded = false;
+      for (var start = 0; start < frameData.length; start += 8) {
+        final end = (start + 8 < frameData.length) ? start + 8 : frameData.length;
+        final result = await _request('/v1/video/analyze', method: 'POST', body: {
+          'instructions': 'Analiza este segmento de fotogramas del vídeo, en orden cronológico. Los fotogramas son muestras distribuidas a lo largo del vídeo. Describe escenas, acciones, objetos y texto visible; relaciona el contenido con la página web observada por Sara si existe contexto. No inventes audio ni diálogos.',
+          'frames': frameData.sublist(start, end),
+          if (_conversationId != null) 'conversation_id': _conversationId,
+          if (_activeE2BSessionId != null && _activeE2BPageUrl != null) ...{
+            'session_id': _activeE2BSessionId,
+            'url': _activeE2BPageUrl,
+          },
+        });
+        final analysis = result['analysis'];
+        final conversationId = result['conversation_id'];
+        if (analysis is! String || analysis.trim().isEmpty) {
+          throw StateError('Sara no devolvió el análisis del segmento ${1 + (start ~/ 8)}.');
+        }
+        pageContextIncluded = pageContextIncluded || result['page_context_included'] == true;
+        if (conversationId is String && conversationId.isNotEmpty) {
+          _conversationId = conversationId;
+        }
+        analyses.add('Segmento ${1 + (start ~/ 8)} (fotogramas ${start + 1}–$end):\n$analysis');
+      }
+
+      final summary = [
+        'Análisis de vídeo de ${times.length} fotogramas muestreados.',
+        'El audio no se procesó; las conclusiones se basan únicamente en imágenes.',
+        if (pageContextIncluded) 'También se analizó la página web abierta en Chromium junto con los fotogramas.',
+        ...analyses,
+      ].join('\n\n');
+      if (mounted) {
+        setState(() => _messages.add(_SaraChatMessage(
+          text: summary,
+          fromSara: true,
+        )));
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+    }
   }
 
   Future<void> _send() async {
@@ -178,8 +497,101 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       _composer.clear();
     });
     _jumpToBottom();
+    final directBrowserUrl = _explicitTaskTargetUrl(prompt);
+    final browserStartUrl = _isSupervisedBrowserRequest(prompt) ? _browserStartUrl(prompt) : directBrowserUrl;
+    if (_isYouTubeVideoAnalysisRequest(prompt, directBrowserUrl)) {
+      try {
+        await _analyzeYouTubeUrl(directBrowserUrl!, prompt);
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _error = error.toString().replaceFirst('Bad state: ', '');
+            _messages.removeLast();
+            _composer.text = prompt;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+      }
+      return;
+    }
+    if (browserStartUrl != null &&
+        _isSupervisedBrowserRequest(prompt) &&
+        !_isGitLabApiTask(prompt)) {
+      try {
+        // Route browser requests through Sara's authenticated chat API so the Worker
+        // creates and owns the persistent Freestyle/Playwright session.
+        final browserPrompt = directBrowserUrl == null
+            ? '$prompt\n\nAbre esta dirección en el navegador supervisado y muestra Live View: $browserStartUrl. La persona usuaria introducirá manualmente sus credenciales y códigos de verificación; no los solicites en el chat ni los envíes al modelo.'
+            : prompt;
+        final result = await _request('/v1/chat', method: 'POST', body: {
+          'prompt': browserPrompt,
+          'web_search': _webSearch,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        });
+        if (result['status'] == 'approval_required') {
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: 'Esta solicitud requiere autorización adicional. No se inició ninguna acción.',
+              fromSara: true,
+              approvalPrompt: prompt,
+            )));
+          }
+        } else {
+          final answer = result['answer'];
+          final conversationId = result['conversation_id'];
+          if (answer is! String || answer.trim().isEmpty) {
+            throw StateError('Sara no devolvió el resultado de Freestyle.');
+          }
+          if (conversationId is String && conversationId.isNotEmpty) {
+            _conversationId = conversationId;
+          }
+          final provider = result['provider'];
+          final browser = result['browser'];
+          final sessionId = result['session_id'];
+          final verified = result['freestyle_verified'] == true;
+          if (provider != 'freestyle' || browser != 'chromium' ||
+              !verified || sessionId is! String || sessionId.isEmpty) {
+            throw StateError(
+              'Sara no confirmó una sesión Freestyle/Playwright persistente. No abriré una sesión E2B alternativa.',
+            );
+          }
+          _activeE2BSessionId = sessionId;
+          _activeE2BPageUrl = browserStartUrl;
+          final details = <String>[
+            'Proveedor: Freestyle/Playwright',
+            'Navegador: Chromium',
+            'Sesión persistente verificada: sí',
+            'session_id: $sessionId',
+          ];
+          final displayText = '$answer\n\n${details.join('\n')}';
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: displayText,
+              fromSara: true,
+              sessionId: sessionId,
+              targetUrl: browserStartUrl,
+            )));
+          }
+        }
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _error = error.toString().replaceFirst('Bad state: ', '');
+            _messages.removeLast();
+            _composer.text = prompt;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+      }
+      return;
+    }
     try {
       final appAction = await _request(
+
         '/v1/app/actions/resolve',
         method: 'POST',
         body: {'prompt': prompt},
@@ -195,7 +607,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
               text: 'Abriendo Navegación Web mediante la API de Sara.',
               fromSara: true,
             )));
-            _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
+            _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
           }
         } else if (widget.onOpenModule != null &&
             const {'inicio', 'social', 'chat', 'mapas', 'documentos',
@@ -262,9 +674,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       final result = await _request('/v1/chat', method: 'POST', body: payload);
       if (result['status'] == 'approval_required') {
         if (mounted) {
-          setState(() => _messages.add(const _SaraChatMessage(
-            text: 'Esta solicitud requiere autorizaciÃ³n adicional. No he ejecutado ninguna acciÃ³n.',
+          setState(() => _messages.add(_SaraChatMessage(
+            text: 'Esta solicitud requiere autorizaciÃ³n adicional. No he ejecutado ninguna acciÃ³n. Puedes revisar la solicitud y enviarla a Tareas de Sara para que el servidor aplique su flujo de autorización.',
             fromSara: true,
+            approvalPrompt: prompt,
           )));
         }
       } else {
@@ -295,6 +708,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   void _newConversation() {
     setState(() {
       _conversationId = null;
+      _activeE2BSessionId = null;
+      _activeE2BPageUrl = null;
       _conversationTitle = 'Sara';
       _messages.clear();
       _error = null;
@@ -379,16 +794,36 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         throw StateError('No se pudo recuperar esta conversaciÃ³n.');
       }
       final restored = <_SaraChatMessage>[];
+      String? restoredSessionId;
+      String? restoredPageUrl;
       for (final item in rawMessages.whereType<Map<String, dynamic>>()) {
         final role = item['role'];
         final content = item['content'];
         if ((role == 'user' || role == 'assistant') && content is String) {
-          restored.add(_SaraChatMessage(text: content, fromSara: role == 'assistant'));
+          final sessionMatch = RegExp(
+            r'\[SARA_PLAYWRIGHT_SESSION session_id=([0-9a-f-]{36}) origin=([^\]]+)\]',
+          ).firstMatch(content);
+          if (content.contains('[SARA_PLAYWRIGHT_SESSION_CLOSED session_id=')) {
+            restoredSessionId = null;
+            restoredPageUrl = null;
+          }
+          if (sessionMatch != null) {
+            restoredSessionId = sessionMatch.group(1);
+            restoredPageUrl = sessionMatch.group(2);
+          }
+          restored.add(_SaraChatMessage(
+            text: content,
+            fromSara: role == 'assistant',
+            sessionId: role == 'assistant' ? sessionMatch?.group(1) : null,
+            targetUrl: role == 'assistant' ? sessionMatch?.group(2) : null,
+          ));
         }
       }
       if (!mounted) return;
       setState(() {
         _conversationId = id;
+        _activeE2BSessionId = restoredSessionId;
+        _activeE2BPageUrl = restoredPageUrl;
         _conversationTitle = (conversation['title'] as String?)?.trim().isNotEmpty == true
             ? (conversation['title'] as String).trim()
             : 'Sara';
@@ -502,6 +937,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                   tooltip: 'Herramientas de Sara',
                   onSelected: (value) {
                     switch (value) {
+                      case 'code':
+                        _open(SaraCodeScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
+                      case 'diagnostics':
+                        _open(SaraConnectionDiagnosticsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
                       case 'browser':
                         _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
                         break;
@@ -513,6 +954,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         break;
                       case 'web':
                         _open(SaraWebCredentialsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
+                      case 'vault':
+                        _open(const SaraVaultScreen());
+                        break;
+                      case 'crypto':
+                        _open(SaraCryptoGeneratorScreen(baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
                         break;
                       case 'history':
                         _showHistory();
@@ -540,10 +987,17 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     }
                   },
                   itemBuilder: (_) => const [
+                    PopupMenuItem(value: 'code', child: ListTile(leading: Icon(Icons.code), title: Text('Sara Code · GitHub y GitLab'), dense: true)),
+                    PopupMenuItem(value: 'diagnostics', child: ListTile(
+                      leading: Icon(Icons.health_and_safety_outlined), title: Text('Diagnóstico de conexión'), dense: true)),
                     PopupMenuItem(value: 'browser', child: ListTile(
                       leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
                     PopupMenuItem(value: 'web', child: ListTile(
                       leading: Icon(Icons.vpn_key_outlined), title: Text('API web y credenciales'), dense: true)),
+                    PopupMenuItem(value: 'vault', child: ListTile(
+                      leading: Icon(Icons.lock_outline), title: Text('Bóveda segura de Sara'), dense: true)),
+                    PopupMenuItem(value: 'crypto', child: ListTile(
+                      leading: Icon(Icons.key), title: Text('Generador RSA y contraseñas'), dense: true)),
                     PopupMenuItem(value: 'history', child: ListTile(
                       leading: Icon(Icons.history), title: Text('Ver historial'), dense: true)),
                     PopupMenuItem(value: 'rename', child: ListTile(
@@ -571,8 +1025,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       _composer.text = text;
                       _send();
                     },
-                    onImage: () => _open(SaraImageAnalysisScreen()),
-                    onVideo: () => _open(SaraVideoAnalysisScreen()),
+                    onImage: _pickAndAnalyzeImage,
+                    onVideo: _pickAndAnalyzeVideo,
                   )
                 : ListView.builder(
                     key: const ValueKey('sara-chat-messages'),
@@ -593,7 +1047,30 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         );
                       }
                       final message = _messages[index];
-                      return _MessageBubble(message: message);
+                      return _MessageBubble(
+                        message: message,
+                        onOpenDesktop: message.sessionId == null || message.targetUrl == null
+                            ? null
+                            : () => _open(SaraDesktopSessionScreen(
+                                  uid: widget.uid,
+                                  sessionId: message.sessionId!,
+                                  targetUrl: message.targetUrl!,
+                                  baseUri: _baseUri,
+                                  client: widget.client,
+                                  tokenProvider: widget.tokenProvider,
+                                )),
+                        onReviewApproval: message.approvalPrompt == null
+                            ? null
+                            : () => _open(Scaffold(
+                                  appBar: AppBar(title: const Text('Sara · Revisar autorización')),
+                                  body: SaraTasksScreen(
+                                    baseUri: _baseUri,
+                                    initialExecutionMode: 'auto',
+                                    initialPrompt: message.approvalPrompt,
+                                    autoStartTask: false,
+                                  ),
+                                )),
+                      );
                     },
                   ),
           ),
@@ -609,13 +1086,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                 Row(
                   children: [
                     IconButton(
-                      tooltip: 'Analizar imagen',
-                      onPressed: _sending ? null : () => _open(SaraImageAnalysisScreen()),
+                      key: const ValueKey('sara-chat-attach-image'),
+                      tooltip: 'Adjuntar imagen para analizar',
+                      onPressed: _sending ? null : _pickAndAnalyzeImage,
                       icon: const Icon(Icons.image_outlined),
                     ),
                     IconButton(
-                      tooltip: 'Analizar vÃ­deo',
-                      onPressed: _sending ? null : () => _open(SaraVideoAnalysisScreen()),
+                      key: const ValueKey('sara-chat-attach-video'),
+                      tooltip: 'Adjuntar vídeo para analizar',
+                      onPressed: _sending ? null : _pickAndAnalyzeVideo,
                       icon: const Icon(Icons.video_library_outlined),
                     ),
                     const Spacer(),
@@ -754,8 +1233,11 @@ class _WelcomePanel extends StatelessWidget {
 }
 
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+  const _MessageBubble({required this.message, this.onReviewApproval, this.onOpenDesktop});
+
   final _SaraChatMessage message;
+  final VoidCallback? onReviewApproval;
+  final VoidCallback? onOpenDesktop;
 
   @override
   Widget build(BuildContext context) {
@@ -777,7 +1259,31 @@ class _MessageBubble extends StatelessWidget {
             bottomRight: Radius.circular(isSara ? 18 : 5),
           ),
         ),
-        child: SelectableText(message.text, style: const TextStyle(height: 1.4)),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SelectableText(message.text, style: const TextStyle(height: 1.4)),
+            if (onOpenDesktop != null) ...[
+              const SizedBox(height: 10),
+              FilledButton.icon(
+                key: const ValueKey('sara-open-desktop-live-view'),
+                onPressed: onOpenDesktop,
+                icon: const Icon(Icons.desktop_windows_outlined, size: 18),
+                label: const Text('Abrir Live View'),
+              ),
+            ],
+            if (onReviewApproval != null) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                key: const ValueKey('sara-review-approval'),
+                onPressed: onReviewApproval,
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                label: const Text('Revisar en Tareas de Sara'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

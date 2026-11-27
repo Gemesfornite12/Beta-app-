@@ -1,0 +1,93 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_desktop_session_screen.dart';
+
+void main() {
+  testWidgets('Live View uses the existing Freestyle Playwright session and safe manual handoff',
+      (tester) async {
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    const sessionId = '00000000-0000-4000-8000-000000000123';
+    final actions = <String>[];
+    final client = MockClient((request) async {
+      expect(request.url.path, '/v1/browser/playwright/session');
+      expect(request.method, 'POST');
+      final body = jsonDecode(request.body) as Map<String, dynamic>;
+      expect(body['session_id'], sessionId);
+      final action = body['action'] as String;
+      actions.add(action);
+      switch (action) {
+        case 'status':
+          return http.Response(jsonEncode({
+            'ok': true,
+            'session_id': sessionId,
+            'state': 'ai',
+          }), 200);
+        case 'manual_start':
+          return http.Response(jsonEncode({
+            'ok': true,
+            'session_id': sessionId,
+            'state': 'human',
+          }), 200);
+        case 'screenshot':
+          return http.Response.bytes(
+            base64.decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII='),
+            200,
+            headers: {'content-type': 'image/png'},
+          );
+        case 'manual_resume':
+          return http.Response(jsonEncode({
+            'ok': true,
+            'session_id': sessionId,
+            'state': 'ai',
+            'same_session': true,
+          }), 200);
+        default:
+          return http.Response(jsonEncode({'error': 'unexpected_action'}), 400);
+      }
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraDesktopSessionScreen(
+        uid: 'test-user',
+        sessionId: sessionId,
+        targetUrl: 'https://accounts.google.com/',
+        baseUri: Uri.parse(
+          'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
+        ),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+        autoStartLiveView: false,
+      ),
+    ));
+
+    await tester.tap(find.byKey(const ValueKey('sara-playwright-reconnect')));
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(actions.take(3), ['status', 'manual_start', 'screenshot']);
+    expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
+    final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
+    expect(resumeButton, findsOneWidget);
+    await tester.tap(resumeButton);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    expect(actions, contains('manual_resume'));
+    expect(actions, isNot(contains('desktop-stream')));
+    expect(actions, isNot(contains('human-ticket')));
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

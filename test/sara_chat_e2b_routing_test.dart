@@ -1,0 +1,280 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_chat_screen.dart';
+
+void main() {
+  testWidgets('login requests with an explicit HTTPS URL start the supervised Freestyle session from chat',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['prompt'], 'Inicia sesión en https://example.com');
+        return http.Response(jsonEncode({
+          'answer': 'El navegador supervisado está listo.',
+          'conversation_id': 'conversation-test',
+          'provider': 'freestyle',
+          'browser': 'chromium',
+          'session_id': '00000000-0000-4000-8000-000000000001',
+          'freestyle_verified': true,
+        }), 200);
+      }
+      if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
+        return http.Response(jsonEncode({
+          'human_control_url':
+              'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/browser/e2b/human-control#ticket=test-ticket',
+        }), 201);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Inicia sesión en https://example.com',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, [
+      '/v1/chat',
+    ]);
+    expect(paths, isNot(contains('/v1/app/actions/resolve')));
+    expect(find.textContaining('Sesión persistente verificada: sí'), findsOneWidget);
+  });
+  testWidgets('supervisar an explicit HTTPS URL routes to Freestyle and displays Live View button',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['prompt'], 'Supervisa https://example.com');
+        return http.Response(jsonEncode({
+          'answer': 'La navegación supervisada está lista.',
+          'conversation_id': 'conversation-supervise-test',
+          'provider': 'freestyle',
+          'browser': 'chromium',
+          'session_id': '00000000-0000-4000-8000-000000000002',
+          'freestyle_verified': true,
+        }), 200);
+      }
+      if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
+        return http.Response(jsonEncode({
+          'human_control_url':
+              'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/browser/e2b/human-control#ticket=test-ticket',
+        }), 201);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Supervisa https://example.com',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, [
+      '/v1/chat',
+    ]);
+    expect(paths, isNot(contains('/v1/app/actions/resolve')));
+    expect(find.byKey(const ValueKey('sara-open-desktop-live-view')), findsOneWidget);
+    expect(find.text('Abrir Live View'), findsOneWidget);
+  });
+
+
+  testWidgets('Gmail login without URL starts Freestyle and exposes Live View', (tester) async {
+    final paths = <String>[];
+    String? sentPrompt;
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        sentPrompt = body['prompt'] as String?;
+        return http.Response(jsonEncode({
+          'answer': 'Navegador preparado para iniciar sesión manualmente.',
+          'conversation_id': 'gmail-login-test',
+          'provider': 'freestyle',
+          'browser': 'chromium',
+          'session_id': '00000000-0000-4000-8000-000000000099',
+          'freestyle_verified': true,
+        }), 200);
+      }
+      if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
+        return http.Response(jsonEncode({
+          'human_control_url':
+              'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/browser/e2b/human-control#ticket=test-ticket',
+        }), 201);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SaraChatScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      )),
+    ));
+    await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'Sara, inicia sesión Gmail');
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+    expect(paths, ['/v1/chat']);
+    expect(sentPrompt, contains('https://accounts.google.com/'));
+    expect(sentPrompt, contains('Live View'));
+    expect(find.byKey(const ValueKey('sara-open-desktop-live-view')), findsOneWidget);
+  });
+
+  testWidgets('explicit Steel YouTube analysis creates, navigates, then calls video analyzer with provider steel',
+      (tester) async {
+    final paths = <String>[];
+    final bodies = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      final body = request.body.isEmpty
+          ? <String, dynamic>{}
+          : jsonDecode(request.body) as Map<String, dynamic>;
+      bodies.add(body);
+      if (request.url.path == '/v1/browser/steel/session') {
+        if (body['action'] == 'create') {
+          return http.Response(jsonEncode({'ok': true, 'provider': 'steel', 'session_id': 'steel-test'}), 201);
+        }
+        if (body['action'] == 'navigate') {
+          expect(body['url'], 'https://youtube.com/shorts/zjjw9Carw6A');
+          return http.Response(jsonEncode({'ok': true, 'provider': 'steel', 'page': {'url': body['url']}}), 200);
+        }
+      }
+      if (request.url.path == '/v1/video/analyze') {
+        expect(body['provider'], 'steel');
+        expect(body['url'], 'https://youtube.com/shorts/zjjw9Carw6A');
+        expect(body.containsKey('session_id'), isFalse);
+        return http.Response(jsonEncode({
+          'analysis': 'Escenas observadas.',
+          'answer': 'Análisis Steel y transcripción.',
+          'frames_analyzed': 6,
+          'conversation_id': 'steel-video-conversation',
+          'audio_transcription_complete': true,
+          'audio_segments_transcribed': 13,
+          'audio_coverage_ms': 101000,
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Analiza este YouTube Short usando Steel Browser. Transcribe todo el audio: https://youtube.com/shorts/zjjw9Carw6A',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, [
+      '/v1/browser/steel/session',
+      '/v1/browser/steel/session',
+      '/v1/video/analyze',
+    ]);
+    expect(bodies[0]['action'], 'create');
+    expect(bodies[1]['action'], 'navigate');
+    expect(bodies[2]['provider'], 'steel');
+    expect(find.textContaining('Transcripción completa: sí'), findsOneWidget);
+    expect(paths, isNot(contains('/v1/browser/e2b/session/start')));
+  });
+
+  testWidgets('YouTube Short analysis captures E2B frames and calls the video analyzer',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/browser/e2b/session/start') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['url'],
+            'https://youtube.com/shorts/0RYT60W-bYI?si=example');
+        return http.Response(jsonEncode({
+          'session_id': '00000000-0000-4000-8000-000000000003',
+          'provider': 'e2b',
+          'browser': 'chromium',
+        }), 201);
+      }
+      if (request.url.path == '/v1/video/analyze') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['session_id'],
+            '00000000-0000-4000-8000-000000000003');
+        expect(body['url'],
+            'https://youtube.com/shorts/0RYT60W-bYI?si=example');
+        return http.Response(jsonEncode({
+          'analysis': 'El Short muestra una escena de prueba.',
+          'frames_analyzed': 6,
+          'conversation_id': 'video-conversation-test',
+          'audio_analyzed': false,
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse(
+              'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Analiza este Short: https://youtube.com/shorts/0RYT60W-bYI?si=example',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, [
+      '/v1/browser/e2b/session/start',
+      '/v1/video/analyze',
+    ]);
+    expect(find.textContaining('El Short muestra una escena de prueba.'),
+        findsOneWidget);
+    expect(find.textContaining('6 fotogramas'), findsOneWidget);
+    expect(find.textContaining('audio todavía no se ha analizado'),
+        findsOneWidget);
+  });
+}

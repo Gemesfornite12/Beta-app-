@@ -117,6 +117,27 @@ class _OmniStudioMapsScreenState extends State<OmniStudioMapsScreen> {
       // prevent Android from showing the permission prompt.
       var permission = await geo.Geolocator.checkPermission();
       if (permission == geo.LocationPermission.denied) {
+        if (!mounted) return;
+        final explain = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Permitir acceso a tu ubicación'),
+            content: const Text(
+              'OmniStudio necesita tu ubicación para mostrar dónde estás en el mapa, centrar el GPS y calcular rutas desde tu posición. Puedes usar el mapa y buscar destinos si no concedes este permiso.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: const Text('Ahora no'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Continuar'),
+              ),
+            ],
+          ),
+        );
+        if (explain != true || !mounted) return;
         permission = await geo.Geolocator.requestPermission();
       }
       if (permission == geo.LocationPermission.denied ||

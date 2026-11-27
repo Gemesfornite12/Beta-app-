@@ -55,7 +55,6 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   bool _ownsClient = false;
   bool _tasksRequestInFlight = false;
   Timer? _refreshTimer;
-  StreamSubscription<String>? _tokenRefreshSubscription;
   StreamSubscription<RemoteMessage>? _messageSubscription;
   List<Map<String, dynamic>> _tasks = [];
   bool _loading = true;
@@ -76,14 +75,10 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       });
     }
     if (widget.enablePushNotifications) {
-      _registerPushNotifications();
-      _tokenRefreshSubscription = FirebaseMessaging.instance.onTokenRefresh.listen(_registerDeviceToken);
-      _messageSubscription = FirebaseMessaging.onMessage.listen((message) {
-        if (!mounted) return;
-        final title = message.notification?.title ?? 'Actualización de Sara';
-        final body = message.notification?.body ?? 'Una tarea cambió de estado.';
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$title: $body')));
-        _loadTasks(silent: true);
+      // The app-wide notification service owns visible foreground alerts.
+      // Sara only refreshes its task state when a push arrives.
+      _messageSubscription = FirebaseMessaging.onMessage.listen((_) {
+        if (mounted) _loadTasks(silent: true);
       });
     }
     // Poll only while there are tasks whose state can still change.
@@ -107,7 +102,6 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _refreshTimer?.cancel();
-    _tokenRefreshSubscription?.cancel();
     _messageSubscription?.cancel();
     _promptController.dispose();
     _targetUrlController.dispose();
@@ -138,7 +132,7 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
 
   Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
     const allowedHosts = {
-      'ai-agent-ultimate.gonzalez24029.workers.dev',
+      '',
       'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
     };
     if (_baseUri.scheme != 'https' ||
@@ -168,35 +162,6 @@ class _SaraTasksScreenState extends State<SaraTasksScreen> with WidgetsBindingOb
       throw StateError('Sara respondió: $code (${response.statusCode}).');
     }
     return decoded;
-  }
-
-  Future<void> _registerPushNotifications() async {
-    try {
-      await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
-        alert: true, badge: true, sound: true,
-      );
-      final settings = await FirebaseMessaging.instance.requestPermission(
-        alert: true,
-        badge: true,
-        sound: true,
-      );
-      if (settings.authorizationStatus == AuthorizationStatus.denied) return;
-      final token = await FirebaseMessaging.instance.getToken();
-      if (token != null && token.isNotEmpty) await _registerDeviceToken(token);
-    } catch (_) {
-      // Push setup is optional until Firebase/APNs credentials are configured.
-    }
-  }
-
-  Future<void> _registerDeviceToken(String token) async {
-    try {
-      await _request('/v1/devices/register', method: 'POST', body: {
-        'token': token,
-        'platform': Theme.of(context).platform == TargetPlatform.iOS ? 'ios' : 'android',
-      });
-    } catch (_) {
-      // The next app launch/token refresh retries registration.
-    }
   }
 
   Future<void> _loadTasks({bool silent = false}) async {

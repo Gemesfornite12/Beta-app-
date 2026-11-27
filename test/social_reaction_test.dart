@@ -53,6 +53,8 @@ void main() {
     expect(find.text('Me gusta'), findsOneWidget);
     expect(find.text('Te gusta'), findsNothing);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('social-like-post-9')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('social-like-post-9')));
     await tester.pump();
     expect(repository.likeWrites, [
@@ -66,6 +68,8 @@ void main() {
     expect(repository.likedPostKeys, {'author-4:post-9'});
     expect(find.text('Te gusta'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const ValueKey('social-like-post-9')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('social-like-post-9')));
     await tester.pumpAndSettle();
     expect(repository.likeWrites.last.liked, isFalse);
@@ -94,9 +98,13 @@ void main() {
     );
     await tester.pumpWidget(reactionApp(repository));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const ValueKey('social-like-post-9')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('social-like-post-9')));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.byKey(const ValueKey('social-like-error-post-9')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('PERMISSION_DENIED: like rejected'), findsOneWidget);
     expect(find.text('Te gusta'), findsNothing);
     expect(repository.likedPostKeys, isEmpty);

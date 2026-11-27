@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// A notification-open event that the app can use to navigate to a destination.
 class OmniNotificationOpenEvent {
@@ -40,6 +41,81 @@ class OmniPushNotifications {
   static StreamSubscription<RemoteMessage>? _openedSubscription;
   static bool _initialized = false;
   static String? _activeUid;
+
+  static String _inboxKey(String uid) => 'omni_notification_inbox_$uid';
+
+  static Future<List<Map<String, dynamic>>> loadInbox(String uid) async {
+    final preferences = await SharedPreferences.getInstance();
+    final encoded = preferences.getString(_inboxKey(uid));
+    if (encoded == null || encoded.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(encoded);
+      if (decoded is! List) return [];
+      return decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+    } on FormatException {
+      return [];
+    }
+  }
+
+  static Future<void> clearInbox(String uid) async {
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.remove(_inboxKey(uid));
+  }
+
+  static Future<void> markInboxItemRead(String uid, String id) async {
+    final items = await loadInbox(uid);
+    for (final item in items) {
+      if (item['id'] == id) item['read'] = true;
+    }
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_inboxKey(uid), jsonEncode(items));
+  }
+
+  static Future<void> _storeInboxMessage(RemoteMessage message, {bool read = false}) async {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    final notification = message.notification;
+    final title = notification?.title ?? message.data['title']?.toString() ?? 'OmniStudio';
+    final body = notification?.body ?? message.data['body']?.toString() ?? 'Tienes una nueva notificación.';
+    final id = message.messageId ?? '${message.sentTime?.millisecondsSinceEpoch ?? DateTime.now().millisecondsSinceEpoch}:$title';
+    final items = await loadInbox(uid);
+    final existingIndex = items.indexWhere((item) => item['id'] == id);
+    if (existingIndex >= 0) {
+      if (read && items[existingIndex]['read'] != true) {
+        items[existingIndex]['read'] = true;
+        final preferences = await SharedPreferences.getInstance();
+        await preferences.setString(_inboxKey(uid), jsonEncode(items));
+      }
+      return;
+    }
+    items.insert(0, {
+      'id': id,
+      'title': title,
+      'body': body,
+      'receivedAt': (message.sentTime ?? DateTime.now()).toIso8601String(),
+      'read': read,
+      'data': message.data,
+    });
+    if (items.length > 100) items.removeRange(100, items.length);
+    final preferences = await SharedPreferences.getInstance();
+    await preferences.setString(_inboxKey(uid), jsonEncode(items));
+  }
+
+  static Future<AuthorizationStatus> requestPermissionForCurrentUser() async {
+    // Android 13+ displays the OS permission dialog here. Do not gate this
+    // system permission request on Firebase Authentication being signed in.
+    final settings = await FirebaseMessaging.instance.requestPermission(
+      alert: true, badge: true, sound: true, provisional: false,
+    );
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null &&
+        (settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional)) {
+      _activeUid = null;
+      await _enableForSignedInUser(user);
+    }
+    return settings.authorizationStatus;
+  }
 
   /// Subscribe to this stream to route notification taps inside the app.
   static Stream<OmniNotificationOpenEvent> get onNotificationOpened =>
@@ -120,13 +196,9 @@ class OmniPushNotifications {
     _tokenSubscription = null;
 
     final messaging = FirebaseMessaging.instance;
-    final settings = await messaging.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-      provisional: false,
-    );
-    if (settings.authorizationStatus == AuthorizationStatus.denied) return;
+    final settings = await messaging.getNotificationSettings();
+    if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+        settings.authorizationStatus != AuthorizationStatus.provisional) return;
 
     // iOS needs an APNs token before FCM token registration can reliably work.
     if (Platform.isIOS) {
@@ -182,6 +254,10 @@ class OmniPushNotifications {
   }
 
   static Future<void> _showForegroundMessage(RemoteMessage message) async {
+    await _storeInboxMessage(message);
+    final preferences = await SharedPreferences.getInstance();
+    if (!(preferences.getBool('omni_notifications_enabled') ?? true)) return;
+    final playSound = preferences.getBool('omni_sound_enabled') ?? true;
     final notification = message.notification;
     if (notification == null) return;
 
@@ -189,19 +265,20 @@ class OmniPushNotifications {
       message.hashCode,
       notification.title ?? 'OmniStudio',
       notification.body ?? 'Tienes una nueva notificación.',
-      const NotificationDetails(
+      NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,
           'Notificaciones de OmniStudio',
           channelDescription: 'Mensajes, actividad y avisos de OmniStudio.',
           importance: Importance.high,
           priority: Priority.high,
+          playSound: playSound,
           icon: '@mipmap/ic_launcher',
         ),
         iOS: DarwinNotificationDetails(
           presentAlert: true,
           presentBadge: true,
-          presentSound: true,
+          presentSound: playSound,
         ),
       ),
       payload: jsonEncode(message.data),
@@ -209,6 +286,7 @@ class OmniPushNotifications {
   }
 
   static void _emitRemoteOpen(RemoteMessage message) {
+    unawaited(_storeInboxMessage(message, read: true).catchError((Object _) {}));
     _openEvents.add(OmniNotificationOpenEvent(
       Map<String, dynamic>.from(message.data),
     ));

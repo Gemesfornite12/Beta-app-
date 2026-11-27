@@ -20,8 +20,10 @@ class SaraWebCredentialsScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
 
-  static const String productionUrl =
-      'https://ai-agent-ultimate.gonzalez24029.workers.dev';
+  static const String apiBaseUrl = String.fromEnvironment(
+    'SARA_API_BASE_URL',
+    defaultValue: 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
+  );
 
   @override
   State<SaraWebCredentialsScreen> createState() => _SaraWebCredentialsScreenState();
@@ -49,7 +51,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
   String? _selectedProvider;
 
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.productionUrl);
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.apiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
 
   final _websiteForm = GlobalKey<FormState>();
@@ -61,16 +63,19 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   final _apiName = TextEditingController();
   final _apiUrl = TextEditingController();
   final _apiSecret = TextEditingController();
-  final _apiPurpose = TextEditingController();
+  final _requestProviderName = TextEditingController();
+  final _requestUrl = TextEditingController();
+  final _requestPurpose = TextEditingController();
 
   String _authType = 'bearer';
   bool _loading = false;
   bool _savingSite = false;
   bool _savingApi = false;
-  List<Map<String, dynamic>> _hostRequests = [];
+  bool _sendingProviderRequest = false;
   String? _error;
   List<Map<String, dynamic>> _sites = [];
   List<Map<String, dynamic>> _apis = [];
+  List<Map<String, dynamic>> _providerRequests = [];
   Map<String, String> _approvedProviders = {};
 
   @override
@@ -88,7 +93,9 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     _apiName.dispose();
     _apiUrl.dispose();
     _apiSecret.dispose();
-    _apiPurpose.dispose();
+    _requestProviderName.dispose();
+    _requestUrl.dispose();
+    _requestPurpose.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -114,8 +121,11 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     Map<String, dynamic>? body,
   }) async {
     if (_baseUri.scheme != 'https' ||
-        !const {'ai-agent-ultimate.gonzalez24029.workers.dev', 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'}.contains(_baseUri.host) ||
-        _baseUri.userInfo.isNotEmpty) {
+        !const {'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'}.contains(_baseUri.host) ||
+        _baseUri.port != 443 ||
+        _baseUri.userInfo.isNotEmpty ||
+        _baseUri.hasQuery ||
+        _baseUri.hasFragment) {
       throw StateError('Solo se permiten los Workers oficiales de Staging o Production.');
     }
     final token = await _token();
@@ -153,21 +163,29 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       final results = await Future.wait([
         _request('/v1/credentials'),
         _request('/v1/integrations/api'),
-        _request('/v1/integrations/api-requests'),
         _request('/v1/integrations/api-providers'),
       ]);
+      // Keep the rest of the credential screen usable against older Worker versions
+      // (including Production) until the approval API is rolled out there.
+      Map<String, dynamic> requestResult;
+      try {
+        requestResult = await _request('/v1/integrations/api-requests');
+      } catch (error) {
+        if (!error.toString().contains('(404)')) rethrow;
+        requestResult = {'requests': <dynamic>[]};
+      }
       final siteRows = results[0]['credentials'];
       final apiRows = results[1]['integrations'];
-      final hostRows = results[2]['requests'];
-      final providerRows = results[3]['providers'];
-      if (siteRows is! List || apiRows is! List || hostRows is! List || providerRows is! List) {
+      final providerRows = results[2]['providers'];
+      final requestRows = requestResult['requests'];
+      if (siteRows is! List || apiRows is! List || providerRows is! List || requestRows is! List) {
         throw StateError('El servidor devolvió listas inválidas.');
       }
       if (!mounted) return;
       setState(() {
         _sites = siteRows.whereType<Map<String, dynamic>>().toList();
         _apis = apiRows.whereType<Map<String, dynamic>>().toList();
-        _hostRequests = hostRows.whereType<Map<String, dynamic>>().toList();
+        _providerRequests = requestRows.whereType<Map<String, dynamic>>().toList();
         _approvedProviders = {
           for (final row in providerRows.whereType<Map<String, dynamic>>())
             if (row['provider_name'] is String && row['host'] is String)
@@ -229,7 +247,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   Future<void> _saveApi() async {
     if (!_apiForm.currentState!.validate() || _savingApi) return;
     if (!_isApiHostApproved(_apiUrl.text)) {
-      await _submitApiProviderRequest();
+      _notice('Este dominio no está autorizado todavía. No se envió ni guardó la clave API. Solicita al administrador que lo incluya en la lista permitida.');
       return;
     }
     setState(() { _savingApi = true; _error = null; });
@@ -247,7 +265,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       } else {
         _apiName.clear();
         _apiUrl.clear();
-        _apiPurpose.clear();
         if (mounted) _notice('API guardada. La credencial se cifra en el servidor.');
       }
     } catch (error) {
@@ -261,6 +278,80 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       if (mounted) setState(() => _savingApi = false);
     }
   }
+
+
+  Future<void> _submitProviderRequest() async {
+    final name = _requestProviderName.text.trim();
+    final url = Uri.tryParse(_requestUrl.text.trim());
+    final purpose = _requestPurpose.text.trim();
+    if (name.isEmpty || name.length > 80 || purpose.isEmpty || purpose.length > 500 ||
+        url == null || url.scheme != 'https' || url.host.isEmpty ||
+        url.userInfo.isNotEmpty || url.hasQuery || url.hasFragment) {
+      _notice('Completa el nombre, una URL HTTPS válida y el motivo de la solicitud.');
+      return;
+    }
+    if (_sendingProviderRequest) return;
+    setState(() { _sendingProviderRequest = true; _error = null; });
+    try {
+      await _request('/v1/integrations/api-requests', method: 'POST', body: {
+        'provider_name': name,
+        'base_url': url.origin,
+        'purpose': purpose,
+      });
+      _requestProviderName.clear();
+      _requestUrl.clear();
+      _requestPurpose.clear();
+      await _refresh();
+      if (mounted) _notice('Solicitud enviada al administrador. La API no está habilitada todavía.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _sendingProviderRequest = false);
+    }
+  }
+
+  Widget _providerRequestsPanel() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('Solicitudes de proveedores API', style: TextStyle(fontWeight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        const Text('Solicitar un proveedor nuevo', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text('Sara enviará la solicitud al administrador. No introduzcas aquí claves ni contraseñas.',
+            style: TextStyle(color: Colors.white60, fontSize: 12)),
+        const SizedBox(height: 10),
+        TextField(controller: _requestProviderName, decoration: _field('Nombre del proveedor')),
+        const SizedBox(height: 10),
+        TextField(controller: _requestUrl, decoration: _field('URL base HTTPS', hint: 'https://api.ejemplo.com'), keyboardType: TextInputType.url),
+        const SizedBox(height: 10),
+        TextField(controller: _requestPurpose, decoration: _field('¿Para qué necesita Sara esta API?'), maxLines: 3, maxLength: 500),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: FilledButton.icon(
+          onPressed: _sendingProviderRequest ? null : _submitProviderRequest,
+          icon: _sendingProviderRequest
+            ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Icon(Icons.outgoing_mail),
+          label: const Text('Enviar solicitud al administrador'),
+        )),
+        const Divider(height: 24),
+        const Text('Mis solicitudes', style: TextStyle(fontWeight: FontWeight.w700)),
+        if (_providerRequests.isEmpty)
+          const Text('Todavía no has enviado solicitudes.', style: TextStyle(color: Colors.white60))
+        else
+          ..._providerRequests.map((request) {
+            final status = request['status'] as String? ?? 'pending';
+            final label = status == 'approved' ? 'Aprobada' : status == 'rejected' ? 'Rechazada' : 'Pendiente';
+            final icon = status == 'approved' ? Icons.verified : status == 'rejected' ? Icons.cancel_outlined : Icons.hourglass_top;
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(icon),
+              title: Text(request['provider_name'] as String? ?? 'Proveedor'),
+              subtitle: Text('${request['hostname'] ?? ''} · $label${request['review_note'] is String ? ' · ${request['review_note']}' : ''}'),
+            );
+          }),
+      ]),
+    ),
+  );
 
   Future<void> _delete(String path, String label) async {
     final confirmed = await showDialog<bool>(
@@ -284,41 +375,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     }
   }
 
-
-  Future<void> _submitApiProviderRequest() async {
-    if (_savingApi) return;
-    if (_required(_apiName.text) != null || _https(_apiUrl.text) != null) {
-      _notice('Completa el nombre y una dirección HTTPS válida.');
-      return;
-    }
-    if (_apiPurpose.text.trim().isEmpty) {
-      _notice('Explica para qué necesitas conectar este proveedor.');
-      return;
-    }
-    setState(() { _savingApi = true; _error = null; });
-    try {
-      // Only metadata is submitted while a provider is pending. The API secret
-      // stays in the form and is cleared; it is never sent or stored pre-approval.
-      final result = await _request('/v1/integrations/api-requests', method: 'POST', body: {
-        'provider_name': _apiName.text.trim(),
-        'base_url': _apiUrl.text.trim(),
-        'purpose': _apiPurpose.text.trim(),
-      });
-      _apiSecret.clear();
-      await _refresh();
-      if (mounted) {
-        _notice(result['duplicate'] == true
-            ? 'Ya existe una solicitud pendiente para este dominio.'
-            : 'Solicitud enviada automáticamente al panel admin. No se compartió ninguna clave API.');
-      }
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
-    } finally {
-      if (mounted) setState(() => _savingApi = false);
-    }
-  }
-
-  Future<void> _requestApiProvider() => _submitApiProviderRequest();
 
   Widget _approvedApiProvidersPanel() {
     final entries = _approvedProviders.entries.toList()
@@ -354,19 +410,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     );
   }
 
-  Widget _apiProviderRequestsPanel() => Card(
-    child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Text('Solicitudes de proveedores API', style: TextStyle(fontWeight: FontWeight.w700)),
-      if (_hostRequests.isEmpty) const Padding(padding: EdgeInsets.only(top: 8), child: Text('Todavía no has solicitado proveedores API.', style: TextStyle(color: Colors.white60)))
-      else ..._hostRequests.map((item) {
-        final status = item['status'] as String? ?? 'pending';
-        final label = status == 'pending' ? 'Pendiente de revisión' : status == 'approved' ? 'Aprobada' : 'Rechazada';
-        return ListTile(contentPadding: EdgeInsets.zero, leading: Icon(status == 'approved' ? Icons.verified_outlined : status == 'rejected' ? Icons.cancel_outlined : Icons.hourglass_top),
-          title: Text('${item['provider_name'] ?? 'Proveedor'} · ${item['host'] ?? ''}'),
-          subtitle: Text(label + (item['review_note'] is String ? '\nNota: ${item['review_note']}' : '')));
-      }),
-    ])),
-  );
   void _notice(String value) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(value)));
   }
@@ -528,29 +571,19 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               icon: _savingApi ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.key),
               label: Text(_isApiHostApproved(_apiUrl.text)
                 ? 'Guardar credenciales API'
-                : 'Enviar API a aprobación'),
+                : 'Dominio no autorizado'),
             )),
           ]),
         ),
         const SizedBox(height: 10),
-        const SizedBox(height: 10),
-        TextFormField(
-          key: const ValueKey('api-purpose'),
-          controller: _apiPurpose,
-          decoration: _field('Motivo para solicitar este proveedor', hint: 'Ej.: conectar GitLab para consultar mis repositorios'),
-          maxLines: 2,
-        ),
-        const SizedBox(height: 10),
-        SizedBox(width: double.infinity, child: OutlinedButton.icon(onPressed: _savingApi ? null : _requestApiProvider, icon: const Icon(Icons.approval_outlined), label: const Text('Solicitar aprobación del proveedor'))),
-        const SizedBox(height: 10),
         _savedList('APIs guardadas', 'Todavía no hay conectores API.', _apis, 'name', 'base_url', '/v1/integrations/api'),
         const SizedBox(height: 12),
         _approvedApiProvidersPanel(),
-        const SizedBox(height: 12),
-        _apiProviderRequestsPanel(),
+        const SizedBox(height: 18),
+        _providerRequestsPanel(),
         const SizedBox(height: 18),
         const Text(
-          'Catálogo inicial de proveedores conocidos y modo API personalizada. Los dominios nuevos quedan pendientes hasta que un administrador los autorice aquí. La clave API no se guarda mientras la solicitud esté pendiente. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
+          'Las claves API se cifran en el servidor y solo se aceptan dominios autorizados por el administrador. Las operaciones que modifican datos requieren aprobación individual. Guardar una credencial web no significa que Sara ya pueda iniciar sesión automáticamente.',
           style: TextStyle(fontSize: 12, height: 1.45, color: Colors.white70),
         ),
       ]),
