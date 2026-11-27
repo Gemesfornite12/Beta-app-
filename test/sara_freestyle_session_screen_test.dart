@@ -94,6 +94,7 @@ void main() {
     expect(mouseInput['input']['x'], greaterThan(0));
     expect(mouseInput['input']['y'], greaterThan(0));
 
+    await tester.ensureVisible(find.text('Clic derecho'));
     await tester.tap(find.text('Clic derecho'));
     await tester.pumpAndSettle();
     await tester.tapAt(
