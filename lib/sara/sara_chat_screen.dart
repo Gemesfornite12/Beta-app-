@@ -541,7 +541,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           }
           final details = <String>[
             if (verified) 'E2B verificado: sí',
-            if (provider is String) 'Proveedor: $provider',
+            if (provider is String) 'Proveedor: ${provider == 'freestyle' ? 'Northflank' : provider}',
             if (browser is String) 'Navegador: $browser',
             if (sessionId is String) 'session_id: $sessionId',
           ];
