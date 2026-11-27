@@ -809,18 +809,38 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       final restored = <_SaraChatMessage>[];
       String? restoredSessionId;
       String? restoredPageUrl;
+      final e2bMarker = RegExp(
+        r'\[SARA_E2B_SESSION session_id=([0-9a-f-]{36}) origin=([^\]]+)\]',
+      );
+      final freestyleMarker = RegExp(
+        r'\[SARA_PLAYWRIGHT_SESSION session_id=([0-9a-f-]{36}) origin=(https://[^\s\]]+)\]',
+      );
+      final freestyleClosedMarker = RegExp(
+        r'\[SARA_PLAYWRIGHT_SESSION_CLOSED session_id=([0-9a-f-]{36})\]',
+      );
       for (final item in rawMessages.whereType<Map<String, dynamic>>()) {
         final role = item['role'];
         final content = item['content'];
         if ((role == 'user' || role == 'assistant') && content is String) {
-          final sessionMatch = RegExp(
-            r'\[SARA_E2B_SESSION session_id=([0-9a-f-]{36}) origin=([^\]]+)\]',
-          ).firstMatch(content);
+          final sessionMatch = e2bMarker.firstMatch(content);
           if (sessionMatch != null) {
             restoredSessionId = sessionMatch.group(1);
             restoredPageUrl = sessionMatch.group(2);
           }
-          restored.add(_SaraChatMessage(text: content, fromSara: role == 'assistant'));
+          final freestyleMatch = freestyleMarker.firstMatch(content);
+          final closedMatch = freestyleClosedMarker.firstMatch(content);
+          final cleaned = content
+              .replaceAll(e2bMarker, '')
+              .replaceAll(freestyleMarker, '')
+              .replaceAll(freestyleClosedMarker, '')
+              .trim();
+          restored.add(_SaraChatMessage(
+            text: cleaned,
+            fromSara: role == 'assistant',
+            sessionId: closedMatch == null ? freestyleMatch?.group(1) : null,
+            targetUrl: freestyleMatch?.group(2),
+            browserProvider: freestyleMatch == null ? null : 'freestyle',
+          ));
         }
       }
       if (!mounted) return;
