@@ -524,7 +524,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         !_isGitLabApiTask(prompt)) {
       try {
         // Route browser requests through Sara's authenticated chat API so the Worker
-        // creates and owns the persistent E2B session.
+        // creates and owns the persistent Freestyle/Playwright session.
         final browserPrompt = directBrowserUrl == null
             ? '$prompt\n\nAbre esta dirección en el navegador supervisado y muestra Live View: $browserStartUrl. La persona usuaria introducirá manualmente sus credenciales y códigos de verificación; no los solicites en el chat ni los envíes al modelo.'
             : prompt;
@@ -545,7 +545,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final answer = result['answer'];
           final conversationId = result['conversation_id'];
           if (answer is! String || answer.trim().isEmpty) {
-            throw StateError('Sara no devolvió el resultado de E2B.');
+            throw StateError('Sara no devolvió el resultado de Freestyle.');
           }
           if (conversationId is String && conversationId.isNotEmpty) {
             _conversationId = conversationId;
@@ -553,50 +553,27 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final provider = result['provider'];
           final browser = result['browser'];
           final sessionId = result['session_id'];
-          final verified = result['e2b_verified'] == true;
-          if (sessionId is String) {
-            _activeE2BSessionId = sessionId;
-            _activeE2BPageUrl = browserStartUrl;
-          }
-          final details = <String>[
-            if (verified) 'E2B verificado: sí',
-            if (provider is String) 'Proveedor: $provider',
-            if (browser is String) 'Navegador: $browser',
-            if (sessionId is String) 'session_id: $sessionId',
-          ];
-          dynamic controlValue = result['human_control_url'];
-          if (controlValue is! String && sessionId is String) {
-            // The initial /v1/chat response starts the persistent E2B session but
-            // does not mint a human-control ticket. Request one for that same session.
-            final issued = await _request(
-              '/v1/browser/e2b/session/human-ticket',
-              method: 'POST',
-              body: {'session_id': sessionId, 'url': browserStartUrl},
+          final verified = result['freestyle_verified'] == true;
+          if (provider != 'freestyle' || browser != 'chromium' ||
+              !verified || sessionId is! String || sessionId.isEmpty) {
+            throw StateError(
+              'Sara no confirmó una sesión Freestyle/Playwright persistente. No abriré una sesión E2B alternativa.',
             );
-            controlValue = issued['human_control_url'];
           }
-          String? safeControlUrl;
-          if (controlValue is String) {
-            final controlUri = Uri.tryParse(controlValue);
-            final expectedPath = _baseUri.resolve('/v1/browser/e2b/human-control').path;
-            if (controlUri != null &&
-                controlUri.scheme == 'https' &&
-                controlUri.origin == _baseUri.origin &&
-                controlUri.path == expectedPath &&
-                controlUri.query.isEmpty &&
-                controlUri.fragment.startsWith('ticket=')) {
-              safeControlUrl = controlUri.toString();
-            }
-          }
-          final displayText = details.isEmpty
-              ? answer
-              : '$answer\n\n${details.join('\n')}';
+          _activeE2BSessionId = sessionId;
+          _activeE2BPageUrl = browserStartUrl;
+          final details = <String>[
+            'Proveedor: Freestyle/Playwright',
+            'Navegador: Chromium',
+            'Sesión persistente verificada: sí',
+            'session_id: $sessionId',
+          ];
+          final displayText = '$answer\n\n${details.join('\n')}';
           if (mounted) {
             setState(() => _messages.add(_SaraChatMessage(
               text: displayText,
               fromSara: true,
-              humanControlUrl: safeControlUrl,
-              sessionId: sessionId is String ? sessionId : null,
+              sessionId: sessionId,
               targetUrl: browserStartUrl,
             )));
           }
@@ -827,7 +804,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         final content = item['content'];
         if ((role == 'user' || role == 'assistant') && content is String) {
           final sessionMatch = RegExp(
-            r'\[SARA_E2B_SESSION session_id=([0-9a-f-]{36}) origin=([^\]]+)\]',
+            r'\[SARA_PLAYWRIGHT_SESSION session_id=([0-9a-f-]{36}) origin=([^\]]+)\]',
           ).firstMatch(content);
           if (sessionMatch != null) {
             restoredSessionId = sessionMatch.group(1);
