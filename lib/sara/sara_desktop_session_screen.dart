@@ -83,6 +83,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void initState() {
     super.initState();
+    _textController.addListener(_handleKeyboardTextChanged);
     if (widget.autoStartLiveView) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _connectLiveView());
     }
@@ -96,6 +97,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     _streamSubscription?.cancel();
     _audioPlayer?.dispose();
     unawaited(_disposeWebRtc());
+    _textController.removeListener(_handleKeyboardTextChanged);
     _textController.dispose();
     _keyboardFocusNode.dispose();
     if (widget.client == null) _client.close();
@@ -768,15 +770,19 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     });
   }
 
-  Future<void> _handleKeyboardTextChanged(String value) async {
+  void _handleKeyboardTextChanged() {
+    final value = _textController.value.text;
     final previous = _keyboardDraft;
     if (value == previous) return;
 
-    // Update the local draft before awaiting network input. Android IME can
-    // emit consecutive onChanged callbacks in one frame; updating afterwards
-    // lets those callbacks race and calculate deltas from stale text.
+    // Observe the controller directly so Android IME edits and test/platform
+    // editing-value updates follow the same remote-input path. Update the
+    // draft synchronously before any network work to avoid stale IME deltas.
     _keyboardDraft = value;
+    unawaited(_sendKeyboardTextChange(previous, value));
+  }
 
+  Future<void> _sendKeyboardTextChange(String previous, String value) async {
     if (value.startsWith(previous)) {
       final inserted = value.substring(previous.length);
       if (inserted.isNotEmpty) await _sendInput({'type': 'text', 'text': inserted});
@@ -973,7 +979,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                         helperText: 'El texto se envía al campo enfocado del navegador',
                         border: OutlineInputBorder(),
                       ),
-                      onChanged: _handleKeyboardTextChanged,
                       onSubmitted: (_) => _sendText(),
                     ),
                   ),

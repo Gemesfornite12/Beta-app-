@@ -129,7 +129,13 @@ void main() {
     await tester.ensureVisible(keyboardField);
     await tester.tap(keyboardField);
     await tester.enterText(keyboardField, 'hola');
+    await tester.idle();
     await tester.pumpAndSettle();
+    expect(
+      manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
+      isTrue,
+      reason: 'El texto del IME debe enviarse de inmediato: $manualInputs',
+    );
     await tester.enterText(keyboardField, 'hol');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('sara-key-tab')));
