@@ -126,17 +126,21 @@ void main() {
 
     // Android IME proxy sends incremental text to the currently focused remote field.
     final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
+    await tester.ensureVisible(keyboardField);
+    await tester.tap(keyboardField);
     await tester.enterText(keyboardField, 'hola');
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.enterText(keyboardField, 'hol');
-    await tester.pump();
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('sara-key-tab')));
     await tester.tap(find.byKey(const ValueKey('sara-key-shift')));
     await tester.tap(find.byKey(const ValueKey('sara-key-left')));
-    for (var i = 0; i < 16; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'), isTrue);
+    await tester.pumpAndSettle();
+    expect(
+      manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
+      isTrue,
+      reason: 'Entradas remotas recibidas: $manualInputs',
+    );
     expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Backspace'), isTrue);
     expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Tab'), isTrue);
     expect(manualInputs.any((input) =>
