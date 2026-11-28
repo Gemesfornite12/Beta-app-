@@ -116,6 +116,16 @@ void main() {
     expect(inputs.any((input) => input['type'] == 'touch_move'), isTrue);
     expect(inputs.any((input) => input['type'] == 'touch_end'), isTrue);
 
+    // Android keyboard text is sent to the active browser page, not the chat.
+    final textField = find.byKey(const ValueKey('sara-playwright-manual-text'));
+    await tester.tap(textField);
+    await tester.enterText(textField, 'Hola desde Android');
+    await tester.tap(find.byKey(const ValueKey('sara-playwright-send-text')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(inputs.any((input) =>
+      input['type'] == 'text' && input['text'] == 'Hola desde Android'), isTrue);
+
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
     expect(resumeButton, findsOneWidget);
     await tester.tap(resumeButton);
