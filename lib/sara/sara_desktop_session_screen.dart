@@ -840,7 +840,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
-  Widget _remoteKeyButton(String label, String key, {required String key}) {
+  Widget _remoteKeyButton(String label, String remoteKey, {required String key}) {
     return OutlinedButton(
       key: ValueKey(key),
       onPressed: _resuming
@@ -848,7 +848,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           : () {
               final modifiers = <String>[];
               if (_remoteShift) modifiers.add('Shift');
-              unawaited(_sendRemoteKey(key, modifiers: modifiers));
+              unawaited(_sendRemoteKey(remoteKey, modifiers: modifiers));
               if (_remoteShift) setState(() => _remoteShift = false);
             },
       child: Text(label),
