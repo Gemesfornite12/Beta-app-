@@ -213,8 +213,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       try {
         await _request('manual_input', extra: {'input': input});
       } catch (error) {
-        if (mounted) setState(() => _error =
-            error.toString().replaceFirst('Bad state: ', ''));
+        if (mounted) {
+          setState(() => _error =
+              error.toString().replaceFirst('Bad state: ', ''));
+        }
       } finally {
         if (mounted) setState(() => _sendingInput = false);
       }
