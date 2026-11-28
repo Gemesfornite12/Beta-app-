@@ -106,7 +106,7 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(actions.take(4), ['status', 'manual_start', 'turn_credentials', 'stream']);
+    expect(actions.take(3), ['status', 'manual_start', 'stream']);
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-audio')), findsOneWidget);
