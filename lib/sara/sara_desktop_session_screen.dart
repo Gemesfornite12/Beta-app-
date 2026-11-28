@@ -142,7 +142,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
             ...extra,
           }),
         )
-        .timeout(const Duration(seconds: 30));
+        .timeout(const Duration(seconds: 45));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
       throw StateError('Sara devolvió una respuesta inválida.');
@@ -195,10 +195,14 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       'sdpSemantics': 'unified-plan',
     });
     _rtcPeerConnection = peer;
+    final firstFrame = Completer<void>();
+    _rtcRenderer.onFirstFrameRendered = () {
+      if (!firstFrame.isCompleted) firstFrame.complete();
+      if (mounted) setState(() => _rtcVideoReady = true);
+    };
     peer.onTrack = (event) {
       if (event.track.kind == 'video' && event.streams.isNotEmpty) {
         _rtcRenderer.srcObject = event.streams.first;
-        if (mounted) setState(() => _rtcVideoReady = true);
       }
     };
     peer.onIceConnectionState = (state) {
@@ -233,9 +237,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     await peer.setRemoteDescription(
       RTCSessionDescription(answer['sdp'] as String, 'answer'),
     );
+    await firstFrame.future.timeout(const Duration(seconds: 15));
     if (mounted) setState(() {
-      _rtcVideoReady = false;
-      _status = 'Negociación WebRTC completada · esperando primer fotograma';
+      _status = 'Live View conectado por WebRTC · video en tiempo real';
     });
   }
 
