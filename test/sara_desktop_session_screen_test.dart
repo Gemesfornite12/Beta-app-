@@ -41,7 +41,10 @@ void main() {
           }), 200);
         case 'screenshot':
           final png = base64.decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=');
-          return http.Response.bytes(png, 200, headers: {'content-type': 'image/png'});
+          return http.Response.bytes(png, 200, headers: {
+            'content-type': 'image/png',
+            'x-sara-session-id': sessionId,
+          });
         case 'manual_input':
           inputs.add(Map<String, dynamic>.from(body['input'] as Map));
           return http.Response(jsonEncode({
