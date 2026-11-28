@@ -152,3 +152,28 @@ This Flutter branch adds the client for Sara's same-session browser handoff. It 
 - Real-device streaming, manual login/2FA, credential isolation, same-session resume, cross-user denial, cleanup and network-egress protections remain acceptance tests.
 - This README update does not publish an APK, release to an app store, deploy Production or change Production configuration.
 
+
+
+## Sara Live View — same-session touch and keyboard input (Staging, 2026-11-27)
+
+This update supersedes the earlier Live View subsection above where it describes continuous MJPEG streaming. The current Flutter implementation uses authenticated PNG screenshot polling and sends manual input to the existing browser session.
+
+### Session and display
+- Live View receives and retains Sara's existing `session_id`; opening Live View does **not** create a browser session.
+- The client checks session status, requests manual control, then polls PNG screenshots approximately every 900 ms using the same session ID.
+- The screenshot polling loop is cancelled when manual control ends or the screen is closed. Returning control to Sara reuses the same remote browser session.
+
+### Touch and text controls
+- Tap is translated to a mouse click.
+- Drag and long-press send mouse down/move/up events.
+- Swipe/scroll sends wheel input.
+- Two-finger gestures send touch start/move/end events for pinch-style interaction (up to two pointers).
+- The text-entry control sends entered text to the focused Chromium page; key events are sent through the manual-input contract. Tap the target field in the browser before typing.
+- Input requests are serialized by the Flutter client to avoid overlapping gesture events.
+
+### Security and verification
+- The feature is Staging-only and uses the authenticated Sara Worker plus the existing owner-bound browser session. It must not create a new session when Live View opens.
+- The browser service accepts manual input only while human control is active. Do not place passwords, OTPs, bearer tokens or other secrets in chat prompts, logs or analytics.
+- Flutter pipeline #3125704240 was running at the time this README was updated. Do not treat it as passed until GitLab reports a successful final status and the relevant test job logs confirm the tests ran.
+- Widget tests are not proof of a physical Android device, live browser connectivity, actual keyboard behavior, pinch recognition or same-session resume. Those still require device/integration acceptance.
+- This change does not generate or publish an APK, deploy the Worker/browser service, release an app, or modify Production.
