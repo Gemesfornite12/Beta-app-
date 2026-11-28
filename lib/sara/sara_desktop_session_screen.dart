@@ -534,7 +534,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     });
     final player = AudioPlayer();
     try {
-      await player.setAudioSource(_WorkerLiveAudioSource(_openLiveAudioStream));
+      await player.setAudioSource(
+        _WorkerLiveAudioSource(_openLiveAudioStream),
+        preload: false,
+      );
       if (!mounted) {
         await player.dispose();
         return;
@@ -542,7 +545,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       _audioPlayer = player;
       setState(() {
         _audioEnabled = true;
-        _audioMessage = 'Audio Live View activo';
+        _audioMessage = 'Audio conectado. Inicia o reanuda el video en la página si aún no suena.';
       });
       unawaited(player.play().catchError((Object error) {
         if (mounted) {
