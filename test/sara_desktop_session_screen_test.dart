@@ -112,6 +112,7 @@ void main() {
     await finger1.up();
     await finger2.up();
     await tester.pump(const Duration(milliseconds: 200));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     expect(inputs.any((input) => input['type'] == 'touch_start'), isTrue);
     expect(inputs.any((input) => input['type'] == 'touch_move'), isTrue);
     expect(inputs.any((input) => input['type'] == 'touch_end'), isTrue);
