@@ -56,7 +56,7 @@ void main() {
           return http.Response(jsonEncode({
             'ok': true,
             'accepted': true,
-            'session_id': sessionId,
+            'session_id': 'remote-browser-session-id',
           }), 200);
         case 'manual_resume':
           return http.Response(jsonEncode({
@@ -100,7 +100,28 @@ void main() {
     expect(find.text('Freestyle · Chromium · Playwright'), findsNothing);
 
     final viewport = find.byKey(const ValueKey('sara-playwright-live-view'));
+    await tester.tap(viewport);
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(manualInputs.any((input) => input['type'] == 'mouse'), isTrue);
+    expect(find.text('El servidor no confirmó la misma sesión de navegador.'), findsNothing);
+
     final rect = tester.getRect(viewport);
+    final scrollGesture = await tester.startGesture(
+      rect.center,
+      pointer: 40,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    await scrollGesture.moveBy(const Offset(0, -30));
+    await tester.pump(const Duration(milliseconds: 60));
+    await scrollGesture.up();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(manualInputs.any((input) => input['type'] == 'wheel'), isTrue);
+
     final firstFinger = await tester.startGesture(
       rect.center,
       pointer: 41,

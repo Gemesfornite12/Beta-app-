@@ -46,8 +46,14 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   StreamSubscription<List<int>>? _streamSubscription;
   final List<int> _streamBuffer = <int>[];
   final Map<int, Offset> _activeTouchPoints = <int, Offset>{};
+  final Map<int, Offset> _touchInitialPoints = <int, Offset>{};
+  final Map<int, Offset> _touchLastPoints = <int, Offset>{};
   final Set<int> _activeMousePointers = <int>{};
   Timer? _touchMoveTimer;
+  double _pendingWheelDeltaY = 0;
+  bool _multiTouchActive = false;
+  bool _singleTouchMoved = false;
+  bool _suppressTapAfterMulti = false;
   Future<void> _inputTail = Future<void>.value();
   Uint8List? _screenshot;
   String? _status;
@@ -136,7 +142,11 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           : 'playwright_liveview_request_failed';
       throw StateError('Sara respondió: $code (${response.statusCode}).');
     }
-    if (decoded['session_id'] != widget.sessionId) {
+    // The authenticated Worker authorizes each input against the owner-bound
+    // session before forwarding it. Some Staging Worker versions echo the
+    // remote browser ID; an explicit accepted=true is the input acknowledgement.
+    if (decoded['session_id'] != widget.sessionId &&
+        !(action == 'manual_input' && decoded['accepted'] == true)) {
       throw StateError('El servidor no confirmó la misma sesión de navegador.');
     }
     return decoded;
@@ -316,8 +326,19 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     if (_resuming) return;
     if (event.kind == PointerDeviceKind.touch) {
       if (_activeTouchPoints.length >= 2) return;
+      final wasEmpty = _activeTouchPoints.isEmpty;
       _activeTouchPoints[event.pointer] = event.localPosition;
+      _touchInitialPoints[event.pointer] = event.localPosition;
+      _touchLastPoints[event.pointer] = event.localPosition;
+      if (wasEmpty) {
+        _singleTouchMoved = false;
+        _suppressTapAfterMulti = false;
+        return;
+      }
+      _multiTouchActive = true;
+      _suppressTapAfterMulti = true;
       _touchMoveTimer?.cancel();
+      _pendingWheelDeltaY = 0;
       unawaited(_sendInput({
         'type': 'touch_start',
         'points': _touchPoints(size),
@@ -335,16 +356,30 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   void _handleViewportPointerMove(PointerMoveEvent event, Size size) {
     if (_resuming) return;
     if (_activeTouchPoints.containsKey(event.pointer)) {
+      final previous = _touchLastPoints[event.pointer] ?? event.localPosition;
       _activeTouchPoints[event.pointer] = event.localPosition;
-      _touchMoveTimer?.cancel();
-      _touchMoveTimer = Timer(const Duration(milliseconds: 40), () {
-        if (_activeTouchPoints.isNotEmpty && mounted) {
-          unawaited(_sendInput({
-            'type': 'touch_move',
-            'points': _touchPoints(size),
-          }));
+      _touchLastPoints[event.pointer] = event.localPosition;
+      if (_multiTouchActive) {
+        _touchMoveTimer?.cancel();
+        _touchMoveTimer = Timer(const Duration(milliseconds: 40), () {
+          if (_activeTouchPoints.isNotEmpty && mounted && _manualControl) {
+            unawaited(_sendInput({
+              'type': 'touch_move',
+              'points': _touchPoints(size),
+            }));
+          }
+        });
+      } else {
+        final initial = _touchInitialPoints[event.pointer] ?? event.localPosition;
+        if ((event.localPosition - initial).distance > 8) {
+          _singleTouchMoved = true;
+          _pendingWheelDeltaY += previous.dy - event.localPosition.dy;
+          _touchMoveTimer?.cancel();
+          _touchMoveTimer = Timer(const Duration(milliseconds: 40), () {
+            _flushTouchScroll();
+          });
         }
-      });
+      }
     } else if (_activeMousePointers.contains(event.pointer)) {
       unawaited(_sendInput({
         'type': 'mouse_move',
@@ -353,24 +388,62 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
+  void _flushTouchScroll() {
+    _touchMoveTimer?.cancel();
+    final deltaY = (_pendingWheelDeltaY * 4).clamp(-2000.0, 2000.0);
+    _pendingWheelDeltaY = 0;
+    if (deltaY != 0 && mounted && _manualControl) {
+      unawaited(_sendInput({
+        'type': 'wheel',
+        'deltaX': 0,
+        'deltaY': deltaY,
+      }));
+    }
+  }
+
   void _handleViewportPointerEnd(PointerEvent event, Size size) {
     if (_activeTouchPoints.containsKey(event.pointer)) {
-      if (_touchMoveTimer?.isActive ?? false) {
-        _touchMoveTimer?.cancel();
-        unawaited(_sendInput({
-          'type': 'touch_move',
-          'points': _touchPoints(size),
+      _touchMoveTimer?.cancel();
+      if (_multiTouchActive) {
+        _activeTouchPoints.remove(event.pointer);
+        _touchInitialPoints.remove(event.pointer);
+        _touchLastPoints.remove(event.pointer);
+        final remainingPoints = _touchPoints(size);
+        _multiTouchActive = false;
+        unawaited(_sendInput({'type': 'touch_end', 'points': <Object>[]}).then((_) {
+          if (remainingPoints.isNotEmpty && mounted && _manualControl) {
+            return _sendInput({
+              'type': 'touch_start',
+              'points': remainingPoints,
+            });
+          }
         }));
-      }
-      _activeTouchPoints.remove(event.pointer);
-      unawaited(_sendInput({'type': 'touch_end', 'points': <Object>[]}).then((_) {
-        if (_activeTouchPoints.isNotEmpty && mounted && _manualControl) {
-          return _sendInput({
-            'type': 'touch_start',
-            'points': _touchPoints(size),
-          });
+        if (_activeTouchPoints.isNotEmpty) {
+          final remainingId = _activeTouchPoints.keys.first;
+          _touchInitialPoints[remainingId] = _activeTouchPoints[remainingId]!;
+          _touchLastPoints[remainingId] = _activeTouchPoints[remainingId]!;
+        } else {
+          _suppressTapAfterMulti = false;
         }
-      }));
+      } else {
+        _flushTouchScroll();
+        final point = event.localPosition;
+        final shouldClick = !_singleTouchMoved && !_suppressTapAfterMulti;
+        _activeTouchPoints.remove(event.pointer);
+        _touchInitialPoints.remove(event.pointer);
+        _touchLastPoints.remove(event.pointer);
+        if (shouldClick && mounted && _manualControl) {
+          unawaited(_sendInput({
+            'type': 'mouse',
+            ..._remotePoint(point, size),
+            'button': 'left',
+          }));
+        }
+        if (_activeTouchPoints.isEmpty) {
+          _singleTouchMoved = false;
+          _suppressTapAfterMulti = false;
+        }
+      }
     } else if (_activeMousePointers.remove(event.pointer)) {
       unawaited(_sendInput({
         'type': 'mouse_up',
@@ -398,6 +471,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       _touchMoveTimer?.cancel();
       if (_activeTouchPoints.isNotEmpty) {
         _activeTouchPoints.clear();
+        _touchInitialPoints.clear();
+        _touchLastPoints.clear();
+        _multiTouchActive = false;
         await _sendInput({'type': 'touch_end', 'points': <Object>[]});
       }
       await _inputTail;
