@@ -70,7 +70,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   String? _error;
   bool _loading = false;
   bool _manualControl = false;
-  bool _sendingInput = false;
   bool _resuming = false;
   AudioPlayer? _audioPlayer;
   bool _audioEnabled = false;
@@ -431,7 +430,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     if (!_manualControl) return;
     if (mounted) {
       setState(() {
-        _sendingInput = true;
         _error = null;
       });
     }
@@ -443,7 +441,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
             error.toString().replaceFirst('Bad state: ', ''));
       }
     } finally {
-      if (mounted) setState(() => _sendingInput = false);
     }
   }
 
