@@ -41,6 +41,19 @@ void main() {
             'session_id': sessionId,
             'state': 'human',
           }), 200);
+        case 'turn_credentials':
+          return http.Response(jsonEncode({
+            'ok': true,
+            'session_id': sessionId,
+            'iceServers': [
+              {'urls': ['stun:stun.relay.metered.ca:80']},
+              {
+                'urls': ['turn:standard.relay.metered.ca:443'],
+                'username': 'test-user',
+                'credential': 'test-password',
+              },
+            ],
+          }), 200);
         case 'stream':
           final png = base64.decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=',
@@ -92,7 +105,7 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(actions.take(3), ['status', 'manual_start', 'stream']);
+    expect(actions.take(4), ['status', 'manual_start', 'turn_credentials', 'stream']);
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-audio')), findsOneWidget);
