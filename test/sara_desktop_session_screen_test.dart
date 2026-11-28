@@ -40,7 +40,7 @@ void main() {
             'state': 'human',
           }), 200);
         case 'screenshot':
-          final png = base64.decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC');
+          final png = base64.decode('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFElEQVR4nGP8z8Dwn4GBgYGJAQoAHxcCAk+Uzr4AAAAASUVORK5CYII=');
           return http.Response.bytes(png, 200, headers: {
             'content-type': 'image/png',
             'x-sara-session-id': sessionId,
