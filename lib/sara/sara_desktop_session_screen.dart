@@ -149,7 +149,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (response.statusCode != 200 || !contentType.startsWith('image/png')) {
         String code = 'playwright_screenshot_failed';
         try { final decoded = jsonDecode(response.body); if (decoded is Map && decoded['error'] is String) code = decoded['error'] as String; } catch (_) {}
-        throw StateError('No se pudo actualizar Live View: $code (' + response.statusCode.toString() + ').');
+        throw StateError('No se pudo actualizar Live View: $code (${response.statusCode}).');
       }
       if (response.bodyBytes.length < 8 || response.bodyBytes.length > 2000000) throw StateError('Tamaño de captura Live View inválido.');
       if (mounted && _manualControl) setState(() { _screenshot = Uint8List.fromList(response.bodyBytes); _error = null; _status = 'Live View activo · control manual'; });
