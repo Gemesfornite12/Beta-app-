@@ -451,6 +451,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
             if (_screenshot != null && _manualControl)
               LayoutBuilder(
                 builder: (context, constraints) {
+                  final viewportSize = Size(
+                    constraints.maxWidth,
+                    constraints.maxWidth * 900 / 1440,
+                  );
                   return GestureDetector(
                     key: const ValueKey('sara-playwright-live-view'),
                     behavior: HitTestBehavior.opaque,
@@ -461,13 +465,13 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                     onScaleEnd: (_) {},
                     child: Listener(
                       onPointerDown: (event) =>
-                          _handleViewportPointerDown(event, constraints.biggest),
+                          _handleViewportPointerDown(event, viewportSize),
                       onPointerMove: (event) =>
-                          _handleViewportPointerMove(event, constraints.biggest),
+                          _handleViewportPointerMove(event, viewportSize),
                       onPointerUp: (event) =>
-                          _handleViewportPointerEnd(event, constraints.biggest),
+                          _handleViewportPointerEnd(event, viewportSize),
                       onPointerCancel: (event) =>
-                          _handleViewportPointerEnd(event, constraints.biggest),
+                          _handleViewportPointerEnd(event, viewportSize),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12),
                         child: AspectRatio(

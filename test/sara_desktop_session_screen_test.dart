@@ -127,8 +127,8 @@ void main() {
     final starts = manualInputs.where((input) => input['type'] == 'touch_start');
     expect(starts, isNotEmpty);
     final firstPoint = (starts.first['points'] as List).first as Map;
-    expect(firstPoint['x'], inInclusiveRange(0, 1440));
-    expect(firstPoint['y'], inInclusiveRange(0, 900));
+    expect(firstPoint['x'], closeTo(720, 1));
+    expect(firstPoint['y'], closeTo(450, 1));
     expect(
       manualInputs.any((input) =>
           input['type'] == 'touch_move' &&
