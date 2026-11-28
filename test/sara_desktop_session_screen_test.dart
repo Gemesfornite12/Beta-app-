@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,6 +11,7 @@ import 'package:omnistudio_flutter_prototype/sara/sara_desktop_session_screen.da
 void main() {
   testWidgets('Live View uses the existing Freestyle Playwright session and safe manual handoff',
       (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
     addTearDown(() {
@@ -93,6 +95,7 @@ void main() {
     expect(actions.take(3), ['status', 'manual_start', 'stream']);
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sara-playwright-live-audio')), findsOneWidget);
     final liveViewSize = tester.getSize(find.byKey(const ValueKey('sara-playwright-live-view')));
     expect(liveViewSize.width / liveViewSize.height, closeTo(1440 / 900, 0.01));
     expect(find.text('Sitio solicitado: accounts.google.com'), findsOneWidget);
@@ -183,5 +186,6 @@ void main() {
     expect(actions, isNot(contains('desktop-stream')));
     expect(actions, isNot(contains('human-ticket')));
     await tester.pumpWidget(const SizedBox.shrink());
+    debugDefaultTargetPlatformOverride = null;
   });
 }
