@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -44,6 +45,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   Timer? _refreshTimer;
   StreamSubscription<List<int>>? _streamSubscription;
   final List<int> _streamBuffer = <int>[];
+  final Map<int, Offset> _activeTouchPoints = <int, Offset>{};
+  final Set<int> _activeMousePointers = <int>{};
+  Timer? _touchMoveTimer;
+  Future<void> _inputTail = Future<void>.value();
   Uint8List? _screenshot;
   String? _status;
   String? _error;
@@ -63,6 +68,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _touchMoveTimer?.cancel();
     _streamSubscription?.cancel();
     _textController.dispose();
     if (widget.client == null) _client.close();
@@ -266,12 +272,21 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
-  Future<void> _sendInput(Map<String, dynamic> input) async {
-    if (!_manualControl || _sendingInput) return;
-    setState(() {
-      _sendingInput = true;
-      _error = null;
-    });
+  Future<void> _sendInput(Map<String, dynamic> input) {
+    if (!_manualControl) return Future<void>.value();
+    final result = _inputTail.then((_) => _dispatchInput(input));
+    _inputTail = result.catchError((Object _) {});
+    return result;
+  }
+
+  Future<void> _dispatchInput(Map<String, dynamic> input) async {
+    if (!_manualControl) return;
+    if (mounted) {
+      setState(() {
+        _sendingInput = true;
+        _error = null;
+      });
+    }
     try {
       await _request('manual_input', extra: {'input': input});
     } catch (error) {
@@ -281,6 +296,82 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       }
     } finally {
       if (mounted) setState(() => _sendingInput = false);
+    }
+  }
+
+  Map<String, double> _remotePoint(Offset point, Size size) {
+    final width = size.width <= 0 ? 1.0 : size.width;
+    final height = size.height <= 0 ? 1.0 : size.height;
+    return {
+      'x': (point.dx / width * 1440).clamp(0.0, 1440.0),
+      'y': (point.dy / height * 900).clamp(0.0, 900.0),
+    };
+  }
+
+  List<Map<String, double>> _touchPoints(Size size) => _activeTouchPoints.values
+      .map((point) => _remotePoint(point, size))
+      .toList(growable: false);
+
+  void _handleViewportPointerDown(PointerDownEvent event, Size size) {
+    if (_resuming) return;
+    if (event.kind == PointerDeviceKind.touch) {
+      if (_activeTouchPoints.length >= 2) return;
+      final wasEmpty = _activeTouchPoints.isEmpty;
+      _activeTouchPoints[event.pointer] = event.localPosition;
+      _touchMoveTimer?.cancel();
+      unawaited(_sendInput({
+        'type': wasEmpty ? 'touch_start' : 'touch_move',
+        'points': _touchPoints(size),
+      }));
+      return;
+    }
+    _activeMousePointers.add(event.pointer);
+    unawaited(_sendInput({
+      'type': 'mouse_down',
+      ..._remotePoint(event.localPosition, size),
+      'button': 'left',
+    }));
+  }
+
+  void _handleViewportPointerMove(PointerMoveEvent event, Size size) {
+    if (_resuming) return;
+    if (_activeTouchPoints.containsKey(event.pointer)) {
+      _activeTouchPoints[event.pointer] = event.localPosition;
+      _touchMoveTimer?.cancel();
+      _touchMoveTimer = Timer(const Duration(milliseconds: 40), () {
+        if (_activeTouchPoints.isNotEmpty && mounted) {
+          unawaited(_sendInput({
+            'type': 'touch_move',
+            'points': _touchPoints(size),
+          }));
+        }
+      });
+    } else if (_activeMousePointers.contains(event.pointer)) {
+      unawaited(_sendInput({
+        'type': 'mouse_move',
+        ..._remotePoint(event.localPosition, size),
+      }));
+    }
+  }
+
+  void _handleViewportPointerEnd(PointerEvent event, Size size) {
+    if (_activeTouchPoints.containsKey(event.pointer)) {
+      _activeTouchPoints.remove(event.pointer);
+      _touchMoveTimer?.cancel();
+      unawaited(_sendInput({'type': 'touch_end', 'points': <Object>[]}).then((_) {
+        if (_activeTouchPoints.isNotEmpty && mounted && _manualControl) {
+          return _sendInput({
+            'type': 'touch_start',
+            'points': _touchPoints(size),
+          });
+        }
+      }));
+    } else if (_activeMousePointers.remove(event.pointer)) {
+      unawaited(_sendInput({
+        'type': 'mouse_up',
+        ..._remotePoint(event.localPosition, size),
+        'button': 'left',
+      }));
     }
   }
 
@@ -299,6 +390,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       _status = 'Comprobando que ya no haya credenciales ni verificaciones…';
     });
     try {
+      _touchMoveTimer?.cancel();
+      if (_activeTouchPoints.isNotEmpty) {
+        _activeTouchPoints.clear();
+        await _sendInput({'type': 'touch_end', 'points': <Object>[]});
+      }
+      await _inputTail;
       await _request('manual_resume');
       _refreshTimer?.cancel();
       await _streamSubscription?.cancel();
@@ -357,36 +454,30 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                   return GestureDetector(
                     key: const ValueKey('sara-playwright-live-view'),
                     behavior: HitTestBehavior.opaque,
-                    onTapUp: (details) {
-                      final width = constraints.maxWidth;
-                      final height = width * 900 / 1440;
-                      final x = (details.localPosition.dx / width * 1440)
-                          .clamp(0.0, 1440.0);
-                      final y = (details.localPosition.dy / height * 900)
-                          .clamp(0.0, 900.0);
-                      _sendInput({
-                        'type': 'mouse',
-                        'x': x,
-                        'y': y,
-                        'button': 'left',
-                      });
-                    },
-                    onVerticalDragUpdate: (details) {
-                      _sendInput({
-                        'type': 'wheel',
-                        'deltaX': 0,
-                        'deltaY': (-details.delta.dy * 4).clamp(-2000.0, 2000.0),
-                      });
-                    },
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: AspectRatio(
-                        aspectRatio: 1440 / 900,
-                        child: Image.memory(
-                          _screenshot!,
-                          key: const ValueKey('sara-playwright-live-screenshot'),
-                          fit: BoxFit.contain,
-                          gaplessPlayback: true,
+                    // Claim drags/pinches so the surrounding page does not
+                    // scroll while the user is operating the remote browser.
+                    onScaleStart: (_) {},
+                    onScaleUpdate: (_) {},
+                    onScaleEnd: (_) {},
+                    child: Listener(
+                      onPointerDown: (event) =>
+                          _handleViewportPointerDown(event, constraints.biggest),
+                      onPointerMove: (event) =>
+                          _handleViewportPointerMove(event, constraints.biggest),
+                      onPointerUp: (event) =>
+                          _handleViewportPointerEnd(event, constraints.biggest),
+                      onPointerCancel: (event) =>
+                          _handleViewportPointerEnd(event, constraints.biggest),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: AspectRatio(
+                          aspectRatio: 1440 / 900,
+                          child: Image.memory(
+                            _screenshot!,
+                            key: const ValueKey('sara-playwright-live-screenshot'),
+                            fit: BoxFit.contain,
+                            gaplessPlayback: true,
+                          ),
                         ),
                       ),
                     ),

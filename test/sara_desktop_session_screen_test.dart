@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -17,6 +18,7 @@ void main() {
     });
     const sessionId = '00000000-0000-4000-8000-000000000123';
     final actions = <String>[];
+    final manualInputs = <Map<String, dynamic>>[];
     final client = MockClient((request) async {
       expect(request.url.path, '/v1/browser/playwright/session');
       expect(request.method, 'POST');
@@ -49,6 +51,13 @@ void main() {
             200,
             headers: {'content-type': 'multipart/x-mixed-replace; boundary=frame'},
           );
+        case 'manual_input':
+          manualInputs.add(Map<String, dynamic>.from(body['input'] as Map));
+          return http.Response(jsonEncode({
+            'ok': true,
+            'accepted': true,
+            'session_id': sessionId,
+          }), 200);
         case 'manual_resume':
           return http.Response(jsonEncode({
             'ok': true,
@@ -89,6 +98,50 @@ void main() {
     expect(find.text('Sitio solicitado: accounts.google.com'), findsOneWidget);
     expect(find.text(sessionId), findsNothing);
     expect(find.text('Freestyle · Chromium · Playwright'), findsNothing);
+
+    final viewport = find.byKey(const ValueKey('sara-playwright-live-view'));
+    final rect = tester.getRect(viewport);
+    final firstFinger = await tester.startGesture(
+      rect.center,
+      pointer: 41,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    await firstFinger.moveBy(const Offset(0, 20));
+    await tester.pump(const Duration(milliseconds: 60));
+    final secondFinger = await tester.startGesture(
+      rect.center + const Offset(24, 0),
+      pointer: 42,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    await secondFinger.moveBy(const Offset(12, 0));
+    await tester.pump(const Duration(milliseconds: 60));
+    await secondFinger.up();
+    await tester.pump();
+    await firstFinger.up();
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(manualInputs.any((input) => input['type'] == 'touch_start'), isTrue);
+    final starts = manualInputs.where((input) => input['type'] == 'touch_start');
+    expect(starts, isNotEmpty);
+    final firstPoint = (starts.first['points'] as List).first as Map;
+    expect(firstPoint['x'], inInclusiveRange(0, 1440));
+    expect(firstPoint['y'], inInclusiveRange(0, 900));
+    expect(
+      manualInputs.any((input) =>
+          input['type'] == 'touch_move' &&
+          (input['points'] as List).length == 2),
+      isTrue,
+    );
+    expect(
+      manualInputs.any((input) =>
+          input['type'] == 'touch_end' &&
+          (input['points'] as List).isEmpty),
+      isTrue,
+    );
+
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
     expect(resumeButton, findsOneWidget);
     expect(find.text('Continuar con Sara'), findsOneWidget);
