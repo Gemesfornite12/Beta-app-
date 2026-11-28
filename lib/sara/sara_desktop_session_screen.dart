@@ -771,6 +771,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   Future<void> _handleKeyboardTextChanged(String value) async {
     final previous = _keyboardDraft;
     if (value == previous) return;
+
+    // Update the local draft before awaiting network input. Android IME can
+    // emit consecutive onChanged callbacks in one frame; updating afterwards
+    // lets those callbacks race and calculate deltas from stale text.
+    _keyboardDraft = value;
+
     if (value.startsWith(previous)) {
       final inserted = value.substring(previous.length);
       if (inserted.isNotEmpty) await _sendInput({'type': 'text', 'text': inserted});
@@ -783,7 +789,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       await _sendRemoteKey('A', modifiers: const ['Control']);
       if (value.isNotEmpty) await _sendInput({'type': 'text', 'text': value});
     }
-    _keyboardDraft = value;
   }
 
   Future<void> _sendText() async {
