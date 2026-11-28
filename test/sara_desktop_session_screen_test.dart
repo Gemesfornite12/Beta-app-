@@ -103,8 +103,19 @@ void main() {
 
     // Two simultaneous pointers are forwarded as real Chromium touch events.
     final center = tester.getCenter(liveView);
-    final finger1 = await tester.startGesture(center - const Offset(24, 0), pointer: 41);
-    final finger2 = await tester.startGesture(center + const Offset(24, 0), pointer: 42);
+    final finger1 = await tester.startGesture(
+      center - const Offset(24, 0),
+      pointer: 41,
+      kind: PointerDeviceKind.touch,
+    );
+    // Flush the first pointer-down through Flutter's hit-test pipeline before
+    // introducing the second finger, so the test models two simultaneous contacts.
+    await tester.pump();
+    final finger2 = await tester.startGesture(
+      center + const Offset(24, 0),
+      pointer: 42,
+      kind: PointerDeviceKind.touch,
+    );
     await tester.pump(const Duration(milliseconds: 60));
     await finger1.moveBy(const Offset(-12, 0));
     await finger2.moveBy(const Offset(12, 0));
