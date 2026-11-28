@@ -128,7 +128,14 @@ void main() {
     final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
     await tester.ensureVisible(keyboardField);
     await tester.tap(keyboardField);
+    await tester.showKeyboard(keyboardField);
+    expect(
+      tester.widget<TextField>(keyboardField).focusNode?.hasFocus,
+      isTrue,
+      reason: 'El campo remoto debe tener el foco antes de simular el teclado',
+    );
     await tester.enterText(keyboardField, 'hola');
+    expect(tester.widget<TextField>(keyboardField).controller?.text, 'hola');
     await tester.idle();
     await tester.pumpAndSettle();
     expect(
