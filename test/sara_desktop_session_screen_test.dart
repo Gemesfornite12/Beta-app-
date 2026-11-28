@@ -126,6 +126,7 @@ void main() {
     expect(manualInputs.any((input) => input['type'] == 'touch_start'), isTrue);
     final starts = manualInputs.where((input) => input['type'] == 'touch_start');
     expect(starts, isNotEmpty);
+    expect(starts.any((input) => (input['points'] as List).length == 2), isTrue);
     final firstPoint = (starts.first['points'] as List).first as Map;
     expect(firstPoint['x'], closeTo(720, 1));
     expect(firstPoint['y'], closeTo(450, 1));

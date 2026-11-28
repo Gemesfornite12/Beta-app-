@@ -316,11 +316,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     if (_resuming) return;
     if (event.kind == PointerDeviceKind.touch) {
       if (_activeTouchPoints.length >= 2) return;
-      final wasEmpty = _activeTouchPoints.isEmpty;
       _activeTouchPoints[event.pointer] = event.localPosition;
       _touchMoveTimer?.cancel();
       unawaited(_sendInput({
-        'type': wasEmpty ? 'touch_start' : 'touch_move',
+        'type': 'touch_start',
         'points': _touchPoints(size),
       }));
       return;
@@ -356,8 +355,14 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
 
   void _handleViewportPointerEnd(PointerEvent event, Size size) {
     if (_activeTouchPoints.containsKey(event.pointer)) {
+      if (_touchMoveTimer?.isActive ?? false) {
+        _touchMoveTimer?.cancel();
+        unawaited(_sendInput({
+          'type': 'touch_move',
+          'points': _touchPoints(size),
+        }));
+      }
       _activeTouchPoints.remove(event.pointer);
-      _touchMoveTimer?.cancel();
       unawaited(_sendInput({'type': 'touch_end', 'points': <Object>[]}).then((_) {
         if (_activeTouchPoints.isNotEmpty && mounted && _manualControl) {
           return _sendInput({
