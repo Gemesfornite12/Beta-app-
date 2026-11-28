@@ -21,6 +21,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
     this.client,
     this.tokenProvider,
     this.autoStartLiveView = true,
+    this.enableWebRtc = true,
   });
 
   final String uid;
@@ -30,6 +31,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
   final bool autoStartLiveView;
+  final bool enableWebRtc;
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
@@ -383,18 +385,23 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         _screenshot = null;
         _status = 'Abriendo transmisión Live View · control humano · Sara está pausada';
       });
-      try {
-        await _startWebRtcStream();
-      } catch (webrtcError) {
-        await _stopWebRtc();
-        if (mounted) {
-          setState(() {
-            _status = 'WebRTC no disponible; usando MJPEG de respaldo.';
-            _error = webrtcError.toString().replaceFirst('Bad state: ', '');
-          });
+      if (widget.enableWebRtc) {
+        try {
+          await _startWebRtcStream();
+          return;
+        } catch (webrtcError) {
+          await _stopWebRtc();
+          if (mounted) {
+            setState(() {
+              _status = 'WebRTC no disponible; usando MJPEG de respaldo.';
+              _error = webrtcError.toString().replaceFirst('Bad state: ', '');
+            });
+          }
         }
-        await _startMjpegStream();
+      } else if (mounted) {
+        setState(() => _status = 'WebRTC desactivado en esta prueba; usando MJPEG.');
       }
+      await _startMjpegStream();
     } catch (error) {
       if (mounted) {
         setState(() => _error =
