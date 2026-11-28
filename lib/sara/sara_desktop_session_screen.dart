@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:just_audio/just_audio.dart';
 
 /// Live View for the persistent Freestyle/Playwright session created by Sara.
 /// The screen always controls the existing session_id; it never creates a new browser.
@@ -62,6 +64,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   bool _manualControl = false;
   bool _sendingInput = false;
   bool _resuming = false;
+  AudioPlayer? _audioPlayer;
+  bool _audioEnabled = false;
+  bool _audioBusy = false;
+  String? _audioMessage;
 
   @override
   void initState() {
@@ -76,6 +82,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     _refreshTimer?.cancel();
     _touchMoveTimer?.cancel();
     _streamSubscription?.cancel();
+    _audioPlayer?.dispose();
     _textController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
@@ -459,6 +466,115 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
+  Future<StreamAudioResponse> _openLiveAudioStream() async {
+    _validateStagingHost();
+    final token = await _token();
+    final request = http.Request(
+      'POST',
+      _baseUri.resolve('/v1/browser/playwright/session'),
+    );
+    request.headers.addAll({
+      'accept': 'audio/webm',
+      'content-type': 'application/json',
+      'authorization': 'Bearer $token',
+    });
+    request.body = jsonEncode({
+      'action': 'audio',
+      'session_id': widget.sessionId,
+    });
+    final response = await _client.send(request).timeout(const Duration(seconds: 25));
+    final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+    if (response.statusCode != 200 || !contentType.startsWith('audio/webm')) {
+      final bytes = await response.stream.toBytes();
+      String code = 'playwright_audio_stream_failed';
+      try {
+        final decoded = jsonDecode(utf8.decode(bytes));
+        if (decoded is Map && decoded['error'] is String) {
+          code = decoded['error'] as String;
+        }
+      } catch (_) {}
+      throw StateError('No se pudo iniciar el audio Live View: $code (${response.statusCode}).');
+    }
+    if (response.headers['x-sara-session-id'] != widget.sessionId) {
+      await response.stream.listen((_) {}).cancel();
+      throw StateError('El audio no corresponde a la misma sesión de navegador.');
+    }
+    return StreamAudioResponse(
+      rangeRequestsSupported: false,
+      sourceLength: null,
+      contentLength: null,
+      offset: null,
+      stream: response.stream,
+      contentType: 'audio/webm',
+    );
+  }
+
+  Future<void> _toggleLiveAudio() async {
+    if (_audioBusy) return;
+    if (_audioEnabled) {
+      setState(() {
+        _audioBusy = true;
+        _audioMessage = null;
+      });
+      try {
+        await _audioPlayer?.stop();
+        await _audioPlayer?.dispose();
+        _audioPlayer = null;
+        if (mounted) setState(() => _audioEnabled = false);
+      } catch (error) {
+        if (mounted) setState(() => _audioMessage = 'No se pudo detener el audio.');
+      } finally {
+        if (mounted) setState(() => _audioBusy = false);
+      }
+      return;
+    }
+    setState(() {
+      _audioBusy = true;
+      _audioMessage = null;
+    });
+    final player = AudioPlayer();
+    try {
+      await player.setAudioSource(_WorkerLiveAudioSource(_openLiveAudioStream));
+      if (!mounted) {
+        await player.dispose();
+        return;
+      }
+      _audioPlayer = player;
+      setState(() {
+        _audioEnabled = true;
+        _audioMessage = 'Audio Live View activo';
+      });
+      unawaited(player.play().catchError((Object error) {
+        if (mounted) {
+          setState(() {
+            _audioEnabled = false;
+            _audioMessage = 'No se pudo reproducir el audio de esta página.';
+          });
+        }
+      }));
+    } catch (error) {
+      await player.dispose();
+      if (mounted) {
+        setState(() {
+          _audioEnabled = false;
+          _audioMessage = error.toString().replaceFirst('Bad state: ', '');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _audioBusy = false);
+    }
+  }
+
+  Future<void> _stopLiveAudio() async {
+    final player = _audioPlayer;
+    _audioPlayer = null;
+    if (player != null) {
+      await player.stop().catchError((Object _) {});
+      await player.dispose();
+    }
+    _audioEnabled = false;
+  }
+
   Future<void> _sendText() async {
     final value = _textController.text;
     if (value.isEmpty) return;
@@ -483,6 +599,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         await _sendInput({'type': 'touch_end', 'points': <Object>[]});
       }
       await _inputTail;
+      await _stopLiveAudio();
+      _audioMessage = null;
       await _request('manual_resume');
       _refreshTimer?.cancel();
       await _streamSubscription?.cancel();
@@ -580,6 +698,28 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                 aspectRatio: 1440 / 900,
                 child: Center(child: CircularProgressIndicator()),
               ),
+            if (_manualControl && defaultTargetPlatform == TargetPlatform.android) ...[
+              Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton.icon(
+                  key: const ValueKey('sara-playwright-live-audio'),
+                  onPressed: _audioBusy ? null : _toggleLiveAudio,
+                  icon: _audioBusy
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(_audioEnabled ? Icons.volume_off : Icons.volume_up),
+                  label: Text(_audioBusy
+                      ? 'Conectando audio…'
+                      : _audioEnabled
+                          ? 'Silenciar Live View'
+                          : 'Activar audio Live View'),
+                ),
+              ),
+              if (_audioMessage != null)
+                Text(_audioMessage!, key: const ValueKey('sara-playwright-audio-status')),
+            ],
             if (_manualControl) ...[
               const SizedBox(height: 10),
               Row(
@@ -651,5 +791,21 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         ),
       ),
     );
+  }
+}
+
+
+class _WorkerLiveAudioSource extends StreamAudioSource {
+  _WorkerLiveAudioSource(this._open);
+
+  final Future<StreamAudioResponse> Function() _open;
+  Future<StreamAudioResponse>? _response;
+
+  @override
+  Future<StreamAudioResponse> request([int? start, int? end]) {
+    if (start != null || end != null) {
+      throw UnsupportedError('Live audio does not support seeking.');
+    }
+    return _response ??= _open();
   }
 }

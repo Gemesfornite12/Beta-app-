@@ -152,3 +152,7 @@ This Flutter branch adds the client for Sara's same-session browser handoff. It 
 - Real-device streaming, manual login/2FA, credential isolation, same-session resume, cross-user denial, cleanup and network-egress protections remain acceptance tests.
 - This README update does not publish an APK, release to an app store, deploy Production or change Production configuration.
 
+
+### Sara Live View audio — Android Staging increment
+
+Live View includes an Android-only audio control for the current owner-bound browser session. Audio is captured from HTML audio/video playback in remote Chromium as WebM/Opus and relayed through the authenticated Staging Worker; the app does not capture the device microphone. The stream is not persisted. Playback depends on the webpage exposing media audio and may be unavailable for DRM/cross-origin player implementations or autoplay restrictions. This increment does not claim iOS WebM/Opus support; verify playback on a physical Android device before calling it operational.
