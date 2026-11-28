@@ -38,6 +38,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
 
@@ -146,6 +147,8 @@ android_staging_debug_build:
     - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
       when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
       when: manual
 
 android_staging_signed_build:

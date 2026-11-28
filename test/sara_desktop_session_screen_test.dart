@@ -84,8 +84,14 @@ void main() {
     expect(actions.take(3), ['status', 'manual_start', 'stream']);
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
+    final liveViewSize = tester.getSize(find.byKey(const ValueKey('sara-playwright-live-view')));
+    expect(liveViewSize.width / liveViewSize.height, closeTo(1440 / 900, 0.01));
+    expect(find.text('Sitio solicitado: accounts.google.com'), findsOneWidget);
+    expect(find.text(sessionId), findsNothing);
+    expect(find.text('Freestyle · Chromium · Playwright'), findsNothing);
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
     expect(resumeButton, findsOneWidget);
+    expect(find.text('Continuar con Sara'), findsOneWidget);
     await tester.tap(resumeButton);
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 50));
