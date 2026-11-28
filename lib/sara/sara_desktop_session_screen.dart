@@ -46,6 +46,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       widget.baseUri ?? Uri.parse(SaraDesktopSessionScreen.stagingApiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
   final TextEditingController _textController = TextEditingController();
+  final FocusNode _keyboardFocusNode = FocusNode();
+  String _keyboardDraft = '';
+  bool _remoteShift = false;
   Timer? _refreshTimer;
   StreamSubscription<List<int>>? _streamSubscription;
   final List<int> _streamBuffer = <int>[];
@@ -95,6 +98,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     _audioPlayer?.dispose();
     unawaited(_disposeWebRtc());
     _textController.dispose();
+    _keyboardFocusNode.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -759,11 +763,38 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     _audioEnabled = false;
   }
 
+  Future<void> _sendRemoteKey(String key, {List<String> modifiers = const []}) async {
+    await _sendInput({
+      'type': 'key',
+      'key': key,
+      if (modifiers.isNotEmpty) 'modifiers': modifiers,
+    });
+  }
+
+  Future<void> _handleKeyboardTextChanged(String value) async {
+    final previous = _keyboardDraft;
+    if (value == previous) return;
+    if (value.startsWith(previous)) {
+      final inserted = value.substring(previous.length);
+      if (inserted.isNotEmpty) await _sendInput({'type': 'text', 'text': inserted});
+    } else if (previous.startsWith(value)) {
+      final removed = previous.length - value.length;
+      for (var i = 0; i < removed; i++) {
+        await _sendRemoteKey('Backspace');
+      }
+    } else {
+      await _sendRemoteKey('A', modifiers: const ['Control']);
+      if (value.isNotEmpty) await _sendInput({'type': 'text', 'text': value});
+    }
+    _keyboardDraft = value;
+  }
+
   Future<void> _sendText() async {
-    final value = _textController.text;
-    if (value.isEmpty) return;
-    await _sendInput({'type': 'text', 'text': value});
-    if (mounted && _error == null) _textController.clear();
+    await _sendRemoteKey('Enter');
+  }
+
+  Future<void> _toggleRemoteShift() async {
+    setState(() => _remoteShift = !_remoteShift);
   }
 
   Future<void> _resumeSara() async {
@@ -807,6 +838,21 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     } finally {
       if (mounted) setState(() => _resuming = false);
     }
+  }
+
+  Widget _remoteKeyButton(String label, String key, {required String key}) {
+    return OutlinedButton(
+      key: ValueKey(key),
+      onPressed: _resuming
+          ? null
+          : () {
+              final modifiers = <String>[];
+              if (_remoteShift) modifiers.add('Shift');
+              unawaited(_sendRemoteKey(key, modifiers: modifiers));
+              if (_remoteShift) setState(() => _remoteShift = false);
+            },
+      child: Text(label),
+    );
   }
 
   @override
@@ -915,29 +961,53 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                     child: TextField(
                       key: const ValueKey('sara-playwright-manual-text'),
                       controller: _textController,
-                      enabled: !_sendingInput,
+                      focusNode: _keyboardFocusNode,
+                      enabled: !_resuming,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: TextInputAction.done,
                       decoration: const InputDecoration(
-                        labelText: 'Escribir en la página',
+                        labelText: 'Teclado remoto · toca la página y escribe',
+                        helperText: 'El texto se envía al campo enfocado del navegador',
                         border: OutlineInputBorder(),
                       ),
+                      onChanged: _handleKeyboardTextChanged,
                       onSubmitted: (_) => _sendText(),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
                   IconButton.filled(
-                    key: const ValueKey('sara-playwright-send-text'),
-                    onPressed: _sendingInput ? null : _sendText,
-                    icon: const Icon(Icons.send),
-                    tooltip: 'Enviar texto al navegador',
+                    key: const ValueKey('sara-playwright-open-keyboard'),
+                    onPressed: _resuming ? null : () => _keyboardFocusNode.requestFocus(),
+                    icon: const Icon(Icons.keyboard),
+                    tooltip: 'Abrir teclado Android para escribir en la página',
                   ),
-                  IconButton(
-                    key: const ValueKey('sara-playwright-press-enter'),
-                    onPressed: _sendingInput
-                        ? null
-                        : () => _sendInput({'type': 'key', 'key': 'Enter'}),
-                    icon: const Icon(Icons.keyboard_return),
-                    tooltip: 'Presionar Enter',
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  _remoteKeyButton('⌫', 'Backspace', key: 'sara-key-backspace'),
+                  _remoteKeyButton('Tab', 'Tab', key: 'sara-key-tab'),
+                  OutlinedButton(
+                    key: const ValueKey('sara-key-shift'),
+                    onPressed: _toggleRemoteShift,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: _remoteShift
+                          ? Theme.of(context).colorScheme.primaryContainer
+                          : null,
+                    ),
+                    child: const Text('Shift'),
                   ),
+                  _remoteKeyButton('Enter', 'Enter', key: 'sara-key-enter'),
+                  _remoteKeyButton('Esc', 'Escape', key: 'sara-key-escape'),
+                  _remoteKeyButton('←', 'ArrowLeft', key: 'sara-key-left'),
+                  _remoteKeyButton('↑', 'ArrowUp', key: 'sara-key-up'),
+                  _remoteKeyButton('↓', 'ArrowDown', key: 'sara-key-down'),
+                  _remoteKeyButton('→', 'ArrowRight', key: 'sara-key-right'),
+                  _remoteKeyButton('Del', 'Delete', key: 'sara-key-delete'),
                 ],
               ),
               const SizedBox(height: 12),
