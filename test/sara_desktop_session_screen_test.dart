@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show PointerDownEvent, PointerMoveEvent, PointerUpEvent;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -105,32 +107,40 @@ void main() {
     expect(inputs.any((input) => input['type'] == 'mouse_move'), isTrue);
     expect(inputs.any((input) => input['type'] == 'mouse_up'), isTrue);
 
-    // Two simultaneous pointers are forwarded as real Chromium touch events.
+    // Dispatch two independent touch pointers through Flutter's hit-test pipeline.
+    // Direct pointer events avoid TestGesture's per-pointer arena lifecycle masking
+    // the simultaneous contacts that the Listener must forward to Chromium.
     final center = tester.getCenter(liveView);
-    final finger1 = await tester.startGesture(
-      center - const Offset(24, 0),
-      pointer: 41,
-      kind: PointerDeviceKind.touch,
-    );
-    // Flush the first pointer-down through Flutter's hit-test pipeline before
-    // introducing the second finger, so the test models two simultaneous contacts.
+    final start1 = center - const Offset(24, 0);
+    final start2 = center + const Offset(24, 0);
+    tester.sendEventToBinding(PointerDownEvent(
+      pointer: 41, position: start1, kind: PointerDeviceKind.touch,
+    ));
     await tester.pump();
-    final finger2 = await tester.startGesture(
-      center + const Offset(24, 0),
-      pointer: 42,
-      kind: PointerDeviceKind.touch,
-    );
-    await tester.pump(const Duration(milliseconds: 60));
-    await finger1.moveBy(const Offset(-12, 0));
-    await finger2.moveBy(const Offset(12, 0));
+    tester.sendEventToBinding(PointerDownEvent(
+      pointer: 42, position: start2, kind: PointerDeviceKind.touch,
+    ));
+    await tester.pump();
+    tester.sendEventToBinding(PointerMoveEvent(
+      pointer: 41, position: start1 - const Offset(12, 0),
+      delta: const Offset(-12, 0), kind: PointerDeviceKind.touch,
+    ));
+    tester.sendEventToBinding(PointerMoveEvent(
+      pointer: 42, position: start2 + const Offset(12, 0),
+      delta: const Offset(12, 0), kind: PointerDeviceKind.touch,
+    ));
     await tester.pump(const Duration(milliseconds: 80));
-    await finger1.up();
-    await finger2.up();
+    tester.sendEventToBinding(PointerUpEvent(
+      pointer: 41, position: start1 - const Offset(12, 0), kind: PointerDeviceKind.touch,
+    ));
+    tester.sendEventToBinding(PointerUpEvent(
+      pointer: 42, position: start2 + const Offset(12, 0), kind: PointerDeviceKind.touch,
+    ));
     await tester.pump(const Duration(milliseconds: 200));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-    expect(inputs.any((input) => input['type'] == 'touch_start'), isTrue);
-    expect(inputs.any((input) => input['type'] == 'touch_move'), isTrue);
-    expect(inputs.any((input) => input['type'] == 'touch_end'), isTrue);
+    expect(inputs.any((input) => input['type'] == 'touch_start'), isTrue, reason: inputs.toString());
+    expect(inputs.any((input) => input['type'] == 'touch_move'), isTrue, reason: inputs.toString());
+    expect(inputs.any((input) => input['type'] == 'touch_end'), isTrue, reason: inputs.toString());
 
     // Android keyboard text is sent to the active browser page, not the chat.
     final textField = find.byKey(const ValueKey('sara-playwright-manual-text'));
