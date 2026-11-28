@@ -50,6 +50,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   bool _manualControl = false;
   bool _sendingInput = false;
   bool _resuming = false;
+  bool _analyzing = false;
+  String? _visualAnalysis;
   Future<void> _inputQueue = Future<void>.value();
   final Map<int, Offset> _activePointers = <int, Offset>{};
   Timer? _longPressTimer;
@@ -320,6 +322,59 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     if (mounted && _error == null) _textController.clear();
   }
 
+
+  Future<void> _analyzeCurrentPage() async {
+    if (_analyzing || _loading || _resuming) return;
+    setState(() {
+      _analyzing = true;
+      _error = null;
+      _visualAnalysis = null;
+      _status = 'Sara está capturando y analizando la página actual…';
+    });
+    try {
+      _validateStagingHost();
+      final token = await _token();
+      final response = await _client.post(
+        _baseUri.resolve('/v1/browser/e2b/session/visual-analyze'),
+        headers: {
+          'accept': 'application/json',
+          'content-type': 'application/json',
+          'authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'session_id': widget.sessionId,
+          'url': widget.targetUrl,
+        }),
+      ).timeout(const Duration(seconds: 120));
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map<String, dynamic> ||
+          response.statusCode < 200 ||
+          response.statusCode >= 300 ||
+          decoded['visual_analysis'] != true ||
+          decoded['session_id'] != widget.sessionId ||
+          decoded['url'] != widget.targetUrl ||
+          decoded['analysis'] is! String ||
+          (decoded['analysis'] as String).trim().isEmpty) {
+        throw StateError('Sara no confirmó el análisis visual de esta sesión y página.');
+      }
+      if (mounted) {
+        setState(() {
+          _visualAnalysis = decoded['analysis'] as String;
+          _status = 'Análisis visual completado · imagen no almacenada';
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _status = 'No se pudo analizar la página actual.';
+          _error = error.toString().replaceFirst('Bad state: ', '');
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _analyzing = false);
+    }
+  }
+
   Future<void> _resumeSara() async {
     if (!_manualControl || _resuming) return;
     setState(() {
@@ -370,6 +425,37 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall,
             ),
+
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const ValueKey('sara-analyze-current-page'),
+              onPressed: (_loading || _resuming || _analyzing)
+                  ? null
+                  : _analyzeCurrentPage,
+              icon: _analyzing
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.visibility_outlined),
+              label: Text(
+                _analyzing
+                    ? 'Analizando lo que ve Sara…'
+                    : 'Analizar visualmente esta página',
+              ),
+            ),
+            if (_visualAnalysis != null) ...[
+              const SizedBox(height: 16),
+              const Text(
+                'Lo que Sara ve',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 8),
+              SelectableText(
+                _visualAnalysis!,
+                key: const ValueKey('sara-visual-analysis-result'),
+              ),
+            ],
             const SizedBox(height: 10),
             if (_status != null)
               Text(_status!, key: const ValueKey('sara-desktop-status')),
