@@ -238,9 +238,11 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       RTCSessionDescription(answer['sdp'] as String, 'answer'),
     );
     await firstFrame.future.timeout(const Duration(seconds: 15));
-    if (mounted) setState(() {
-      _status = 'Live View conectado por WebRTC · video en tiempo real';
-    });
+    if (mounted) {
+      setState(() {
+        _status = 'Live View conectado por WebRTC · video en tiempo real';
+      });
+    }
   }
 
   Future<void> _stopWebRtc() async {
@@ -385,10 +387,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         await _startWebRtcStream();
       } catch (webrtcError) {
         await _stopWebRtc();
-        if (mounted) setState(() {
-          _status = 'WebRTC no disponible; usando MJPEG de respaldo.';
-          _error = webrtcError.toString().replaceFirst('Bad state: ', '');
-        });
+        if (mounted) {
+          setState(() {
+            _status = 'WebRTC no disponible; usando MJPEG de respaldo.';
+            _error = webrtcError.toString().replaceFirst('Bad state: ', '');
+          });
+        }
         await _startMjpegStream();
       }
     } catch (error) {
