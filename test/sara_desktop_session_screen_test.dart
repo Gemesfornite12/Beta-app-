@@ -146,6 +146,26 @@ void main() {
     }
     expect(manualInputs.where((input) => input['type'] == 'wheel').length, lessThanOrEqualTo(3));
 
+    // Long-press, then drag: send a remote mouse drag, not page scroll.
+    final longPressDrag = await tester.startGesture(
+      rect.center,
+      pointer: 43,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    await longPressDrag.moveBy(const Offset(36, 24));
+    await tester.pump(const Duration(milliseconds: 40));
+    await longPressDrag.moveBy(const Offset(24, 12));
+    await tester.pump(const Duration(milliseconds: 40));
+    await longPressDrag.up();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(manualInputs.any((input) => input['type'] == 'mouse_down'), isTrue);
+    expect(manualInputs.any((input) => input['type'] == 'mouse_move'), isTrue);
+    expect(manualInputs.any((input) => input['type'] == 'mouse_up'), isTrue);
+
     final firstFinger = await tester.startGesture(
       rect.center,
       pointer: 41,
