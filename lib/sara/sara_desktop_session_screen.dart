@@ -291,7 +291,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         uri: _baseUri.resolve('/v1/browser/playwright/session'),
         tokenProvider: _token, sessionId: widget.sessionId, client: _client,
       ));
-      await _audioPlayer.play();
+      unawaited(_audioPlayer.play());
       if (mounted) setState(() => _audioEnabled = true);
     } catch (error) {
       await _audioPlayer.stop();
