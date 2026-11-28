@@ -112,27 +112,27 @@ void main() {
     final center = tester.getCenter(liveView);
     final start1 = center - const Offset(24, 0);
     final start2 = center + const Offset(24, 0);
-    tester.sendEventToBinding(PointerDownEvent(
+    await tester.sendEventToBinding(
       pointer: 41, position: start1, kind: PointerDeviceKind.touch,
     ));
     await tester.pump();
-    tester.sendEventToBinding(PointerDownEvent(
+    await tester.sendEventToBinding(
       pointer: 42, position: start2, kind: PointerDeviceKind.touch,
     ));
     await tester.pump();
-    tester.sendEventToBinding(PointerMoveEvent(
+    await tester.sendEventToBinding(
       pointer: 41, position: start1 - const Offset(12, 0),
       delta: const Offset(-12, 0), kind: PointerDeviceKind.touch,
     ));
-    tester.sendEventToBinding(PointerMoveEvent(
+    await tester.sendEventToBinding(
       pointer: 42, position: start2 + const Offset(12, 0),
       delta: const Offset(12, 0), kind: PointerDeviceKind.touch,
     ));
     await tester.pump(const Duration(milliseconds: 80));
-    tester.sendEventToBinding(PointerUpEvent(
+    await tester.sendEventToBinding(
       pointer: 41, position: start1 - const Offset(12, 0), kind: PointerDeviceKind.touch,
     ));
-    tester.sendEventToBinding(PointerUpEvent(
+    await tester.sendEventToBinding(
       pointer: 42, position: start2 + const Offset(12, 0), kind: PointerDeviceKind.touch,
     ));
     await tester.pump(const Duration(milliseconds: 200));
