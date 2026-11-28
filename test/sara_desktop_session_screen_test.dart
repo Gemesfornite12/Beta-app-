@@ -114,13 +114,20 @@ void main() {
       kind: PointerDeviceKind.touch,
     );
     await tester.pump();
-    await scrollGesture.moveBy(const Offset(0, -30));
+    await scrollGesture.moveBy(const Offset(0, -15));
     await tester.pump(const Duration(milliseconds: 60));
+    await scrollGesture.moveBy(const Offset(0, -15));
+    await tester.pump(const Duration(milliseconds: 70));
+    // Continuous movement should flush while the finger is still down,
+    // rather than waiting for a pause/release (and at <600 calls/minute).
+    expect(manualInputs.any((input) => input['type'] == 'wheel'), isTrue);
+    await scrollGesture.moveBy(const Offset(0, -15));
+    await tester.pump(const Duration(milliseconds: 70));
     await scrollGesture.up();
     for (var i = 0; i < 8; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
-    expect(manualInputs.any((input) => input['type'] == 'wheel'), isTrue);
+    expect(manualInputs.where((input) => input['type'] == 'wheel').length, lessThanOrEqualTo(3));
 
     final firstFinger = await tester.startGesture(
       rect.center,
