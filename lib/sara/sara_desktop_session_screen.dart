@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 /// Live View for the persistent Freestyle/Playwright session created by Sara.
 /// The screen always controls the existing session_id; it never creates a new browser.
@@ -67,6 +68,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   bool _audioEnabled = false;
   bool _audioBusy = false;
   String? _audioMessage;
+  RTCPeerConnection? _rtcPeerConnection;
+  final RTCVideoRenderer _rtcRenderer = RTCVideoRenderer();
+  bool _rtcRendererInitialized = false;
+  bool _rtcVideoReady = false;
 
   @override
   void initState() {
@@ -82,6 +87,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     _touchMoveTimer?.cancel();
     _streamSubscription?.cancel();
     _audioPlayer?.dispose();
+    unawaited(_disposeWebRtc());
     _textController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
@@ -156,6 +162,100 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       throw StateError('El servidor no confirmó la misma sesión de navegador.');
     }
     return decoded;
+  }
+
+
+  Future<void> _waitForIceGathering(RTCPeerConnection peer) async {
+    if (await peer.getIceGatheringState() ==
+        RTCIceGatheringState.RTCIceGatheringStateComplete) return;
+    final done = Completer<void>();
+    peer.onIceGatheringState = (state) {
+      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete &&
+          !done.isCompleted) done.complete();
+    };
+    await done.future.timeout(const Duration(seconds: 12), onTimeout: () {});
+  }
+
+  Future<void> _startWebRtcStream() async {
+    final credentials = await _request('turn_credentials');
+    final rawServers = credentials['iceServers'];
+    if (rawServers is! List || rawServers.isEmpty) {
+      throw StateError('Sara no devolvió servidores ICE válidos.');
+    }
+    final iceServers = rawServers.whereType<Map>()
+        .map((server) => Map<String, dynamic>.from(server))
+        .toList(growable: false);
+    if (iceServers.isEmpty) throw StateError('La configuración ICE está vacía.');
+    if (!_rtcRendererInitialized) {
+      await _rtcRenderer.initialize();
+      _rtcRendererInitialized = true;
+    }
+    final peer = await createPeerConnection({
+      'iceServers': iceServers,
+      'sdpSemantics': 'unified-plan',
+    });
+    _rtcPeerConnection = peer;
+    peer.onTrack = (event) {
+      if (event.track.kind == 'video' && event.streams.isNotEmpty) {
+        _rtcRenderer.srcObject = event.streams.first;
+        if (mounted) setState(() => _rtcVideoReady = true);
+      }
+    };
+    peer.onIceConnectionState = (state) {
+      if (!mounted) return;
+      if (state == RTCIceConnectionState.RTCIceConnectionStateFailed ||
+          state == RTCIceConnectionState.RTCIceConnectionStateDisconnected) {
+        setState(() => _status =
+            'WebRTC perdió conexión. Se mantiene disponible MJPEG como respaldo.');
+      }
+    };
+    await peer.addTransceiver(
+      kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+      init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+    );
+    final offer = await peer.createOffer({
+      'offerToReceiveVideo': true,
+      'offerToReceiveAudio': false,
+    });
+    await peer.setLocalDescription(offer);
+    await _waitForIceGathering(peer);
+    final local = await peer.getLocalDescription();
+    if (local == null || local.sdp == null || local.sdp!.length < 100) {
+      throw StateError('No se pudo generar la oferta SDP de WebRTC.');
+    }
+    final negotiated = await _request('webrtc_offer', extra: {
+      'offer': {'type': 'offer', 'sdp': local.sdp},
+    });
+    final answer = negotiated['answer'];
+    if (answer is! Map || answer['type'] != 'answer' || answer['sdp'] is! String) {
+      throw StateError('Sara devolvió una respuesta SDP inválida.');
+    }
+    await peer.setRemoteDescription(
+      RTCSessionDescription(answer['sdp'] as String, 'answer'),
+    );
+    if (mounted) setState(() {
+      _rtcVideoReady = false;
+      _status = 'Negociación WebRTC completada · esperando primer fotograma';
+    });
+  }
+
+  Future<void> _stopWebRtc() async {
+    final peer = _rtcPeerConnection;
+    _rtcPeerConnection = null;
+    _rtcVideoReady = false;
+    _rtcRenderer.srcObject = null;
+    if (peer != null) {
+      await peer.close().catchError((Object _) {});
+      await peer.dispose().catchError((Object _) {});
+    }
+  }
+
+  Future<void> _disposeWebRtc() async {
+    await _stopWebRtc();
+    if (_rtcRendererInitialized) {
+      await _rtcRenderer.dispose();
+      _rtcRendererInitialized = false;
+    }
   }
 
   Future<void> _startMjpegStream() async {
@@ -277,7 +377,16 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         _screenshot = null;
         _status = 'Abriendo transmisión Live View · control humano · Sara está pausada';
       });
-      await _startMjpegStream();
+      try {
+        await _startWebRtcStream();
+      } catch (webrtcError) {
+        await _stopWebRtc();
+        if (mounted) setState(() {
+          _status = 'WebRTC no disponible; usando MJPEG de respaldo.';
+          _error = webrtcError.toString().replaceFirst('Bad state: ', '');
+        });
+        await _startMjpegStream();
+      }
     } catch (error) {
       if (mounted) {
         setState(() => _error =
@@ -602,6 +711,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       }
       await _inputTail;
       await _stopLiveAudio();
+      await _stopWebRtc();
       _audioMessage = null;
       await _request('manual_resume');
       _refreshTimer?.cancel();
@@ -655,7 +765,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            if (_screenshot != null && _manualControl)
+            if ((_screenshot != null || _rtcVideoReady) && _manualControl)
               LayoutBuilder(
                 builder: (context, constraints) {
                   final viewportSize = Size(
@@ -683,9 +793,14 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                         borderRadius: BorderRadius.circular(12),
                         child: AspectRatio(
                           aspectRatio: 1440 / 900,
-                          child: Image.memory(
-                            _screenshot!,
-                            key: const ValueKey('sara-playwright-live-screenshot'),
+                          child: _rtcVideoReady
+                              ? RTCVideoView(_rtcRenderer)
+                              : Image.memory(
+                                  _screenshot!,
+                                  key: const ValueKey('sara-playwright-live-screenshot'),
+                                  fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                ),
                             fit: BoxFit.contain,
                             gaplessPlayback: true,
                           ),
