@@ -50,6 +50,14 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   bool _manualControl = false;
   bool _sendingInput = false;
   bool _resuming = false;
+  Future<void> _inputQueue = Future<void>.value();
+  final Map<int, Offset> _activePointers = <int, Offset>{};
+  Timer? _longPressTimer;
+  bool _gestureMoved = false;
+  bool _longPressActive = false;
+  bool _pinchActive = false;
+  Offset? _lastPointerPosition;
+  DateTime _lastPointerSentAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   @override
   void initState() {
@@ -62,6 +70,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _longPressTimer?.cancel();
     _textController.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
@@ -196,21 +205,106 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
-  Future<void> _sendInput(Map<String, dynamic> input) async {
-    if (!_manualControl || _sendingInput) return;
-    setState(() {
-      _sendingInput = true;
-      _error = null;
-    });
-    try {
-      await _request('manual_input', extra: {'input': input});
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error =
+  Future<void> _sendInput(Map<String, dynamic> input) {
+    if (!_manualControl) return Future<void>.value();
+    _inputQueue = _inputQueue.catchError((Object _) {}).then((_) async {
+      if (!mounted || !_manualControl) return;
+      setState(() { _sendingInput = true; _error = null; });
+      try {
+        await _request('manual_input', extra: {'input': input});
+      } catch (error) {
+        if (mounted) setState(() => _error =
             error.toString().replaceFirst('Bad state: ', ''));
+      } finally {
+        if (mounted) setState(() => _sendingInput = false);
       }
-    } finally {
-      if (mounted) setState(() => _sendingInput = false);
+    });
+    return _inputQueue;
+  }
+
+  Map<String, double> _screenPoint(Offset point, Size size) => {
+        'x': (point.dx / size.width * 1440).clamp(0.0, 1440.0),
+        'y': (point.dy / size.height * 900).clamp(0.0, 900.0),
+      };
+
+  List<Map<String, double>> _touchPoints(Size size) =>
+      _activePointers.values.take(2).map((point) => _screenPoint(point, size)).toList();
+
+  bool _allowPointerUpdate() {
+    final now = DateTime.now();
+    if (now.difference(_lastPointerSentAt).inMilliseconds < 24) return false;
+    _lastPointerSentAt = now;
+    return true;
+  }
+
+  void _handlePointerDown(int pointer, Offset position, Size size) {
+    _activePointers[pointer] = position;
+    _lastPointerPosition = position;
+    if (_activePointers.length == 1) {
+      _gestureMoved = false;
+      _longPressActive = false;
+      _pinchActive = false;
+      _longPressTimer?.cancel();
+      _longPressTimer = Timer(const Duration(milliseconds: 480), () {
+        if (!mounted || _activePointers.length != 1 || _gestureMoved || _pinchActive) return;
+        final current = _activePointers.values.first;
+        _longPressActive = true;
+        _sendInput({'type': 'mouse_down', ..._screenPoint(current, size), 'button': 'left'});
+      });
+    } else if (_activePointers.length == 2) {
+      _longPressTimer?.cancel();
+      if (_longPressActive && _lastPointerPosition != null) {
+        _sendInput({'type': 'mouse_up', ..._screenPoint(_lastPointerPosition!, size), 'button': 'left'});
+      }
+      _longPressActive = false;
+      _gestureMoved = true;
+      _pinchActive = true;
+      _sendInput({'type': 'touch_start', 'points': _touchPoints(size)});
+    }
+  }
+
+  void _handlePointerMove(int pointer, Offset position, Size size) {
+    if (!_activePointers.containsKey(pointer)) return;
+    final previous = _activePointers[pointer]!;
+    _activePointers[pointer] = position;
+    _lastPointerPosition = position;
+    if (_pinchActive && _activePointers.length >= 2) {
+      if (_allowPointerUpdate()) _sendInput({'type': 'touch_move', 'points': _touchPoints(size)});
+      return;
+    }
+    final delta = position - previous;
+    if (delta.distance < 3) return;
+    _gestureMoved = true;
+    _longPressTimer?.cancel();
+    if (_longPressActive) {
+      if (_allowPointerUpdate()) {
+        _sendInput({'type': 'mouse_move', ..._screenPoint(position, size), 'button': 'left'});
+      }
+    } else if (_allowPointerUpdate()) {
+      _sendInput({
+        'type': 'wheel',
+        'deltaX': (-delta.dx * 4).clamp(-2000.0, 2000.0),
+        'deltaY': (-delta.dy * 4).clamp(-2000.0, 2000.0),
+      });
+    }
+  }
+
+  void _handlePointerUp(int pointer, Offset position, Size size) {
+    if (!_activePointers.containsKey(pointer)) return;
+    _longPressTimer?.cancel();
+    if (_pinchActive) {
+      _sendInput({'type': 'touch_end', 'points': <Map<String, double>>[]});
+      _pinchActive = false;
+    } else if (_longPressActive) {
+      _sendInput({'type': 'mouse_up', ..._screenPoint(position, size), 'button': 'left'});
+    } else if (!_gestureMoved) {
+      _sendInput({'type': 'mouse', ..._screenPoint(position, size), 'button': 'left'});
+    }
+    _activePointers.remove(pointer);
+    _lastPointerPosition = _activePointers.isEmpty ? null : _activePointers.values.first;
+    if (_activePointers.isEmpty) {
+      _longPressActive = false;
+      _gestureMoved = false;
     }
   }
 
@@ -286,30 +380,14 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
             if (_screenshot != null && _manualControl)
               LayoutBuilder(
                 builder: (context, constraints) {
-                  return GestureDetector(
+                  final size = Size(constraints.maxWidth, constraints.maxWidth * 9 / 16);
+                  return Listener(
                     key: const ValueKey('sara-playwright-live-view'),
                     behavior: HitTestBehavior.opaque,
-                    onTapUp: (details) {
-                      final width = constraints.maxWidth;
-                      final height = width * 9 / 16;
-                      final x = (details.localPosition.dx / width * 1440)
-                          .clamp(0.0, 1440.0);
-                      final y = (details.localPosition.dy / height * 900)
-                          .clamp(0.0, 900.0);
-                      _sendInput({
-                        'type': 'mouse',
-                        'x': x,
-                        'y': y,
-                        'button': 'left',
-                      });
-                    },
-                    onVerticalDragUpdate: (details) {
-                      _sendInput({
-                        'type': 'wheel',
-                        'deltaX': 0,
-                        'deltaY': (-details.delta.dy * 4).clamp(-2000.0, 2000.0),
-                      });
-                    },
+                    onPointerDown: (event) => _handlePointerDown(event.pointer, event.localPosition, size),
+                    onPointerMove: (event) => _handlePointerMove(event.pointer, event.localPosition, size),
+                    onPointerUp: (event) => _handlePointerUp(event.pointer, event.localPosition, size),
+                    onPointerCancel: (event) => _handlePointerUp(event.pointer, event.localPosition, size),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: AspectRatio(
