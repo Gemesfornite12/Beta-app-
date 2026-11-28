@@ -109,10 +109,11 @@ void main() {
     final center = tester.getCenter(liveView);
     final start1 = center - const Offset(24, 0);
     final start2 = center + const Offset(24, 0);
+    expect(tester.getRect(liveView).contains(start1), isTrue);
+    expect(tester.getRect(liveView).contains(start2), isTrue);
     final touch1 = await tester.startGesture(
       start1, pointer: 41, kind: PointerDeviceKind.touch,
     );
-    await tester.pump();
     final touch2 = await tester.startGesture(
       start2, pointer: 42, kind: PointerDeviceKind.touch,
     );
