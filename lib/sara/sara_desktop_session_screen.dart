@@ -223,8 +223,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   }
 
   Map<String, double> _screenPoint(Offset point, Size size) => {
-        'x': (point.dx / size.width * 1440).clamp(0.0, 1440.0),
-        'y': (point.dy / size.height * 900).clamp(0.0, 900.0),
+        'x': (point.dx / size.width * 1440).clamp(0.0, 1440.0).toDouble(),
+        'y': (point.dy / size.height * 900).clamp(0.0, 900.0).toDouble(),
       };
 
   List<Map<String, double>> _touchPoints(Size size) =>
@@ -323,6 +323,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       _status = 'Comprobando que ya no haya credenciales ni verificaciones…';
     });
     try {
+      await _inputQueue;
       await _request('manual_resume');
       _refreshTimer?.cancel();
       _refreshTimer?.cancel();
