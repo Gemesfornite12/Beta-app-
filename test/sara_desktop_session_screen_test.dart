@@ -62,17 +62,18 @@ void main() {
         ),
         client: client,
         tokenProvider: () async => 'fake-firebase-id-token',
-        autoStartLiveView: false,
+        autoStartLiveView: true,
       ),
     ));
 
-    await tester.tap(find.byKey(const ValueKey('sara-playwright-reconnect')));
+    // Opening Live View must attach to the supplied session, never create another.
     for (var i = 0; i < 12; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
     await tester.pump(const Duration(milliseconds: 500));
 
     expect(actions.take(3), ['status', 'manual_start', 'screenshot']);
+    expect(actions, isNot(contains('create')));
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
