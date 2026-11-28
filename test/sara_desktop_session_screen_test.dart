@@ -37,18 +37,9 @@ void main() {
             'session_id': sessionId,
             'state': 'human',
           }), 200);
-        case 'stream':
-          final png = base64.decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=',
-          );
-          final frameHeaders = ascii.encode(
-            '--frame\r\nContent-Type: image/png\r\nContent-Length: ${png.length}\r\n\r\n',
-          );
-          return http.Response.bytes(
-            [...frameHeaders, ...png, 13, 10],
-            200,
-            headers: {'content-type': 'multipart/x-mixed-replace; boundary=frame'},
-          );
+        case 'screenshot':
+          final png = base64.decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=');
+          return http.Response.bytes(png, 200, headers: {'content-type': 'image/png'});
         case 'manual_resume':
           return http.Response(jsonEncode({
             'ok': true,
@@ -81,7 +72,7 @@ void main() {
     }
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(actions.take(3), ['status', 'manual_start', 'stream']);
+    expect(actions.take(3), ['status', 'manual_start', 'screenshot']);
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
@@ -92,7 +83,7 @@ void main() {
     }
 
     expect(actions, contains('manual_resume'));
-    expect(actions, isNot(contains('desktop-stream')));
+    expect(actions, isNot(contains('stream')));
     expect(actions, isNot(contains('human-ticket')));
     await tester.pumpWidget(const SizedBox.shrink());
   });
