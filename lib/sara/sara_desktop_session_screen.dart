@@ -328,19 +328,13 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       appBar: AppBar(title: const Text('Sara · Live View')),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.desktop_windows_outlined),
-              title: const Text('Freestyle · Chromium · Playwright'),
-              subtitle: Text('Sesión: ${widget.sessionId}'),
-            ),
             Text(
-              widget.targetUrl,
-              maxLines: 2,
+              'Sitio solicitado: ${Uri.tryParse(widget.targetUrl)?.host ?? 'Navegador remoto'}',
+              maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall,
+              style: Theme.of(context).textTheme.titleSmall,
             ),
             const SizedBox(height: 10),
             if (_status != null)
@@ -349,7 +343,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
             if (_error != null) ...[
               const SizedBox(height: 8),
               Text(
-                _error!,
+                _error!.contains('rate_limit_exceeded')
+                    ? 'Se alcanzó temporalmente el límite de solicitudes. Espera un momento antes de volver a intentar.'
+                    : _error!,
                 key: const ValueKey('sara-desktop-error'),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
@@ -447,7 +443,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                     : const Icon(Icons.play_arrow),
                 label: Text(_resuming
                     ? 'Comprobando…'
-                    : 'Listo, Sara, retoma el control'),
+                    : 'Continuar con Sara'),
               ),
             ] else ...[
               const Text(
@@ -462,6 +458,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               ),
             ],
             const SizedBox(height: 12),
+            const ExpansionTile(
+              title: Text('Detalles de la conexión'),
+              children: [ListTile(title: Text('Freestyle · Chromium · Playwright'))],
+            ),
             const Text(
               'Introduce credenciales y códigos solo aquí, directamente en el navegador. No los escribas en el chat. Sara no puede operar mientras el control manual está activo. Si hay CAPTCHA o una verificación pendiente, la reanudación será rechazada.',
             ),
