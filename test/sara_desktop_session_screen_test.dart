@@ -124,6 +124,26 @@ void main() {
     expect(manualInputs.any((input) => input['type'] == 'mouse'), isTrue);
     expect(find.text('El servidor no confirmó la misma sesión de navegador.'), findsNothing);
 
+    // Android IME proxy sends incremental text to the currently focused remote field.
+    final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
+    await tester.enterText(keyboardField, 'hola');
+    await tester.pump();
+    await tester.enterText(keyboardField, 'hol');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('sara-key-tab')));
+    await tester.tap(find.byKey(const ValueKey('sara-key-shift')));
+    await tester.tap(find.byKey(const ValueKey('sara-key-left')));
+    for (var i = 0; i < 16; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'), isTrue);
+    expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Backspace'), isTrue);
+    expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Tab'), isTrue);
+    expect(manualInputs.any((input) =>
+        input['type'] == 'key' &&
+        input['key'] == 'ArrowLeft' &&
+        (input['modifiers'] as List).contains('Shift')), isTrue);
+
     final rect = tester.getRect(viewport);
     final scrollGesture = await tester.startGesture(
       rect.center,
