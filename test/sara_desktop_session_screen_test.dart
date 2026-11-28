@@ -107,14 +107,14 @@ void main() {
       kind: PointerDeviceKind.touch,
     );
     await tester.pump();
-    await firstFinger.moveBy(const Offset(0, 20));
-    await tester.pump(const Duration(milliseconds: 60));
+    // A real pinch places both fingers before moving either one.
     final secondFinger = await tester.startGesture(
       rect.center + const Offset(24, 0),
       pointer: 42,
       kind: PointerDeviceKind.touch,
     );
     await tester.pump();
+    await firstFinger.moveBy(const Offset(-8, 0));
     await secondFinger.moveBy(const Offset(12, 0));
     await tester.pump(const Duration(milliseconds: 60));
     await secondFinger.up();
