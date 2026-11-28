@@ -107,32 +107,30 @@ void main() {
     expect(inputs.any((input) => input['type'] == 'mouse_up'), isTrue);
 
     // Dispatch two independent touch pointers through Flutter's hit-test pipeline.
-    // Direct pointer events avoid TestGesture's per-pointer arena lifecycle masking
-    // the simultaneous contacts that the Listener must forward to Chromium.
     final center = tester.getCenter(liveView);
     final start1 = center - const Offset(24, 0);
     final start2 = center + const Offset(24, 0);
-    await tester.sendEventToBinding(
+    await tester.sendEventToBinding(PointerDownEvent(
       pointer: 41, position: start1, kind: PointerDeviceKind.touch,
     ));
     await tester.pump();
-    await tester.sendEventToBinding(
+    await tester.sendEventToBinding(PointerDownEvent(
       pointer: 42, position: start2, kind: PointerDeviceKind.touch,
     ));
     await tester.pump();
-    await tester.sendEventToBinding(
+    await tester.sendEventToBinding(PointerMoveEvent(
       pointer: 41, position: start1 - const Offset(12, 0),
       delta: const Offset(-12, 0), kind: PointerDeviceKind.touch,
     ));
-    await tester.sendEventToBinding(
+    await tester.sendEventToBinding(PointerMoveEvent(
       pointer: 42, position: start2 + const Offset(12, 0),
       delta: const Offset(12, 0), kind: PointerDeviceKind.touch,
     ));
     await tester.pump(const Duration(milliseconds: 80));
-    await tester.sendEventToBinding(
+    await tester.sendEventToBinding(PointerUpEvent(
       pointer: 41, position: start1 - const Offset(12, 0), kind: PointerDeviceKind.touch,
     ));
-    await tester.sendEventToBinding(
+    await tester.sendEventToBinding(PointerUpEvent(
       pointer: 42, position: start2 + const Offset(12, 0), kind: PointerDeviceKind.touch,
     ));
     await tester.pump(const Duration(milliseconds: 200));
