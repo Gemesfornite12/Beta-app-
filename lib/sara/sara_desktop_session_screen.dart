@@ -359,7 +359,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (details) {
                       final width = constraints.maxWidth;
-                      final height = width * 9 / 16;
+                      final height = width * 900 / 1440;
                       final x = (details.localPosition.dx / width * 1440)
                           .clamp(0.0, 1440.0);
                       final y = (details.localPosition.dy / height * 900)
@@ -381,11 +381,11 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: AspectRatio(
-                        aspectRatio: 16 / 9,
+                        aspectRatio: 1440 / 900,
                         child: Image.memory(
                           _screenshot!,
                           key: const ValueKey('sara-playwright-live-screenshot'),
-                          fit: BoxFit.fill,
+                          fit: BoxFit.contain,
                           gaplessPlayback: true,
                         ),
                       ),
@@ -395,7 +395,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               )
             else if (_manualControl)
               const AspectRatio(
-                aspectRatio: 16 / 9,
+                aspectRatio: 1440 / 900,
                 child: Center(child: CircularProgressIndicator()),
               ),
             if (_manualControl) ...[
