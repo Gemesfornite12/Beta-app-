@@ -54,6 +54,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   final Map<int, Offset> _touchLastPoints = <int, Offset>{};
   final Set<int> _activeMousePointers = <int>{};
   Timer? _touchMoveTimer;
+  Timer? _longPressTimer;
+  int? _longPressPointer;
+  bool _longPressDragActive = false;
   double _pendingWheelDeltaY = 0;
   bool _multiTouchActive = false;
   bool _singleTouchMoved = false;
@@ -87,6 +90,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   void dispose() {
     _refreshTimer?.cancel();
     _touchMoveTimer?.cancel();
+    _longPressTimer?.cancel();
     _streamSubscription?.cancel();
     _audioPlayer?.dispose();
     unawaited(_disposeWebRtc());
@@ -463,8 +467,39 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (wasEmpty) {
         _singleTouchMoved = false;
         _suppressTapAfterMulti = false;
+        _longPressPointer = event.pointer;
+        _longPressDragActive = false;
+        _longPressTimer?.cancel();
+        _longPressTimer = Timer(const Duration(milliseconds: 500), () {
+          _longPressTimer = null;
+          if (!mounted || !_manualControl || _multiTouchActive ||
+              !_activeTouchPoints.containsKey(event.pointer)) return;
+          final origin = _touchInitialPoints[event.pointer];
+          if (origin == null) return;
+          _longPressDragActive = true;
+          _singleTouchMoved = true;
+          unawaited(_sendInput({
+            'type': 'mouse_down',
+            ..._remotePoint(origin, size),
+            'button': 'left',
+          }));
+        });
         return;
       }
+      _longPressTimer?.cancel();
+      _longPressTimer = null;
+      if (_longPressDragActive && _longPressPointer != null) {
+        final dragPoint = _activeTouchPoints[_longPressPointer!];
+        if (dragPoint != null) {
+          unawaited(_sendInput({
+            'type': 'mouse_up',
+            ..._remotePoint(dragPoint, size),
+            'button': 'left',
+          }));
+        }
+      }
+      _longPressDragActive = false;
+      _longPressPointer = null;
       _multiTouchActive = true;
       _suppressTapAfterMulti = true;
       _touchMoveTimer?.cancel();
@@ -489,7 +524,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       final previous = _touchLastPoints[event.pointer] ?? event.localPosition;
       _activeTouchPoints[event.pointer] = event.localPosition;
       _touchLastPoints[event.pointer] = event.localPosition;
-      if (_multiTouchActive) {
+      if (_longPressDragActive && _longPressPointer == event.pointer) {
+        unawaited(_sendInput({
+          'type': 'mouse_move',
+          ..._remotePoint(event.localPosition, size),
+        }));
+      } else if (_multiTouchActive) {
         _touchMoveTimer ??= Timer(const Duration(milliseconds: 120), () {
           _touchMoveTimer = null;
           if (_activeTouchPoints.isNotEmpty && mounted && _manualControl) {
@@ -534,7 +574,22 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   void _handleViewportPointerEnd(PointerEvent event, Size size) {
     if (_activeTouchPoints.containsKey(event.pointer)) {
       _touchMoveTimer?.cancel();
-      if (_multiTouchActive) {
+      if (_longPressDragActive && _longPressPointer == event.pointer) {
+        _longPressTimer?.cancel();
+        _longPressTimer = null;
+        unawaited(_sendInput({
+          'type': 'mouse_up',
+          ..._remotePoint(event.localPosition, size),
+          'button': 'left',
+        }));
+        _activeTouchPoints.remove(event.pointer);
+        _touchInitialPoints.remove(event.pointer);
+        _touchLastPoints.remove(event.pointer);
+        _longPressDragActive = false;
+        _longPressPointer = null;
+        _singleTouchMoved = false;
+        _suppressTapAfterMulti = false;
+      } else if (_multiTouchActive) {
         if (_touchMoveTimer != null && _activeTouchPoints.isNotEmpty) {
           unawaited(_sendInput({
             'type': 'touch_move',
@@ -562,6 +617,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           _suppressTapAfterMulti = false;
         }
       } else {
+        _longPressTimer?.cancel();
+        _longPressTimer = null;
+        _longPressPointer = null;
         _flushTouchScroll();
         final point = event.localPosition;
         final shouldClick = !_singleTouchMoved && !_suppressTapAfterMulti;
