@@ -109,29 +109,19 @@ void main() {
     final center = tester.getCenter(liveView);
     final start1 = center - const Offset(24, 0);
     final start2 = center + const Offset(24, 0);
-    await tester.sendEventToBinding(PointerDownEvent(
-      pointer: 41, position: start1, kind: PointerDeviceKind.touch,
-    ));
+    final touch1 = await tester.startGesture(
+      start1, pointer: 41, kind: PointerDeviceKind.touch,
+    );
     await tester.pump();
-    await tester.sendEventToBinding(PointerDownEvent(
-      pointer: 42, position: start2, kind: PointerDeviceKind.touch,
-    ));
+    final touch2 = await tester.startGesture(
+      start2, pointer: 42, kind: PointerDeviceKind.touch,
+    );
     await tester.pump();
-    await tester.sendEventToBinding(PointerMoveEvent(
-      pointer: 41, position: start1 - const Offset(12, 0),
-      delta: const Offset(-12, 0), kind: PointerDeviceKind.touch,
-    ));
-    await tester.sendEventToBinding(PointerMoveEvent(
-      pointer: 42, position: start2 + const Offset(12, 0),
-      delta: const Offset(12, 0), kind: PointerDeviceKind.touch,
-    ));
+    await touch1.moveBy(const Offset(-12, 0));
+    await touch2.moveBy(const Offset(12, 0));
     await tester.pump(const Duration(milliseconds: 80));
-    await tester.sendEventToBinding(PointerUpEvent(
-      pointer: 41, position: start1 - const Offset(12, 0), kind: PointerDeviceKind.touch,
-    ));
-    await tester.sendEventToBinding(PointerUpEvent(
-      pointer: 42, position: start2 + const Offset(12, 0), kind: PointerDeviceKind.touch,
-    ));
+    await touch1.up();
+    await touch2.up();
     await tester.pump(const Duration(milliseconds: 200));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     expect(inputs.any((input) => input['type'] == 'touch_start'), isTrue, reason: inputs.toString());
