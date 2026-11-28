@@ -17,6 +17,7 @@ void main() {
     });
     const sessionId = '00000000-0000-4000-8000-000000000123';
     final actions = <String>[];
+    final inputs = <Map<String, dynamic>>[];
     final client = MockClient((request) async {
       expect(request.url.path, '/v1/browser/playwright/session');
       expect(request.method, 'POST');
@@ -40,6 +41,13 @@ void main() {
         case 'screenshot':
           final png = base64.decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=');
           return http.Response.bytes(png, 200, headers: {'content-type': 'image/png'});
+        case 'manual_input':
+          inputs.add(Map<String, dynamic>.from(body['input'] as Map));
+          return http.Response(jsonEncode({
+            'ok': true,
+            'accepted': true,
+            'session_id': sessionId,
+          }), 200);
         case 'manual_resume':
           return http.Response(jsonEncode({
             'ok': true,
@@ -75,7 +83,39 @@ void main() {
     expect(actions.take(3), ['status', 'manual_start', 'screenshot']);
     expect(actions, isNot(contains('create')));
     expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
-    expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
+    final liveView = find.byKey(const ValueKey('sara-playwright-live-view'));
+    expect(liveView, findsOneWidget);
+
+    // Tap is a mouse click; long-press plus movement is a drag.
+    await tester.tap(liveView);
+    await tester.pump(const Duration(milliseconds: 100));
+    final drag = await tester.startGesture(tester.getCenter(liveView), pointer: 31);
+    await tester.pump(const Duration(milliseconds: 500));
+    await drag.moveBy(const Offset(35, 12));
+    await tester.pump(const Duration(milliseconds: 80));
+    await drag.up();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(inputs.any((input) => input['type'] == 'mouse'), isTrue);
+    expect(inputs.any((input) => input['type'] == 'mouse_down'), isTrue);
+    expect(inputs.any((input) => input['type'] == 'mouse_move'), isTrue);
+    expect(inputs.any((input) => input['type'] == 'mouse_up'), isTrue);
+
+    // Two simultaneous pointers are forwarded as real Chromium touch events.
+    final center = tester.getCenter(liveView);
+    final finger1 = await tester.startGesture(center - const Offset(24, 0), pointer: 41);
+    final finger2 = await tester.startGesture(center + const Offset(24, 0), pointer: 42);
+    await tester.pump(const Duration(milliseconds: 60));
+    await finger1.moveBy(const Offset(-12, 0));
+    await finger2.moveBy(const Offset(12, 0));
+    await tester.pump(const Duration(milliseconds: 80));
+    await finger1.up();
+    await finger2.up();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(inputs.any((input) => input['type'] == 'touch_start'), isTrue);
+    expect(inputs.any((input) => input['type'] == 'touch_move'), isTrue);
+    expect(inputs.any((input) => input['type'] == 'touch_end'), isTrue);
+
     final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
     expect(resumeButton, findsOneWidget);
     await tester.tap(resumeButton);
