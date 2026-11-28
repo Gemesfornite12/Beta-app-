@@ -155,6 +155,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         body: jsonEncode({'action': 'screenshot', 'session_id': widget.sessionId}),
       ).timeout(const Duration(seconds: 20));
       final contentType = (response.headers['content-type'] ?? '').toLowerCase();
+      if (response.headers['x-sara-session-id'] != widget.sessionId) {
+        throw StateError('El servidor no confirmó la misma sesión para la captura Live View.');
+      }
       if (response.statusCode != 200 || !contentType.startsWith('image/png')) {
         String code = 'playwright_screenshot_failed';
         try { final decoded = jsonDecode(response.body); if (decoded is Map && decoded['error'] is String) code = decoded['error'] as String; } catch (_) {}
