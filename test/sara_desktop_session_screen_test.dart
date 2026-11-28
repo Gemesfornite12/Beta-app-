@@ -96,6 +96,7 @@ void main() {
         client: client,
         tokenProvider: () async => 'fake-firebase-id-token',
         autoStartLiveView: false,
+        enableWebRtc: false,
       ),
     ));
 
