@@ -360,8 +360,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       _activeTouchPoints[event.pointer] = event.localPosition;
       _touchLastPoints[event.pointer] = event.localPosition;
       if (_multiTouchActive) {
-        _touchMoveTimer?.cancel();
-        _touchMoveTimer = Timer(const Duration(milliseconds: 40), () {
+        _touchMoveTimer ??= Timer(const Duration(milliseconds: 120), () {
+          _touchMoveTimer = null;
           if (_activeTouchPoints.isNotEmpty && mounted && _manualControl) {
             unawaited(_sendInput({
               'type': 'touch_move',
@@ -374,8 +374,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         if ((event.localPosition - initial).distance > 8) {
           _singleTouchMoved = true;
           _pendingWheelDeltaY += previous.dy - event.localPosition.dy;
-          _touchMoveTimer?.cancel();
-          _touchMoveTimer = Timer(const Duration(milliseconds: 40), () {
+          _touchMoveTimer ??= Timer(const Duration(milliseconds: 120), () {
             _flushTouchScroll();
           });
         }
@@ -390,6 +389,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
 
   void _flushTouchScroll() {
     _touchMoveTimer?.cancel();
+    _touchMoveTimer = null;
     final deltaY = (_pendingWheelDeltaY * 4).clamp(-2000.0, 2000.0);
     _pendingWheelDeltaY = 0;
     if (deltaY != 0 && mounted && _manualControl) {
@@ -405,6 +405,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     if (_activeTouchPoints.containsKey(event.pointer)) {
       _touchMoveTimer?.cancel();
       if (_multiTouchActive) {
+        if (_touchMoveTimer != null && _activeTouchPoints.isNotEmpty) {
+          unawaited(_sendInput({
+            'type': 'touch_move',
+            'points': _touchPoints(size),
+          }));
+        }
         _activeTouchPoints.remove(event.pointer);
         _touchInitialPoints.remove(event.pointer);
         _touchLastPoints.remove(event.pointer);
