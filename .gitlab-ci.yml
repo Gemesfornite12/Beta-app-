@@ -148,6 +148,8 @@ android_staging_debug_build:
       when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
       when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
+      when: manual
 
 android_staging_signed_build:
   stage: build
