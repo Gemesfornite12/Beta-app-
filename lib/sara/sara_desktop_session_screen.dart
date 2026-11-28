@@ -295,10 +295,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (mounted) setState(() => _audioEnabled = true);
     } catch (error) {
       await _audioPlayer.stop();
-      if (mounted) setState(() {
-        _audioEnabled = false;
-        _error = error.toString().replaceFirst('Bad state: ', '');
-      });
+      if (mounted) {
+        setState(() {
+          _audioEnabled = false;
+          _error = error.toString().replaceFirst('Bad state: ', '');
+        });
+      }
     } finally {
       if (mounted) setState(() => _audioBusy = false);
     }
