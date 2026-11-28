@@ -247,7 +247,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     final peer = _rtcPeerConnection;
     _rtcPeerConnection = null;
     _rtcVideoReady = false;
-    _rtcRenderer.srcObject = null;
+    if (_rtcRendererInitialized) _rtcRenderer.srcObject = null;
     if (peer != null) {
       await peer.close().catchError((Object _) {});
       await peer.dispose().catchError((Object _) {});
