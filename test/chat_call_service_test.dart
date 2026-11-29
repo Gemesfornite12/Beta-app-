@@ -1,0 +1,73 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_call_service.dart';
+
+void main() {
+  const base = 'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+
+  test('chat call client is pinned to the Staging API', () {
+    expect(
+      () => ChatCallService(
+        tokenProvider: () async => 'firebase-token',
+        baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('creates a call with chat membership invitees and Firebase bearer auth', () async {
+    http.Request? captured;
+    final service = ChatCallService(
+      tokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse(base),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'ok': true, 'room': {'id': 'call-id'}}), 201);
+      }),
+    );
+
+    final result = await service.create(
+      chatId: 'direct-chat-1',
+      callId: '3b4f9c62-88d2-4a6c-9c54-7cce4d7a4e13',
+      mode: 'video',
+      inviteEmails: ['friend@example.com'],
+    );
+
+    expect(result['ok'], isTrue);
+    expect(captured!.url.host, 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev');
+    expect(captured!.url.path, '/v1/chat-calls/create');
+    expect(captured!.headers['authorization'], 'Bearer firebase-id-token');
+    final body = jsonDecode(captured!.body) as Map<String, dynamic>;
+    expect(body['chatId'], 'direct-chat-1');
+    expect(body['mode'], 'video');
+    expect(body['inviteEmails'], ['friend@example.com']);
+  });
+
+  test('active-call lookup and token refresh use separate authenticated routes', () async {
+    final paths = <String>[];
+    final service = ChatCallService(
+      tokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse(base),
+      client: MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path.endsWith('/active')) {
+          return http.Response(jsonEncode({'ok': true, 'active': true, 'call': {'id': 'call-id', 'mode': 'audio'}}), 200);
+        }
+        return http.Response(jsonEncode({'ok': true, 'token': 'x' * 100}), 200);
+      }),
+    );
+
+    final active = await service.active('group-chat-1');
+    final token = await service.token('3b4f9c62-88d2-4a6c-9c54-7cce4d7a4e13');
+
+    expect(active['active'], isTrue);
+    expect(token.length, 100);
+    expect(paths, [
+      '/v1/chat-calls/active',
+      '/v1/chat-calls/token',
+    ]);
+  });
+}
