@@ -82,6 +82,16 @@ class ChatCallService {
   Future<Map<String, dynamic>> active(String chatId) =>
       _post('active', {'chatId': chatId});
 
+  Future<List<Map<String, dynamic>>> invitations() async {
+    final result = await _post('invitations');
+    final calls = result['calls'];
+    if (calls is! List) return const [];
+    return calls.whereType<Map>().map((call) => Map<String, dynamic>.from(call)).toList(growable: false);
+  }
+
+  Future<Map<String, dynamic>> decline(String callId) =>
+      _post('decline', {'callId': callId});
+
   Future<Map<String, dynamic>> join(String callId) =>
       _post('join', {'callId': callId});
 
