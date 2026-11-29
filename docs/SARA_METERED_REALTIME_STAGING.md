@@ -22,7 +22,7 @@ The channel is deterministic and scoped to one opaque browser session: `sara-liv
 
 ## Transport and fallback
 
-Metered Realtime is the preferred video path. If its token, signalling, or media negotiation fails, Flutter falls back to the existing raw WebRTC/TURN negotiation. If that also fails, MJPEG remains available.
+Metered Realtime is the preferred video path. If its token, signalling, or media negotiation fails, Flutter asks the Worker to stop the Chromium Metered publisher before falling back to the existing raw WebRTC/TURN negotiation. If that also fails, MJPEG remains available.
 
 Browser audio remains on the existing authenticated WebM/Opus audio stream and is controlled separately in the Android UI. The current Metered Chromium publisher publishes the masked canvas video track; it does not yet replace the WebM/Opus audio transport.
 
