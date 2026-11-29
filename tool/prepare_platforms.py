@@ -310,14 +310,14 @@ if ANDROID_CONFIG.exists():
         )
         settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
 
-        # Align generated Android Gradle Plugin/Kotlin versions with Gradle 8.7 and SDK 35.
+        # Align generated Android Gradle Plugin/Kotlin versions with Gradle 8.7 and SDK 35. Support Groovy and Kotlin DSL plugin declarations.
         settings_text = re.sub(
-            r"(com[.]android[.]application['\"]?[ ]+version[ ]+['\"])[^'\"]+",
+            r"(com[.]android[.]application['\"]?\)?[ ]+version[ ]+['\"])[^'\"]+",
             lambda match: match.group(1) + "8.6.1",
             settings_text,
         )
         settings_text = re.sub(
-            r"(org[.]jetbrains[.]kotlin[.]android['\"]?[ ]+version[ ]+['\"])[^'\"]+",
+            r"(org[.]jetbrains[.]kotlin[.]android['\"]?\)?[ ]+version[ ]+['\"])[^'\"]+",
             lambda match: match.group(1) + "1.9.24",
             settings_text,
         )

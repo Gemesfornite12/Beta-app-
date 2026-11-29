@@ -42,6 +42,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-liveview-webrtc-staging-20261128"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+    - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
 
 production_worker_health:
   stage: test
@@ -60,6 +61,7 @@ staging_worker_health:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+    - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
 
 android_keystore_verify:
   stage: test
@@ -111,7 +113,7 @@ android_release_build:
 
 android_staging_debug_build:
   stage: build
-  image: ghcr.io/cirruslabs/flutter:3.24.0
+  image: ghcr.io/cirruslabs/flutter:3.29.3
   needs:
     - job: flutter_quality
       artifacts: false
@@ -153,10 +155,12 @@ android_staging_debug_build:
       when: manual
     - if: '$CI_COMMIT_BRANCH == "feat/sara-liveview-webrtc-staging-20261128"'
       when: on_success
+    - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
+      when: on_success
 
 android_staging_signed_build:
   stage: build
-  image: ghcr.io/cirruslabs/flutter:3.24.0
+  image: ghcr.io/cirruslabs/flutter:3.29.3
   needs:
     - job: flutter_quality
       artifacts: false
@@ -181,15 +185,23 @@ android_staging_signed_build:
     - |
       python3 - <<'PY'
       from pathlib import Path
-      p = Path("android/app/build.gradle")
-      content = p.read_text()
-      start = content.index("buildTypes {")
-      marker = "release {"
-      pos = content.index(marker, start) + len(marker)
+      import re
+      candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
+      gradle = next((path for path in candidates if path.exists()), None)
+      if gradle is None:
+          raise SystemExit("Generated Android app Gradle file was not found")
+      content = gradle.read_text()
       if "proguard-rules.pro" not in content:
-          insertion = '\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"'
-          content = content[:pos] + insertion + content[pos:]
-      p.write_text(content)
+          build_types = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", content)
+          if not build_types:
+              raise SystemExit("Could not find Android buildTypes block")
+          release = re.search(r"(?m)^([ \t]*)release\s*\{", content[build_types.end():])
+          if not release:
+              raise SystemExit("Could not find Android release build type")
+          brace = build_types.end() + release.end() - 1
+          line = '\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")' if gradle.suffix == ".kts" else '\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"'
+          content = content[:brace + 1] + line + content[brace + 1:]
+      gradle.write_text(content)
       PY
     - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
