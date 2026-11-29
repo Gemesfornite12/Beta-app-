@@ -359,7 +359,9 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     _callService = widget.callService ?? ChatCallService.forCurrentUser();
     if (widget.user.email?.trim().isNotEmpty == true) {
-      unawaited(_pollCallInvitations());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_pollCallInvitations());
+      });
       _callInviteTimer = Timer.periodic(const Duration(seconds: 10), (_) {
         unawaited(_pollCallInvitations());
       });
