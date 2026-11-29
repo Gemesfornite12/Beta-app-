@@ -973,7 +973,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                       autocorrect: false,
                       enableSuggestions: false,
                       textInputAction: TextInputAction.done,
-                      onChanged: _handleKeyboardTextValueChanged,
                       decoration: const InputDecoration(
                         labelText: 'Teclado remoto · toca la página y escribe',
                         helperText: 'El texto se envía al campo enfocado del navegador',
