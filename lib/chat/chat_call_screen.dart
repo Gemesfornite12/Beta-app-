@@ -216,6 +216,8 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
 
   Future<void> _leave() async {
     if (_leaving) return;
+    await _refreshRoom();
+    try {
     if (_isOwner) {
       final choice = await showDialog<String>(
         context: context,
@@ -253,6 +255,10 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
       await widget.service.leave(widget.callId);
     }
     await _closeAndPop();
+    } catch (error) {
+      _leaving = false;
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
   }
 
   Future<void> _closeAndPop() async {
