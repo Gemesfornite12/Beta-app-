@@ -47,7 +47,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   late final http.Client _client = widget.client ?? http.Client();
   final TextEditingController _textController = TextEditingController();
   final FocusNode _keyboardFocusNode = FocusNode();
-  String _keyboardDraft = '';
   bool _remoteShift = false;
   Timer? _refreshTimer;
   StreamSubscription<List<int>>? _streamSubscription;
@@ -83,7 +82,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void initState() {
     super.initState();
-    _textController.addListener(_handleKeyboardTextValueChanged);
     if (widget.autoStartLiveView) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _connectLiveView());
     }
@@ -769,35 +767,23 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     });
   }
 
-  void _handleKeyboardTextValueChanged() {
+  Future<void> _sendKeyboardText() async {
+    if (!_manualControl || _resuming) return;
     final value = _textController.text;
-    final previous = _keyboardDraft;
-    if (value == previous) return;
-
-    // Observe the controller directly so Android IME edits and test/platform
-    // editing-value updates follow the same remote-input path. Update the
-    // draft synchronously before any network work to avoid stale IME deltas.
-    _keyboardDraft = value;
-    unawaited(_sendKeyboardTextChange(previous, value));
-  }
-
-  Future<void> _sendKeyboardTextChange(String previous, String value) async {
-    if (value.startsWith(previous)) {
-      final inserted = value.substring(previous.length);
-      if (inserted.isNotEmpty) await _dispatchInput({'type': 'text', 'text': inserted});
-    } else if (previous.startsWith(value)) {
-      final removed = previous.length - value.length;
-      for (var i = 0; i < removed; i++) {
-        await _sendRemoteKey('Backspace');
+    if (value.isEmpty) return;
+    try {
+      await _request('manual_input', extra: {
+        'input': {'type': 'text', 'text': value},
+      });
+      if (!mounted) return;
+      _textController.clear();
+      setState(() => _error = null);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error =
+            error.toString().replaceFirst('Bad state: ', ''));
       }
-    } else {
-      await _sendRemoteKey('A', modifiers: const ['Control']);
-      if (value.isNotEmpty) await _dispatchInput({'type': 'text', 'text': value});
     }
-  }
-
-  Future<void> _sendText() async {
-    await _sendRemoteKey('Enter');
   }
 
   Future<void> _toggleRemoteShift() async {
@@ -975,10 +961,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                       textInputAction: TextInputAction.done,
                       decoration: const InputDecoration(
                         labelText: 'Teclado remoto · toca la página y escribe',
-                        helperText: 'El texto se envía al campo enfocado del navegador',
+                        helperText: 'Escribe y toca enviar para escribir en la página',
                         border: OutlineInputBorder(),
                       ),
-                      onSubmitted: (_) => _sendText(),
+                      onSubmitted: (_) => _sendKeyboardText(),
                     ),
                   ),
                   const SizedBox(width: 6),
@@ -987,6 +973,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                     onPressed: _resuming ? null : () => _keyboardFocusNode.requestFocus(),
                     icon: const Icon(Icons.keyboard),
                     tooltip: 'Abrir teclado Android para escribir en la página',
+                  ),
+                  IconButton.filled(
+                    key: const ValueKey('sara-playwright-send-text'),
+                    onPressed: _resuming ? null : _sendKeyboardText,
+                    icon: const Icon(Icons.send),
+                    tooltip: 'Enviar texto al navegador',
                   ),
                 ],
               ),

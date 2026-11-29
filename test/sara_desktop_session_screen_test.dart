@@ -124,27 +124,13 @@ void main() {
     expect(manualInputs.any((input) => input['type'] == 'mouse'), isTrue);
     expect(find.text('El servidor no confirmó la misma sesión de navegador.'), findsNothing);
 
-    // Android IME proxy sends incremental text to the currently focused remote field.
+    // The send action forwards the typed value to the focused remote browser field.
     final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
     await tester.ensureVisible(keyboardField);
     await tester.tap(keyboardField);
-    await tester.showKeyboard(keyboardField);
-    expect(
-      tester.widget<TextField>(keyboardField).focusNode?.hasFocus,
-      isTrue,
-      reason: 'El campo remoto debe tener el foco antes de simular el teclado',
-    );
-    final textField = tester.widget<TextField>(keyboardField);
-    // Simulate the Android IME editing-value update at the controller layer.
-    // This exercises the same listener used by real TextField edits.
-    textField.controller!.value = const TextEditingValue(
-      text: 'hola',
-      selection: TextSelection.collapsed(offset: 4),
-    );
-    expect(textField.controller?.text, 'hola');
-    await tester.idle();
-    // The input request is intentionally unawaited by the TextField listener;
-    // pump the widget test while its mocked network round-trip completes.
+    await tester.enterText(keyboardField, 'hola');
+    expect(tester.widget<TextField>(keyboardField).controller?.text, 'hola');
+    await tester.tap(find.byKey(const ValueKey('sara-playwright-send-text')));
     for (var i = 0; i < 20 && !manualInputs.any(
       (input) => input['type'] == 'text' && input['text'] == 'hola',
     ); i++) {
@@ -153,21 +139,13 @@ void main() {
     expect(
       manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
       isTrue,
-      reason: 'El texto del IME debe enviarse de inmediato: $manualInputs',
+      reason: 'El botón debe enviar el texto al navegador: $manualInputs',
     );
-    await tester.enterText(keyboardField, 'hol');
-    final shortenedTextField = tester.widget<TextField>(keyboardField);
-    shortenedTextField.onChanged?.call(shortenedTextField.controller!.text);
-    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sara-key-backspace')));
     await tester.tap(find.byKey(const ValueKey('sara-key-tab')));
     await tester.tap(find.byKey(const ValueKey('sara-key-shift')));
     await tester.tap(find.byKey(const ValueKey('sara-key-left')));
     await tester.pumpAndSettle();
-    expect(
-      manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
-      isTrue,
-      reason: 'Entradas remotas recibidas: $manualInputs',
-    );
     expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Backspace'), isTrue);
     expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Tab'), isTrue);
     expect(manualInputs.any((input) =>
