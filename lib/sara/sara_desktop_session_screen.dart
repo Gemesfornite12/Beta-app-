@@ -45,6 +45,16 @@ class SaraDesktopSessionScreen extends StatefulWidget {
       '$meteredChannelPrefix$sessionId';
 
   @visibleForTesting
+  static bool acceptsMeteredTokenResponse(
+    Map<String, dynamic> value, {
+    required String expectedChannel,
+  }) {
+    final token = value['token'];
+    return value['channel'] == expectedChannel &&
+        token is String && token.length >= 80 && token.length <= 8192;
+  }
+
+  @visibleForTesting
   static bool acceptsLiveAudioResponse(
     int statusCode,
     String? contentType, {
@@ -223,14 +233,13 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       // Each call obtains a fresh, session-scoped JWT from Sara's Worker.
       tokenProvider: () async {
         final credentials = await _request('metered_token');
-        if (credentials['channel'] != channel) {
-          throw StateError('El token Metered no corresponde al canal de esta sesión.');
+        if (!SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
+          credentials,
+          expectedChannel: channel,
+        )) {
+          throw StateError('Sara no devolvió un token Metered válido para esta sesión.');
         }
-        final token = credentials['token'];
-        if (token is! String || token.length < 80 || token.length > 8192) {
-          throw StateError('Sara no devolvió un token Metered válido.');
-        }
-        return token;
+        return credentials['token'] as String;
       },
     ));
     _meteredPeer = peer;
