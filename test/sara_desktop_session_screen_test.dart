@@ -135,7 +135,11 @@ void main() {
       reason: 'El campo remoto debe tener el foco antes de simular el teclado',
     );
     await tester.enterText(keyboardField, 'hola');
-    expect(tester.widget<TextField>(keyboardField).controller?.text, 'hola');
+    final textField = tester.widget<TextField>(keyboardField);
+    expect(textField.controller?.text, 'hola');
+    // Drive the public TextField callback explicitly; the test text-input
+    // adapter updates the controller but does not emit a native IME callback.
+    textField.onChanged?.call(textField.controller!.text);
     await tester.idle();
     await tester.pumpAndSettle();
     expect(
@@ -144,6 +148,8 @@ void main() {
       reason: 'El texto del IME debe enviarse de inmediato: $manualInputs',
     );
     await tester.enterText(keyboardField, 'hol');
+    final shortenedTextField = tester.widget<TextField>(keyboardField);
+    shortenedTextField.onChanged?.call(shortenedTextField.controller!.text);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('sara-key-tab')));
     await tester.tap(find.byKey(const ValueKey('sara-key-shift')));

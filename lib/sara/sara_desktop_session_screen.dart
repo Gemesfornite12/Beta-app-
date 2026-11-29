@@ -771,7 +771,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   }
 
   void _handleKeyboardTextChanged() {
-    final value = _textController.value.text;
+    _handleKeyboardTextValueChanged(_textController.value.text);
+  }
+
+  void _handleKeyboardTextValueChanged(String value) {
     final previous = _keyboardDraft;
     if (value == previous) return;
 
@@ -974,6 +977,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                       autocorrect: false,
                       enableSuggestions: false,
                       textInputAction: TextInputAction.done,
+                      onChanged: _handleKeyboardTextValueChanged,
                       decoration: const InputDecoration(
                         labelText: 'Teclado remoto · toca la página y escribe',
                         helperText: 'El texto se envía al campo enfocado del navegador',
