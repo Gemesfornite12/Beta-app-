@@ -139,7 +139,14 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
       if (mounted && room is Map) {
         setState(() => _room = Map<String, dynamic>.from(room));
       }
-    } catch (_) {}
+    } catch (error) {
+      if (mounted &&
+          !_leaving &&
+          error is ChatCallException &&
+          (error.code == 'not_a_participant' || error.code == 'call_not_active')) {
+        await _closeAndPop();
+      }
+    }
   }
 
   Future<void> _toggleMute() async {
