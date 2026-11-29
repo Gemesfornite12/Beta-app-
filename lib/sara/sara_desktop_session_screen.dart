@@ -247,16 +247,41 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     ));
     _meteredPeer = peer;
 
+    final expectedChromiumPeerId = 'sara-chromium-${widget.sessionId}';
     _meteredSubscriptions.add(peer.onPeerJoined.listen((remote) {
-      final subscription = remote.onStreamAdded.listen((event) {
+      // The channel is owner-scoped; still verify the server-signed peer
+      // identity before rendering any remote media.
+      if (remote.id != expectedChromiumPeerId ||
+          remote.metadata?['app'] != 'sara-liveview' ||
+          remote.metadata?['role'] != 'chromium' ||
+          remote.metadata?['sessionId'] != widget.sessionId) {
+        return;
+      }
+      _meteredSubscriptions.add(remote.onStreamAdded.listen((event) {
+        if (event.metadata?['role'] != 'screen') return;
         final stream = event.stream;
         if (stream is! FlutterWebrtcMediaStream) return;
+        // Re-bind on every stream-added event; Metered replaces stream
+        // objects during reconnect while preserving the RemotePeer.
         _rtcRenderer.srcObject = stream.native;
-      });
-      _meteredSubscriptions.add(subscription);
+      }));
+      _meteredSubscriptions.add(remote.onStreamRemoved.listen((_) {
+        if (!mounted) return;
+        _rtcRenderer.srcObject = null;
+        setState(() => _rtcVideoReady = false);
+      }));
+      _meteredSubscriptions.add(remote.stateChanges.listen((change) {
+        if (!mounted) return;
+        final state = change.to.toString().split('.').last;
+        if (state == 'reconnecting') {
+          setState(() => _status = 'Chromium reconectando el video…');
+        } else if (state == 'connected') {
+          setState(() => _status = 'Chromium conectado · video en tiempo real');
+        }
+      }));
     }));
-    _meteredSubscriptions.add(peer.onPeerLeft.listen((_) {
-      if (!mounted) return;
+    _meteredSubscriptions.add(peer.onPeerLeft.listen((remote) {
+      if (remote.id != expectedChromiumPeerId || !mounted) return;
       _rtcRenderer.srcObject = null;
       setState(() => _rtcVideoReady = false);
     }));
