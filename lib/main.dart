@@ -12,6 +12,8 @@ import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
 import 'auth/auth_gateway.dart';
 import 'auth/sign_in_screen.dart';
+import 'chat/chat_call_screen.dart';
+import 'chat/chat_call_service.dart';
 import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
@@ -50,6 +52,7 @@ class FirebaseBootstrapApp extends StatefulWidget {
     this.timeout = const Duration(seconds: 20),
     this.chatRepository,
     this.socialRepository,
+    this.callService,
   });
 
   final Future<void> Function() initializeFirebase;
@@ -57,6 +60,7 @@ class FirebaseBootstrapApp extends StatefulWidget {
   final Duration timeout;
   final ChatRepository? chatRepository;
   final SocialRepository? socialRepository;
+  final ChatCallService? callService;
 
   @override
   State<FirebaseBootstrapApp> createState() => _FirebaseBootstrapAppState();
@@ -340,9 +344,120 @@ class OmniStudioShell extends StatefulWidget {
   State<OmniStudioShell> createState() => _OmniStudioShellState();
 }
 
-class _OmniStudioShellState extends State<OmniStudioShell> {
+class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingObserver {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   BetaSection _section = BetaSection.inicio;
+  late final ChatCallService _callService;
+  Timer? _callInviteTimer;
+  final Set<String> _seenCallInviteIds = <String>{};
+  bool _callInviteDialogOpen = false;
+  bool _callScreenOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _callService = widget.callService ?? ChatCallService.forCurrentUser();
+    if (widget.user.email?.trim().isNotEmpty == true) {
+      unawaited(_pollCallInvitations());
+      _callInviteTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+        unawaited(_pollCallInvitations());
+      });
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_pollCallInvitations());
+    }
+  }
+
+  Future<void> _pollCallInvitations() async {
+    if (!mounted || _callScreenOpen || _callInviteDialogOpen ||
+        widget.user.email?.trim().isNotEmpty != true) {
+      return;
+    }
+    try {
+      final invitations = await _callService.invitations();
+      if (!mounted || _callScreenOpen || _callInviteDialogOpen) return;
+      for (final invitation in invitations) {
+        final callId = invitation['id'];
+        if (callId is! String || callId.isEmpty ||
+            !_seenCallInviteIds.add(callId)) {
+          continue;
+        }
+        await _showCallInvitation(invitation);
+        break;
+      }
+    } catch (_) {
+      // Invitation polling is best-effort and must not interrupt navigation.
+    }
+  }
+
+  Future<void> _showCallInvitation(Map<String, dynamic> invitation) async {
+    final callId = invitation['id'];
+    final chatId = invitation['chatId'];
+    final mode = invitation['mode'];
+    final email = widget.user.email?.trim().toLowerCase() ?? '';
+    if (callId is! String || chatId is! String ||
+        (mode != 'audio' && mode != 'video') || email.isEmpty) {
+      return;
+    }
+    _callInviteDialogOpen = true;
+    final accepted = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Llamada entrante'),
+        content: Text(mode == 'video'
+            ? 'Te invitaron a una videollamada de OmniStudio.'
+            : 'Te invitaron a una llamada de voz de OmniStudio.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Rechazar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Unirse'),
+          ),
+        ],
+      ),
+    );
+    _callInviteDialogOpen = false;
+    if (!mounted) return;
+    if (accepted != true) {
+      try {
+        await _callService.decline(callId);
+      } catch (_) {
+        _seenCallInviteIds.remove(callId);
+      }
+      return;
+    }
+    _callScreenOpen = true;
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ChatCallScreen(
+          service: _callService,
+          callId: callId,
+          chatId: chatId,
+          mode: mode,
+          email: email,
+        ),
+      ));
+    } finally {
+      _callScreenOpen = false;
+      if (mounted) unawaited(_pollCallInvitations());
+    }
+  }
+
+  @override
+  void dispose() {
+    _callInviteTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
   void _selectSection(BetaSection section) {
     setState(() => _section = section);
@@ -360,6 +475,8 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             uid: widget.user.uid,
             email: widget.user.email,
             repository: widget.chatRepository ?? FirebaseChatRepository(),
+            callService: _callService,
+            onCallScreenChanged: (open) => _callScreenOpen = open,
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
         BetaSection.notificaciones => NotificationCenterScreen(uid: widget.user.uid),
