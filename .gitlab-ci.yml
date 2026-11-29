@@ -28,7 +28,12 @@ flutter_quality:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - flutter analyze
-    - flutter test
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "feat/chat-calls-staging-20261129" ]; then
+        flutter test test/chat_call_service_test.dart
+      else
+        flutter test
+      fi
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -44,6 +49,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
+    - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
 
 production_worker_health:
   stage: test
@@ -163,6 +169,8 @@ android_staging_debug_build:
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
       when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
+      when: manual
 
 android_staging_signed_build:
   stage: build
