@@ -2,40 +2,46 @@
 
 ## Status
 
-This branch adds the official Flutter SDK dependency only. It does not enable Metered Realtime in Live View yet. The existing WebM/Opus HTTP audio and raw WebRTC video paths remain the active Staging paths.
+The Flutter package `metered_realtime: ^0.2.2` is present. The Flutter Live View peer now uses the Metered publishable-key authentication path (`MeteredPeerOptions(apiKey: ...)`) in the Staging branch.
 
-## Why both SDKs are required
+The key is read at build/run time from `String.fromEnvironment('METERED_API_KEY')`; it is not committed to this repository. The app rejects a missing or non-`pk_live_` value before connecting.
 
-- Android uses `metered_realtime` (`MeteredPeer`).
-- The Chromium browser peer must use the compatible JavaScript SDK `@metered-ca/realtime` or implement the same documented wire protocol.
-- Both SDKs join the same per-session channel. Installing the Flutter package alone cannot connect Android to the existing Playwright publisher because the current publisher uses a separate custom SDP/ICE endpoint.
+Example local run:
 
-## Authentication and isolation
+```bash
+flutter run -d chrome --dart-define=METERED_API_KEY=pk_live_YOUR_KEY
+```
 
-Use the Realtime Messaging secret-key/JWT flow, not a publishable key embedded in the APK.
+Do not paste the real key into Git, issue comments, logs, or chat. Anyone who extracts a publishable key can use its fixed dashboard scope. Keep the key's allowed channels and permissions as narrow as the dashboard permits.
 
-- Keep `sk_id` and `sk_secret` only in Cloudflare Worker Staging secrets.
-- The Worker must verify the Firebase user and owner-bound Live View session before minting a short-lived JWT.
-- Mint separate peer identities for the Android client and the Chromium publisher.
-- Scope each JWT to exactly one session channel, for example `sara-liveview/<opaque-session-id>`, and only the permissions required for WebRTC: `publish`, `subscribe`, `presence`, and `send`.
-- Use a short expiry and mint a fresh JWT whenever the SDK calls its token provider, including reconnects.
-- Never put `sk_secret`, TURN passwords, or a long-lived Metered key in Flutter assets, Dart defines, repository files, logs, or APKs.
+## Authentication and permissions
 
-Do not assume the existing Metered TURN username/password are Realtime Messaging API keys. Confirm Realtime Messaging is enabled and create a dedicated secret-key pair in the Metered dashboard. TURN auto-injection also requires an active TURN service and the key's auto-inject setting.
+The selected Staging path is Path 1 — publishable `pk_live_` key; no JWT minting is used by the Flutter Metered peer.
 
-## Browser-side work still required
+The Metered dashboard key must have:
+- Subscribe
+- Publish
+- Presence
+- Send (required for MeteredPeer WebRTC SDP/ICE signalling)
+- Auto-inject TURN enabled
 
-The Northflank Playwright service must add the JavaScript SDK peer to the same persistent browser session and publish the browser's captured audio/video tracks. The current HTTP WebM/Opus endpoint remains a fallback until the new publisher is verified.
+Do not embed or distribute an `sk_live_` secret. The publishable key is not a per-user identity or per-session authorization mechanism; every app copy shares its fixed dashboard scope.
 
-The Worker must securely provision a distinct browser JWT to the Northflank service without exposing it to the Android client. Do not reuse the Android peer token or peer ID for Chromium.
+## Channel and browser publisher
+
+The Flutter client still calls the authenticated Staging Worker `metered_start` action to obtain the channel for the already-authorized browser session. That Worker response is used for channel selection, not as a Metered JWT.
+
+The Chromium publisher must separately load the official JavaScript SDK `@metered-ca/realtime`, instantiate its peer with the same publishable `pk_live_` key, and join the exact same channel. It must publish the captured browser audio/video tracks. The browser publisher is not implemented or verified by this Flutter change; Flutter alone cannot make Chromium publish media.
+
+The Flutter app uses the official Dart SDK `MeteredPeer` and re-binds its renderer for every `onStreamAdded` event. Existing WebM/Opus and MJPEG/WebRTC fallback paths remain in the code until the Metered end-to-end path is tested.
 
 ## Acceptance tests before enabling the new transport
 
-1. Android and Chromium join only the same owner-authorized session channel.
-2. A different Firebase user cannot mint or join that channel.
-3. Browser audio/video is received in Android from the same Playwright session ID.
-4. Disconnect/reconnect refreshes JWTs and restores media without creating a new browser session.
-5. Force `iceTransportPolicy: relay` in Staging and verify the selected ICE candidate pair is `relay`; confirm Metered usage increases.
-6. Missing credentials, expired tokens, wrong channel, and session mismatch fail closed.
-7. The existing WebM/Opus and MJPEG fallbacks remain available.
-8. No Production secrets, deployments, or services are modified.
+1. Run/build Staging with `METERED_API_KEY` supplied outside source control.
+2. Confirm Flutter joins the channel returned for the same owner-authorized browser session.
+3. Confirm the Chromium publisher uses the same key and channel and publishes browser audio/video.
+4. Confirm Android/Chrome receives the browser stream and audio/video are synchronized as expected.
+5. Test disconnect/reconnect and renderer re-binding.
+6. Verify TURN auto-injection and a relay ICE candidate pair on a restrictive network.
+7. Confirm a missing/invalid key fails closed with a clear configuration error.
+8. Keep Production secrets, deployments, and services untouched.
