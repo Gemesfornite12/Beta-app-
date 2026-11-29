@@ -130,7 +130,13 @@ void main() {
     await tester.tap(keyboardField);
     await tester.enterText(keyboardField, 'hola');
     expect(tester.widget<TextField>(keyboardField).controller?.text, 'hola');
-    await tester.tap(find.byKey(const ValueKey('sara-playwright-send-text')));
+    final sendTextButton = find.byKey(
+      const ValueKey('sara-playwright-send-text'),
+    );
+    await tester.ensureVisible(sendTextButton);
+    expect(tester.widget<IconButton>(sendTextButton).onPressed, isNotNull);
+    await tester.tap(sendTextButton);
+    await tester.pump();
     for (var i = 0; i < 20 && !manualInputs.any(
       (input) => input['type'] == 'text' && input['text'] == 'hola',
     ); i++) {
