@@ -36,6 +36,7 @@ dependencies:
   just_audio: ^0.9.42
   flutter_webrtc: ^1.7.0
   metered_realtime: ^0.2.2
+  flutter_webrtc: ^1.4.1
   dio: ^5.7.0
   shared_preferences: ^2.3.2
   share_plus: ^10.1.2

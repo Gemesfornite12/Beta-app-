@@ -264,7 +264,6 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
     await _localStream?.dispose();
     _localStream = null;
     _localRenderer.srcObject = null;
-    await _localRenderer.dispose();
     if (mounted) Navigator.of(context).pop();
   }
 

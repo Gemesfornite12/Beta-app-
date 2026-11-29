@@ -44,6 +44,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
+    - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
 
 production_worker_health:
   stage: test
