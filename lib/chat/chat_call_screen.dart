@@ -83,7 +83,9 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
       _roomPollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
         unawaited(_refreshRoom());
       });
-      if (mounted) setState(() => _connecting = false);
+      if (mounted) {
+        setState(() => _connecting = false);
+      }
     } catch (error) {
       if (mounted) setState(() {
         _connecting = false;
@@ -217,10 +219,15 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
   }
 
   Future<void> _leave() async {
-    if (_leaving) return;
+    if (_leaving) {
+      return;
+    }
     await _refreshRoom();
+    if (!mounted) {
+      return;
+    }
     try {
-    if (_isOwner) {
+      if (_isOwner) {
       final choice = await showDialog<String>(
         context: context,
         builder: (context) => AlertDialog(
@@ -233,12 +240,18 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
           ],
         ),
       );
-      if (choice == null || choice == 'cancel') return;
+      if (!mounted || choice == null || choice == 'cancel') {
+        return;
+      }
       if (choice == 'transfer') {
         final participants = _room['participants'];
-        if (participants is! Map) return;
+        if (participants is! Map) {
+          return;
+        }
         final eligible = participants.entries.where((e) => e.key.toString().toLowerCase() != widget.email.toLowerCase()).toList();
-        if (eligible.isEmpty) return;
+        if (eligible.isEmpty) {
+          return;
+        }
         final selected = await showDialog<String>(
           context: context,
           builder: (context) => SimpleDialog(
@@ -247,16 +260,18 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
               SimpleDialogOption(onPressed: () => Navigator.pop(context, entry.key.toString()), child: Text(entry.key.toString()))],
           ),
         );
-        if (selected == null) return;
+        if (!mounted || selected == null) {
+          return;
+        }
         await widget.service.transfer(widget.callId, selected);
         await widget.service.leave(widget.callId);
       } else {
         await widget.service.end(widget.callId);
       }
-    } else {
-      await widget.service.leave(widget.callId);
-    }
-    await _closeAndPop();
+      } else {
+        await widget.service.leave(widget.callId);
+      }
+      await _closeAndPop();
     } catch (error) {
       _leaving = false;
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
