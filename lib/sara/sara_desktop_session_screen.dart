@@ -217,16 +217,13 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (!firstFrame.isCompleted) firstFrame.complete();
       if (mounted) setState(() => _rtcVideoReady = true);
     };
-    final peer = MeteredPeer(MeteredPeerOptions(
-      tokenProvider: () async {
-        final refreshed = await _request('metered_token');
-        final token = refreshed['token'];
-        if (token is! String || token.length < 80) {
-          throw StateError('No se pudo renovar la autorización Metered.');
-        }
-        return token;
-      },
-    ));
+    final apiKey = const String.fromEnvironment('METERED_API_KEY');
+    if (!apiKey.startsWith('pk_live_')) {
+      throw StateError(
+        'Configura METERED_API_KEY con una clave publicable pk_live_ para Sara Staging.',
+      );
+    }
+    final peer = MeteredPeer(MeteredPeerOptions(apiKey: apiKey));
     _meteredPeer = peer;
     _meteredSubscriptions.add(peer.onPeerJoined.listen((remote) {
       _meteredSubscriptions.add(remote.onStreamAdded.listen((event) {
