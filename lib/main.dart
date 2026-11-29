@@ -61,6 +61,7 @@ class FirebaseBootstrapApp extends StatefulWidget {
   final ChatRepository? chatRepository;
   final SocialRepository? socialRepository;
   final ChatCallService? callService;
+  final ChatCallService? callService;
 
   @override
   State<FirebaseBootstrapApp> createState() => _FirebaseBootstrapAppState();
@@ -244,6 +245,7 @@ class OmniStudioPrototypeApp extends StatelessWidget {
     required this.authGateway,
     this.chatRepository,
     this.socialRepository,
+    this.callService,
   });
 
   final AuthGateway authGateway;

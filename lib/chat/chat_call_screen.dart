@@ -98,10 +98,12 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
         setState(() => _connecting = false);
       }
     } catch (error) {
-      if (mounted) setState(() {
-        _connecting = false;
-        _error = error.toString();
-      });
+      if (mounted) {
+        setState(() {
+          _connecting = false;
+          _error = error.toString();
+        });
+      }
     }
   }
 
