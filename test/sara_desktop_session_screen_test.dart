@@ -141,7 +141,13 @@ void main() {
     // adapter updates the controller but does not emit a native IME callback.
     textField.onChanged?.call(textField.controller!.text);
     await tester.idle();
-    await tester.pumpAndSettle();
+    // The input request is intentionally unawaited by the TextField listener;
+    // pump the widget test while its mocked network round-trip completes.
+    for (var i = 0; i < 20 && !manualInputs.any(
+      (input) => input['type'] == 'text' && input['text'] == 'hola',
+    ); i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
     expect(
       manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
       isTrue,
