@@ -45,6 +45,17 @@ class ChatChannel {
   final String _membershipCreatorEmail;
   final List<Object?> _membershipMembers;
 
+  List<String> get memberEmails {
+    final emails = <String>{
+      _membershipCreatorEmail.trim().toLowerCase(),
+      for (final member in _membershipMembers)
+        if (member is Map && member['email'] is String)
+          (member['email'] as String).trim().toLowerCase(),
+    };
+    emails.removeWhere((email) => email.isEmpty);
+    return emails.toList(growable: false);
+  }
+
   factory ChatChannel.fromMap(String key, Map<Object?, Object?> map) =>
       ChatChannel.fromData(key, map);
 

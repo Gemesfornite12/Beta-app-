@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 
 import 'chat_attachment_picker.dart';
+import 'chat_call_screen.dart';
+import 'chat_call_service.dart';
 import 'chat_repository.dart';
 import 'gif_file_validation.dart';
 
@@ -14,12 +17,16 @@ class ChatScreen extends StatefulWidget {
     required this.email,
     required this.repository,
     this.attachmentPicker,
+    this.callService,
+    this.onCallScreenChanged,
   });
 
   final String uid;
   final String? email;
   final ChatRepository repository;
   final ChatAttachmentPicker? attachmentPicker;
+  final ChatCallService? callService;
+  final ValueChanged<bool>? onCallScreenChanged;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -40,11 +47,16 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _hasRenderedInitialMessages = false;
   bool _autoScrollAfterSend = false;
   bool _showJumpToLatest = false;
+  late final ChatCallService _callService;
+  Timer? _callPollTimer;
+  String? _activeCallId;
+  String? _activeCallMode;
 
   @override
   void initState() {
     super.initState();
     _attachmentPicker = widget.attachmentPicker ?? DeviceChatAttachmentPicker();
+    _callService = widget.callService ?? ChatCallService.forCurrentUser();
     _channels = widget.repository.loadChannels(widget.uid);
     _messageScrollController.addListener(_updateJumpButton);
   }
@@ -55,6 +67,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (pending != null && !_sending) {
       unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
     }
+    _callPollTimer?.cancel();
     _messageController.dispose();
     _messageSearchController.dispose();
     _messageScrollController
@@ -122,6 +135,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _openChannel(ChatChannel channel) {
+    _callPollTimer?.cancel();
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
     _autoScrollAfterSend = false;
@@ -130,7 +144,93 @@ class _ChatScreenState extends State<ChatScreen> {
       _messages = widget.repository.watchMessages(widget.uid, channel.id);
       _sendError = null;
       _showJumpToLatest = false;
+      _activeCallId = null;
+      _activeCallMode = null;
     });
+    unawaited(_refreshActiveCall());
+    _callPollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      unawaited(_refreshActiveCall());
+    });
+  }
+
+  Future<void> _refreshActiveCall() async {
+    final channel = _selectedChannel;
+    if (channel == null || (!channel.isDirect && !channel.isGroup)) return;
+    try {
+      final result = await _callService.active(channel.id);
+      final active = result['active'] == true;
+      final call = result['call'];
+      final id = active && call is Map ? call['id']?.toString() : null;
+      final mode = active && call is Map ? call['mode']?.toString() : null;
+      if (!mounted) return;
+      if (_activeCallId != id || _activeCallMode != mode) {
+        setState(() {
+          _activeCallId = id;
+          _activeCallMode = mode;
+        });
+      }
+    } catch (_) {}
+  }
+
+  String _newCallId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
+  }
+
+  Future<void> _startCall(String mode) async {
+    final channel = _selectedChannel;
+    final email = widget.email?.trim().toLowerCase() ?? '';
+    if (channel == null || email.isEmpty) return;
+    try {
+      final invitees = channel.memberEmails.where((value) => value != email).toList();
+      final callId = _newCallId();
+      await _callService.create(
+        chatId: channel.id,
+        callId: callId,
+        mode: mode,
+        inviteEmails: invitees,
+      );
+      if (!mounted) return;
+      setState(() {
+        _activeCallId = callId;
+        _activeCallMode = mode;
+      });
+      await _openCall(callId, mode);
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+    }
+  }
+
+  Future<void> _joinActiveCall() async {
+    final id = _activeCallId;
+    final mode = _activeCallMode;
+    if (id == null || mode == null) return;
+    await _openCall(id, mode);
+  }
+
+  Future<void> _openCall(String callId, String mode) async {
+    final email = widget.email?.trim().toLowerCase() ?? '';
+    final channel = _selectedChannel;
+    if (email.isEmpty || channel == null) return;
+    widget.onCallScreenChanged?.call(true);
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ChatCallScreen(
+          service: _callService,
+          callId: callId,
+          chatId: channel.id,
+          mode: mode,
+          email: email,
+        ),
+      ));
+    } finally {
+      widget.onCallScreenChanged?.call(false);
+    }
+    if (mounted) await _refreshActiveCall();
   }
 
   Future<void> _selectAttachment() async {
@@ -494,6 +594,9 @@ class _ChatScreenState extends State<ChatScreen> {
                     _lastRenderedMessageId = null;
                     _hasRenderedInitialMessages = false;
                     _showJumpToLatest = false;
+                    _activeCallId = null;
+                    _activeCallMode = null;
+                    _callPollTimer?.cancel();
                   }),
                   icon: const Icon(Icons.arrow_back),
                 ),
@@ -501,6 +604,27 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Text(channel.name,
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
+                if (channel.isDirect || channel.isGroup) ...[
+                  if (_activeCallId != null)
+                    IconButton(
+                      key: const ValueKey('chat-join-active-call'),
+                      tooltip: 'Unirse a la llamada activa',
+                      onPressed: _joinActiveCall,
+                      icon: Icon(_activeCallMode == 'video' ? Icons.videocam : Icons.call),
+                    ),
+                  IconButton(
+                    key: const ValueKey('chat-start-voice-call'),
+                    tooltip: 'Iniciar llamada de voz',
+                    onPressed: _activeCallId == null ? () => _startCall('audio') : null,
+                    icon: const Icon(Icons.call),
+                  ),
+                  IconButton(
+                    key: const ValueKey('chat-start-video-call'),
+                    tooltip: 'Iniciar videollamada',
+                    onPressed: _activeCallId == null ? () => _startCall('video') : null,
+                    icon: const Icon(Icons.videocam),
+                  ),
+                ],
                 IconButton(
                   key: const ValueKey('chat-refresh-messages'),
                   tooltip: 'Actualizar mensajes',
@@ -511,8 +635,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Conversación directa o grupo · texto, fotos, videos, GIFs y reacciones básicas. '
-                'Notas de voz, llamadas, estados de entrega/lectura, presencia y administración siguen pendientes.',
+            text: 'Conversación directa o grupo · texto, fotos, videos, GIFs, reacciones básicas y llamadas de voz/video. '
+                'Notas de voz, estados de entrega/lectura, presencia y administración del chat siguen pendientes.',
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),

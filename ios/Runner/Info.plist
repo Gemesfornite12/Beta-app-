@@ -5,7 +5,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>OmniStudio usa tu ubicación para mostrar dónde estás y calcular rutas que solicites.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>La cÃ¡mara se usa localmente para la vista previa, captura de fotos y seguimiento facial de los filtros de OmniStudio.</string>
+	<string>La cámara se usa para tomar fotos, filtros y videollamadas de OmniStudio.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>El micrófono se usa para notas de voz y llamadas de audio y video de OmniStudio.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 </dict>
