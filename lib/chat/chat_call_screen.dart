@@ -11,12 +11,14 @@ class ChatCallScreen extends StatefulWidget {
     super.key,
     required this.service,
     required this.callId,
+    required this.chatId,
     required this.mode,
     required this.email,
   });
 
   final ChatCallService service;
   final String callId;
+  final String chatId;
   final String mode;
   final String email;
 
@@ -159,7 +161,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
     controller.dispose();
     if (email == null || email.isEmpty) return;
     try {
-      await widget.service.invite(widget.callId, email);
+      await widget.service.invite(widget.callId, widget.chatId, email);
       await _refreshRoom();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invitación registrada.')));
     } catch (error) {

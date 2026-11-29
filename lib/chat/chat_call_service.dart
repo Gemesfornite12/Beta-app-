@@ -97,8 +97,8 @@ class ChatCallService {
     return value;
   }
 
-  Future<Map<String, dynamic>> invite(String callId, String email) =>
-      _post('invite', {'callId': callId, 'email': email});
+  Future<Map<String, dynamic>> invite(String callId, String chatId, String email) =>
+      _post('invite', {'callId': callId, 'chatId': chatId, 'email': email});
 
   Future<Map<String, dynamic>> remove(String callId, String email) =>
       _post('remove', {'callId': callId, 'email': email});

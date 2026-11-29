@@ -217,6 +217,7 @@ class _ChatScreenState extends State<ChatScreen> {
       builder: (_) => ChatCallScreen(
         service: _callService,
         callId: callId,
+        chatId: _selectedChannel?.id ?? '',
         mode: mode,
         email: email,
       ),

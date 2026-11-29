@@ -46,6 +46,24 @@ void main() {
     expect(body['inviteEmails'], ['friend@example.com']);
   });
 
+  test('invites include the chat ID required for membership authorization', () async {
+    http.Request? captured;
+    final service = ChatCallService(
+      tokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse(base),
+      client: MockClient((request) async {
+        captured = request;
+        return http.Response(jsonEncode({'ok': true}), 200);
+      }),
+    );
+
+    await service.invite('call-id', 'group-chat-1', 'guest@example.com');
+    final body = jsonDecode(captured!.body) as Map<String, dynamic>;
+    expect(captured!.url.path, '/v1/chat-calls/invite');
+    expect(body['chatId'], 'group-chat-1');
+    expect(body['email'], 'guest@example.com');
+  });
+
   test('active-call lookup and token refresh use separate authenticated routes', () async {
     final paths = <String>[];
     final service = ChatCallService(
