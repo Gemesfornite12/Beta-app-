@@ -34,6 +34,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
   bool _muted = false;
   bool _cameraOff = false;
   bool _leaving = false;
+  Timer? _roomPollTimer;
   String? _error;
   Map<String, dynamic> _room = const {};
 
@@ -76,6 +77,9 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
         metadata: {'role': 'camera', 'mode': widget.mode},
       );
       await _refreshRoom();
+      _roomPollTimer = Timer.periodic(const Duration(seconds: 10), (_) {
+        unawaited(_refreshRoom());
+      });
       if (mounted) setState(() => _connecting = false);
     } catch (error) {
       if (mounted) setState(() {
@@ -172,8 +176,8 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
           if (_isOwner && role != 'owner')
             ListTile(leading: const Icon(Icons.admin_panel_settings), title: Text(role == 'admin' ? 'Quitar administrador' : 'Hacer administrador'),
               onTap: () => Navigator.pop(context, role == 'admin' ? 'demote' : 'promote')),
-          if (_isAdmin && role != 'owner' && (!_isOwner && role != 'admin'))
-            ListTile(leading: const Icon(Icons.volume_off), title: Text(person['muted'] == true ? 'Quitar silencio' : 'Silenciar (estado)'),
+          if (_isAdmin && role != 'owner' && (!_isOwner && role != 'admin' || _isOwner))
+            ListTile(leading: const Icon(Icons.volume_off), title: Text(person['muted'] == true ? 'Quitar silencio' : 'Silenciar micrófono'),
               onTap: () => Navigator.pop(context, 'mute')),
           if (_isAdmin && role != 'owner' && (_isOwner || role != 'admin'))
             ListTile(leading: const Icon(Icons.person_remove), title: const Text('Expulsar'),
@@ -235,6 +239,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
         );
         if (selected == null) return;
         await widget.service.transfer(widget.callId, selected);
+        await widget.service.leave(widget.callId);
       } else {
         await widget.service.end(widget.callId);
       }
@@ -247,6 +252,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
   Future<void> _closeAndPop() async {
     if (_leaving) return;
     _leaving = true;
+    _roomPollTimer?.cancel();
     final peer = _peer;
     _peer = null;
     if (peer != null) await peer.close();
@@ -269,6 +275,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
 
   @override
   void dispose() {
+    _roomPollTimer?.cancel();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
     }
@@ -283,7 +290,12 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
   Widget build(BuildContext context) {
     final participants = _room['participants'];
     final participantMap = participants is Map ? participants : const <dynamic, dynamic>{};
-    return Scaffold(
+    return WillPopScope(
+      onWillPop: () async {
+        await _leave();
+        return false;
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(_isVideo ? 'Videollamada' : 'Llamada de voz'),
         actions: [
@@ -332,6 +344,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
           ]),
         ),
       ]),
+      ),
     );
   }
 }
