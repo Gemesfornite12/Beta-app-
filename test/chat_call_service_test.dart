@@ -46,6 +46,36 @@ void main() {
     expect(body['inviteEmails'], ['friend@example.com']);
   });
 
+  test('loads authenticated incoming call invitations and declines them', () async {
+    final paths = <String>[];
+    final service = ChatCallService(
+      tokenProvider: () async => 'firebase-id-token',
+      baseUri: Uri.parse(base),
+      client: MockClient((request) async {
+        paths.add(request.url.path);
+        if (request.url.path.endsWith('/invitations')) {
+          return http.Response(jsonEncode({
+            'ok': true,
+            'calls': [
+              {'id': 'call-id', 'chatId': 'private-chat', 'mode': 'video', 'joined': false},
+            ],
+          }), 200);
+        }
+        return http.Response(jsonEncode({'ok': true}), 200);
+      }),
+    );
+
+    final invitations = await service.invitations();
+    await service.decline('call-id');
+
+    expect(invitations.single['id'], 'call-id');
+    expect(invitations.single['chatId'], 'private-chat');
+    expect(paths, [
+      '/v1/chat-calls/invitations',
+      '/v1/chat-calls/decline',
+    ]);
+  });
+
   test('invites include the chat ID required for membership authorization', () async {
     http.Request? captured;
     final service = ChatCallService(
