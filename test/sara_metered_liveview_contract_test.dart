@@ -5,7 +5,7 @@ void main() {
   group('Sara Live View Metered Realtime contract', () {
     const sessionId = '00000000-0000-4000-8000-000000000123';
     const ownerId = 'firebase-user-123';
-    final peerId = 'sara-android-$sessionId';
+    const peerId = 'sara-android-$sessionId';
     final channel = SaraDesktopSessionScreen.meteredChannelForSession(ownerId, sessionId);
 
     test('derives a unique channel from the existing Playwright session ID', () {
