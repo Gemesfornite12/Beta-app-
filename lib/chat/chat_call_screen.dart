@@ -34,6 +34,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
   bool _muted = false;
   bool _cameraOff = false;
   bool _leaving = false;
+  bool _allowPop = false;
   Timer? _roomPollTimer;
   String? _error;
   Map<String, dynamic> _room = const {};
@@ -270,7 +271,10 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
     await _localStream?.dispose();
     _localStream = null;
     _localRenderer.srcObject = null;
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) {
+      _allowPop = true;
+      Navigator.of(context).pop();
+    }
   }
 
   @override
@@ -292,6 +296,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
     final participantMap = participants is Map ? participants : const <dynamic, dynamic>{};
     return WillPopScope(
       onWillPop: () async {
+        if (_allowPop) return true;
         await _leave();
         return false;
       },
