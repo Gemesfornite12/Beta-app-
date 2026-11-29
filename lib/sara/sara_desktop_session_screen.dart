@@ -41,8 +41,8 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   static const String meteredChannelPrefix = 'sara-liveview-';
 
   @visibleForTesting
-  static String meteredChannelForSession(String sessionId) =>
-      '$meteredChannelPrefix$sessionId';
+  static String meteredChannelForSession(String ownerId, String sessionId) =>
+      'staging/$ownerId/$meteredChannelPrefix$sessionId';
 
   @visibleForTesting
   static bool acceptsMeteredTokenResponse(
@@ -213,7 +213,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     final started = await _request('metered_start');
     final channel = started['channel'];
     if (channel is! String ||
-        channel != SaraDesktopSessionScreen.meteredChannelForSession(widget.sessionId) ||
+        channel != SaraDesktopSessionScreen.meteredChannelForSession(widget.uid, widget.sessionId) ||
         started['browser_peer'] != 'joined') {
       throw StateError('Sara no confirmó el peer Chromium de Metered para esta sesión.');
     }
