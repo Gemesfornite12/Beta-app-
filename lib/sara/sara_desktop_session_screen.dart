@@ -83,6 +83,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void initState() {
     super.initState();
+    _textController.addListener(_handleKeyboardTextValueChanged);
     if (widget.autoStartLiveView) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _connectLiveView());
     }
@@ -768,7 +769,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     });
   }
 
-  void _handleKeyboardTextValueChanged(String value) {
+  void _handleKeyboardTextValueChanged() {
+    final value = _textController.text;
     final previous = _keyboardDraft;
     if (value == previous) return;
 
