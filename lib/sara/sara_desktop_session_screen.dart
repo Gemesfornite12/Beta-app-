@@ -35,13 +35,21 @@ class SaraDesktopSessionScreen extends StatefulWidget {
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
-  static const String liveAudioAction = 'audio_stream';
-  static const String liveAudioMimeType = 'audio/mpeg';
+  static const String liveAudioAction = 'audio';
+  static const String liveAudioMimeType = 'audio/webm';
 
   @visibleForTesting
-  static bool acceptsLiveAudioResponse(int statusCode, String? contentType) =>
+  static bool acceptsLiveAudioResponse(
+    int statusCode,
+    String? contentType, {
+    String? responseSessionId,
+    String? expectedSessionId,
+  }) =>
       statusCode == 200 &&
-      (contentType ?? '').toLowerCase().startsWith(liveAudioMimeType);
+      (contentType ?? '').toLowerCase().startsWith(liveAudioMimeType) &&
+      responseSessionId != null &&
+      expectedSessionId != null &&
+      responseSessionId == expectedSessionId;
 
   @override
   State<SaraDesktopSessionScreen> createState() =>
@@ -675,7 +683,16 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     if (!SaraDesktopSessionScreen.acceptsLiveAudioResponse(
       response.statusCode,
       contentType,
+      responseSessionId: response.headers['x-sara-session-id'],
+      expectedSessionId: widget.sessionId,
     )) {
+      if (response.statusCode == 200 &&
+          (contentType ?? '').toLowerCase().startsWith(
+            SaraDesktopSessionScreen.liveAudioMimeType,
+          )) {
+        await response.stream.listen(null).cancel();
+        throw StateError('La sesión del audio no coincide con Live View.');
+      }
       final bytes = await response.stream.toBytes();
       String code = 'playwright_audio_stream_failed';
       try {
@@ -689,7 +706,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       );
     }
     // The Staging Worker resolves session_id through the authenticated owner's
-    // session registry and returns audio/mpeg. It does not emit x-sara-session-id.
+    // registry and confirms the same session with x-sara-session-id.
     return StreamAudioResponse(
       rangeRequestsSupported: false,
       sourceLength: null,
