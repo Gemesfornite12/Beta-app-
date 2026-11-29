@@ -10,11 +10,11 @@ The Flutter Staging client now prefers Metered Realtime for the video transport 
 4. Flutter's `MeteredPeer` obtains its own Android-only JWT through `action: metered_token`, then joins the same session channel and renders the Chromium peer's stream.
 5. The Dart SDK requests a fresh Android token from the Worker when it reconnects. It does not store Metered signing credentials in the app.
 
-The channel is deterministic and scoped to one opaque browser session: `sara-liveview-<session_id>`. The Android and Chromium peers have different JWT subjects and server-signed role metadata. Both tokens are restricted to that one channel and the required `publish`, `subscribe`, `presence`, and `send` permissions.
+The channel is deterministic and scoped to one Firebase owner plus one opaque browser session: `staging/<firebase_uid>/sara-liveview-<session_id>`. Android and Chromium receive distinct peer IDs. The Android and Chromium peers have different JWT subjects and server-signed role metadata. Both tokens are restricted to that one channel and the required `publish`, `subscribe`, `presence`, and `send` permissions.
 
 ## Credentials and isolation
 
-- `METERED_REALTIME_SK_ID` and `METERED_REALTIME_SK_SECRET` belong only in Sara Cloudflare Worker Staging secrets.
+- `METERED_SK_ID` and `METERED_SK_SECRET` belong only in the existing `metered-api-staging` Cloudflare Worker secrets. The main Sara Worker uses its existing `METERED_API` Service Binding; do not duplicate signing secrets there.
 - Never add a Metered secret key, TURN password, or long-lived credential to Flutter assets, Dart defines, GitLab variables exposed to build logs, or the APK.
 - The Worker must validate Firebase identity, owner-bound session ID, and human-control state before minting a token.
 - The Northflank browser API receives only its short-lived Chromium JWT through the authenticated Worker-to-browser request. It never receives the Firebase ID token.
