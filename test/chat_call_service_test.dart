@@ -76,7 +76,7 @@ void main() {
         }
         return http.Response(jsonEncode({
           'ok': true,
-          'token': 'x' * 100,
+          'token': List.filled(100, 'x').join(),
           'channel': 'staging/call-owner-uid/chatcall-3b4f9c62-88d2-4a6c-9c54-7cce4d7a4e13',
         }), 200);
       }),
