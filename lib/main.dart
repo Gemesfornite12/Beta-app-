@@ -434,8 +434,9 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
       try {
         await _callService.decline(callId);
       } catch (_) {
-        _seenCallInviteIds.remove(callId);
+        // Keep the invitation retryable if the decline request failed.
       }
+      _seenCallInviteIds.remove(callId);
       return;
     }
     _callScreenOpen = true;
@@ -451,6 +452,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
       ));
     } finally {
       _callScreenOpen = false;
+      _seenCallInviteIds.remove(callId);
       if (mounted) unawaited(_pollCallInvitations());
     }
   }
