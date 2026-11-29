@@ -134,12 +134,14 @@ void main() {
       isTrue,
       reason: 'El campo remoto debe tener el foco antes de simular el teclado',
     );
-    await tester.enterText(keyboardField, 'hola');
     final textField = tester.widget<TextField>(keyboardField);
+    // Simulate the Android IME editing-value update at the controller layer.
+    // This exercises the same listener used by real TextField edits.
+    textField.controller!.value = const TextEditingValue(
+      text: 'hola',
+      selection: TextSelection.collapsed(offset: 4),
+    );
     expect(textField.controller?.text, 'hola');
-    // Drive the public TextField callback explicitly; the test text-input
-    // adapter updates the controller but does not emit a native IME callback.
-    textField.onChanged?.call(textField.controller!.text);
     await tester.idle();
     // The input request is intentionally unawaited by the TextField listener;
     // pump the widget test while its mocked network round-trip completes.
