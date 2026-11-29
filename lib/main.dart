@@ -52,7 +52,6 @@ class FirebaseBootstrapApp extends StatefulWidget {
     this.timeout = const Duration(seconds: 20),
     this.chatRepository,
     this.socialRepository,
-    this.callService,
   });
 
   final Future<void> Function() initializeFirebase;
@@ -60,8 +59,6 @@ class FirebaseBootstrapApp extends StatefulWidget {
   final Duration timeout;
   final ChatRepository? chatRepository;
   final SocialRepository? socialRepository;
-  final ChatCallService? callService;
-  final ChatCallService? callService;
 
   @override
   State<FirebaseBootstrapApp> createState() => _FirebaseBootstrapAppState();
@@ -245,7 +242,6 @@ class OmniStudioPrototypeApp extends StatelessWidget {
     required this.authGateway,
     this.chatRepository,
     this.socialRepository,
-    this.callService,
   });
 
   final AuthGateway authGateway;
@@ -335,12 +331,14 @@ class OmniStudioShell extends StatefulWidget {
     required this.user,
     this.chatRepository,
     this.socialRepository,
+    this.callService,
   });
 
   final AuthGateway authGateway;
   final AuthIdentity user;
   final ChatRepository? chatRepository;
   final SocialRepository? socialRepository;
+  final ChatCallService? callService;
 
   @override
   State<OmniStudioShell> createState() => _OmniStudioShellState();
