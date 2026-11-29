@@ -399,6 +399,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
     final callId = invitation['id'];
     final chatId = invitation['chatId'];
     final mode = invitation['mode'];
+    final joined = invitation['joined'] == true;
     final email = widget.user.email?.trim().toLowerCase() ?? '';
     if (callId is! String || chatId is! String ||
         (mode != 'audio' && mode != 'video') || email.isEmpty) {
@@ -409,10 +410,12 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Llamada entrante'),
-        content: Text(mode == 'video'
-            ? 'Te invitaron a una videollamada de OmniStudio.'
-            : 'Te invitaron a una llamada de voz de OmniStudio.'),
+        title: Text(joined ? 'Llamada activa' : 'Llamada entrante'),
+        content: Text(joined
+            ? 'La llamada sigue activa. ¿Quieres volver a unirte?'
+            : mode == 'video'
+                ? 'Te invitaron a una videollamada de OmniStudio.'
+                : 'Te invitaron a una llamada de voz de OmniStudio.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -420,7 +423,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
           ),
           FilledButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Unirse'),
+            child: Text(joined ? 'Volver a unirme' : 'Unirse'),
           ),
         ],
       ),
