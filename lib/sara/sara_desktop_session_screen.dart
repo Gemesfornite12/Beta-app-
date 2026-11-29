@@ -369,7 +369,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (mounted) setState(() => _rtcVideoReady = true);
     };
     peer.onTrack = (event) {
-      if (event.track.kind == 'video' && event.streams.isNotEmpty) {
+      if (event.track.kind == 'audio') {
+        // WebRTC carries audio and video on the same Live View peer connection.
+        event.track.enabled = true;
+      } else if (event.track.kind == 'video' && event.streams.isNotEmpty) {
         _rtcRenderer.srcObject = event.streams.first;
       }
     };
@@ -382,12 +385,16 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       }
     };
     await peer.addTransceiver(
+      kind: RTCRtpMediaType.RTCRtpMediaTypeAudio,
+      init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+    );
+    await peer.addTransceiver(
       kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
       init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
     );
     final offer = await peer.createOffer({
       'offerToReceiveVideo': true,
-      'offerToReceiveAudio': false,
+      'offerToReceiveAudio': true,
     });
     await peer.setLocalDescription(offer);
     await _waitForIceGathering(peer);
