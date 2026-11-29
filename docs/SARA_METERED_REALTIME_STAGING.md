@@ -24,14 +24,15 @@ The channel is deterministic and scoped to one Firebase owner plus one opaque br
 
 Metered Realtime is the preferred video path. If its token, signalling, or media negotiation fails, Flutter asks the Worker to stop the Chromium Metered publisher before falling back to the existing raw WebRTC/TURN negotiation. If that also fails, MJPEG remains available.
 
-Browser audio remains on the existing authenticated WebM/Opus audio stream and is controlled separately in the Android UI. The current Metered Chromium publisher publishes the masked canvas video track; it does not yet replace the WebM/Opus audio transport.
+The Metered Chromium publisher now publishes both the masked canvas video track and a WebRTC audio track. Chromium captures its session-specific PulseAudio sink, converts it to PCM, and feeds the PCM frames into the publisher's Web Audio destination. Flutter binds the received native MediaStream, enables its audio tracks, and controls playback volume through the RTC renderer. The authenticated WebM/Opus route remains a fallback only when the Metered stream arrives without an audio track; it is not the primary audio transport.
 
 ## Verification still required before calling this end-to-end complete
 
 - Merge and deploy the companion Worker and Northflank Staging changes; their open merge requests passing CI do not mean they are deployed.
-- Verify on a physical Android device that the Android peer joins the same channel and receives the stream from the Chromium peer for the same Playwright session.
+- Verify on a physical Android device that the Android peer joins the same channel and receives both audio and video from the Chromium peer for the same Playwright session; confirm audible playback, not just track presence.
 - Test reconnect and verify the Worker issues a fresh Android JWT.
 - Verify Metered TURN auto-injection is enabled for the dedicated Realtime Messaging Staging key.
+- CI verifies that Chromium starts with one audio and one video track, that Metered still exposes both tracks, and that PCM frames reach the publisher without audio errors. This proves publisher-side delivery only, not Android playback.
 - Run a relay-only test and inspect the selected ICE candidate pair to confirm it is `relay`; check Metered usage after the test.
 - Verify a second Firebase user cannot obtain a token for the first user's session.
 - Verify manual resume closes the Metered browser peer and returns control to Sara in the same Chromium session.
