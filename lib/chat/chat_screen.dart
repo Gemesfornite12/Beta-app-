@@ -627,8 +627,8 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Conversación directa o grupo · texto, fotos, videos, GIFs y reacciones básicas. '
-                'Notas de voz, llamadas, estados de entrega/lectura, presencia y administración siguen pendientes.',
+            text: 'Conversación directa o grupo · texto, fotos, videos, GIFs, reacciones y llamadas de voz/video. '
+                'Notas de voz, estados de entrega/lectura, presencia y administración del chat siguen pendientes.',
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
