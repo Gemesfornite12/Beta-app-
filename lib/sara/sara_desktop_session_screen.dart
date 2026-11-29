@@ -782,7 +782,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   Future<void> _sendKeyboardTextChange(String previous, String value) async {
     if (value.startsWith(previous)) {
       final inserted = value.substring(previous.length);
-      if (inserted.isNotEmpty) await _sendInput({'type': 'text', 'text': inserted});
+      if (inserted.isNotEmpty) await _dispatchInput({'type': 'text', 'text': inserted});
     } else if (previous.startsWith(value)) {
       final removed = previous.length - value.length;
       for (var i = 0; i < removed; i++) {
@@ -790,7 +790,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       }
     } else {
       await _sendRemoteKey('A', modifiers: const ['Control']);
-      if (value.isNotEmpty) await _sendInput({'type': 'text', 'text': value});
+      if (value.isNotEmpty) await _dispatchInput({'type': 'text', 'text': value});
     }
   }
 
