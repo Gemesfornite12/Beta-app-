@@ -19,6 +19,37 @@ void main() {
       );
     });
 
+    test('accepts publisher only when the same channel has audio and video tracks', () {
+      expect(
+        SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
+          {'channel': channel, 'browser_peer': 'joined', 'audio_tracks': 1, 'video_tracks': 1},
+          expectedChannel: channel,
+        ),
+        isTrue,
+      );
+      expect(
+        SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
+          {'channel': channel, 'browser_peer': 'joined', 'audio_tracks': 0, 'video_tracks': 1},
+          expectedChannel: channel,
+        ),
+        isFalse,
+      );
+      expect(
+        SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
+          {'channel': channel, 'browser_peer': 'joined', 'audio_tracks': 1, 'video_tracks': 0},
+          expectedChannel: channel,
+        ),
+        isFalse,
+      );
+      expect(
+        SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
+          {'channel': 'staging/another-user/sara-liveview-$sessionId', 'browser_peer': 'joined', 'audio_tracks': 1, 'video_tracks': 1},
+          expectedChannel: channel,
+        ),
+        isFalse,
+      );
+    });
+
     test('accepts only a correctly scoped, bounded JWT response', () {
       expect(
         SaraDesktopSessionScreen.acceptsMeteredTokenResponse(

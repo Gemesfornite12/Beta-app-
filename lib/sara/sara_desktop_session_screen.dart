@@ -57,6 +57,18 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   }
 
   @visibleForTesting
+  static bool acceptsMeteredPublisherResponse(
+    Map<String, dynamic> value, {
+    required String expectedChannel,
+  }) =>
+      value['channel'] == expectedChannel &&
+      value['browser_peer'] == 'joined' &&
+      value['audio_tracks'] is int &&
+      (value['audio_tracks'] as int) >= 1 &&
+      value['video_tracks'] is int &&
+      (value['video_tracks'] as int) >= 1;
+
+  @visibleForTesting
   static bool acceptsLiveAudioResponse(
     int statusCode,
     String? contentType, {
@@ -105,6 +117,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   bool _resuming = false;
   AudioPlayer? _audioPlayer;
   bool _audioEnabled = false;
+  bool _meteredAudioEnabled = false;
+  int _meteredAudioTrackCount = 0;
   bool _audioBusy = false;
   String? _audioMessage;
   RTCPeerConnection? _rtcPeerConnection;
@@ -216,8 +230,11 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     final channel = started['channel'];
     if (channel is! String ||
         channel != SaraDesktopSessionScreen.meteredChannelForSession(widget.uid, widget.sessionId) ||
-        started['browser_peer'] != 'joined') {
-      throw StateError('Sara no confirmó el peer Chromium de Metered para esta sesión.');
+        !SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
+          started,
+          expectedChannel: channel,
+        )) {
+      throw StateError('Sara no confirmó video y audio Metered para esta sesión.');
     }
 
     if (!_rtcRendererInitialized) {
@@ -264,12 +281,17 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         if (stream is! FlutterWebrtcMediaStream) return;
         // Re-bind on every stream-added event; Metered replaces stream
         // objects during reconnect while preserving the RemotePeer.
-        _rtcRenderer.srcObject = stream.native;
+        unawaited(_bindMeteredStream(stream));
       }));
       _meteredSubscriptions.add(remote.onStreamRemoved.listen((_) {
         if (!mounted) return;
         _rtcRenderer.srcObject = null;
-        setState(() => _rtcVideoReady = false);
+        setState(() {
+          _rtcVideoReady = false;
+          _meteredAudioTrackCount = 0;
+          _meteredAudioEnabled = false;
+          _audioMessage = 'La pista de audio Metered se desconectó.';
+        });
       }));
       _meteredSubscriptions.add(remote.stateChanges.listen((change) {
         if (!mounted) return;
@@ -316,6 +338,26 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
+  Future<void> _bindMeteredStream(FlutterWebrtcMediaStream stream) async {
+    final nativeStream = stream.native;
+    final audioTracks = nativeStream.getAudioTracks();
+    for (final track in audioTracks) {
+      track.enabled = true;
+    }
+    await _rtcRenderer.setSrcObject(stream: nativeStream);
+    if (audioTracks.isNotEmpty) {
+      await _rtcRenderer.setVolume(1.0);
+    }
+    if (!mounted) return;
+    setState(() {
+      _meteredAudioTrackCount = audioTracks.length;
+      _meteredAudioEnabled = audioTracks.isNotEmpty;
+      _audioMessage = audioTracks.isNotEmpty
+          ? 'Audio recibido por Metered · ${audioTracks.length} pista(s).'
+          : 'Metered conectó el video, pero no entregó una pista de audio.';
+    });
+  }
+
   Future<void> _stopMeteredStream() async {
     final subscriptions = List<StreamSubscription<dynamic>>.from(
       _meteredSubscriptions,
@@ -331,6 +373,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
     if (_rtcRendererInitialized) _rtcRenderer.srcObject = null;
     _rtcVideoReady = false;
+    _meteredAudioTrackCount = 0;
+    _meteredAudioEnabled = false;
   }
 
   Future<void> _waitForIceGathering(RTCPeerConnection peer) async {
@@ -889,6 +933,31 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
 
   Future<void> _toggleLiveAudio() async {
     if (_audioBusy) return;
+    if (_meteredAudioTrackCount > 0) {
+      setState(() {
+        _audioBusy = true;
+        _audioMessage = null;
+      });
+      try {
+        final enable = !_meteredAudioEnabled;
+        await _rtcRenderer.setVolume(enable ? 1.0 : 0.0);
+        if (mounted) {
+          setState(() {
+            _meteredAudioEnabled = enable;
+            _audioMessage = enable
+                ? 'Audio Metered en reproducción.'
+                : 'Audio Metered silenciado.';
+          });
+        }
+      } catch (_) {
+        if (mounted) {
+          setState(() => _audioMessage = 'No se pudo cambiar el volumen de Metered.');
+        }
+      } finally {
+        if (mounted) setState(() => _audioBusy = false);
+      }
+      return;
+    }
     if (_audioEnabled) {
       setState(() {
         _audioBusy = true;
@@ -965,6 +1034,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       await player.dispose();
     }
     _audioEnabled = false;
+    _meteredAudioEnabled = false;
+    _meteredAudioTrackCount = 0;
   }
 
   Future<void> _sendRemoteKey(String key, {List<String> modifiers = const []}) async {
@@ -1151,12 +1222,22 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                           dimension: 16,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : Icon(_audioEnabled ? Icons.volume_off : Icons.volume_up),
+                      : Icon(
+                      (_meteredAudioTrackCount > 0
+                              ? _meteredAudioEnabled
+                              : _audioEnabled)
+                          ? Icons.volume_off
+                          : Icons.volume_up,
+                    ),
                   label: Text(_audioBusy
                       ? 'Conectando audio…'
-                      : _audioEnabled
-                          ? 'Silenciar Live View'
-                          : 'Activar audio Live View'),
+                      : _meteredAudioTrackCount > 0
+                          ? _meteredAudioEnabled
+                              ? 'Silenciar audio Metered'
+                              : 'Activar audio Metered'
+                          : _audioEnabled
+                              ? 'Silenciar audio de respaldo'
+                              : 'Activar audio de respaldo'),
                 ),
               ),
               if (_audioMessage != null)
