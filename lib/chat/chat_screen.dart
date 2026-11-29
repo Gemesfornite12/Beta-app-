@@ -212,12 +212,13 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _openCall(String callId, String mode) async {
     final email = widget.email?.trim().toLowerCase() ?? '';
-    if (email.isEmpty) return;
+    final channel = _selectedChannel;
+    if (email.isEmpty || channel == null) return;
     await Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => ChatCallScreen(
         service: _callService,
         callId: callId,
-        chatId: _selectedChannel?.id ?? '',
+        chatId: channel.id,
         mode: mode,
         email: email,
       ),
