@@ -1015,19 +1015,27 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         await _sendInput({'type': 'touch_end', 'points': <Object>[]});
       }
       await _inputTail;
-      await _stopLiveAudio();
-      await _stopWebRtc();
+      // Release the authenticated backend lock first. If the Worker or remote
+      // Chromium cannot confirm the handoff, keep Live View running so the user
+      // can retry instead of leaving a human-owned session with a dead screen.
+      final resumed = await _request('manual_resume');
+      if (resumed['state'] != 'ai' || resumed['same_session'] != true) {
+        throw StateError('Sara no confirmó el control AI en la misma sesión.');
+      }
+      // The remote publisher is stopped by manual_resume. Clean up Android's
+      // local peer only after the backend confirms the same browser is unlocked.
+      await _stopLiveAudio().catchError((Object _) {});
+      await _stopWebRtc().catchError((Object _) {});
       _audioMessage = null;
-      await _request('manual_resume');
       _refreshTimer?.cancel();
-      await _streamSubscription?.cancel();
+      await _streamSubscription?.cancel().catchError((Object _) {});
       _streamSubscription = null;
       _streamBuffer.clear();
       if (!mounted) return;
       setState(() {
         _manualControl = false;
         _screenshot = null;
-        _status = 'Control devuelto a Sara en la misma sesión de Chromium.';
+        _status = 'Sara recuperó el control de Chromium en la misma sesión.';
       });
     } catch (error) {
       if (mounted) {

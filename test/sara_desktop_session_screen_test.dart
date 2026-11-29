@@ -252,6 +252,7 @@ void main() {
     }
 
     expect(actions, contains('manual_resume'));
+    expect(actions.last, 'manual_resume');
     expect(actions, isNot(contains('desktop-stream')));
     expect(actions, isNot(contains('human-ticket')));
     await tester.pumpWidget(const SizedBox.shrink());
