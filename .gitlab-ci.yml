@@ -41,6 +41,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-liveview-webrtc-staging-20261128"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-metered-realtime-functional-staging-20261129"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
@@ -135,7 +136,7 @@ android_staging_debug_build:
     - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
-    - flutter build apk --debug --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - flutter build apk --debug --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN --dart-define=METERED_API_KEY=$METERED_API_KEY
   artifacts:
     name: "Sara-Staging-Android-Debug-$CI_COMMIT_SHORT_SHA"
     when: on_success
