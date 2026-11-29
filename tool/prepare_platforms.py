@@ -185,6 +185,13 @@ manifest = android_manifest.read_text(encoding="utf-8")
 permission = '    <uses-permission android:name="android.permission.CAMERA" />\n'
 if "android.permission.CAMERA" not in manifest:
     manifest = manifest.replace("<application", permission + "    <application", 1)
+audio_permissions = (
+    '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n'
+    '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\n'
+)
+for audio_permission in audio_permissions.splitlines(keepends=True):
+    if audio_permission.strip() not in manifest:
+        manifest = manifest.replace(permission, permission + audio_permission, 1)
 notification_permission = '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n'
 if "android.permission.POST_NOTIFICATIONS" not in manifest:
     manifest = manifest.replace(permission, permission + notification_permission, 1)
@@ -368,7 +375,11 @@ ios_info = Path(".ci_scaffold/ios/Runner/Info.plist")
 plist_text = ios_info.read_text(encoding="utf-8")
 usage = (
     "\t<key>NSCameraUsageDescription</key>\n"
-    "\t<string>La cámara se usa localmente para la vista previa, captura de fotos y seguimiento facial de los filtros de OmniStudio.</string>\n"
+    "\t<string>La cámara se usa para tomar fotos, filtros y videollamadas de OmniStudio.</string>\n"
+)
+microphone_usage = (
+    "\t<key>NSMicrophoneUsageDescription</key>\n"
+    "\t<string>El micrófono se usa para notas de voz y llamadas de audio y video de OmniStudio.</string>\n"
 )
 photo_usage = (
     "\t<key>NSPhotoLibraryUsageDescription</key>\n"
@@ -376,6 +387,11 @@ photo_usage = (
 )
 if "NSCameraUsageDescription" not in plist_text:
     plist_text = plist_text.replace("<dict>", "<dict>\n" + usage, 1)
+if "NSMicrophoneUsageDescription" not in plist_text:
+    if "NSCameraUsageDescription" in plist_text:
+        plist_text = plist_text.replace(usage, usage + microphone_usage, 1)
+    else:
+        plist_text = plist_text.replace("<dict>", "<dict>\n" + microphone_usage, 1)
 if "NSPhotoLibraryUsageDescription" not in plist_text:
     plist_text = plist_text.replace("<dict>", "<dict>\n" + photo_usage, 1)
 
