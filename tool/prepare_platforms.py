@@ -310,10 +310,10 @@ if ANDROID_CONFIG.exists():
         )
         settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
 
-        # Align generated Android Gradle Plugin/Kotlin versions with Gradle 8.7 and SDK 35.
+        # Align generated Android Gradle Plugin/Kotlin versions with Gradle 8.11.1 and SDK 36.
         settings_text = re.sub(
             r"(com[.]android[.]application['\"]?[ ]+version[ ]+['\"])[^'\"]+",
-            lambda match: match.group(1) + "8.6.1",
+            lambda match: match.group(1) + "8.9.1",
             settings_text,
         )
         settings_text = re.sub(
@@ -328,12 +328,12 @@ if ANDROID_CONFIG.exists():
         wrapper_text = wrapper.read_text(encoding="utf-8")
         wrapper_text, wrapper_count = re.subn(
             r"^(distributionUrl=.*gradle-)[0-9.]+(-(all|bin)[.]zip)$",
-            lambda match: match.group(1) + "8.7" + match.group(2),
+            lambda match: match.group(1) + "8.11.1" + match.group(2),
             wrapper_text,
             flags=re.MULTILINE,
         )
         if wrapper_count != 1:
-            raise RuntimeError("Could not set the Android Gradle wrapper to 8.7")
+            raise RuntimeError("Could not set the Android Gradle wrapper to 8.11.1")
         wrapper.write_text(wrapper_text, encoding="utf-8")
 
     app_gradle = Path(".ci_scaffold/android/app/build.gradle")
@@ -343,13 +343,13 @@ if ANDROID_CONFIG.exists():
         app_text = target_gradle.read_text(encoding="utf-8")
         app_text, sdk_count = re.subn(
             r"^([ ]*compileSdk(Version)?[ ]*(=[ ]*)?)flutter[.]compileSdkVersion$",
-            lambda match: match.group(1) + "35",
+            lambda match: match.group(1) + "36",
             app_text,
             count=1,
             flags=re.MULTILINE,
         )
         if sdk_count != 1:
-            raise RuntimeError("Could not set Android compileSdk to 35")
+            raise RuntimeError("Could not set Android compileSdk to 36")
         target_gradle.write_text(app_text, encoding="utf-8")
 # Keep the local MainActivity package aligned with Android's registered application ID.
 main_sources = Path(".ci_scaffold/android/app/src/main")
