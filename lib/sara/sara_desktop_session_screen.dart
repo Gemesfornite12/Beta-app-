@@ -35,6 +35,13 @@ class SaraDesktopSessionScreen extends StatefulWidget {
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
+  static const String liveAudioAction = 'audio_stream';
+  static const String liveAudioMimeType = 'audio/mpeg';
+
+  @visibleForTesting
+  static bool acceptsLiveAudioResponse(int statusCode, String? contentType) =>
+      statusCode == 200 &&
+      (contentType ?? '').toLowerCase().startsWith(liveAudioMimeType);
 
   @override
   State<SaraDesktopSessionScreen> createState() =>
@@ -655,17 +662,20 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       _baseUri.resolve('/v1/browser/playwright/session'),
     );
     request.headers.addAll({
-      'accept': 'audio/webm',
+      'accept': SaraDesktopSessionScreen.liveAudioMimeType,
       'content-type': 'application/json',
       'authorization': 'Bearer $token',
     });
     request.body = jsonEncode({
-      'action': 'audio',
+      'action': SaraDesktopSessionScreen.liveAudioAction,
       'session_id': widget.sessionId,
     });
     final response = await _client.send(request).timeout(const Duration(seconds: 25));
-    final contentType = (response.headers['content-type'] ?? '').toLowerCase();
-    if (response.statusCode != 200 || !contentType.startsWith('audio/webm')) {
+    final contentType = response.headers['content-type'];
+    if (!SaraDesktopSessionScreen.acceptsLiveAudioResponse(
+      response.statusCode,
+      contentType,
+    )) {
       final bytes = await response.stream.toBytes();
       String code = 'playwright_audio_stream_failed';
       try {
@@ -674,19 +684,19 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           code = decoded['error'] as String;
         }
       } catch (_) {}
-      throw StateError('No se pudo iniciar el audio Live View: $code (${response.statusCode}).');
+      throw StateError(
+        'No se pudo iniciar el audio Live View: $code (${response.statusCode}).',
+      );
     }
-    if (response.headers['x-sara-session-id'] != widget.sessionId) {
-      await response.stream.listen((_) {}).cancel();
-      throw StateError('El audio no corresponde a la misma sesión de navegador.');
-    }
+    // The Staging Worker resolves session_id through the authenticated owner's
+    // session registry and returns audio/mpeg. It does not emit x-sara-session-id.
     return StreamAudioResponse(
       rangeRequestsSupported: false,
       sourceLength: null,
       contentLength: null,
       offset: null,
       stream: response.stream,
-      contentType: 'audio/webm',
+      contentType: SaraDesktopSessionScreen.liveAudioMimeType,
     );
   }
 
@@ -723,11 +733,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         await player.dispose();
         return;
       }
-      _audioPlayer = player;
-      setState(() {
-        _audioEnabled = true;
-        _audioMessage = 'Audio conectado. Inicia o reanuda el video en la página si aún no suena.';
-      });
+      final playbackReady = player.processingStateStream
+          .firstWhere((state) => state == ProcessingState.ready)
+          .timeout(const Duration(seconds: 12));
       unawaited(player.play().catchError((Object error) {
         if (mounted) {
           setState(() {
@@ -736,12 +744,25 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           });
         }
       }));
+      await playbackReady;
+      if (!mounted) {
+        await player.dispose();
+        return;
+      }
+      _audioPlayer = player;
+      setState(() {
+        _audioEnabled = true;
+        _audioMessage = 'Audio en reproducción. Inicia o reanuda el video en la página si aún no suena.';
+      });
     } catch (error) {
       await player.dispose();
       if (mounted) {
+        final message = error is TimeoutException
+            ? 'El stream de audio no empezó a reproducirse. Verifica que el video esté sonando en la página e inténtalo de nuevo.'
+            : error.toString().replaceFirst('Bad state: ', '');
         setState(() {
           _audioEnabled = false;
-          _audioMessage = error.toString().replaceFirst('Bad state: ', '');
+          _audioMessage = message;
         });
       }
     } finally {
