@@ -164,6 +164,8 @@ android_staging_debug_build:
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
       when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
+      when: manual
 
 android_staging_signed_build:
   stage: build
