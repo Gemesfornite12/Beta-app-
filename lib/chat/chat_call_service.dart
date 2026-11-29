@@ -88,13 +88,14 @@ class ChatCallService {
   Future<Map<String, dynamic>> state(String callId) =>
       _post('state', {'callId': callId});
 
-  Future<String> token(String callId) async {
+  Future<Map<String, String>> token(String callId) async {
     final result = await _post('token', {'callId': callId});
     final value = result['token'];
-    if (value is! String || value.length < 80) {
-      throw StateError('Metered no devolvió un token válido.');
+    final channel = result['channel'];
+    if (value is! String || value.length < 80 || channel is! String || !channel.startsWith('staging/')) {
+      throw StateError('Metered no devolvió credenciales válidas para la llamada.');
     }
-    return value;
+    return {'token': value, 'channel': channel};
   }
 
   Future<Map<String, dynamic>> invite(String callId, String chatId, String email) =>

@@ -74,7 +74,11 @@ void main() {
         if (request.url.path.endsWith('/active')) {
           return http.Response(jsonEncode({'ok': true, 'active': true, 'call': {'id': 'call-id', 'mode': 'audio'}}), 200);
         }
-        return http.Response(jsonEncode({'ok': true, 'token': 'x' * 100}), 200);
+        return http.Response(jsonEncode({
+          'ok': true,
+          'token': 'x' * 100,
+          'channel': 'staging/call-owner-uid/chatcall-3b4f9c62-88d2-4a6c-9c54-7cce4d7a4e13',
+        }), 200);
       }),
     );
 
@@ -82,7 +86,8 @@ void main() {
     final token = await service.token('3b4f9c62-88d2-4a6c-9c54-7cce4d7a4e13');
 
     expect(active['active'], isTrue);
-    expect(token.length, 100);
+    expect(token['token']!.length, 100);
+    expect(token['channel'], startsWith('staging/call-owner-uid/'));
     expect(paths, [
       '/v1/chat-calls/active',
       '/v1/chat-calls/token',

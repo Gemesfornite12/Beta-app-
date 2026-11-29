@@ -58,8 +58,19 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
     try {
       await _localRenderer.initialize();
       await widget.service.join(widget.callId);
+      final initialCredentials = await widget.service.token(widget.callId);
+      var useInitialToken = true;
       final peer = MeteredPeer(
-        MeteredPeerOptions(tokenProvider: () => widget.service.token(widget.callId)),
+        MeteredPeerOptions(
+          tokenProvider: () async {
+            if (useInitialToken) {
+              useInitialToken = false;
+              return initialCredentials['token']!;
+            }
+            final credentials = await widget.service.token(widget.callId);
+            return credentials['token']!;
+          },
+        ),
       );
       _peer = peer;
       _subscriptions
@@ -68,7 +79,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
         ..add(peer.onError.listen((error) {
           if (mounted) setState(() => _error = 'Conexión: $error');
         }));
-      await peer.join('staging/chatcall/${widget.callId}');
+      await peer.join(initialCredentials['channel']!);
       final stream = await navigator.mediaDevices.getUserMedia({
         'audio': true,
         'video': _isVideo,
