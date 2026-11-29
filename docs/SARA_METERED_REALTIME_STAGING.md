@@ -1,41 +1,40 @@
-# Sara Live View — Metered Realtime Staging integration
+# Sara Live View — Metered Realtime Staging
 
-## Status
+## Implemented client and server flow
 
-This branch adds the official Flutter SDK dependency only. It does not enable Metered Realtime in Live View yet. The existing WebM/Opus HTTP audio and raw WebRTC video paths remain the active Staging paths.
+The Flutter Staging client now prefers Metered Realtime for the video transport when Live View is opened:
 
-## Why both SDKs are required
+1. Flutter authenticates with its Firebase ID token and calls the existing Worker route with `action: metered_start` and the existing `session_id`.
+2. The Worker verifies that the caller owns the existing Playwright Live View session and that human control is active.
+3. The Worker mints a Chromium-only JWT and sends it over the authenticated server-to-server browser API. Chromium joins the session channel and publishes the masked Live View canvas.
+4. Flutter's `MeteredPeer` obtains its own Android-only JWT through `action: metered_token`, then joins the same session channel and renders the Chromium peer's stream.
+5. The Dart SDK requests a fresh Android token from the Worker when it reconnects. It does not store Metered signing credentials in the app.
 
-- Android uses `metered_realtime` (`MeteredPeer`).
-- The Chromium browser peer must use the compatible JavaScript SDK `@metered-ca/realtime` or implement the same documented wire protocol.
-- Both SDKs join the same per-session channel. Installing the Flutter package alone cannot connect Android to the existing Playwright publisher because the current publisher uses a separate custom SDP/ICE endpoint.
+The channel is deterministic and scoped to one Firebase owner plus one opaque browser session: `staging/<firebase_uid>/sara-liveview-<session_id>`. Android and Chromium receive distinct peer IDs. The Android and Chromium peers have different JWT subjects and server-signed role metadata. Both tokens are restricted to that one channel and the required `publish`, `subscribe`, `presence`, and `send` permissions.
 
-## Authentication and isolation
+## Credentials and isolation
 
-Use the Realtime Messaging secret-key/JWT flow, not a publishable key embedded in the APK.
+- `METERED_SK_ID` and `METERED_SK_SECRET` belong only in the existing `metered-api-staging` Cloudflare Worker secrets. The main Sara Worker uses its existing `METERED_API` Service Binding; do not duplicate signing secrets there.
+- Never add a Metered secret key, TURN password, or long-lived credential to Flutter assets, Dart defines, GitLab variables exposed to build logs, or the APK.
+- The Worker must validate Firebase identity, owner-bound session ID, and human-control state before minting a token.
+- The Northflank browser API receives only its short-lived Chromium JWT through the authenticated Worker-to-browser request. It never receives the Firebase ID token.
+- Do not use the older `METERED_TURN_USERNAME` / `METERED_TURN_PASSWORD` pair as Realtime Messaging signing credentials.
 
-- Keep `sk_id` and `sk_secret` only in Cloudflare Worker Staging secrets.
-- The Worker must verify the Firebase user and owner-bound Live View session before minting a short-lived JWT.
-- Mint separate peer identities for the Android client and the Chromium publisher.
-- Scope each JWT to exactly one session channel, for example `sara-liveview/<opaque-session-id>`, and only the permissions required for WebRTC: `publish`, `subscribe`, `presence`, and `send`.
-- Use a short expiry and mint a fresh JWT whenever the SDK calls its token provider, including reconnects.
-- Never put `sk_secret`, TURN passwords, or a long-lived Metered key in Flutter assets, Dart defines, repository files, logs, or APKs.
+## Transport and fallback
 
-Do not assume the existing Metered TURN username/password are Realtime Messaging API keys. Confirm Realtime Messaging is enabled and create a dedicated secret-key pair in the Metered dashboard. TURN auto-injection also requires an active TURN service and the key's auto-inject setting.
+Metered Realtime is the preferred video path. If its token, signalling, or media negotiation fails, Flutter asks the Worker to stop the Chromium Metered publisher before falling back to the existing raw WebRTC/TURN negotiation. If that also fails, MJPEG remains available.
 
-## Browser-side work still required
+Browser audio remains on the existing authenticated WebM/Opus audio stream and is controlled separately in the Android UI. The current Metered Chromium publisher publishes the masked canvas video track; it does not yet replace the WebM/Opus audio transport.
 
-The Northflank Playwright service must add the JavaScript SDK peer to the same persistent browser session and publish the browser's captured audio/video tracks. The current HTTP WebM/Opus endpoint remains a fallback until the new publisher is verified.
+## Verification still required before calling this end-to-end complete
 
-The Worker must securely provision a distinct browser JWT to the Northflank service without exposing it to the Android client. Do not reuse the Android peer token or peer ID for Chromium.
+- Merge and deploy the companion Worker and Northflank Staging changes; their open merge requests passing CI do not mean they are deployed.
+- Verify on a physical Android device that the Android peer joins the same channel and receives the stream from the Chromium peer for the same Playwright session.
+- Test reconnect and verify the Worker issues a fresh Android JWT.
+- Verify Metered TURN auto-injection is enabled for the dedicated Realtime Messaging Staging key.
+- Run a relay-only test and inspect the selected ICE candidate pair to confirm it is `relay`; check Metered usage after the test.
+- Verify a second Firebase user cannot obtain a token for the first user's session.
+- Verify manual resume closes the Metered browser peer and returns control to Sara in the same Chromium session.
+- Confirm that the WebM/Opus and MJPEG fallbacks still work.
 
-## Acceptance tests before enabling the new transport
-
-1. Android and Chromium join only the same owner-authorized session channel.
-2. A different Firebase user cannot mint or join that channel.
-3. Browser audio/video is received in Android from the same Playwright session ID.
-4. Disconnect/reconnect refreshes JWTs and restores media without creating a new browser session.
-5. Force `iceTransportPolicy: relay` in Staging and verify the selected ICE candidate pair is `relay`; confirm Metered usage increases.
-6. Missing credentials, expired tokens, wrong channel, and session mismatch fail closed.
-7. The existing WebM/Opus and MJPEG fallbacks remain available.
-8. No Production secrets, deployments, or services are modified.
+No Production secret, deployment, service, or endpoint is part of this Staging change.
