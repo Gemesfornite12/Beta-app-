@@ -375,6 +375,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
 
   Future<void> _pollCallInvitations() async {
     if (!mounted || _callScreenOpen || _callInviteDialogOpen ||
+        ModalRoute.of(context)?.isCurrent != true ||
         widget.user.email?.trim().isNotEmpty != true) {
       return;
     }
