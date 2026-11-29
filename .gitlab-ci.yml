@@ -4,7 +4,7 @@ stages:
 
 flutter_quality:
   stage: test
-  image: ghcr.io/cirruslabs/flutter:3.24.0
+  image: ghcr.io/cirruslabs/flutter:stable
   cache:
     key:
       files:
@@ -63,7 +63,7 @@ staging_worker_health:
 
 android_keystore_verify:
   stage: test
-  image: ghcr.io/cirruslabs/flutter:3.24.0
+  image: ghcr.io/cirruslabs/flutter:stable
   script:
     - bash tool/verify_android_keystore.sh
   rules:
@@ -71,7 +71,7 @@ android_keystore_verify:
 
 android_release_build:
   stage: build
-  image: ghcr.io/cirruslabs/flutter:3.24.0
+  image: ghcr.io/cirruslabs/flutter:stable
   needs:
     - job: flutter_quality
       artifacts: false
@@ -111,7 +111,7 @@ android_release_build:
 
 android_staging_debug_build:
   stage: build
-  image: ghcr.io/cirruslabs/flutter:3.24.0
+  image: ghcr.io/cirruslabs/flutter:stable
   needs:
     - job: flutter_quality
       artifacts: false
@@ -156,7 +156,7 @@ android_staging_debug_build:
 
 android_staging_signed_build:
   stage: build
-  image: ghcr.io/cirruslabs/flutter:3.24.0
+  image: ghcr.io/cirruslabs/flutter:stable
   needs:
     - job: flutter_quality
       artifacts: false
