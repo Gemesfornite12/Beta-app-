@@ -19,14 +19,14 @@ void main() {
     test('accepts only a correctly scoped, bounded JWT response', () {
       expect(
         SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': channel, 'token': 't' * 160},
+          {'channel': channel, 'token': List<String>.filled(160, 't').join()},
           expectedChannel: channel,
         ),
         isTrue,
       );
       expect(
         SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': 'sara-liveview-another-session', 'token': 't' * 160},
+          {'channel': 'sara-liveview-another-session', 'token': List<String>.filled(160, 't').join()},
           expectedChannel: channel,
         ),
         isFalse,
@@ -47,7 +47,7 @@ void main() {
       );
       expect(
         SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': channel, 'token': 't' * 8193},
+          {'channel': channel, 'token': List<String>.filled(8193, 't').join()},
           expectedChannel: channel,
         ),
         isFalse,
