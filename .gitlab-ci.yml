@@ -209,7 +209,7 @@ android_staging_signed_build:
           content = content[:brace + 1] + line + content[brace + 1:]
       gradle.write_text(content)
       PY
-    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN --dart-define=METERED_API_KEY=$METERED_API_KEY
   artifacts:
     name: "OmniStudio-Android-Staging-Signed-$CI_COMMIT_SHORT_SHA"
     when: on_success
