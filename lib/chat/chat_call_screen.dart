@@ -194,14 +194,19 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
       switch (action) {
         case 'promote':
           await widget.service.setRole(widget.callId, email, 'admin');
+          break;
         case 'demote':
           await widget.service.setRole(widget.callId, email, 'participant');
+          break;
         case 'mute':
           await widget.service.mute(widget.callId, email, person['muted'] != true);
+          break;
         case 'remove':
           await widget.service.remove(widget.callId, email);
+          break;
         case 'transfer':
           await widget.service.transfer(widget.callId, email);
+          break;
       }
       await _refreshRoom();
     } catch (error) {
