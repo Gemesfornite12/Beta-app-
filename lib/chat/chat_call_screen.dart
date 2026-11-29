@@ -228,53 +228,77 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
     }
     try {
       if (_isOwner) {
-      final choice = await showDialog<String>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Salir de la llamada'),
-          content: const Text('Eres el propietario. Debes transferir la propiedad o finalizar la llamada para todos.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(context, 'cancel'), child: const Text('Quedarme')),
-            TextButton(onPressed: () => Navigator.pop(context, 'transfer'), child: const Text('Transferir')),
-            FilledButton.tonal(onPressed: () => Navigator.pop(context, 'end'), child: const Text('Finalizar para todos')),
-          ],
-        ),
-      );
-      if (!mounted || choice == null || choice == 'cancel') {
-        return;
-      }
-      if (choice == 'transfer') {
-        final participants = _room['participants'];
-        if (participants is! Map) {
-          return;
-        }
-        final eligible = participants.entries.where((e) => e.key.toString().toLowerCase() != widget.email.toLowerCase()).toList();
-        if (eligible.isEmpty) {
-          return;
-        }
-        final selected = await showDialog<String>(
+        final choice = await showDialog<String>(
           context: context,
-          builder: (context) => SimpleDialog(
-            title: const Text('Nuevo propietario'),
-            children: [for (final entry in eligible)
-              SimpleDialogOption(onPressed: () => Navigator.pop(context, entry.key.toString()), child: Text(entry.key.toString()))],
+          builder: (context) => AlertDialog(
+            title: const Text('Salir de la llamada'),
+            content: const Text(
+              'Eres el propietario. Debes transferir la propiedad o finalizar la llamada para todos.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, 'cancel'),
+                child: const Text('Quedarme'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, 'transfer'),
+                child: const Text('Transferir'),
+              ),
+              FilledButton.tonal(
+                onPressed: () => Navigator.pop(context, 'end'),
+                child: const Text('Finalizar para todos'),
+              ),
+            ],
           ),
         );
-        if (!mounted || selected == null) {
+        if (!mounted || choice == null || choice == 'cancel') {
           return;
         }
-        await widget.service.transfer(widget.callId, selected);
-        await widget.service.leave(widget.callId);
-      } else {
-        await widget.service.end(widget.callId);
-      }
+        if (choice == 'transfer') {
+          final participants = _room['participants'];
+          if (participants is! Map) {
+            return;
+          }
+          final eligible = participants.entries
+              .where((entry) =>
+                  entry.key.toString().toLowerCase() != widget.email.toLowerCase())
+              .toList();
+          if (eligible.isEmpty) {
+            return;
+          }
+          final selected = await showDialog<String>(
+            context: context,
+            builder: (context) => SimpleDialog(
+              title: const Text('Nuevo propietario'),
+              children: [
+                for (final entry in eligible)
+                  SimpleDialogOption(
+                    onPressed: () =>
+                        Navigator.pop(context, entry.key.toString()),
+                    child: Text(entry.key.toString()),
+                  ),
+              ],
+            ),
+          );
+          if (!mounted || selected == null) {
+            return;
+          }
+          await widget.service.transfer(widget.callId, selected);
+          await widget.service.leave(widget.callId);
+        } else {
+          await widget.service.end(widget.callId);
+        }
       } else {
         await widget.service.leave(widget.callId);
       }
       await _closeAndPop();
     } catch (error) {
       _leaving = false;
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$error')),
+        );
+      }
     }
   }
 
