@@ -224,6 +224,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       await _rtcRenderer.initialize();
       _rtcRendererInitialized = true;
     }
+    final expectedAndroidPeerId = 'sara-android-${widget.sessionId}';
     final firstFrame = Completer<void>();
     _rtcRenderer.onFirstFrameRendered = () {
       if (!firstFrame.isCompleted) firstFrame.complete();
@@ -238,7 +239,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         if (!SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
           credentials,
           expectedChannel: channel,
-          expectedPeerId: 'sara-android-${widget.sessionId}',
+          expectedPeerId: expectedAndroidPeerId,
         )) {
           throw StateError('Sara no devolvió un token Metered válido para esta sesión.');
         }
@@ -304,6 +305,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     // Listeners are attached before join so the browser peer already present
     // in the channel is received through the initial presence event.
     await peer.join(channel);
+    if (peer.peerId != expectedAndroidPeerId) {
+      throw StateError('Metered asignó una identidad Android inesperada.');
+    }
     await firstFrame.future.timeout(const Duration(seconds: 18));
     if (mounted) {
       setState(() {
