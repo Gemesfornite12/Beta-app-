@@ -272,7 +272,10 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
           }
           final eligible = participants.entries
               .where((entry) =>
-                  entry.key.toString().toLowerCase() != widget.email.toLowerCase())
+                  entry.key.toString().toLowerCase() != widget.email.toLowerCase() &&
+                  entry.value is Map &&
+                  (entry.value as Map)['uid'] is String &&
+                  ((entry.value as Map)['uid'] as String).isNotEmpty)
               .toList();
           if (eligible.isEmpty) {
             return;
