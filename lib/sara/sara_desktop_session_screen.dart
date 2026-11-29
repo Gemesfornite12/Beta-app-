@@ -48,9 +48,11 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   static bool acceptsMeteredTokenResponse(
     Map<String, dynamic> value, {
     required String expectedChannel,
+    required String expectedPeerId,
   }) {
     final token = value['token'];
     return value['channel'] == expectedChannel &&
+        value['peer_id'] == expectedPeerId &&
         token is String && token.length >= 80 && token.length <= 8192;
   }
 
@@ -236,6 +238,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         if (!SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
           credentials,
           expectedChannel: channel,
+          expectedPeerId: 'sara-android-${widget.sessionId}',
         )) {
           throw StateError('Sara no devolvió un token Metered válido para esta sesión.');
         }
