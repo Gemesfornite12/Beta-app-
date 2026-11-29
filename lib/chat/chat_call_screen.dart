@@ -277,8 +277,9 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
     _localStream = null;
     _localRenderer.srcObject = null;
     if (mounted) {
-      _allowPop = true;
-      Navigator.of(context).pop();
+      setState(() => _allowPop = true);
+      await WidgetsBinding.instance.endOfFrame;
+      if (mounted) Navigator.of(context).pop();
     }
   }
 
@@ -299,11 +300,10 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
   Widget build(BuildContext context) {
     final participants = _room['participants'];
     final participantMap = participants is Map ? participants : const <dynamic, dynamic>{};
-    return WillPopScope(
-      onWillPop: () async {
-        if (_allowPop) return true;
-        await _leave();
-        return false;
+    return PopScope(
+      canPop: _allowPop,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) unawaited(_leave());
       },
       child: Scaffold(
       appBar: AppBar(
