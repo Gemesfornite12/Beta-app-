@@ -18,6 +18,7 @@ class ChatScreen extends StatefulWidget {
     required this.repository,
     this.attachmentPicker,
     this.callService,
+    this.onCallScreenChanged,
   });
 
   final String uid;
@@ -25,6 +26,7 @@ class ChatScreen extends StatefulWidget {
   final ChatRepository repository;
   final ChatAttachmentPicker? attachmentPicker;
   final ChatCallService? callService;
+  final ValueChanged<bool>? onCallScreenChanged;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -214,15 +216,20 @@ class _ChatScreenState extends State<ChatScreen> {
     final email = widget.email?.trim().toLowerCase() ?? '';
     final channel = _selectedChannel;
     if (email.isEmpty || channel == null) return;
-    await Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => ChatCallScreen(
-        service: _callService,
-        callId: callId,
-        chatId: channel.id,
-        mode: mode,
-        email: email,
-      ),
-    ));
+    widget.onCallScreenChanged?.call(true);
+    try {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => ChatCallScreen(
+          service: _callService,
+          callId: callId,
+          chatId: channel.id,
+          mode: mode,
+          email: email,
+        ),
+      ));
+    } finally {
+      widget.onCallScreenChanged?.call(false);
+    }
     if (mounted) await _refreshActiveCall();
   }
 
