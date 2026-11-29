@@ -310,7 +310,7 @@ if ANDROID_CONFIG.exists():
         )
         settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
 
-        # Align generated Android Gradle Plugin/Kotlin versions with Gradle 8.7 and SDK 35. Support Groovy and Kotlin DSL plugin declarations.
+        # Align generated Android Gradle Plugin/Kotlin versions with Gradle 8.7 and SDK 36. Support Groovy and Kotlin DSL plugin declarations.
         settings_text = re.sub(
             r"(com[.]android[.]application['\"]?\)?[ ]+version[ ]+['\"])[^'\"]+",
             lambda match: match.group(1) + "8.6.1",
@@ -343,13 +343,13 @@ if ANDROID_CONFIG.exists():
         app_text = target_gradle.read_text(encoding="utf-8")
         app_text, sdk_count = re.subn(
             r"^([ ]*compileSdk(Version)?[ ]*(=[ ]*)?)flutter[.]compileSdkVersion$",
-            lambda match: match.group(1) + "35",
+            lambda match: match.group(1) + "36",
             app_text,
             count=1,
             flags=re.MULTILINE,
         )
         if sdk_count != 1:
-            raise RuntimeError("Could not set Android compileSdk to 35")
+            raise RuntimeError("Could not set Android compileSdk to 36")
         target_gradle.write_text(app_text, encoding="utf-8")
 # Keep the local MainActivity package aligned with Android's registered application ID.
 main_sources = Path(".ci_scaffold/android/app/src/main")
