@@ -35,6 +35,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
   bool _connecting = true;
   bool _muted = false;
   bool _cameraOff = false;
+  bool _joinedRoom = false;
   bool _leaving = false;
   bool _allowPop = false;
   Timer? _roomPollTimer;
@@ -58,6 +59,7 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
     try {
       await _localRenderer.initialize();
       await widget.service.join(widget.callId);
+      _joinedRoom = true;
       final initialCredentials = await widget.service.token(widget.callId);
       var useInitialToken = true;
       final peer = MeteredPeer(
@@ -233,6 +235,10 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
 
   Future<void> _leave() async {
     if (_leaving) {
+      return;
+    }
+    if (!_joinedRoom) {
+      await _closeAndPop();
       return;
     }
     await _refreshRoom();
