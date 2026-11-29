@@ -525,6 +525,11 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           await _startMeteredStream();
           return;
         } catch (meteredError) {
+          // If Chromium joined but Android negotiation failed, release its
+          // publisher before falling back to raw WebRTC or MJPEG.
+          try {
+            await _request('metered_stop');
+          } catch (_) {}
           await _stopMeteredStream();
           if (mounted) {
             setState(() {
