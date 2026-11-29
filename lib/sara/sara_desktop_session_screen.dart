@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:metered_realtime/metered_realtime.dart';
 
 /// Live View for the persistent Freestyle/Playwright session created by Sara.
 /// The screen always controls the existing session_id; it never creates a new browser.
@@ -37,6 +38,11 @@ class SaraDesktopSessionScreen extends StatefulWidget {
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
   static const String liveAudioAction = 'audio';
   static const String liveAudioMimeType = 'audio/webm';
+  static const String meteredChannelPrefix = 'sara-liveview-';
+
+  @visibleForTesting
+  static String meteredChannelForSession(String sessionId) =>
+      '$meteredChannelPrefix$sessionId';
 
   @visibleForTesting
   static bool acceptsLiveAudioResponse(
@@ -90,6 +96,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   bool _audioBusy = false;
   String? _audioMessage;
   RTCPeerConnection? _rtcPeerConnection;
+  MeteredPeer? _meteredPeer;
+  final List<StreamSubscription<dynamic>> _meteredSubscriptions =
+      <StreamSubscription<dynamic>>[];
   final RTCVideoRenderer _rtcRenderer = RTCVideoRenderer();
   bool _rtcRendererInitialized = false;
   bool _rtcVideoReady = false;
@@ -188,6 +197,101 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   }
 
 
+  Future<void> _startMeteredStream() async {
+    // The Worker verifies Firebase ownership and the existing human-controlled
+    // Playwright session, then starts a separate Chromium peer in this channel.
+    final started = await _request('metered_start');
+    final channel = started['channel'];
+    if (channel is! String ||
+        channel != SaraDesktopSessionScreen.meteredChannelForSession(widget.sessionId) ||
+        started['browser_peer'] != 'joined') {
+      throw StateError('Sara no confirmó el peer Chromium de Metered para esta sesión.');
+    }
+
+    if (!_rtcRendererInitialized) {
+      await _rtcRenderer.initialize();
+      _rtcRendererInitialized = true;
+    }
+    final firstFrame = Completer<void>();
+    _rtcRenderer.onFirstFrameRendered = () {
+      if (!firstFrame.isCompleted) firstFrame.complete();
+      if (mounted) setState(() => _rtcVideoReady = true);
+    };
+
+    final peer = MeteredPeer(MeteredPeerOptions(
+      // The SDK calls this provider on first connect and on reconnect.
+      // Each call obtains a fresh, session-scoped JWT from Sara's Worker.
+      tokenProvider: () async {
+        final credentials = await _request('metered_token');
+        if (credentials['channel'] != channel) {
+          throw StateError('El token Metered no corresponde al canal de esta sesión.');
+        }
+        final token = credentials['token'];
+        if (token is! String || token.length < 80 || token.length > 8192) {
+          throw StateError('Sara no devolvió un token Metered válido.');
+        }
+        return token;
+      },
+    ));
+    _meteredPeer = peer;
+
+    _meteredSubscriptions.add(peer.onPeerJoined.listen((remote) {
+      final subscription = remote.onStreamAdded.listen((event) {
+        final stream = event.stream;
+        if (stream is! FlutterWebrtcMediaStream) return;
+        _rtcRenderer.srcObject = stream.native;
+      });
+      _meteredSubscriptions.add(subscription);
+    }));
+    _meteredSubscriptions.add(peer.onPeerLeft.listen((_) {
+      if (!mounted) return;
+      _rtcRenderer.srcObject = null;
+      setState(() => _rtcVideoReady = false);
+    }));
+    _meteredSubscriptions.add(peer.stateChanges.listen((change) {
+      if (!mounted) return;
+      final state = change.to.toString().split('.').last;
+      if (state == 'reconnecting') {
+        setState(() => _status = 'Metered reconectando la transmisión…');
+      } else if (state == 'joined') {
+        setState(() => _status = 'Metered conectado · Live View en tiempo real');
+      }
+    }));
+    _meteredSubscriptions.add(peer.onError.listen((error) {
+      if (mounted) {
+        setState(() => _error =
+            'Metered Live View: ${error.toString().replaceFirst('Bad state: ', '')}');
+      }
+    }));
+
+    // Listeners are attached before join so the browser peer already present
+    // in the channel is received through the initial presence event.
+    await peer.join(channel);
+    await firstFrame.future.timeout(const Duration(seconds: 18));
+    if (mounted) {
+      setState(() {
+        _status = 'Live View conectado por Metered Realtime · video en tiempo real';
+      });
+    }
+  }
+
+  Future<void> _stopMeteredStream() async {
+    final subscriptions = List<StreamSubscription<dynamic>>.from(
+      _meteredSubscriptions,
+    );
+    _meteredSubscriptions.clear();
+    for (final subscription in subscriptions) {
+      await subscription.cancel().catchError((Object _) {});
+    }
+    final peer = _meteredPeer;
+    _meteredPeer = null;
+    if (peer != null) {
+      await peer.close().catchError((Object _) {});
+    }
+    if (_rtcRendererInitialized) _rtcRenderer.srcObject = null;
+    _rtcVideoReady = false;
+  }
+
   Future<void> _waitForIceGathering(RTCPeerConnection peer) async {
     if (await peer.getIceGatheringState() ==
         RTCIceGatheringState.RTCIceGatheringStateComplete) return;
@@ -269,6 +373,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   }
 
   Future<void> _stopWebRtc() async {
+    await _stopMeteredStream();
     final peer = _rtcPeerConnection;
     _rtcPeerConnection = null;
     _rtcVideoReady = false;
@@ -407,6 +512,18 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         _status = 'Abriendo transmisión Live View · control humano · Sara está pausada';
       });
       if (widget.enableWebRtc) {
+        try {
+          await _startMeteredStream();
+          return;
+        } catch (meteredError) {
+          await _stopMeteredStream();
+          if (mounted) {
+            setState(() {
+              _status = 'Metered no disponible; probando WebRTC/TURN directo.';
+              _error = meteredError.toString().replaceFirst('Bad state: ', '');
+            });
+          }
+        }
         try {
           await _startWebRtcStream();
           return;
