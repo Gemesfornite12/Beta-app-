@@ -83,7 +83,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void initState() {
     super.initState();
-    _textController.addListener(_handleKeyboardTextChanged);
     if (widget.autoStartLiveView) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _connectLiveView());
     }
@@ -97,7 +96,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     _streamSubscription?.cancel();
     _audioPlayer?.dispose();
     unawaited(_disposeWebRtc());
-    _textController.removeListener(_handleKeyboardTextChanged);
     _textController.dispose();
     _keyboardFocusNode.dispose();
     if (widget.client == null) _client.close();
@@ -768,10 +766,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       'key': key,
       if (modifiers.isNotEmpty) 'modifiers': modifiers,
     });
-  }
-
-  void _handleKeyboardTextChanged() {
-    _handleKeyboardTextValueChanged(_textController.value.text);
   }
 
   void _handleKeyboardTextValueChanged(String value) {
