@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 /// Live View for the persistent Freestyle/Playwright session created by Sara.
 /// The screen always controls the existing session_id; it never creates a new browser.
@@ -20,6 +21,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
     this.client,
     this.tokenProvider,
     this.autoStartLiveView = true,
+    this.enableWebRtc = true,
   });
 
   final String uid;
@@ -29,6 +31,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
   final bool autoStartLiveView;
+  final bool enableWebRtc;
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
@@ -43,6 +46,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       widget.baseUri ?? Uri.parse(SaraDesktopSessionScreen.stagingApiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
   final TextEditingController _textController = TextEditingController();
+  final FocusNode _keyboardFocusNode = FocusNode();
+  bool _remoteShift = false;
   Timer? _refreshTimer;
   StreamSubscription<List<int>>? _streamSubscription;
   final List<int> _streamBuffer = <int>[];
@@ -51,6 +56,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   final Map<int, Offset> _touchLastPoints = <int, Offset>{};
   final Set<int> _activeMousePointers = <int>{};
   Timer? _touchMoveTimer;
+  Timer? _longPressTimer;
+  int? _longPressPointer;
+  bool _longPressDragActive = false;
   double _pendingWheelDeltaY = 0;
   bool _multiTouchActive = false;
   bool _singleTouchMoved = false;
@@ -61,12 +69,15 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   String? _error;
   bool _loading = false;
   bool _manualControl = false;
-  bool _sendingInput = false;
   bool _resuming = false;
   AudioPlayer? _audioPlayer;
   bool _audioEnabled = false;
   bool _audioBusy = false;
   String? _audioMessage;
+  RTCPeerConnection? _rtcPeerConnection;
+  final RTCVideoRenderer _rtcRenderer = RTCVideoRenderer();
+  bool _rtcRendererInitialized = false;
+  bool _rtcVideoReady = false;
 
   @override
   void initState() {
@@ -80,9 +91,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   void dispose() {
     _refreshTimer?.cancel();
     _touchMoveTimer?.cancel();
+    _longPressTimer?.cancel();
     _streamSubscription?.cancel();
     _audioPlayer?.dispose();
+    unawaited(_disposeWebRtc());
     _textController.dispose();
+    _keyboardFocusNode.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -136,7 +150,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
             ...extra,
           }),
         )
-        .timeout(const Duration(seconds: 30));
+        .timeout(const Duration(seconds: 45));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) {
       throw StateError('Sara devolvió una respuesta inválida.');
@@ -156,6 +170,106 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       throw StateError('El servidor no confirmó la misma sesión de navegador.');
     }
     return decoded;
+  }
+
+
+  Future<void> _waitForIceGathering(RTCPeerConnection peer) async {
+    if (await peer.getIceGatheringState() ==
+        RTCIceGatheringState.RTCIceGatheringStateComplete) return;
+    final done = Completer<void>();
+    peer.onIceGatheringState = (state) {
+      if (state == RTCIceGatheringState.RTCIceGatheringStateComplete &&
+          !done.isCompleted) done.complete();
+    };
+    await done.future.timeout(const Duration(seconds: 12), onTimeout: () {});
+  }
+
+  Future<void> _startWebRtcStream() async {
+    final credentials = await _request('turn_credentials');
+    final rawServers = credentials['iceServers'];
+    if (rawServers is! List || rawServers.isEmpty) {
+      throw StateError('Sara no devolvió servidores ICE válidos.');
+    }
+    final iceServers = rawServers.whereType<Map>()
+        .map((server) => Map<String, dynamic>.from(server))
+        .toList(growable: false);
+    if (iceServers.isEmpty) throw StateError('La configuración ICE está vacía.');
+    if (!_rtcRendererInitialized) {
+      await _rtcRenderer.initialize();
+      _rtcRendererInitialized = true;
+    }
+    final peer = await createPeerConnection({
+      'iceServers': iceServers,
+      'sdpSemantics': 'unified-plan',
+    });
+    _rtcPeerConnection = peer;
+    final firstFrame = Completer<void>();
+    _rtcRenderer.onFirstFrameRendered = () {
+      if (!firstFrame.isCompleted) firstFrame.complete();
+      if (mounted) setState(() => _rtcVideoReady = true);
+    };
+    peer.onTrack = (event) {
+      if (event.track.kind == 'video' && event.streams.isNotEmpty) {
+        _rtcRenderer.srcObject = event.streams.first;
+      }
+    };
+    peer.onIceConnectionState = (state) {
+      if (!mounted) return;
+      if (state == RTCIceConnectionState.RTCIceConnectionStateFailed ||
+          state == RTCIceConnectionState.RTCIceConnectionStateDisconnected) {
+        setState(() => _status =
+            'WebRTC perdió conexión. Se mantiene disponible MJPEG como respaldo.');
+      }
+    };
+    await peer.addTransceiver(
+      kind: RTCRtpMediaType.RTCRtpMediaTypeVideo,
+      init: RTCRtpTransceiverInit(direction: TransceiverDirection.RecvOnly),
+    );
+    final offer = await peer.createOffer({
+      'offerToReceiveVideo': true,
+      'offerToReceiveAudio': false,
+    });
+    await peer.setLocalDescription(offer);
+    await _waitForIceGathering(peer);
+    final local = await peer.getLocalDescription();
+    if (local == null || local.sdp == null || local.sdp!.length < 100) {
+      throw StateError('No se pudo generar la oferta SDP de WebRTC.');
+    }
+    final negotiated = await _request('webrtc_offer', extra: {
+      'offer': {'type': 'offer', 'sdp': local.sdp},
+    });
+    final answer = negotiated['answer'];
+    if (answer is! Map || answer['type'] != 'answer' || answer['sdp'] is! String) {
+      throw StateError('Sara devolvió una respuesta SDP inválida.');
+    }
+    await peer.setRemoteDescription(
+      RTCSessionDescription(answer['sdp'] as String, 'answer'),
+    );
+    await firstFrame.future.timeout(const Duration(seconds: 15));
+    if (mounted) {
+      setState(() {
+        _status = 'Live View conectado por WebRTC · video en tiempo real';
+      });
+    }
+  }
+
+  Future<void> _stopWebRtc() async {
+    final peer = _rtcPeerConnection;
+    _rtcPeerConnection = null;
+    _rtcVideoReady = false;
+    if (_rtcRendererInitialized) _rtcRenderer.srcObject = null;
+    if (peer != null) {
+      await peer.close().catchError((Object _) {});
+      await peer.dispose().catchError((Object _) {});
+    }
+  }
+
+  Future<void> _disposeWebRtc() async {
+    await _stopWebRtc();
+    if (_rtcRendererInitialized) {
+      await _rtcRenderer.dispose();
+      _rtcRendererInitialized = false;
+    }
   }
 
   Future<void> _startMjpegStream() async {
@@ -277,6 +391,22 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         _screenshot = null;
         _status = 'Abriendo transmisión Live View · control humano · Sara está pausada';
       });
+      if (widget.enableWebRtc) {
+        try {
+          await _startWebRtcStream();
+          return;
+        } catch (webrtcError) {
+          await _stopWebRtc();
+          if (mounted) {
+            setState(() {
+              _status = 'WebRTC no disponible; usando MJPEG de respaldo.';
+              _error = webrtcError.toString().replaceFirst('Bad state: ', '');
+            });
+          }
+        }
+      } else if (mounted) {
+        setState(() => _status = 'WebRTC desactivado en esta prueba; usando MJPEG.');
+      }
       await _startMjpegStream();
     } catch (error) {
       if (mounted) {
@@ -299,7 +429,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     if (!_manualControl) return;
     if (mounted) {
       setState(() {
-        _sendingInput = true;
         _error = null;
       });
     }
@@ -311,7 +440,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
             error.toString().replaceFirst('Bad state: ', ''));
       }
     } finally {
-      if (mounted) setState(() => _sendingInput = false);
     }
   }
 
@@ -339,8 +467,39 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (wasEmpty) {
         _singleTouchMoved = false;
         _suppressTapAfterMulti = false;
+        _longPressPointer = event.pointer;
+        _longPressDragActive = false;
+        _longPressTimer?.cancel();
+        _longPressTimer = Timer(const Duration(milliseconds: 500), () {
+          _longPressTimer = null;
+          if (!mounted || !_manualControl || _multiTouchActive ||
+              !_activeTouchPoints.containsKey(event.pointer)) return;
+          final origin = _touchInitialPoints[event.pointer];
+          if (origin == null) return;
+          _longPressDragActive = true;
+          _singleTouchMoved = true;
+          unawaited(_sendInput({
+            'type': 'mouse_down',
+            ..._remotePoint(origin, size),
+            'button': 'left',
+          }));
+        });
         return;
       }
+      _longPressTimer?.cancel();
+      _longPressTimer = null;
+      if (_longPressDragActive && _longPressPointer != null) {
+        final dragPoint = _activeTouchPoints[_longPressPointer!];
+        if (dragPoint != null) {
+          unawaited(_sendInput({
+            'type': 'mouse_up',
+            ..._remotePoint(dragPoint, size),
+            'button': 'left',
+          }));
+        }
+      }
+      _longPressDragActive = false;
+      _longPressPointer = null;
       _multiTouchActive = true;
       _suppressTapAfterMulti = true;
       _touchMoveTimer?.cancel();
@@ -365,7 +524,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       final previous = _touchLastPoints[event.pointer] ?? event.localPosition;
       _activeTouchPoints[event.pointer] = event.localPosition;
       _touchLastPoints[event.pointer] = event.localPosition;
-      if (_multiTouchActive) {
+      if (_longPressDragActive && _longPressPointer == event.pointer) {
+        unawaited(_sendInput({
+          'type': 'mouse_move',
+          ..._remotePoint(event.localPosition, size),
+        }));
+      } else if (_multiTouchActive) {
         _touchMoveTimer ??= Timer(const Duration(milliseconds: 120), () {
           _touchMoveTimer = null;
           if (_activeTouchPoints.isNotEmpty && mounted && _manualControl) {
@@ -410,7 +574,22 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   void _handleViewportPointerEnd(PointerEvent event, Size size) {
     if (_activeTouchPoints.containsKey(event.pointer)) {
       _touchMoveTimer?.cancel();
-      if (_multiTouchActive) {
+      if (_longPressDragActive && _longPressPointer == event.pointer) {
+        _longPressTimer?.cancel();
+        _longPressTimer = null;
+        unawaited(_sendInput({
+          'type': 'mouse_up',
+          ..._remotePoint(event.localPosition, size),
+          'button': 'left',
+        }));
+        _activeTouchPoints.remove(event.pointer);
+        _touchInitialPoints.remove(event.pointer);
+        _touchLastPoints.remove(event.pointer);
+        _longPressDragActive = false;
+        _longPressPointer = null;
+        _singleTouchMoved = false;
+        _suppressTapAfterMulti = false;
+      } else if (_multiTouchActive) {
         if (_touchMoveTimer != null && _activeTouchPoints.isNotEmpty) {
           unawaited(_sendInput({
             'type': 'touch_move',
@@ -438,6 +617,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
           _suppressTapAfterMulti = false;
         }
       } else {
+        _longPressTimer?.cancel();
+        _longPressTimer = null;
+        _longPressPointer = null;
         _flushTouchScroll();
         final point = event.localPosition;
         final shouldClick = !_singleTouchMoved && !_suppressTapAfterMulti;
@@ -577,11 +759,35 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     _audioEnabled = false;
   }
 
-  Future<void> _sendText() async {
+  Future<void> _sendRemoteKey(String key, {List<String> modifiers = const []}) async {
+    await _sendInput({
+      'type': 'key',
+      'key': key,
+      if (modifiers.isNotEmpty) 'modifiers': modifiers,
+    });
+  }
+
+  Future<void> _sendKeyboardText() async {
+    if (!_manualControl || _resuming) return;
     final value = _textController.text;
     if (value.isEmpty) return;
-    await _sendInput({'type': 'text', 'text': value});
-    if (mounted && _error == null) _textController.clear();
+    try {
+      await _request('manual_input', extra: {
+        'input': {'type': 'text', 'text': value},
+      });
+      if (!mounted) return;
+      _textController.clear();
+      setState(() => _error = null);
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error =
+            error.toString().replaceFirst('Bad state: ', ''));
+      }
+    }
+  }
+
+  Future<void> _toggleRemoteShift() async {
+    setState(() => _remoteShift = !_remoteShift);
   }
 
   Future<void> _resumeSara() async {
@@ -602,6 +808,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       }
       await _inputTail;
       await _stopLiveAudio();
+      await _stopWebRtc();
       _audioMessage = null;
       await _request('manual_resume');
       _refreshTimer?.cancel();
@@ -624,6 +831,21 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     } finally {
       if (mounted) setState(() => _resuming = false);
     }
+  }
+
+  Widget _remoteKeyButton(String label, String remoteKey, {required String key}) {
+    return OutlinedButton(
+      key: ValueKey(key),
+      onPressed: _resuming
+          ? null
+          : () {
+              final modifiers = <String>[];
+              if (_remoteShift) modifiers.add('Shift');
+              unawaited(_sendRemoteKey(remoteKey, modifiers: modifiers));
+              if (_remoteShift) setState(() => _remoteShift = false);
+            },
+      child: Text(label),
+    );
   }
 
   @override
@@ -655,7 +877,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            if (_screenshot != null && _manualControl)
+            if ((_screenshot != null || _rtcVideoReady) && _manualControl)
               LayoutBuilder(
                 builder: (context, constraints) {
                   final viewportSize = Size(
@@ -683,12 +905,14 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                         borderRadius: BorderRadius.circular(12),
                         child: AspectRatio(
                           aspectRatio: 1440 / 900,
-                          child: Image.memory(
-                            _screenshot!,
-                            key: const ValueKey('sara-playwright-live-screenshot'),
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
-                          ),
+                          child: _rtcVideoReady
+                              ? RTCVideoView(_rtcRenderer)
+                              : Image.memory(
+                                  _screenshot!,
+                                  key: const ValueKey('sara-playwright-live-screenshot'),
+                                  fit: BoxFit.contain,
+                                  gaplessPlayback: true,
+                                ),
                         ),
                       ),
                     ),
@@ -730,29 +954,58 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                     child: TextField(
                       key: const ValueKey('sara-playwright-manual-text'),
                       controller: _textController,
-                      enabled: !_sendingInput,
+                      focusNode: _keyboardFocusNode,
+                      enabled: !_resuming,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: TextInputAction.done,
                       decoration: const InputDecoration(
-                        labelText: 'Escribir en la página',
+                        labelText: 'Teclado remoto · toca la página y escribe',
+                        helperText: 'Escribe y toca enviar para escribir en la página',
                         border: OutlineInputBorder(),
                       ),
-                      onSubmitted: (_) => _sendText(),
+                      onSubmitted: (_) => _sendKeyboardText(),
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 6),
+                  IconButton.filled(
+                    key: const ValueKey('sara-playwright-open-keyboard'),
+                    onPressed: _resuming ? null : () => _keyboardFocusNode.requestFocus(),
+                    icon: const Icon(Icons.keyboard),
+                    tooltip: 'Abrir teclado Android para escribir en la página',
+                  ),
                   IconButton.filled(
                     key: const ValueKey('sara-playwright-send-text'),
-                    onPressed: _sendingInput ? null : _sendText,
+                    onPressed: _resuming ? null : _sendKeyboardText,
                     icon: const Icon(Icons.send),
                     tooltip: 'Enviar texto al navegador',
                   ),
-                  IconButton(
-                    key: const ValueKey('sara-playwright-press-enter'),
-                    onPressed: _sendingInput
-                        ? null
-                        : () => _sendInput({'type': 'key', 'key': 'Enter'}),
-                    icon: const Icon(Icons.keyboard_return),
-                    tooltip: 'Presionar Enter',
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                children: [
+                  _remoteKeyButton('⌫', 'Backspace', key: 'sara-key-backspace'),
+                  _remoteKeyButton('Tab', 'Tab', key: 'sara-key-tab'),
+                  OutlinedButton(
+                    key: const ValueKey('sara-key-shift'),
+                    onPressed: _toggleRemoteShift,
+                    style: OutlinedButton.styleFrom(
+                      backgroundColor: _remoteShift
+                          ? Theme.of(context).colorScheme.primaryContainer
+                          : null,
+                    ),
+                    child: const Text('Shift'),
                   ),
+                  _remoteKeyButton('Enter', 'Enter', key: 'sara-key-enter'),
+                  _remoteKeyButton('Esc', 'Escape', key: 'sara-key-escape'),
+                  _remoteKeyButton('←', 'ArrowLeft', key: 'sara-key-left'),
+                  _remoteKeyButton('↑', 'ArrowUp', key: 'sara-key-up'),
+                  _remoteKeyButton('↓', 'ArrowDown', key: 'sara-key-down'),
+                  _remoteKeyButton('→', 'ArrowRight', key: 'sara-key-right'),
+                  _remoteKeyButton('Del', 'Delete', key: 'sara-key-delete'),
                 ],
               ),
               const SizedBox(height: 12),

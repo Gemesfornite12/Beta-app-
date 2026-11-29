@@ -41,6 +41,19 @@ void main() {
             'session_id': sessionId,
             'state': 'human',
           }), 200);
+        case 'turn_credentials':
+          return http.Response(jsonEncode({
+            'ok': true,
+            'session_id': sessionId,
+            'iceServers': [
+              {'urls': ['stun:stun.relay.metered.ca:80']},
+              {
+                'urls': ['turn:standard.relay.metered.ca:443'],
+                'username': 'test-user',
+                'credential': 'test-password',
+              },
+            ],
+          }), 200);
         case 'stream':
           final png = base64.decode(
             'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=',
@@ -83,6 +96,7 @@ void main() {
         client: client,
         tokenProvider: () async => 'fake-firebase-id-token',
         autoStartLiveView: false,
+        enableWebRtc: false,
       ),
     ));
 
@@ -110,6 +124,41 @@ void main() {
     expect(manualInputs.any((input) => input['type'] == 'mouse'), isTrue);
     expect(find.text('El servidor no confirmó la misma sesión de navegador.'), findsNothing);
 
+    // The send action forwards the typed value to the focused remote browser field.
+    final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
+    await tester.ensureVisible(keyboardField);
+    await tester.tap(keyboardField);
+    await tester.enterText(keyboardField, 'hola');
+    expect(tester.widget<TextField>(keyboardField).controller?.text, 'hola');
+    final sendTextButton = find.byKey(
+      const ValueKey('sara-playwright-send-text'),
+    );
+    await tester.ensureVisible(sendTextButton);
+    expect(tester.widget<IconButton>(sendTextButton).onPressed, isNotNull);
+    await tester.tap(sendTextButton);
+    await tester.pump();
+    for (var i = 0; i < 20 && !manualInputs.any(
+      (input) => input['type'] == 'text' && input['text'] == 'hola',
+    ); i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(
+      manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
+      isTrue,
+      reason: 'El botón debe enviar el texto al navegador: $manualInputs',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-key-backspace')));
+    await tester.tap(find.byKey(const ValueKey('sara-key-tab')));
+    await tester.tap(find.byKey(const ValueKey('sara-key-shift')));
+    await tester.tap(find.byKey(const ValueKey('sara-key-left')));
+    await tester.pumpAndSettle();
+    expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Backspace'), isTrue);
+    expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Tab'), isTrue);
+    expect(manualInputs.any((input) =>
+        input['type'] == 'key' &&
+        input['key'] == 'ArrowLeft' &&
+        (input['modifiers'] as List).contains('Shift')), isTrue);
+
     final rect = tester.getRect(viewport);
     final scrollGesture = await tester.startGesture(
       rect.center,
@@ -131,6 +180,26 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(manualInputs.where((input) => input['type'] == 'wheel').length, lessThanOrEqualTo(3));
+
+    // Long-press, then drag: send a remote mouse drag, not page scroll.
+    final longPressDrag = await tester.startGesture(
+      rect.center,
+      pointer: 43,
+      kind: PointerDeviceKind.touch,
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    await longPressDrag.moveBy(const Offset(36, 24));
+    await tester.pump(const Duration(milliseconds: 40));
+    await longPressDrag.moveBy(const Offset(24, 12));
+    await tester.pump(const Duration(milliseconds: 40));
+    await longPressDrag.up();
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(manualInputs.any((input) => input['type'] == 'mouse_down'), isTrue);
+    expect(manualInputs.any((input) => input['type'] == 'mouse_move'), isTrue);
+    expect(manualInputs.any((input) => input['type'] == 'mouse_up'), isTrue);
 
     final firstFinger = await tester.startGesture(
       rect.center,
