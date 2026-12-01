@@ -13,12 +13,12 @@ if gradle is None:
 
 content = gradle.read_text(encoding="utf-8")
 if "proguard-rules.pro" not in content:
-    build_types = re.search(r"(?m)^([ \\t]*)buildTypes\\s*\\{", content)
+    build_types = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", content)
     if not build_types:
         raise SystemExit("Could not find Android buildTypes block")
 
     release = re.search(
-        r"(?m)^([ \\t]*)release\\s*\\{",
+        r"(?m)^([ \t]*)release\s*\{",
         content[build_types.end():],
     )
     if not release:
@@ -27,12 +27,12 @@ if "proguard-rules.pro" not in content:
     brace = build_types.end() + release.end() - 1
     if gradle.suffix == ".kts":
         line = (
-            '\\n            proguardFiles(getDefaultProguardFile('
+            '\n            proguardFiles(getDefaultProguardFile('
             '"proguard-android-optimize.txt"), "proguard-rules.pro")'
         )
     else:
         line = (
-            '\\n            proguardFiles getDefaultProguardFile('
+            '\n            proguardFiles getDefaultProguardFile('
             '"proguard-android-optimize.txt"), "proguard-rules.pro"'
         )
 
