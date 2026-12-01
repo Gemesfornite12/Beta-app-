@@ -197,7 +197,17 @@ android_staging_signed_build:
     - source tool/configure_android_staging_signing.sh
     - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
     - python3 tool/configure_android_staging_proguard.py
-    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - python3 tool/configure_android_staging_gradle_memory.py
+    - |
+      set -eu
+      (
+        while sleep 45; do
+          echo "[$(date -u +%H:%M:%S)] APK build still running (heartbeat)."
+        done
+      ) &
+      heartbeat_pid=$!
+      trap 'kill "$heartbeat_pid" 2>/dev/null || true; wait "$heartbeat_pid" 2>/dev/null || true' EXIT
+      flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "OmniStudio-Android-Staging-Signed-$CI_COMMIT_SHORT_SHA"
     when: on_success
