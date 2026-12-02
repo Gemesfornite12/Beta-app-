@@ -876,6 +876,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
+  // ignore: experimental_member_use
   Future<StreamAudioResponse> _openLiveAudioStream() async {
     _validateStagingHost();
     final token = await _token();
@@ -921,6 +922,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
     // The Staging Worker resolves session_id through the authenticated owner's
     // registry and confirms the same session with x-sara-session-id.
+    // ignore: experimental_member_use
     return StreamAudioResponse(
       rangeRequestsSupported: false,
       sourceLength: null,
@@ -1347,13 +1349,17 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
 }
 
 
+// ignore: experimental_member_use
 class _WorkerLiveAudioSource extends StreamAudioSource {
   _WorkerLiveAudioSource(this._open);
 
+  // ignore: experimental_member_use
   final Future<StreamAudioResponse> Function() _open;
+  // ignore: experimental_member_use
   Future<StreamAudioResponse>? _response;
 
   @override
+  // ignore: experimental_member_use
   Future<StreamAudioResponse> request([int? start, int? end]) {
     if (start != null || end != null) {
       throw UnsupportedError('Live audio does not support seeking.');
@@ -1361,3 +1367,4 @@ class _WorkerLiveAudioSource extends StreamAudioSource {
     return _response ??= _open();
   }
 }
+
