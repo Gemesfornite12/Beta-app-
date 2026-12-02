@@ -942,13 +942,30 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       });
       try {
         final enable = !_meteredAudioEnabled;
+        if (enable) {
+          await Helper.setSpeakerphoneOnButPreferBluetooth();
+        } else {
+          await Helper.setSpeakerphoneOn(false);
+        }
         await _rtcRenderer.setVolume(enable ? 1.0 : 0.0);
+        var message = enable
+            ? 'Salida activada: altavoz con Bluetooth preferido.'
+            : 'Audio Metered silenciado.';
+        if (enable) {
+          try {
+            final diagnostic = await _request('metered_status');
+            message += ' PCM: ${diagnostic['audio_frames_captured'] ?? '?'} muestras; '
+                '${diagnostic['audio_frames_non_silent'] ?? '?'} no silenciosas; '
+                '${diagnostic['audio_frames_sent'] ?? '?'} enviadas; '
+                'RMS ${diagnostic['audio_rms'] ?? '?'}.';
+          } catch (_) {
+            message += ' Diagnóstico de origen aún no disponible.';
+          }
+        }
         if (mounted) {
           setState(() {
             _meteredAudioEnabled = enable;
-            _audioMessage = enable
-                ? 'Audio Metered en reproducción.'
-                : 'Audio Metered silenciado.';
+            _audioMessage = message;
           });
         }
       } catch (_) {
