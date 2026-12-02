@@ -182,6 +182,9 @@ android_staging_debug_build:
     - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
+    - rm -rf android/.gradle
+    - mkdir -p "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
+    - ln -s "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID" android/.gradle
     - flutter build apk --debug --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "Sara-Staging-Android-Debug-$CI_COMMIT_SHORT_SHA"
@@ -288,6 +291,9 @@ android_staging_signed_build:
           content = content[:brace + 1] + line + content[brace + 1:]
       gradle.write_text(content)
       PY
+    - rm -rf android/.gradle
+    - mkdir -p "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
+    - ln -s "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID" android/.gradle
     - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "OmniStudio-Android-Staging-Signed-$CI_COMMIT_SHORT_SHA"
@@ -304,6 +310,7 @@ android_staging_signed_build:
       when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
       when: manual
+
 
 
 
