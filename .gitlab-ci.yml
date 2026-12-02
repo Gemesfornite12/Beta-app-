@@ -6,6 +6,8 @@ flutter_quality:
   stage: test
   tags:
     - instabox-flutter
+  before_script:
+    - export PATH="/data/development/flutter/bin:$PATH"
   image: ghcr.io/cirruslabs/flutter:3.24.0
   cache:
     key:
