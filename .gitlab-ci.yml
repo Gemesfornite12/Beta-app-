@@ -134,6 +134,7 @@ android_staging_debug_build:
   stage: build
   tags:
     - instabox-flutter
+  resource_group: sara-staging-android
   before_script:
     - |
       SDK_SRC=/data/development/flutter-3.29.3
@@ -216,6 +217,7 @@ android_staging_signed_build:
   stage: build
   tags:
     - instabox-flutter
+  resource_group: sara-staging-android
   before_script:
     - |
       SDK_SRC=/data/development/flutter-3.29.3
@@ -302,6 +304,7 @@ android_staging_signed_build:
       when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
       when: manual
+
 
 
 
