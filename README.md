@@ -157,6 +157,8 @@ This Flutter branch adds the client for Sara's same-session browser handoff. It 
 - This README update does not publish an APK, release to an app store, deploy Production or change Production configuration.
 
 
-### Sara Live View audio — Android Staging increment
+### Sara Live View — video and audio status (Android Staging)
 
-Live View includes an Android-only audio control for the current owner-bound browser session. Audio is captured from HTML audio/video playback in remote Chromium as WebM/Opus and relayed through the authenticated Staging Worker; the app does not capture the device microphone. The stream is not persisted. Playback depends on the webpage exposing media audio and may be unavailable for DRM/cross-origin player implementations or autoplay restrictions. This increment does not claim iOS WebM/Opus support; verify playback on a physical Android device before calling it operational.
+Live View has an implemented real-time video path using Metered Realtime, with raw WebRTC/TURN and MJPEG fallbacks. The Chromium publisher is implemented to send the masked browser canvas as video and capture the session-specific PulseAudio output as a WebRTC audio track. Flutter joins the same owner- and session-scoped channel, enables received audio tracks, and plays them through the native RTC renderer. The authenticated WebM/Opus endpoint remains a fallback if the Metered stream arrives without an audio track; it captures webpage HTML audio/video playback, not the Android microphone. The stream is not persisted.
+
+Automated tests cover the WebM/Opus response contract and the Metered publisher's audio/video track contract. CI-side publisher checks do not prove audible playback on the phone. **Physical-device acceptance is still pending:** open an active Sara Live View on Android, play audio in the remote webpage, confirm that sound is audible and synchronized with the video, then test mute/volume, reconnect, and the WebM/Opus fallback. DRM, cross-origin playback, browser autoplay restrictions, and device audio routing can affect playback. This staging increment does not claim iOS audio support or completed end-to-end audio validation.
