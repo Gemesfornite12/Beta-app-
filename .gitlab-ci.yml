@@ -135,7 +135,8 @@ android_staging_debug_build:
   tags:
     - instabox-flutter
   before_script:
-    - export PATH="/data/development/flutter-3.29.3/bin:$PATH"
+    - cp -a --reflink=auto /data/development/flutter-3.29.3 "$CI_PROJECT_DIR/.ci-flutter-sdk"
+    - export PATH="$CI_PROJECT_DIR/.ci-flutter-sdk/bin:$PATH"
   image: ghcr.io/cirruslabs/flutter:3.29.3
   needs:
     - job: flutter_quality
@@ -192,7 +193,8 @@ android_staging_signed_build:
   tags:
     - instabox-flutter
   before_script:
-    - export PATH="/data/development/flutter-3.29.3/bin:$PATH"
+    - cp -a --reflink=auto /data/development/flutter-3.29.3 "$CI_PROJECT_DIR/.ci-flutter-sdk"
+    - export PATH="$CI_PROJECT_DIR/.ci-flutter-sdk/bin:$PATH"
   image: ghcr.io/cirruslabs/flutter:3.29.3
   needs:
     - job: flutter_quality
@@ -252,6 +254,7 @@ android_staging_signed_build:
       when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
       when: manual
+
 
 
 
