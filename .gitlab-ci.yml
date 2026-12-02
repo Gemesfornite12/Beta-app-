@@ -7,7 +7,7 @@ flutter_quality:
   tags:
     - instabox-flutter
   before_script:
-    - export PATH="/data/development/flutter/bin:$PATH"
+    - export PATH="/data/development/flutter-3.29.3/bin:$PATH"
   image: ghcr.io/cirruslabs/flutter:3.24.0
   cache:
     key:
