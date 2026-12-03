@@ -587,7 +587,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     setState(() {
       _loading = true;
       _error = null;
-      _status = 'Conectando con la sesión Freestyle existente…';
+      _status = 'Conectando con la sesión de navegador existente…';
     });
     try {
       final current = await _request('status');
@@ -601,41 +601,10 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       setState(() {
         _manualControl = true;
         _screenshot = null;
-        _status = 'Abriendo transmisión Live View · control humano · Sara está pausada';
+        _status = 'Abriendo vídeo MJPEG · control humano · Sara está pausada';
       });
-      if (widget.enableWebRtc) {
-        try {
-          await _startMeteredStream();
-          return;
-        } catch (meteredError) {
-          // If Chromium joined but Android negotiation failed, release its
-          // publisher before falling back to raw WebRTC or MJPEG.
-          try {
-            await _request('metered_stop');
-          } catch (_) {}
-          await _stopMeteredStream();
-          if (mounted) {
-            setState(() {
-              _status = 'Metered no disponible; probando WebRTC/TURN directo.';
-              _error = meteredError.toString().replaceFirst('Bad state: ', '');
-            });
-          }
-        }
-        try {
-          await _startWebRtcStream();
-          return;
-        } catch (webrtcError) {
-          await _stopWebRtc();
-          if (mounted) {
-            setState(() {
-              _status = 'WebRTC no disponible; usando MJPEG de respaldo.';
-              _error = webrtcError.toString().replaceFirst('Bad state: ', '');
-            });
-          }
-        }
-      } else if (mounted) {
-        setState(() => _status = 'WebRTC desactivado en esta prueba; usando MJPEG.');
-      }
+      // Live View uses the existing authenticated HTTP streams only:
+      // MJPEG for video and MPEG audio on demand. No WebRTC, TURN or Metered.
       await _startMjpegStream();
     } catch (error) {
       if (mounted) {
