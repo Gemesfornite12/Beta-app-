@@ -14,7 +14,8 @@ void main() {
       paths.add(request.url.path);
       if (request.url.path == '/v1/chat') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body['prompt'], 'Inicia sesión en https://example.com');
+        expect(body['prompt'], contains('Inicia sesión en https://example.com'));
+        expect(body['prompt'], contains('Abre esta dirección en el navegador supervisado y muestra Live View: https://example.com'));
         return http.Response(jsonEncode({
           'answer': 'El navegador supervisado está listo.',
           'conversation_id': 'conversation-test',
@@ -64,7 +65,8 @@ void main() {
       paths.add(request.url.path);
       if (request.url.path == '/v1/chat') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        expect(body['prompt'], 'Supervisa https://example.com');
+        expect(body['prompt'], contains('Supervise https://example.com'));
+        expect(body['prompt'], contains('Abre esta dirección en el navegador supervisado y muestra Live View: https://example.com'));
         return http.Response(jsonEncode({
           'answer': 'La navegación supervisada está lista.',
           'conversation_id': 'conversation-supervise-test',
@@ -96,7 +98,7 @@ void main() {
 
     await tester.enterText(
       find.byKey(const ValueKey('sara-chat-composer')),
-      'Supervisa https://example.com',
+      'Supervise https://example.com',
     );
     await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
     await tester.pumpAndSettle();
@@ -278,3 +280,4 @@ void main() {
         findsOneWidget);
   });
 }
+

@@ -522,9 +522,10 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       try {
         // Route browser requests through Sara's authenticated chat API so the Worker
         // creates and owns the persistent Freestyle/Playwright session.
-        final browserPrompt = directBrowserUrl == null
-            ? '$prompt\n\nAbre esta dirección en el navegador supervisado y muestra Live View: $browserStartUrl. La persona usuaria introducirá manualmente sus credenciales y códigos de verificación; no los solicites en el chat ni los envíes al modelo.'
-            : prompt;
+        // Normalize every direct-URL task into an explicit supervised-browser
+        // instruction. The app recognizes arbitrary wording from the URL, while
+        // the Worker must receive an explicit supported start intent too.
+        final browserPrompt = '$prompt\n\nAbre esta dirección en el navegador supervisado y muestra Live View: $browserStartUrl. La persona usuaria introducirá manualmente sus credenciales y códigos de verificación; no los solicites en el chat ni los envíes al modelo.';
         final result = await _request('/v1/chat', method: 'POST', body: {
           'prompt': browserPrompt,
           'web_search': _webSearch,
@@ -1288,3 +1289,4 @@ class _MessageBubble extends StatelessWidget {
     );
   }
 }
+
