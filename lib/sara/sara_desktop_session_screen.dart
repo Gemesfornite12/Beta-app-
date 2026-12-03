@@ -37,7 +37,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
   static const String liveAudioAction = 'audio';
-  static const String liveAudioMimeType = 'audio/webm';
+  static const String liveAudioMimeType = 'audio/mpeg';
   static const String meteredChannelPrefix = 'sara-liveview-';
 
   @visibleForTesting
@@ -1384,4 +1384,5 @@ class _WorkerLiveAudioSource extends StreamAudioSource {
     return _response ??= _open();
   }
 }
+
 
