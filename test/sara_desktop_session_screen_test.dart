@@ -166,6 +166,6 @@ void main() {
 
     expect(actions.last, 'manual_resume');
     expect(find.byKey(const ValueKey('test-instabox-vnc-viewer')), findsNothing);
-    expect(find.text('Sara recuperó el control de Chromium en la misma sesión.'), findsOneWidget);
+    expect(find.text('Sara recuperó el control de Firefox en la misma sesión.'), findsOneWidget);
   });
 }
