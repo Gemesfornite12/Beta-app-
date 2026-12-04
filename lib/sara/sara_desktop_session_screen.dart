@@ -37,6 +37,27 @@ class SaraDesktopSessionScreen extends StatefulWidget {
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
   static const String liveAudioAction = 'audio';
   static const String liveAudioMimeType = 'audio/mpeg';
+
+  @visibleForTesting
+  static Uri? parseDesktopStreamResponse(
+    Map<String, dynamic> value, {
+    required String expectedSessionId,
+    DateTime? now,
+  }) {
+    if (value['session_id'] != expectedSessionId ||
+        value['view_only'] != false ||
+        value['transport'] != 'instabox_official_desktop' ||
+        value['stream_url'] is! String ||
+        value['expires_at'] is! String) return null;
+    final uri = Uri.tryParse(value['stream_url'] as String);
+    final expiry = DateTime.tryParse(value['expires_at'] as String);
+    final current = now ?? DateTime.now();
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment ||
+        expiry == null || !expiry.isAfter(current) ||
+        expiry.isAfter(current.add(const Duration(minutes: 16)))) return null;
+    return uri;
+  }
   @visibleForTesting
   static bool acceptsLiveAudioResponse(
     int statusCode,
@@ -86,6 +107,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void dispose() {
     _audioPlayer?.dispose();
+    unawaited(_revokeDesktopOnDispose());
     _textController.dispose();
     _keyboardFocusNode.dispose();
     if (widget.client == null) _client.close();
@@ -163,6 +185,92 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     return decoded;
   }
 
+  Future<void> _startDesktopStream() async {
+    final response = await _request('desktop_stream');
+    final uri = SaraDesktopSessionScreen.parseDesktopStreamResponse(
+      response,
+      expectedSessionId: widget.sessionId,
+    );
+    if (uri == null) {
+      throw StateError('InstaBox no confirmó un enlace VNC privado y válido para esta sesión.');
+    }
+    WebViewController? controller;
+    if (widget.vncViewBuilder == null) {
+      controller = WebViewController();
+      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await controller.setBackgroundColor(const Color(0xFF111111));
+      await controller.setNavigationDelegate(NavigationDelegate(
+        onNavigationRequest: (request) {
+          final destination = Uri.tryParse(request.url);
+          if (destination == null || destination.scheme != 'https' ||
+              destination.host != uri.host || destination.userInfo.isNotEmpty) {
+            return NavigationDecision.prevent;
+          }
+          return NavigationDecision.navigate;
+        },
+        onWebResourceError: (error) {
+          if (mounted && error.isForMainFrame == true) {
+            setState(() => _error = 'No se pudo cargar el escritorio InstaBox: ${error.description}');
+          }
+        },
+      ));
+      await controller.loadRequest(uri);
+    }
+    if (!mounted) return;
+    setState(() {
+      _desktopStreamUri = uri;
+      _desktopWebViewController = controller;
+      _status = 'Escritorio InstaBox conectado · control humano · Sara está pausada';
+    });
+  }
+
+  Widget _buildVncViewer() {
+    final uri = _desktopStreamUri;
+    if (uri == null) return const Center(child: CircularProgressIndicator());
+    final builder = widget.vncViewBuilder;
+    if (builder != null) return builder(uri);
+    final controller = _desktopWebViewController;
+    if (controller == null) return const Center(child: CircularProgressIndicator());
+    return WebViewWidget(
+      key: const ValueKey('sara-instabox-vnc-webview'),
+      controller: controller,
+    );
+  }
+
+  Future<void> _connectLiveView() async {
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _status = 'Conectando con la sesión Firefox existente…';
+    });
+    try {
+      final current = await _request('status');
+      final state = current['state'];
+      if (state == 'ai') {
+        await _request('manual_start');
+      } else if (state != 'human') {
+        throw StateError('El servidor devolvió un estado de sesión desconocido.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _manualControl = true;
+        _status = 'Abriendo escritorio VNC oficial · Sara está pausada';
+      });
+      await _startDesktopStream();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _revokeDesktopOnDispose() async {
+    if (!_manualControl) return;
+    try { await _request('desktop_revoke'); } catch (_) {}
+  }
 
   Future<StreamAudioResponse> _openLiveAudioStream() async {
     _validateStagingHost();
