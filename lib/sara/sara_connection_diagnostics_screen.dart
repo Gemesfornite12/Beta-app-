@@ -200,7 +200,7 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
               ),
             ),
             icon: const Icon(Icons.desktop_windows_outlined),
-            label: const Text('Probar InstaBox Firefox Live View'),
+            label: const Text('Probar InstaBox Live View'),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
