@@ -140,12 +140,11 @@ class _SaraInstaBoxDesktopScreenState extends State<SaraInstaBoxDesktopScreen> {
       final created = await _request('create');
       final id = created['session_id'];
       if (id is! String || created['provider'] != 'instabox' ||
-          created['browser'] != 'firefox' || created['state'] != 'ai') {
+          created['browser'] != 'instabox_desktop' || created['state'] != 'ai') {
         throw StateError('Sara no confirmó el escritorio Firefox de InstaBox.');
       }
       _sessionId = id;
       _state = 'ai';
-      await _request('navigate', sessionId: id, url: 'https://example.com/');
       await _openLink(created);
       if (mounted) setState(() {});
     } catch (error) {
@@ -216,7 +215,7 @@ class _SaraInstaBoxDesktopScreenState extends State<SaraInstaBoxDesktopScreen> {
   Widget build(BuildContext context) {
     final active = _sessionId != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Sara · InstaBox Firefox')),
+      appBar: AppBar(title: const Text('Sara · InstaBox Live View')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
