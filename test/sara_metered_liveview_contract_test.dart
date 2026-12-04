@@ -2,110 +2,75 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_desktop_session_screen.dart';
 
 void main() {
-  group('Sara Live View Metered Realtime contract', () {
-    const sessionId = '00000000-0000-4000-8000-000000000123';
-    const ownerId = 'firebase-user-123';
-    const peerId = 'sara-android-$sessionId';
-    final channel = SaraDesktopSessionScreen.meteredChannelForSession(ownerId, sessionId);
+  const sessionId = '00000000-0000-4000-8000-000000000123';
 
-    test('derives a unique channel from the existing Playwright session ID', () {
-      expect(channel, 'staging/$ownerId/sara-liveview-$sessionId');
+  group('Sara InstaBox VNC Live View contract', () {
+    test('accepts only an owner-bound, short-lived, HTTPS control URL', () {
+      final now = DateTime.utc(2026, 12, 3, 12);
+      final valid = <String, dynamic>{
+        'session_id': sessionId,
+        'stream_url': 'https://desktop.instabox.sh/watch?token=private',
+        'expires_at': now.add(const Duration(minutes: 15)).toIso8601String(),
+        'view_only': false,
+        'transport': 'instabox_official_desktop',
+      };
       expect(
-        SaraDesktopSessionScreen.meteredChannelForSession(
-          ownerId,
-          '00000000-0000-4000-8000-000000000124',
+        SaraDesktopSessionScreen.parseDesktopStreamResponse(
+          valid,
+          expectedSessionId: sessionId,
+          now: now,
         ),
-        isNot(channel),
+        isNotNull,
+      );
+      expect(
+        SaraDesktopSessionScreen.parseDesktopStreamResponse(
+          {...valid, 'view_only': true},
+          expectedSessionId: sessionId,
+          now: now,
+        ),
+        isNull,
+      );
+      expect(
+        SaraDesktopSessionScreen.parseDesktopStreamResponse(
+          {...valid, 'session_id': '00000000-0000-4000-8000-000000000124'},
+          expectedSessionId: sessionId,
+          now: now,
+        ),
+        isNull,
+      );
+      expect(
+        SaraDesktopSessionScreen.parseDesktopStreamResponse(
+          {...valid, 'expires_at': now.subtract(const Duration(seconds: 1)).toIso8601String()},
+          expectedSessionId: sessionId,
+          now: now,
+        ),
+        isNull,
+      );
+      expect(
+        SaraDesktopSessionScreen.parseDesktopStreamResponse(
+          {...valid, 'stream_url': 'http://desktop.instabox.sh/watch'},
+          expectedSessionId: sessionId,
+          now: now,
+        ),
+        isNull,
       );
     });
 
-    test('accepts publisher only when the same channel has audio and video tracks', () {
+    test('rejects expired or excessively long VNC grants', () {
+      final now = DateTime.utc(2026, 12, 3, 12);
+      final base = <String, dynamic>{
+        'session_id': sessionId,
+        'stream_url': 'https://desktop.instabox.sh/watch?token=private',
+        'view_only': false,
+        'transport': 'instabox_official_desktop',
+      };
       expect(
-        SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
-          {'channel': channel, 'browser_peer': 'joined', 'audio_tracks': 1, 'video_tracks': 1},
-          expectedChannel: channel,
+        SaraDesktopSessionScreen.parseDesktopStreamResponse(
+          {...base, 'expires_at': now.add(const Duration(hours: 2)).toIso8601String()},
+          expectedSessionId: sessionId,
+          now: now,
         ),
-        isTrue,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
-          {'channel': channel, 'browser_peer': 'joined', 'audio_tracks': 0, 'video_tracks': 1},
-          expectedChannel: channel,
-        ),
-        isFalse,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
-          {'channel': channel, 'browser_peer': 'joined', 'audio_tracks': 1, 'video_tracks': 0},
-          expectedChannel: channel,
-        ),
-        isFalse,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredPublisherResponse(
-          {'channel': 'staging/another-user/sara-liveview-$sessionId', 'browser_peer': 'joined', 'audio_tracks': 1, 'video_tracks': 1},
-          expectedChannel: channel,
-        ),
-        isFalse,
-      );
-    });
-
-    test('accepts only a correctly scoped, bounded JWT response', () {
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': channel, 'peer_id': peerId, 'token': List<String>.filled(160, 't').join()},
-          expectedChannel: channel,
-          expectedPeerId: peerId,
-        ),
-        isTrue,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': channel, 'peer_id': 'sara-chromium-$sessionId', 'token': List<String>.filled(160, 't').join()},
-          expectedChannel: channel,
-          expectedPeerId: peerId,
-        ),
-        isFalse,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': 'staging/another-user/sara-liveview-$sessionId', 'token': List<String>.filled(160, 't').join()},
-          expectedChannel: channel,
-          expectedPeerId: peerId,
-        ),
-        isFalse,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': 'sara-liveview-another-session', 'token': List<String>.filled(160, 't').join()},
-          expectedChannel: channel,
-          expectedPeerId: peerId,
-        ),
-        isFalse,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': channel, 'token': 'short'},
-          expectedChannel: channel,
-          expectedPeerId: peerId,
-        ),
-        isFalse,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': channel},
-          expectedChannel: channel,
-          expectedPeerId: peerId,
-        ),
-        isFalse,
-      );
-      expect(
-        SaraDesktopSessionScreen.acceptsMeteredTokenResponse(
-          {'channel': channel, 'token': List<String>.filled(8193, 't').join()},
-          expectedChannel: channel,
-          expectedPeerId: peerId,
-        ),
-        isFalse,
+        isNull,
       );
     });
   });
