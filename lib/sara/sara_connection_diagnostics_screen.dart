@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'sara_instabox_desktop_screen.dart';
 
 /// Staging-only diagnostics for the authenticated Worker bridge and a real E2B Chromium session.
 class SaraConnectionDiagnosticsScreen extends StatefulWidget {
@@ -185,6 +186,21 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
             onPressed: _e2bBusy ? null : _runE2BProbe,
             icon: _e2bBusy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.public),
             label: Text(_e2bBusy ? 'Iniciando E2B / Chromium…' : 'Probar E2B + Chromium desde Sara'),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.icon(
+            key: const ValueKey('sara-open-instabox-firefox-liveview'),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SaraInstaBoxDesktopScreen(
+                  uid: widget.uid,
+                  baseUri: _baseUri,
+                  tokenProvider: widget.tokenProvider,
+                ),
+              ),
+            ),
+            icon: const Icon(Icons.desktop_windows_outlined),
+            label: const Text('Probar InstaBox Firefox Live View'),
           ),
           if (_error != null) ...[
             const SizedBox(height: 8),
