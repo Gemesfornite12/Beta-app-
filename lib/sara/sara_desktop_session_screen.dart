@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:metered_realtime/metered_realtime.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 
 /// Live View for the persistent Freestyle/Playwright session created by Sara.
 /// The screen always controls the existing session_id; it never creates a new browser.
@@ -23,6 +24,7 @@ class SaraDesktopSessionScreen extends StatefulWidget {
     this.tokenProvider,
     this.autoStartLiveView = true,
     this.enableWebRtc = true,
+    this.vncViewBuilder,
   });
 
   final String uid;
@@ -33,12 +35,35 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   final Future<String> Function()? tokenProvider;
   final bool autoStartLiveView;
   final bool enableWebRtc;
+  /// Test seam for the signed InstaBox VNC page; production uses WebViewWidget.
+  final Widget Function(Uri url)? vncViewBuilder;
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
   static const String liveAudioAction = 'audio';
   static const String liveAudioMimeType = 'audio/mpeg';
   static const String meteredChannelPrefix = 'sara-liveview-';
+
+  @visibleForTesting
+  static Uri? parseDesktopStreamResponse(
+    Map<String, dynamic> value, {
+    required String expectedSessionId,
+    DateTime? now,
+  }) {
+    if (value['session_id'] != expectedSessionId ||
+        value['view_only'] != false ||
+        value['transport'] != 'instabox_official_desktop' ||
+        value['stream_url'] is! String ||
+        value['expires_at'] is! String) return null;
+    final uri = Uri.tryParse(value['stream_url'] as String);
+    final expiry = DateTime.tryParse(value['expires_at'] as String);
+    final current = now ?? DateTime.now();
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty || uri.hasFragment ||
+        expiry == null || !expiry.isAfter(current) ||
+        expiry.isAfter(current.add(const Duration(minutes: 16)))) return null;
+    return uri;
+  }
 
   @visibleForTesting
   static String meteredChannelForSession(String ownerId, String sessionId) =>
@@ -128,6 +153,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   final RTCVideoRenderer _rtcRenderer = RTCVideoRenderer();
   bool _rtcRendererInitialized = false;
   bool _rtcVideoReady = false;
+  Uri? _desktopStreamUri;
+  WebViewController? _desktopWebViewController;
 
   @override
   void initState() {
@@ -484,136 +511,57 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     }
   }
 
-  Future<void> _startMjpegStream() async {
-    _validateStagingHost();
-    final token = await _token();
-    final request = http.Request(
-      'POST',
-      _baseUri.resolve('/v1/browser/playwright/session'),
+  Future<void> _startDesktopStream() async {
+    final response = await _request('desktop_stream');
+    final uri = SaraDesktopSessionScreen.parseDesktopStreamResponse(
+      response,
+      expectedSessionId: widget.sessionId,
     );
-    request.headers.addAll({
-      'accept': 'multipart/x-mixed-replace',
-      'content-type': 'application/json',
-      'authorization': 'Bearer $token',
-    });
-    request.body = jsonEncode({
-      'action': 'stream',
-      'session_id': widget.sessionId,
-    });
-    final response = await _client.send(request).timeout(const Duration(seconds: 25));
-    final contentType = (response.headers['content-type'] ?? '').toLowerCase();
-    if (response.statusCode != 200 ||
-        !contentType.startsWith('multipart/x-mixed-replace')) {
-      final bytes = await response.stream.toBytes();
-      String code = 'playwright_stream_failed';
-      try {
-        final decoded = jsonDecode(utf8.decode(bytes));
-        if (decoded is Map && decoded['error'] is String) {
-          code = decoded['error'] as String;
-        }
-      } catch (_) {}
-      throw StateError('No se pudo iniciar Live View: $code (\${response.statusCode}).');
+    if (uri == null) {
+      throw StateError('InstaBox no confirmó un enlace VNC privado y válido para esta sesión.');
     }
-    _streamBuffer.clear();
-    _streamSubscription = response.stream.listen(
-      _handleMjpegChunk,
-      onError: (Object error) {
-        if (mounted) setState(() => _error = 'Transmisión Live View interrumpida.');
+    final controller = WebViewController();
+    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+    await controller.setBackgroundColor(const Color(0xFF111111));
+    await controller.setNavigationDelegate(NavigationDelegate(
+      onNavigationRequest: (request) {
+        final destination = Uri.tryParse(request.url);
+        if (destination == null || destination.scheme != 'https' ||
+            destination.host != uri.host || destination.userInfo.isNotEmpty) {
+          return NavigationDecision.prevent;
+        }
+        return NavigationDecision.navigate;
       },
-      onDone: () {
-        if (mounted && _manualControl) {
-          setState(() => _status = 'Live View desconectado · Sara continúa pausada');
+      onWebResourceError: (error) {
+        if (mounted && error.isForMainFrame == true) {
+          setState(() => _error = 'No se pudo cargar el escritorio InstaBox: ${error.description}');
         }
       },
-      cancelOnError: true,
-    );
-    if (mounted) setState(() => _status = 'Live View continuo activo · control manual');
-  }
-
-  int _findBytes(List<int> data, List<int> pattern, [int start = 0]) {
-    if (pattern.isEmpty || data.length < pattern.length) return -1;
-    for (var i = start; i <= data.length - pattern.length; i++) {
-      var matched = true;
-      for (var j = 0; j < pattern.length; j++) {
-        if (data[i + j] != pattern[j]) {
-          matched = false;
-          break;
-        }
-      }
-      if (matched) return i;
-    }
-    return -1;
-  }
-
-  void _handleMjpegChunk(List<int> chunk) {
-    _streamBuffer.addAll(chunk);
-    const boundary = <int>[45, 45, 102, 114, 97, 109, 101, 13, 10];
-    const headerEnd = <int>[13, 10, 13, 10];
-    const crlf = <int>[13, 10];
-    while (true) {
-      final start = _findBytes(_streamBuffer, boundary);
-      if (start < 0) {
-        if (_streamBuffer.length > 16) {
-          _streamBuffer.removeRange(0, _streamBuffer.length - 16);
-        }
-        return;
-      }
-      if (start > 0) _streamBuffer.removeRange(0, start);
-      final end = _findBytes(_streamBuffer, headerEnd, boundary.length);
-      if (end < 0) return;
-      final headers = ascii.decode(_streamBuffer.sublist(boundary.length, end), allowInvalid: true);
-      final lengthMatch = RegExp(r'content-length:\s*(\d+)', caseSensitive: false).firstMatch(headers);
-      if (lengthMatch == null) {
-        _streamBuffer.removeRange(0, end + headerEnd.length);
-        continue;
-      }
-      final length = int.tryParse(lengthMatch.group(1)!) ?? 0;
-      if (length < 8 || length > 2000000) {
-        _streamBuffer.clear();
-        if (mounted) setState(() => _error = 'Tamaño de frame Live View inválido.');
-        return;
-      }
-      final frameStart = end + headerEnd.length;
-      final frameEnd = frameStart + length;
-      if (_streamBuffer.length < frameEnd + crlf.length) return;
-      final frame = Uint8List.fromList(_streamBuffer.sublist(frameStart, frameEnd));
-      _streamBuffer.removeRange(0, frameEnd + crlf.length);
-      if (mounted) setState(() => _screenshot = frame);
-    }
-  }
-
-  Future<void> _connectLiveView() async {
-    if (_loading) return;
+    ));
+    await controller.loadRequest(uri);
+    if (!mounted) return;
     setState(() {
-      _loading = true;
-      _error = null;
-      _status = 'Conectando con la sesión de navegador existente…';
+      _desktopStreamUri = uri;
+      _desktopWebViewController = controller;
+      _status = 'Escritorio InstaBox conectado · control humano · Sara pausada';
     });
-    try {
-      final current = await _request('status');
-      final state = current['state'];
-      if (state == 'ai') {
-        await _request('manual_start');
-      } else if (state != 'human') {
-        throw StateError('El servidor devolvió un estado de sesión desconocido.');
-      }
-      if (!mounted) return;
-      setState(() {
-        _manualControl = true;
-        _screenshot = null;
-        _status = 'Abriendo vídeo MJPEG · control humano · Sara está pausada';
-      });
-      // Live View uses the existing authenticated HTTP streams only:
-      // MJPEG for video and MPEG audio on demand. No WebRTC, TURN or Metered.
-      await _startMjpegStream();
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error =
-            error.toString().replaceFirst('Bad state: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => _loading = false);
+  }
+
+  Widget _buildVncViewer() {
+    final uri = _desktopStreamUri;
+    if (uri == null) {
+      return const Center(child: CircularProgressIndicator());
     }
+    final builder = widget.vncViewBuilder;
+    if (builder != null) return builder(uri);
+    final controller = _desktopWebViewController;
+    if (controller == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return WebViewWidget(
+      key: const ValueKey('sara-instabox-vnc-webview'),
+      controller: controller,
+    );
   }
 
   Future<void> _sendInput(Map<String, dynamic> input) {
@@ -1092,6 +1040,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       _streamBuffer.clear();
       if (!mounted) return;
       setState(() {
+        _desktopStreamUri = null;
+        _desktopWebViewController = null;
         _manualControl = false;
         _screenshot = null;
         _status = 'Sara recuperó el control de Chromium en la misma sesión.';
@@ -1152,52 +1102,14 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               ),
             ],
             const SizedBox(height: 12),
-            if ((_screenshot != null || _rtcVideoReady) && _manualControl)
-              LayoutBuilder(
-                builder: (context, constraints) {
-                  final viewportSize = Size(
-                    constraints.maxWidth,
-                    constraints.maxWidth * 900 / 1440,
-                  );
-                  return GestureDetector(
-                    key: const ValueKey('sara-playwright-live-view'),
-                    behavior: HitTestBehavior.opaque,
-                    // Claim drags/pinches so the surrounding page does not
-                    // scroll while the user is operating the remote browser.
-                    onScaleStart: (_) {},
-                    onScaleUpdate: (_) {},
-                    onScaleEnd: (_) {},
-                    child: Listener(
-                      onPointerDown: (event) =>
-                          _handleViewportPointerDown(event, viewportSize),
-                      onPointerMove: (event) =>
-                          _handleViewportPointerMove(event, viewportSize),
-                      onPointerUp: (event) =>
-                          _handleViewportPointerEnd(event, viewportSize),
-                      onPointerCancel: (event) =>
-                          _handleViewportPointerEnd(event, viewportSize),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: AspectRatio(
-                          aspectRatio: 1440 / 900,
-                          child: _rtcVideoReady
-                              ? RTCVideoView(_rtcRenderer)
-                              : Image.memory(
-                                  _screenshot!,
-                                  key: const ValueKey('sara-playwright-live-screenshot'),
-                                  fit: BoxFit.contain,
-                                  gaplessPlayback: true,
-                                ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              )
-            else if (_manualControl)
-              const AspectRatio(
-                aspectRatio: 1440 / 900,
-                child: Center(child: CircularProgressIndicator()),
+            if (_manualControl)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: AspectRatio(
+                  key: const ValueKey('sara-playwright-live-view'),
+                  aspectRatio: 1280 / 800,
+                  child: _buildVncViewer(),
+                ),
               ),
             if (_manualControl && defaultTargetPlatform == TargetPlatform.android) ...[
               Align(
