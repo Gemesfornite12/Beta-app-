@@ -670,7 +670,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
               children: [ListTile(title: Text('InstaBox · Firefox · Playwright'))],
             ),
             const Text(
-              'Introduce credenciales y códigos solo aquí, directamente en el navegador. No los escribas en el chat. Sara no puede operar mientras el control manual está activo. Si hay CAPTCHA o una verificación pendiente, la reanudación será rechazada.',
+              'Introduce credenciales y códigos solo aquí, directamente en el navegador. No los escribas en el chat. Sara no puede operar mientras el control manual está activo. Completa cualquier CAPTCHA o verificación directamente en Firefox antes de devolverle el control a Sara.',
             ),
           ],
         ),
