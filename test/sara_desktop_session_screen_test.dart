@@ -147,11 +147,11 @@ void main() {
     expect(find.text(sessionId), findsNothing);
 
     final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
-    await tester.ensureVisible(keyboardField);
+    await tester.scrollUntilVisible(keyboardField, 300);
     await tester.tap(keyboardField);
     await tester.enterText(keyboardField, 'hola');
     final sendText = find.byKey(const ValueKey('sara-playwright-send-text'));
-    await tester.ensureVisible(sendText);
+    await tester.scrollUntilVisible(sendText, 300);
     await tester.tap(sendText);
     await tester.pumpAndSettle();
     expect(
@@ -160,7 +160,7 @@ void main() {
     );
 
     final resume = find.byKey(const ValueKey('sara-playwright-resume-sara'));
-    await tester.ensureVisible(resume);
+    await tester.scrollUntilVisible(resume, 300);
     await tester.tap(resume);
     await tester.pumpAndSettle();
 
