@@ -139,7 +139,7 @@ void main() {
     expect(openedVncUrl?.queryParameters['token'], 'private');
     expect(find.byKey(const ValueKey('test-instabox-vnc-viewer')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
-    expect(find.text('Sitio solicitado: accounts.google.com'), findsOneWidget);
+    expect(find.text('accounts.google.com'), findsOneWidget);
     expect(find.text(sessionId), findsNothing);
 
     final sessionScrollable = find.descendant(

@@ -622,7 +622,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                   borderRadius: BorderRadius.circular(18),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.18),
+                      color: Colors.black.withOpacity(0.18),
                       blurRadius: 14,
                       offset: const Offset(0, 3),
                     ),
