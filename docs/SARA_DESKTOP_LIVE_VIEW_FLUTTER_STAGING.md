@@ -1,6 +1,6 @@
 # Sara Live View — InstaBox VNC (Flutter Staging)
 
-This branch embeds the official InstaBox desktop viewer inside Sara's Flutter screen. The user watches and controls the same Firefox page that the authenticated Worker created for the existing `session_id`.
+This branch embeds the official InstaBox desktop viewer at 1920×1080 inside Sara's Flutter screen. The user watches and controls the same Firefox page that the authenticated Worker created for the existing `session_id`.
 
 ## Video and control
 
