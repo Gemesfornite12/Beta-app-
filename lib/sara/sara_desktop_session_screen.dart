@@ -477,8 +477,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (resumed['state'] != 'ai' || resumed['same_session'] != true) {
         throw StateError('Sara no confirmó el control AI en la misma sesión.');
       }
-      // The Worker revokes the official desktop stream in manual_resume. Clean up the local
-      // local peer only after the backend confirms the same browser is unlocked.
+      // The Worker revokes the official desktop stream before unlocking the same page.
       await _stopLiveAudio().catchError((Object _) {});
       _audioMessage = null;
       if (!mounted) return;
