@@ -520,25 +520,28 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     if (uri == null) {
       throw StateError('InstaBox no confirmó un enlace VNC privado y válido para esta sesión.');
     }
-    final controller = WebViewController();
-    await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-    await controller.setBackgroundColor(const Color(0xFF111111));
-    await controller.setNavigationDelegate(NavigationDelegate(
-      onNavigationRequest: (request) {
-        final destination = Uri.tryParse(request.url);
-        if (destination == null || destination.scheme != 'https' ||
-            destination.host != uri.host || destination.userInfo.isNotEmpty) {
-          return NavigationDecision.prevent;
-        }
-        return NavigationDecision.navigate;
-      },
-      onWebResourceError: (error) {
-        if (mounted && error.isForMainFrame == true) {
-          setState(() => _error = 'No se pudo cargar el escritorio InstaBox: ${error.description}');
-        }
-      },
-    ));
-    await controller.loadRequest(uri);
+    WebViewController? controller;
+    if (widget.vncViewBuilder == null) {
+      controller = WebViewController();
+      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
+      await controller.setBackgroundColor(const Color(0xFF111111));
+      await controller.setNavigationDelegate(NavigationDelegate(
+        onNavigationRequest: (request) {
+          final destination = Uri.tryParse(request.url);
+          if (destination == null || destination.scheme != 'https' ||
+              destination.host != uri.host || destination.userInfo.isNotEmpty) {
+            return NavigationDecision.prevent;
+          }
+          return NavigationDecision.navigate;
+        },
+        onWebResourceError: (error) {
+          if (mounted && error.isForMainFrame == true) {
+            setState(() => _error = 'No se pudo cargar el escritorio InstaBox: ${error.description}');
+          }
+        },
+      ));
+      await controller.loadRequest(uri);
+    }
     if (!mounted) return;
     setState(() {
       _desktopStreamUri = uri;
