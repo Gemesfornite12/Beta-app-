@@ -373,7 +373,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         _desktopStreamUri = null;
         _desktopWebViewController = null;
         _manualControl = false;
-        _status = 'Sara recuperó el control de Chromium en la misma sesión.';
+        _status = 'Sara recuperó el control de Firefox en la misma sesión.';
       });
     } catch (error) {
       if (mounted) {
@@ -555,7 +555,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
             const SizedBox(height: 12),
             const ExpansionTile(
               title: Text('Detalles de la conexión'),
-              children: [ListTile(title: Text('Freestyle · Chromium · Playwright'))],
+              children: [ListTile(title: Text('InstaBox · Firefox · Playwright'))],
             ),
             const Text(
               'Introduce credenciales y códigos solo aquí, directamente en el navegador. No los escribas en el chat. Sara no puede operar mientras el control manual está activo. Si hay CAPTCHA o una verificación pendiente, la reanudación será rechazada.',
