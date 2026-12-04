@@ -149,7 +149,7 @@ void main() {
     final sessionScrollable = find.descendant(
       of: find.byKey(const ValueKey('sara-playwright-session-list')),
       matching: find.byType(Scrollable),
-    );
+    ).first;
     final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
     await tester.scrollUntilVisible(keyboardField, 300, scrollable: sessionScrollable);
     await tester.tap(keyboardField);
