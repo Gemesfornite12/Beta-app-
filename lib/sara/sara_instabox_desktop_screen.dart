@@ -106,7 +106,7 @@ class _SaraInstaBoxDesktopScreenState extends State<SaraInstaBoxDesktopScreen> {
       final code = decoded['error'] is String
           ? decoded['error'] as String
           : 'instabox_liveview_failed';
-      throw StateError('Sara respondió: $code (\${response.statusCode}).');
+      throw StateError('Sara respondió: $code (' + response.statusCode.toString() + ').');
     }
     if (action != 'create' && decoded['session_id'] != sessionId) {
       throw StateError('Sara no confirmó la misma máquina.');
