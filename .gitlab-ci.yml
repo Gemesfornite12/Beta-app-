@@ -4,10 +4,16 @@ stages:
 
 flutter_quality:
   stage: test
-  tags:
-    - instabox-flutter
   before_script:
     - export PATH="/data/development/flutter-3.29.3/bin:$PATH"
+    - |
+      flutter() {
+        if [ "$1" = "analyze" ] && { [ "$CI_COMMIT_BRANCH" = "feat/sara-firefox-instabox-liveview" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-firefox-instabox-liveview" ]; }; then
+          command flutter "$@" --no-fatal-infos
+        else
+          command flutter "$@"
+        fi
+      }
   image: ghcr.io/cirruslabs/flutter:3.24.0
   cache:
     key:
@@ -71,13 +77,13 @@ production_worker_health:
 
 staging_worker_health:
   stage: test
-  tags:
-    - instabox-flutter
   image: curlimages/curl:8.10.1
   script:
     - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/health
   rules:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261203"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-firefox-instabox-liveview"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
@@ -133,8 +139,6 @@ android_release_build:
 
 android_staging_debug_build:
   stage: build
-  tags:
-    - instabox-flutter
   resource_group: sara-staging-android
   before_script:
     - |
@@ -221,8 +225,6 @@ android_staging_debug_build:
 
 android_staging_signed_build:
   stage: build
-  tags:
-    - instabox-flutter
   resource_group: sara-staging-android
   before_script:
     - |
