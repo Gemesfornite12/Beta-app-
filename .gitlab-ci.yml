@@ -62,6 +62,8 @@ flutter_quality:
 
 flutter_instabox_vnc_contract:
   stage: test
+  tags:
+    - saas-linux-small-amd64
   image: ghcr.io/cirruslabs/flutter:3.24.0
   variables:
     PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
