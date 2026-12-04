@@ -154,11 +154,10 @@ void main() {
     await tester.ensureVisible(sendText);
     await tester.tap(sendText);
     await tester.pumpAndSettle();
-    expect(inputs, contains(
-      predicate<Map<String, dynamic>>(
-        (input) => input['type'] == 'text' && input['text'] == 'hola',
-      ),
-    ));
+    expect(
+      inputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
+      isTrue,
+    );
 
     final resume = find.byKey(const ValueKey('sara-playwright-resume-sara'));
     await tester.ensureVisible(resume);
