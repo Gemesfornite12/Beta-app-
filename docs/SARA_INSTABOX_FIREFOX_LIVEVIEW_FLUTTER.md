@@ -1,6 +1,6 @@
 # Sara Flutter — InstaBox Firefox Live View
 
-The dedicated `SaraInstaBoxDesktopScreen` is a Staging-only manual desktop entry point. It authenticates with Firebase and calls the Worker route `POST /v1/browser/instabox/desktop`. The Worker returns an official, short-lived InstaBox VNC link; Flutter opens it in the external browser using `url_launcher`.
+The dedicated `SaraInstaBoxDesktopScreen` is a Staging-only manual desktop entry point. It opens the official InstaBox desktop viewer; the actual browser must be verified as Firefox on the configured machine before calling this a Firefox integration. It authenticates with Firebase and calls the Worker route `POST /v1/browser/instabox/desktop`. The Worker returns an official, short-lived InstaBox VNC link; Flutter opens it in the external browser using `url_launcher`.
 
 The signed URL remains in memory only. The UI can renew it, switch from view-only AI mode to interactive human mode, switch back to view-only mode, and close the session (which revokes all outstanding links).
 
