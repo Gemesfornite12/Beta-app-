@@ -76,7 +76,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   bool _singleTouchMoved = false;
   bool _suppressTapAfterMulti = false;
   Future<void> _inputTail = Future<void>.value();
-  Uint8List? _screenshot;
   String? _status;
   String? _error;
   bool _loading = false;
@@ -314,8 +313,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       await player.dispose();
     }
     _audioEnabled = false;
-    _meteredAudioEnabled = false;
-    _meteredAudioTrackCount = 0;
   }
 
   Future<void> _sendRemoteKey(String key, {List<String> modifiers = const []}) async {
@@ -382,7 +379,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
         _desktopStreamUri = null;
         _desktopWebViewController = null;
         _manualControl = false;
-        _screenshot = null;
         _status = 'Sara recuperó el control de Chromium en la misma sesión.';
       });
     } catch (error) {
@@ -466,13 +462,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                     ),
                   label: Text(_audioBusy
                       ? 'Conectando audio…'
-                      : _meteredAudioTrackCount > 0
-                          ? _meteredAudioEnabled
-                              ? 'Silenciar audio Metered'
-                              : 'Activar audio Metered'
-                          : _audioEnabled
-                              ? 'Silenciar audio de respaldo'
-                              : 'Activar audio de respaldo'),
+                      : _audioEnabled
+                          ? 'Silenciar audio'
+                          : 'Activar audio'),
                 ),
               ),
               if (_audioMessage != null)
