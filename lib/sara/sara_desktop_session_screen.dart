@@ -520,6 +520,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       appBar: AppBar(title: const Text('Sara · Live View')),
       body: SafeArea(
         child: ListView(
+          key: const ValueKey('sara-playwright-session-list'),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           children: [
             Text(
