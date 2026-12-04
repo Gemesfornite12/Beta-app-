@@ -77,6 +77,7 @@ class _SaraInstaBoxDesktopScreenState extends State<SaraInstaBoxDesktopScreen> {
   Future<Map<String, dynamic>> _request(
     String action, {
     String? sessionId,
+    String? url,
   }) async {
     _validateStaging();
     final token = await _token();
@@ -91,6 +92,7 @@ class _SaraInstaBoxDesktopScreenState extends State<SaraInstaBoxDesktopScreen> {
           body: jsonEncode({
             'action': action,
             if (sessionId != null) 'session_id': sessionId,
+            if (url != null) 'url': url,
           }),
         )
         .timeout(const Duration(seconds: 90));
@@ -143,6 +145,7 @@ class _SaraInstaBoxDesktopScreenState extends State<SaraInstaBoxDesktopScreen> {
       }
       _sessionId = id;
       _state = 'ai';
+      await _request('navigate', sessionId: id, url: 'https://example.com/');
       await _openLink(created);
       if (mounted) setState(() {});
     } catch (error) {
