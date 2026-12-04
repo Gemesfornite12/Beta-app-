@@ -466,7 +466,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     setState(() {
       _resuming = true;
       _error = null;
-      _status = 'Comprobando que ya no haya credenciales ni verificaciones…';
+      _status = 'Devolviendo el control a Sara en la misma sesión…';
     });
     try {
       await _inputTail;
@@ -548,7 +548,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                 borderRadius: BorderRadius.circular(12),
                 child: AspectRatio(
                   key: const ValueKey('sara-playwright-live-view'),
-                  aspectRatio: 1280 / 800,
+                  aspectRatio: 1920 / 1080,
                   child: _buildVncViewer(),
                 ),
               ),
