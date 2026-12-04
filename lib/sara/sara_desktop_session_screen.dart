@@ -107,10 +107,15 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void dispose() {
     _audioPlayer?.dispose();
-    unawaited(_revokeDesktopOnDispose());
+    if (_manualControl) {
+      unawaited(_revokeDesktopOnDispose().whenComplete(() {
+        if (widget.client == null) _client.close();
+      }));
+    } else if (widget.client == null) {
+      _client.close();
+    }
     _textController.dispose();
     _keyboardFocusNode.dispose();
-    if (widget.client == null) _client.close();
     super.dispose();
   }
 
@@ -472,7 +477,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (resumed['state'] != 'ai' || resumed['same_session'] != true) {
         throw StateError('Sara no confirmó el control AI en la misma sesión.');
       }
-      // The remote publisher is stopped by manual_resume. Clean up Android's
+      // The Worker revokes the official desktop stream in manual_resume. Clean up the local
       // local peer only after the backend confirms the same browser is unlocked.
       await _stopLiveAudio().catchError((Object _) {});
       _audioMessage = null;
