@@ -516,163 +516,244 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final siteHost = Uri.tryParse(widget.targetUrl)?.host ?? 'Navegador remoto';
+    final isAndroid = defaultTargetPlatform == TargetPlatform.android;
     return Scaffold(
-      appBar: AppBar(title: const Text('Sara · Live View')),
+      appBar: AppBar(
+        toolbarHeight: 48,
+        title: const Text('Sara · InstaBox Live View'),
+      ),
       body: SafeArea(
-        child: ListView(
-          key: const ValueKey('sara-playwright-session-list'),
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: Column(
           children: [
-            Text(
-              'Sitio solicitado: ${Uri.tryParse(widget.targetUrl)?.host ?? 'Navegador remoto'}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 10),
-            if (_status != null)
-              Text(_status!, key: const ValueKey('sara-desktop-status')),
-            if (_loading) const LinearProgressIndicator(),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(
-                _error!.contains('rate_limit_exceeded')
-                    ? 'Se alcanzó temporalmente el límite de solicitudes. Espera un momento antes de volver a intentar.'
-                    : _error!,
-                key: const ValueKey('sara-desktop-error'),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ],
-            const SizedBox(height: 12),
-            if (_manualControl)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: AspectRatio(
-                  key: const ValueKey('sara-playwright-live-view'),
-                  aspectRatio: 1920 / 1080,
-                  child: _buildVncViewer(),
-                ),
-              ),
-            if (_manualControl && defaultTargetPlatform == TargetPlatform.android) ...[
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  key: const ValueKey('sara-playwright-live-audio'),
-                  onPressed: _audioBusy ? null : _toggleLiveAudio,
-                  icon: _audioBusy
-                      ? const SizedBox.square(
-                          dimension: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                      _audioEnabled ? Icons.volume_off : Icons.volume_up,
+            if (_status != null || _error != null || _loading)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.public, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            siteHost,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.labelMedium,
+                          ),
+                        ),
+                        if (_manualControl)
+                          const Chip(
+                            visualDensity: VisualDensity.compact,
+                            label: Text('Control manual'),
+                            avatar: Icon(Icons.pan_tool_alt, size: 15),
+                          ),
+                      ],
                     ),
-                  label: Text(_audioBusy
-                      ? 'Conectando audio…'
-                      : _audioEnabled
-                          ? 'Silenciar audio'
-                          : 'Activar audio'),
-                ),
-              ),
-              if (_audioMessage != null)
-                Text(_audioMessage!, key: const ValueKey('sara-playwright-audio-status')),
-            ],
-            if (_manualControl) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      key: const ValueKey('sara-playwright-manual-text'),
-                      controller: _textController,
-                      focusNode: _keyboardFocusNode,
-                      enabled: !_resuming,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      textInputAction: TextInputAction.done,
-                      decoration: const InputDecoration(
-                        labelText: 'Teclado remoto · toca la página y escribe',
-                        helperText: 'Escribe y toca enviar para escribir en la página',
-                        border: OutlineInputBorder(),
+                    if (_status != null)
+                      Text(
+                        _status!,
+                        key: const ValueKey('sara-desktop-status'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
                       ),
-                      onSubmitted: (_) => _sendKeyboardText(),
+                    if (_error != null)
+                      Text(
+                        _error!.contains('rate_limit_exceeded')
+                            ? 'Se alcanzó temporalmente el límite de solicitudes. Espera un momento antes de volver a intentar.'
+                            : _error!,
+                        key: const ValueKey('sara-desktop-error'),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: Theme.of(context).colorScheme.error),
+                      ),
+                    if (_loading) const LinearProgressIndicator(),
+                  ],
+                ),
+              ),
+            if (_manualControl)
+              Expanded(
+                child: ClipRRect(
+                  key: const ValueKey('sara-playwright-live-view'),
+                  borderRadius: BorderRadius.circular(8),
+                  child: ColoredBox(
+                    color: const Color(0xFF111111),
+                    child: SizedBox.expand(child: _buildVncViewer()),
+                  ),
+                ),
+              )
+            else
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.desktop_windows_outlined, size: 52),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Conecta la sesión Firefox existente de $siteHost',
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          key: const ValueKey('sara-playwright-reconnect'),
+                          onPressed: _loading ? null : _connectLiveView,
+                          icon: const Icon(Icons.open_in_browser),
+                          label: const Text('Abrir escritorio InstaBox'),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  IconButton.filled(
-                    key: const ValueKey('sara-playwright-open-keyboard'),
-                    onPressed: _resuming ? null : () => _keyboardFocusNode.requestFocus(),
-                    icon: const Icon(Icons.keyboard),
-                    tooltip: 'Abrir teclado Android para escribir en la página',
-                  ),
-                  IconButton.filled(
-                    key: const ValueKey('sara-playwright-send-text'),
-                    onPressed: _resuming ? null : _sendKeyboardText,
-                    icon: const Icon(Icons.send),
-                    tooltip: 'Enviar texto al navegador',
-                  ),
-                ],
+                ),
               ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 4,
-                runSpacing: 4,
-                children: [
-                  _remoteKeyButton('⌫', 'Backspace', key: 'sara-key-backspace'),
-                  _remoteKeyButton('Tab', 'Tab', key: 'sara-key-tab'),
-                  OutlinedButton(
-                    key: const ValueKey('sara-key-shift'),
-                    onPressed: _toggleRemoteShift,
-                    style: OutlinedButton.styleFrom(
-                      backgroundColor: _remoteShift
-                          ? Theme.of(context).colorScheme.primaryContainer
-                          : null,
+            if (_manualControl)
+              Container(
+                key: const ValueKey('sara-playwright-control-overlay'),
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(8, 5, 8, 8),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.18),
+                      blurRadius: 14,
+                      offset: const Offset(0, 3),
                     ),
-                    child: const Text('Shift'),
+                  ],
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.outlineVariant,
                   ),
-                  _remoteKeyButton('Enter', 'Enter', key: 'sara-key-enter'),
-                  _remoteKeyButton('Esc', 'Escape', key: 'sara-key-escape'),
-                  _remoteKeyButton('←', 'ArrowLeft', key: 'sara-key-left'),
-                  _remoteKeyButton('↑', 'ArrowUp', key: 'sara-key-up'),
-                  _remoteKeyButton('↓', 'ArrowDown', key: 'sara-key-down'),
-                  _remoteKeyButton('→', 'ArrowRight', key: 'sara-key-right'),
-                  _remoteKeyButton('Del', 'Delete', key: 'sara-key-delete'),
-                ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const ValueKey('sara-playwright-manual-text'),
+                            controller: _textController,
+                            focusNode: _keyboardFocusNode,
+                            enabled: !_resuming,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            textInputAction: TextInputAction.done,
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              labelText: 'Escribir en Firefox',
+                              border: OutlineInputBorder(),
+                            ),
+                            onSubmitted: (_) => _sendKeyboardText(),
+                          ),
+                        ),
+                        const SizedBox(width: 5),
+                        IconButton.filled(
+                          key: const ValueKey('sara-playwright-open-keyboard'),
+                          onPressed: _resuming ? null : () => _keyboardFocusNode.requestFocus(),
+                          icon: const Icon(Icons.keyboard),
+                          tooltip: 'Abrir teclado',
+                        ),
+                        IconButton.filled(
+                          key: const ValueKey('sara-playwright-send-text'),
+                          onPressed: _resuming ? null : _sendKeyboardText,
+                          icon: const Icon(Icons.send),
+                          tooltip: 'Enviar texto',
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            child: Row(
+                              children: [
+                                _remoteKeyButton('⌫', 'Backspace', key: 'sara-key-backspace'),
+                                const SizedBox(width: 4),
+                                _remoteKeyButton('Tab', 'Tab', key: 'sara-key-tab'),
+                                const SizedBox(width: 4),
+                                OutlinedButton(
+                                  key: const ValueKey('sara-key-shift'),
+                                  onPressed: _resuming ? null : _toggleRemoteShift,
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    backgroundColor: _remoteShift
+                                        ? Theme.of(context).colorScheme.primaryContainer
+                                        : null,
+                                  ),
+                                  child: const Text('Shift'),
+                                ),
+                                const SizedBox(width: 4),
+                                _remoteKeyButton('Enter', 'Enter', key: 'sara-key-enter'),
+                                const SizedBox(width: 4),
+                                _remoteKeyButton('Esc', 'Escape', key: 'sara-key-escape'),
+                                const SizedBox(width: 4),
+                                _remoteKeyButton('←', 'ArrowLeft', key: 'sara-key-left'),
+                                const SizedBox(width: 4),
+                                _remoteKeyButton('↑', 'ArrowUp', key: 'sara-key-up'),
+                                const SizedBox(width: 4),
+                                _remoteKeyButton('↓', 'ArrowDown', key: 'sara-key-down'),
+                                const SizedBox(width: 4),
+                                _remoteKeyButton('→', 'ArrowRight', key: 'sara-key-right'),
+                                const SizedBox(width: 4),
+                                _remoteKeyButton('Del', 'Delete', key: 'sara-key-delete'),
+                              ],
+                            ),
+                          ),
+                        ),
+                        if (isAndroid) ...[
+                          const SizedBox(width: 4),
+                          IconButton(
+                            key: const ValueKey('sara-playwright-live-audio'),
+                            onPressed: _audioBusy ? null : _toggleLiveAudio,
+                            icon: _audioBusy
+                                ? const SizedBox.square(
+                                    dimension: 17,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  )
+                                : Icon(_audioEnabled ? Icons.volume_off : Icons.volume_up),
+                            tooltip: _audioEnabled ? 'Silenciar audio' : 'Activar audio',
+                          ),
+                        ],
+                      ],
+                    ),
+                    if (_audioMessage != null && isAndroid)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          _audioMessage!,
+                          key: const ValueKey('sara-playwright-audio-status'),
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const ValueKey('sara-playwright-resume-sara'),
+                        onPressed: _resuming ? null : _resumeSara,
+                        icon: _resuming
+                            ? const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.smart_toy_outlined),
+                        label: Text(_resuming
+                            ? 'Devolviendo el control…'
+                            : 'Continuar con Sara'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                key: const ValueKey('sara-playwright-resume-sara'),
-                onPressed: _resuming ? null : _resumeSara,
-                icon: _resuming
-                    ? const SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.play_arrow),
-                label: Text(_resuming
-                    ? 'Comprobando…'
-                    : 'Continuar con Sara'),
-              ),
-            ] else ...[
-              const Text(
-                'El navegador sigue siendo la misma sesión. Al abrir Live View, Sara se pausa antes de habilitar el control manual.',
-              ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                key: const ValueKey('sara-playwright-reconnect'),
-                onPressed: _loading ? null : _connectLiveView,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Conectar / reconectar Live View'),
-              ),
-            ],
-            const SizedBox(height: 12),
-            const ExpansionTile(
-              title: Text('Detalles de la conexión'),
-              children: [ListTile(title: Text('InstaBox · Firefox · Playwright'))],
-            ),
-            const Text(
-              'Introduce credenciales y códigos solo aquí, directamente en el navegador. No los escribas en el chat. Sara no puede operar mientras el control manual está activo. Completa cualquier CAPTCHA o verificación directamente en Firefox antes de devolverle el control a Sara.',
-            ),
           ],
         ),
       ),

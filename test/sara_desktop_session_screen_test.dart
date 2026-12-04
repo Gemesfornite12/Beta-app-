@@ -146,16 +146,11 @@ void main() {
     expect(find.text('Sitio solicitado: accounts.google.com'), findsOneWidget);
     expect(find.text(sessionId), findsNothing);
 
-    final sessionScrollable = find.descendant(
-      of: find.byKey(const ValueKey('sara-playwright-session-list')),
-      matching: find.byType(Scrollable),
-    ).first;
+    expect(find.byKey(const ValueKey('sara-playwright-control-overlay')), findsOneWidget);
     final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
-    await tester.scrollUntilVisible(keyboardField, 300, scrollable: sessionScrollable);
     await tester.tap(keyboardField);
     await tester.enterText(keyboardField, 'hola');
     final sendText = find.byKey(const ValueKey('sara-playwright-send-text'));
-    await tester.scrollUntilVisible(sendText, 300, scrollable: sessionScrollable);
     await tester.tap(sendText);
     await tester.pumpAndSettle();
     expect(
@@ -164,7 +159,6 @@ void main() {
     );
 
     final resume = find.byKey(const ValueKey('sara-playwright-resume-sara'));
-    await tester.scrollUntilVisible(resume, 300, scrollable: sessionScrollable);
     await tester.tap(resume);
     await tester.pumpAndSettle();
 
