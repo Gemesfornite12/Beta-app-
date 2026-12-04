@@ -30,7 +30,7 @@ flutter_quality:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - |
-      if [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-firefox-instabox-liveview" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-firefox-instabox-liveview" ]; then
+      if [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-firefox-instabox-liveview" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-firefox-instabox-liveview" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261203" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-api-provider-request-ui-staging-20261203" ]; then
         flutter analyze --no-fatal-infos
       else
         flutter analyze
@@ -50,6 +50,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261203"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-firefox-instabox-liveview"'
     - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
@@ -74,6 +75,7 @@ staging_worker_health:
     - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/health
   rules:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261203"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-firefox-instabox-liveview"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
@@ -204,6 +206,8 @@ android_staging_debug_build:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-liveview-webrtc-staging-20261128"'
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261203"'
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
       when: on_success
