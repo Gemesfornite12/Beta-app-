@@ -141,7 +141,7 @@ class _SaraInstaBoxDesktopScreenState extends State<SaraInstaBoxDesktopScreen> {
       final id = created['session_id'];
       if (id is! String || created['provider'] != 'instabox' ||
           created['browser'] != 'instabox_desktop' || created['state'] != 'ai') {
-        throw StateError('Sara no confirmó el escritorio Firefox de InstaBox.');
+        throw StateError('Sara no confirmó el escritorio de InstaBox.');
       }
       _sessionId = id;
       _state = 'ai';
@@ -253,7 +253,7 @@ class _SaraInstaBoxDesktopScreenState extends State<SaraInstaBoxDesktopScreen> {
               icon: _busy
                   ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.play_arrow),
-              label: Text(_busy ? 'Conectando…' : 'Conectar al escritorio Firefox'),
+              label: Text(_busy ? 'Conectando…' : 'Conectar al escritorio InstaBox'),
             )
           else ...[
             OutlinedButton.icon(
