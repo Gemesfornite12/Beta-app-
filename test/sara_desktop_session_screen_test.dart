@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -9,18 +8,59 @@ import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_desktop_session_screen.dart';
 
 void main() {
-  testWidgets('Live View uses the existing Freestyle Playwright session and safe manual handoff',
+  const sessionId = '00000000-0000-4000-8000-000000000123';
+
+  test('accepts only a short-lived HTTPS VNC URL for the same owner session', () {
+    final now = DateTime.utc(2026, 12, 3, 12);
+    final accepted = SaraDesktopSessionScreen.parseDesktopStreamResponse(
+      {
+        'session_id': sessionId,
+        'stream_url': 'https://desktop.instabox.sh/watch?token=private',
+        'expires_at': now.add(const Duration(minutes: 10)).toIso8601String(),
+        'view_only': false,
+        'transport': 'instabox_official_desktop',
+      },
+      expectedSessionId: sessionId,
+      now: now,
+    );
+    expect(accepted?.host, 'desktop.instabox.sh');
+    expect(accepted?.queryParameters['token'], 'private');
+
+    final wrongOwner = SaraDesktopSessionScreen.parseDesktopStreamResponse(
+      {
+        'session_id': '00000000-0000-4000-8000-000000000124',
+        'stream_url': 'https://desktop.instabox.sh/watch?token=private',
+        'expires_at': now.add(const Duration(minutes: 10)).toIso8601String(),
+        'view_only': false,
+        'transport': 'instabox_official_desktop',
+      },
+      expectedSessionId: sessionId,
+      now: now,
+    );
+    expect(wrongOwner, isNull);
+
+    final insecure = SaraDesktopSessionScreen.parseDesktopStreamResponse(
+      {
+        'session_id': sessionId,
+        'stream_url': 'http://desktop.instabox.sh/watch',
+        'expires_at': now.add(const Duration(minutes: 10)).toIso8601String(),
+        'view_only': false,
+        'transport': 'instabox_official_desktop',
+      },
+      expectedSessionId: sessionId,
+      now: now,
+    );
+    expect(insecure, isNull);
+  });
+
+  testWidgets('embeds official InstaBox VNC and hands the same session back to Sara',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
-    tester.view.physicalSize = const Size(1200, 2400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(() {
-      tester.view.resetPhysicalSize();
-      tester.view.resetDevicePixelRatio();
-    });
-    const sessionId = '00000000-0000-4000-8000-000000000123';
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+
     final actions = <String>[];
-    final manualInputs = <Map<String, dynamic>>[];
+    final inputs = <Map<String, dynamic>>[];
+    Uri? openedVncUrl;
     final client = MockClient((request) async {
       expect(request.url.path, '/v1/browser/playwright/session');
       expect(request.method, 'POST');
@@ -41,37 +81,24 @@ void main() {
             'session_id': sessionId,
             'state': 'human',
           }), 200);
-        case 'turn_credentials':
+        case 'desktop_stream':
           return http.Response(jsonEncode({
             'ok': true,
             'session_id': sessionId,
-            'iceServers': [
-              {'urls': ['stun:stun.relay.metered.ca:80']},
-              {
-                'urls': ['turn:standard.relay.metered.ca:443'],
-                'username': 'test-user',
-                'credential': 'test-password',
-              },
-            ],
+            'stream_url': 'https://desktop.instabox.sh/watch?token=private',
+            'expires_at': DateTime.now()
+                .add(const Duration(minutes: 10))
+                .toUtc()
+                .toIso8601String(),
+            'view_only': false,
+            'transport': 'instabox_official_desktop',
           }), 200);
-        case 'stream':
-          final png = base64.decode(
-            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/F2sAAAAASUVORK5CYII=',
-          );
-          final frameHeaders = ascii.encode(
-            '--frame\r\nContent-Type: image/png\r\nContent-Length: ${png.length}\r\n\r\n',
-          );
-          return http.Response.bytes(
-            [...frameHeaders, ...png, 13, 10],
-            200,
-            headers: {'content-type': 'multipart/x-mixed-replace; boundary=frame'},
-          );
         case 'manual_input':
-          manualInputs.add(Map<String, dynamic>.from(body['input'] as Map));
+          inputs.add(Map<String, dynamic>.from(body['input'] as Map));
           return http.Response(jsonEncode({
             'ok': true,
             'accepted': true,
-            'session_id': 'remote-browser-session-id',
+            'session_id': sessionId,
           }), 200);
         case 'manual_resume':
           return http.Response(jsonEncode({
@@ -87,7 +114,7 @@ void main() {
 
     await tester.pumpWidget(MaterialApp(
       home: SaraDesktopSessionScreen(
-        uid: 'test-user',
+        uid: 'firebase-owner',
         sessionId: sessionId,
         targetUrl: 'https://accounts.google.com/',
         baseUri: Uri.parse(
@@ -96,166 +123,50 @@ void main() {
         client: client,
         tokenProvider: () async => 'fake-firebase-id-token',
         autoStartLiveView: false,
-        enableWebRtc: false,
+        vncViewBuilder: (uri) {
+          openedVncUrl = uri;
+          return ColoredBox(
+            key: const ValueKey('test-instabox-vnc-viewer'),
+            color: Colors.black,
+            child: Text(uri.host),
+          );
+        },
       ),
     ));
 
     await tester.tap(find.byKey(const ValueKey('sara-playwright-reconnect')));
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
 
-    expect(actions.take(3), ['status', 'manual_start', 'stream']);
-    expect(find.byKey(const ValueKey('sara-playwright-live-screenshot')), findsOneWidget);
+    expect(actions.take(3), ['status', 'manual_start', 'desktop_stream']);
+    expect(openedVncUrl?.host, 'desktop.instabox.sh');
+    expect(openedVncUrl?.queryParameters['token'], 'private');
+    expect(find.byKey(const ValueKey('test-instabox-vnc-viewer')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-audio')), findsOneWidget);
-    final liveViewSize = tester.getSize(find.byKey(const ValueKey('sara-playwright-live-view')));
-    expect(liveViewSize.width / liveViewSize.height, closeTo(1440 / 900, 0.01));
     expect(find.text('Sitio solicitado: accounts.google.com'), findsOneWidget);
     expect(find.text(sessionId), findsNothing);
-    expect(find.text('Freestyle · Chromium · Playwright'), findsNothing);
 
-    final viewport = find.byKey(const ValueKey('sara-playwright-live-view'));
-    await tester.tap(viewport);
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(manualInputs.any((input) => input['type'] == 'mouse'), isTrue);
-    expect(find.text('El servidor no confirmó la misma sesión de navegador.'), findsNothing);
-
-    // The send action forwards the typed value to the focused remote browser field.
     final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
     await tester.ensureVisible(keyboardField);
     await tester.tap(keyboardField);
     await tester.enterText(keyboardField, 'hola');
-    expect(tester.widget<TextField>(keyboardField).controller?.text, 'hola');
-    final sendTextButton = find.byKey(
-      const ValueKey('sara-playwright-send-text'),
-    );
-    await tester.ensureVisible(sendTextButton);
-    expect(tester.widget<IconButton>(sendTextButton).onPressed, isNotNull);
-    await tester.tap(sendTextButton);
-    await tester.pump();
-    for (var i = 0; i < 20 && !manualInputs.any(
-      (input) => input['type'] == 'text' && input['text'] == 'hola',
-    ); i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(
-      manualInputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
-      isTrue,
-      reason: 'El botón debe enviar el texto al navegador: $manualInputs',
-    );
-    await tester.tap(find.byKey(const ValueKey('sara-key-backspace')));
-    await tester.tap(find.byKey(const ValueKey('sara-key-tab')));
-    await tester.tap(find.byKey(const ValueKey('sara-key-shift')));
-    await tester.tap(find.byKey(const ValueKey('sara-key-left')));
+    final sendText = find.byKey(const ValueKey('sara-playwright-send-text'));
+    await tester.ensureVisible(sendText);
+    await tester.tap(sendText);
     await tester.pumpAndSettle();
-    expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Backspace'), isTrue);
-    expect(manualInputs.any((input) => input['type'] == 'key' && input['key'] == 'Tab'), isTrue);
-    expect(manualInputs.any((input) =>
-        input['type'] == 'key' &&
-        input['key'] == 'ArrowLeft' &&
-        (input['modifiers'] as List).contains('Shift')), isTrue);
+    expect(inputs, contains(
+      predicate<Map<String, dynamic>>(
+        (input) => input['type'] == 'text' && input['text'] == 'hola',
+      ),
+    ));
 
-    final rect = tester.getRect(viewport);
-    final scrollGesture = await tester.startGesture(
-      rect.center,
-      pointer: 40,
-      kind: PointerDeviceKind.touch,
-    );
-    await tester.pump();
-    await scrollGesture.moveBy(const Offset(0, -15));
-    await tester.pump(const Duration(milliseconds: 60));
-    await scrollGesture.moveBy(const Offset(0, -15));
-    await tester.pump(const Duration(milliseconds: 70));
-    // Continuous movement should flush while the finger is still down,
-    // rather than waiting for a pause/release (and at <600 calls/minute).
-    expect(manualInputs.any((input) => input['type'] == 'wheel'), isTrue);
-    await scrollGesture.moveBy(const Offset(0, -15));
-    await tester.pump(const Duration(milliseconds: 70));
-    await scrollGesture.up();
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(manualInputs.where((input) => input['type'] == 'wheel').length, lessThanOrEqualTo(3));
+    final resume = find.byKey(const ValueKey('sara-playwright-resume-sara'));
+    await tester.ensureVisible(resume);
+    await tester.tap(resume);
+    await tester.pumpAndSettle();
 
-    // Long-press, then drag: send a remote mouse drag, not page scroll.
-    final longPressDrag = await tester.startGesture(
-      rect.center,
-      pointer: 43,
-      kind: PointerDeviceKind.touch,
-    );
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 550));
-    await longPressDrag.moveBy(const Offset(36, 24));
-    await tester.pump(const Duration(milliseconds: 40));
-    await longPressDrag.moveBy(const Offset(24, 12));
-    await tester.pump(const Duration(milliseconds: 40));
-    await longPressDrag.up();
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(manualInputs.any((input) => input['type'] == 'mouse_down'), isTrue);
-    expect(manualInputs.any((input) => input['type'] == 'mouse_move'), isTrue);
-    expect(manualInputs.any((input) => input['type'] == 'mouse_up'), isTrue);
-
-    final firstFinger = await tester.startGesture(
-      rect.center,
-      pointer: 41,
-      kind: PointerDeviceKind.touch,
-    );
-    await tester.pump();
-    // A real pinch places both fingers before moving either one.
-    final secondFinger = await tester.startGesture(
-      rect.center + const Offset(24, 0),
-      pointer: 42,
-      kind: PointerDeviceKind.touch,
-    );
-    await tester.pump();
-    await firstFinger.moveBy(const Offset(-8, 0));
-    await secondFinger.moveBy(const Offset(12, 0));
-    await tester.pump(const Duration(milliseconds: 60));
-    await secondFinger.up();
-    await tester.pump();
-    await firstFinger.up();
-    for (var i = 0; i < 20; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    expect(manualInputs.any((input) => input['type'] == 'touch_start'), isTrue);
-    final starts = manualInputs.where((input) => input['type'] == 'touch_start');
-    expect(starts, isNotEmpty);
-    expect(starts.any((input) => (input['points'] as List).length == 2), isTrue);
-    final firstPoint = (starts.first['points'] as List).first as Map;
-    expect(firstPoint['x'], closeTo(720, 1));
-    expect(firstPoint['y'], closeTo(450, 1));
-    expect(
-      manualInputs.any((input) =>
-          input['type'] == 'touch_move' &&
-          (input['points'] as List).length == 2),
-      isTrue,
-    );
-    expect(
-      manualInputs.any((input) =>
-          input['type'] == 'touch_end' &&
-          (input['points'] as List).isEmpty),
-      isTrue,
-    );
-
-    final resumeButton = find.byKey(const ValueKey('sara-playwright-resume-sara'));
-    expect(resumeButton, findsOneWidget);
-    expect(find.text('Continuar con Sara'), findsOneWidget);
-    await tester.tap(resumeButton);
-    for (var i = 0; i < 12; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-
-    expect(actions, contains('manual_resume'));
     expect(actions.last, 'manual_resume');
-    expect(actions, isNot(contains('desktop-stream')));
-    expect(actions, isNot(contains('human-ticket')));
-    await tester.pumpWidget(const SizedBox.shrink());
-    debugDefaultTargetPlatformOverride = null;
+    expect(find.byKey(const ValueKey('test-instabox-vnc-viewer')), findsNothing);
+    expect(find.text('Sara recuperó el control de Chromium en la misma sesión.'), findsOneWidget);
   });
 }
