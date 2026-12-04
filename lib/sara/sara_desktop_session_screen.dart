@@ -3,7 +3,6 @@ import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
@@ -63,18 +62,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   final TextEditingController _textController = TextEditingController();
   final FocusNode _keyboardFocusNode = FocusNode();
   bool _remoteShift = false;
-  final Map<int, Offset> _activeTouchPoints = <int, Offset>{};
-  final Map<int, Offset> _touchInitialPoints = <int, Offset>{};
-  final Map<int, Offset> _touchLastPoints = <int, Offset>{};
-  final Set<int> _activeMousePointers = <int>{};
-  Timer? _touchMoveTimer;
-  Timer? _longPressTimer;
-  int? _longPressPointer;
-  bool _longPressDragActive = false;
-  double _pendingWheelDeltaY = 0;
-  bool _multiTouchActive = false;
-  bool _singleTouchMoved = false;
-  bool _suppressTapAfterMulti = false;
   Future<void> _inputTail = Future<void>.value();
   String? _status;
   String? _error;
@@ -98,8 +85,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
 
   @override
   void dispose() {
-    _touchMoveTimer?.cancel();
-    _longPressTimer?.cancel();
     _audioPlayer?.dispose();
     _textController.dispose();
     _keyboardFocusNode.dispose();
@@ -315,6 +300,23 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     _audioEnabled = false;
   }
 
+  Future<void> _sendInput(Map<String, dynamic> input) {
+    if (!_manualControl || _resuming) return Future<void>.value();
+    final result = _inputTail.then((_) async {
+      if (!_manualControl || _resuming) return;
+      try {
+        await _request('manual_input', extra: {'input': input});
+      } catch (error) {
+        if (mounted) {
+          setState(() => _error =
+              error.toString().replaceFirst('Bad state: ', ''));
+        }
+      }
+    });
+    _inputTail = result.catchError((Object _) {});
+    return result;
+  }
+
   Future<void> _sendRemoteKey(String key, {List<String> modifiers = const []}) async {
     await _sendInput({
       'type': 'key',
@@ -354,17 +356,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       _status = 'Comprobando que ya no haya credenciales ni verificaciones…';
     });
     try {
-      _touchMoveTimer?.cancel();
-      if (_activeTouchPoints.isNotEmpty) {
-        _activeTouchPoints.clear();
-        _touchInitialPoints.clear();
-        _touchLastPoints.clear();
-        _multiTouchActive = false;
-        await _sendInput({'type': 'touch_end', 'points': <Object>[]});
-      }
       await _inputTail;
       // Release the authenticated backend lock first. If the Worker or remote
-      // Chromium cannot confirm the handoff, keep Live View running so the user
+      // Firefox cannot confirm the handoff, keep Live View running so the user
       // can retry instead of leaving a human-owned session with a dead screen.
       final resumed = await _request('manual_resume');
       if (resumed['state'] != 'ai' || resumed['same_session'] != true) {
