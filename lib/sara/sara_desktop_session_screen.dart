@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:just_audio/just_audio.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 /// Live View for the persistent InstaBox Firefox/Playwright session created by Sara.
 /// The screen always controls the existing session_id; it never creates a new browser.
@@ -20,7 +20,6 @@ class SaraDesktopSessionScreen extends StatefulWidget {
     this.client,
     this.tokenProvider,
     this.autoStartLiveView = true,
-    this.vncViewBuilder,
   });
 
   final String uid;
@@ -30,8 +29,6 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
   final bool autoStartLiveView;
-  /// Test seam for the signed InstaBox VNC page; production uses WebViewWidget.
-  final Widget Function(Uri url)? vncViewBuilder;
 
   static const String stagingApiBaseUrl =
       'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
@@ -39,25 +36,29 @@ class SaraDesktopSessionScreen extends StatefulWidget {
   static const String liveAudioMimeType = 'audio/mpeg';
 
   @visibleForTesting
-  static Uri? parseDesktopStreamResponse(
-    Map<String, dynamic> value, {
-    required String expectedSessionId,
-    DateTime? now,
-  }) {
-    if (value['session_id'] != expectedSessionId ||
-        value['view_only'] != false ||
-        value['transport'] != 'instabox_official_desktop' ||
-        value['stream_url'] is! String ||
-        value['expires_at'] is! String) return null;
-    final uri = Uri.tryParse(value['stream_url'] as String);
-    final expiry = DateTime.tryParse(value['expires_at'] as String);
-    final current = now ?? DateTime.now();
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
-        uri.userInfo.isNotEmpty || uri.hasFragment ||
-        expiry == null || !expiry.isAfter(current) ||
-        expiry.isAfter(current.add(const Duration(minutes: 16)))) return null;
-    return uri;
-  }
+  static bool acceptsLiveFrameResponse(
+    int statusCode,
+    String? contentType, {
+    String? responseSessionId,
+    String? expectedSessionId,
+    required Uint8List bytes,
+  }) =>
+      statusCode == 200 &&
+      (contentType ?? '').toLowerCase().startsWith('image/png') &&
+      responseSessionId != null &&
+      expectedSessionId != null &&
+      responseSessionId == expectedSessionId &&
+      bytes.length >= 8 &&
+      bytes.length <= 2 * 1024 * 1024 &&
+      bytes[0] == 0x89 &&
+      bytes[1] == 0x50 &&
+      bytes[2] == 0x4e &&
+      bytes[3] == 0x47 &&
+      bytes[4] == 0x0d &&
+      bytes[5] == 0x0a &&
+      bytes[6] == 0x1a &&
+      bytes[7] == 0x0a;
+
   @visibleForTesting
   static bool acceptsLiveAudioResponse(
     int statusCode,
@@ -93,8 +94,11 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   bool _audioEnabled = false;
   bool _audioBusy = false;
   String? _audioMessage;
-  Uri? _desktopStreamUri;
-  WebViewController? _desktopWebViewController;
+  Uint8List? _frameBytes;
+  Timer? _frameTimer;
+  bool _frameRequestInFlight = false;
+  bool _pointerIsDown = false;
+  Offset? _lastRemotePoint;
 
   @override
   void initState() {
@@ -107,13 +111,8 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
   @override
   void dispose() {
     _audioPlayer?.dispose();
-    if (_manualControl) {
-      unawaited(_revokeDesktopOnDispose().whenComplete(() {
-        if (widget.client == null) _client.close();
-      }));
-    } else if (widget.client == null) {
-      _client.close();
-    }
+    _frameTimer?.cancel();
+    if (widget.client == null) _client.close();
     _textController.dispose();
     _keyboardFocusNode.dispose();
     super.dispose();
@@ -190,56 +189,156 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     return decoded;
   }
 
-  Future<void> _startDesktopStream() async {
-    final response = await _request('desktop_stream');
-    final uri = SaraDesktopSessionScreen.parseDesktopStreamResponse(
-      response,
-      expectedSessionId: widget.sessionId,
-    );
-    if (uri == null) {
-      throw StateError('InstaBox no confirmó un enlace VNC privado y válido para esta sesión.');
-    }
-    WebViewController? controller;
-    if (widget.vncViewBuilder == null) {
-      controller = WebViewController();
-      await controller.setJavaScriptMode(JavaScriptMode.unrestricted);
-      await controller.setBackgroundColor(const Color(0xFF111111));
-      await controller.setNavigationDelegate(NavigationDelegate(
-        onNavigationRequest: (request) {
-          final destination = Uri.tryParse(request.url);
-          if (destination == null || destination.scheme != 'https' ||
-              destination.host != uri.host || destination.userInfo.isNotEmpty) {
-            return NavigationDecision.prevent;
+  Future<void> _refreshFrame() async {
+    if (!_manualControl || _resuming || _frameRequestInFlight) return;
+    _frameRequestInFlight = true;
+    try {
+      _validateStagingHost();
+      final token = await _token();
+      final request = http.Request(
+        'POST',
+        _baseUri.resolve('/v1/browser/playwright/session'),
+      );
+      request.headers.addAll({
+        'accept': 'image/png',
+        'content-type': 'application/json',
+        'authorization': 'Bearer $token',
+      });
+      request.body = jsonEncode({
+        'action': 'screenshot',
+        'session_id': widget.sessionId,
+      });
+      final response = await _client.send(request)
+          .timeout(const Duration(seconds: 12));
+      final bytes = await response.stream.toBytes();
+      if (!SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+        response.statusCode,
+        response.headers['content-type'],
+        responseSessionId: response.headers['x-sara-session-id'],
+        expectedSessionId: widget.sessionId,
+        bytes: bytes,
+      )) {
+        String code = 'playwright_frame_invalid';
+        try {
+          final decoded = jsonDecode(utf8.decode(bytes));
+          if (decoded is Map && decoded['error'] is String) {
+            code = decoded['error'] as String;
           }
-          return NavigationDecision.navigate;
-        },
-        onWebResourceError: (error) {
-          if (mounted && error.isForMainFrame == true) {
-            setState(() => _error = 'No se pudo cargar el escritorio InstaBox: ${error.description}');
-          }
-        },
-      ));
-      await controller.loadRequest(uri);
+        } catch (_) {}
+        throw StateError('No se pudo actualizar Live View: $code (${response.statusCode}).');
+      }
+      if (!mounted || !_manualControl || _resuming) return;
+      setState(() {
+        _frameBytes = Uint8List.fromList(bytes);
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted && _manualControl && !_resuming) {
+        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      }
+    } finally {
+      _frameRequestInFlight = false;
     }
-    if (!mounted) return;
-    setState(() {
-      _desktopStreamUri = uri;
-      _desktopWebViewController = controller;
-      _status = 'Escritorio InstaBox conectado · control humano · Sara está pausada';
+  }
+
+  void _startFramePolling() {
+    _frameTimer?.cancel();
+    _frameBytes = null;
+    unawaited(_refreshFrame());
+    _frameTimer = Timer.periodic(const Duration(milliseconds: 800), (_) {
+      unawaited(_refreshFrame());
     });
   }
 
-  Widget _buildVncViewer() {
-    final uri = _desktopStreamUri;
-    if (uri == null) return const Center(child: CircularProgressIndicator());
-    final builder = widget.vncViewBuilder;
-    if (builder != null) return builder(uri);
-    final controller = _desktopWebViewController;
-    if (controller == null) return const Center(child: CircularProgressIndicator());
-    return WebViewWidget(
-      key: const ValueKey('sara-instabox-vnc-webview'),
-      controller: controller,
-    );
+  Offset? _remotePoint(Offset local, Size bounds) {
+    if (bounds.width <= 0 || bounds.height <= 0) return null;
+    final scaleX = bounds.width / 1440;
+    final scaleY = bounds.height / 900;
+    final scale = scaleX < scaleY ? scaleX : scaleY;
+    final imageWidth = 1440 * scale;
+    final imageHeight = 900 * scale;
+    final left = (bounds.width - imageWidth) / 2;
+    final top = (bounds.height - imageHeight) / 2;
+    final x = (local.dx - left) / scale;
+    final y = (local.dy - top) / scale;
+    if (x < 0 || x > 1440 || y < 0 || y > 900) return null;
+    return Offset(x, y);
+  }
+
+  void _sendMouse(String type, Offset local, Size bounds) {
+    final point = _remotePoint(local, bounds);
+    if (point == null) return;
+    _lastRemotePoint = point;
+    unawaited(_sendInput({
+      'type': type,
+      'x': point.dx,
+      'y': point.dy,
+      'button': 'left',
+    }));
+  }
+
+  Widget _buildFrameViewer() {
+    final bytes = _frameBytes;
+    if (bytes == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      final bounds = Size(constraints.maxWidth, constraints.maxHeight);
+      return Listener(
+        onPointerSignal: (event) {
+          if (event is PointerScrollEvent) {
+            unawaited(_sendInput({
+              'type': 'wheel',
+              'deltaX': event.scrollDelta.dx,
+              'deltaY': event.scrollDelta.dy,
+            }));
+          }
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (event) {
+            _pointerIsDown = true;
+            _sendMouse('mouse_down', event.localPosition, bounds);
+          },
+          onTapUp: (event) {
+            if (_pointerIsDown) {
+              _sendMouse('mouse_up', event.localPosition, bounds);
+              _pointerIsDown = false;
+            }
+          },
+          onTapCancel: () {
+            final point = _lastRemotePoint;
+            if (_pointerIsDown && point != null) {
+              unawaited(_sendInput({'type': 'mouse_up', 'x': point.dx, 'y': point.dy, 'button': 'left'}));
+            }
+            _pointerIsDown = false;
+          },
+          onPanStart: (event) {
+            if (!_pointerIsDown) {
+              _pointerIsDown = true;
+              _sendMouse('mouse_down', event.localPosition, bounds);
+            }
+          },
+          onPanUpdate: (event) => _sendMouse('mouse_move', event.localPosition, bounds),
+          onPanEnd: (_) {
+            final point = _lastRemotePoint;
+            if (_pointerIsDown && point != null) {
+              unawaited(_sendInput({'type': 'mouse_up', 'x': point.dx, 'y': point.dy, 'button': 'left'}));
+            }
+            _pointerIsDown = false;
+          },
+          child: Center(
+            child: Image.memory(
+              bytes,
+              key: const ValueKey('sara-playwright-live-frame'),
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              filterQuality: FilterQuality.low,
+            ),
+          ),
+        ),
+      );
+    });
   }
 
   Future<void> _connectLiveView() async {
@@ -260,9 +359,9 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (!mounted) return;
       setState(() {
         _manualControl = true;
-        _status = 'Abriendo escritorio VNC oficial · Sara está pausada';
+        _status = 'Live View segura · sesión Firefox pausada para control manual';
       });
-      await _startDesktopStream();
+      _startFramePolling();
     } catch (error) {
       if (mounted) {
         setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
@@ -270,11 +369,6 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  Future<void> _revokeDesktopOnDispose() async {
-    if (!_manualControl) return;
-    try { await _request('desktop_revoke'); } catch (_) {}
   }
 
   Future<StreamAudioResponse> _openLiveAudioStream() async {
@@ -477,13 +571,12 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
       if (resumed['state'] != 'ai' || resumed['same_session'] != true) {
         throw StateError('Sara no confirmó el control AI en la misma sesión.');
       }
-      // The Worker revokes the official desktop stream before unlocking the same page.
+      _frameTimer?.cancel();
       await _stopLiveAudio().catchError((Object _) {});
       _audioMessage = null;
       if (!mounted) return;
       setState(() {
-        _desktopStreamUri = null;
-        _desktopWebViewController = null;
+        _frameBytes = null;
         _manualControl = false;
         _status = 'Sara recuperó el control de Firefox en la misma sesión.';
       });
@@ -581,7 +674,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                   borderRadius: BorderRadius.circular(8),
                   child: ColoredBox(
                     color: const Color(0xFF111111),
-                    child: SizedBox.expand(child: _buildVncViewer()),
+                    child: SizedBox.expand(child: _buildFrameViewer()),
                   ),
                 ),
               )
@@ -604,7 +697,7 @@ class _SaraDesktopSessionScreenState extends State<SaraDesktopSessionScreen> {
                           key: const ValueKey('sara-playwright-reconnect'),
                           onPressed: _loading ? null : _connectLiveView,
                           icon: const Icon(Icons.open_in_browser),
-                          label: const Text('Abrir escritorio InstaBox'),
+                          label: const Text('Abrir Live View'),
                         ),
                       ],
                     ),

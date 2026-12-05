@@ -521,7 +521,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         !_isGitLabApiTask(prompt)) {
       try {
         // Route browser requests through Sara's authenticated chat API so the Worker
-        // creates and owns the persistent Freestyle/Playwright session.
+        // creates and owns the persistent InstaBox Firefox session.
         // Normalize every direct-URL task into an explicit supervised-browser
         // instruction. The app recognizes arbitrary wording from the URL, while
         // the Worker must receive an explicit supported start intent too.
@@ -543,7 +543,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final answer = result['answer'];
           final conversationId = result['conversation_id'];
           if (answer is! String || answer.trim().isEmpty) {
-            throw StateError('Sara no devolvió el resultado de Freestyle.');
+            throw StateError('Sara no devolvió el resultado de InstaBox.');
           }
           if (conversationId is String && conversationId.isNotEmpty) {
             _conversationId = conversationId;
@@ -551,18 +551,18 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final provider = result['provider'];
           final browser = result['browser'];
           final sessionId = result['session_id'];
-          final verified = result['freestyle_verified'] == true;
-          if (provider != 'freestyle' || browser != 'chromium' ||
+          final verified = result['instabox_verified'] == true;
+          if (provider != 'instabox' || browser != 'firefox' ||
               !verified || sessionId is! String || sessionId.isEmpty) {
             throw StateError(
-              'Sara no confirmó una sesión Freestyle/Playwright persistente. No abriré una sesión E2B alternativa.',
+              'Sara no confirmó la sesión Firefox de InstaBox. No abriré otro navegador alternativo.',
             );
           }
           _activeE2BSessionId = sessionId;
           _activeE2BPageUrl = browserStartUrl;
           final details = <String>[
-            'Proveedor: Freestyle/Playwright',
-            'Navegador: Chromium',
+            'Proveedor: InstaBox',
+            'Navegador: Firefox',
             'Sesión persistente verificada: sí',
             'session_id: $sessionId',
           ];

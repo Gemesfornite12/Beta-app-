@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,55 +9,45 @@ import 'package:omnistudio_flutter_prototype/sara/sara_desktop_session_screen.da
 
 void main() {
   const sessionId = '00000000-0000-4000-8000-000000000123';
+  const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWQAAAABJRU5ErkJggg==';
 
-  test('accepts only a short-lived HTTPS VNC URL for the same owner session', () {
-    final now = DateTime.utc(2026, 12, 3, 12);
-    final accepted = SaraDesktopSessionScreen.parseDesktopStreamResponse(
-      {
-        'session_id': sessionId,
-        'stream_url': 'https://desktop.instabox.sh/watch?token=private',
-        'expires_at': now.add(const Duration(minutes: 10)).toIso8601String(),
-        'view_only': false,
-        'transport': 'instabox_official_desktop',
-      },
+  test('accepts only a PNG frame for the exact authenticated session', () {
+    final png = base64Decode(pngBase64);
+    expect(SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+      200,
+      'image/png',
+      responseSessionId: sessionId,
       expectedSessionId: sessionId,
-      now: now,
-    );
-    expect(accepted?.host, 'desktop.instabox.sh');
-    expect(accepted?.queryParameters['token'], 'private');
-
-    final wrongOwner = SaraDesktopSessionScreen.parseDesktopStreamResponse(
-      {
-        'session_id': '00000000-0000-4000-8000-000000000124',
-        'stream_url': 'https://desktop.instabox.sh/watch?token=private',
-        'expires_at': now.add(const Duration(minutes: 10)).toIso8601String(),
-        'view_only': false,
-        'transport': 'instabox_official_desktop',
-      },
+      bytes: png,
+    ), isTrue);
+    expect(SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+      200,
+      'image/png',
+      responseSessionId: 'another-session',
       expectedSessionId: sessionId,
-      now: now,
-    );
-    expect(wrongOwner, isNull);
-
-    final insecure = SaraDesktopSessionScreen.parseDesktopStreamResponse(
-      {
-        'session_id': sessionId,
-        'stream_url': 'http://desktop.instabox.sh/watch',
-        'expires_at': now.add(const Duration(minutes: 10)).toIso8601String(),
-        'view_only': false,
-        'transport': 'instabox_official_desktop',
-      },
+      bytes: png,
+    ), isFalse);
+    expect(SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+      200,
+      'image/png',
+      responseSessionId: sessionId,
       expectedSessionId: sessionId,
-      now: now,
-    );
-    expect(insecure, isNull);
+      bytes: Uint8List.fromList([1, 2, 3]),
+    ), isFalse);
+    expect(SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+      401,
+      'application/json',
+      responseSessionId: sessionId,
+      expectedSessionId: sessionId,
+      bytes: png,
+    ), isFalse);
   });
 
-  testWidgets('embeds official InstaBox VNC and hands the same session back to Sara',
+  testWidgets('shows authenticated Firefox frames and returns the same session to Sara',
       (tester) async {
     final actions = <String>[];
     final inputs = <Map<String, dynamic>>[];
-    Uri? openedVncUrl;
     final client = MockClient((request) async {
       expect(request.url.path, '/v1/browser/playwright/session');
       expect(request.method, 'POST');
@@ -77,18 +68,15 @@ void main() {
             'session_id': sessionId,
             'state': 'human',
           }), 200);
-        case 'desktop_stream':
-          return http.Response(jsonEncode({
-            'ok': true,
-            'session_id': sessionId,
-            'stream_url': 'https://desktop.instabox.sh/watch?token=private',
-            'expires_at': DateTime.now()
-                .add(const Duration(minutes: 10))
-                .toUtc()
-                .toIso8601String(),
-            'view_only': false,
-            'transport': 'instabox_official_desktop',
-          }), 200);
+        case 'screenshot':
+          return http.Response.bytes(
+            base64Decode(pngBase64),
+            200,
+            headers: {
+              'content-type': 'image/png',
+              'x-sara-session-id': sessionId,
+            },
+          );
         case 'manual_input':
           inputs.add(Map<String, dynamic>.from(body['input'] as Map));
           return http.Response(jsonEncode({
@@ -119,46 +107,41 @@ void main() {
         client: client,
         tokenProvider: () async => 'fake-firebase-id-token',
         autoStartLiveView: false,
-        vncViewBuilder: (uri) {
-          openedVncUrl = uri;
-          return ColoredBox(
-            key: const ValueKey('test-instabox-vnc-viewer'),
-            color: Colors.black,
-            child: Text(uri.host),
-          );
-        },
       ),
     ));
 
     await tester.tap(find.byKey(const ValueKey('sara-playwright-reconnect')));
-    await tester.pumpAndSettle();
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 30));
+    }
 
-    expect(actions.take(3), ['status', 'manual_start', 'desktop_stream']);
-    expect(openedVncUrl?.host, 'desktop.instabox.sh');
-    expect(openedVncUrl?.queryParameters['token'], 'private');
-    expect(find.byKey(const ValueKey('test-instabox-vnc-viewer')), findsOneWidget);
+    expect(actions.take(3), ['status', 'manual_start', 'screenshot']);
+    expect(actions, isNot(contains('desktop_stream')));
+    expect(find.byKey(const ValueKey('sara-playwright-live-frame')), findsOneWidget);
     expect(find.byKey(const ValueKey('sara-playwright-live-view')), findsOneWidget);
     expect(find.text('accounts.google.com'), findsOneWidget);
     expect(find.text(sessionId), findsNothing);
 
     final keyboardField = find.byKey(const ValueKey('sara-playwright-manual-text'));
     expect(keyboardField, findsOneWidget);
-    await tester.tap(keyboardField);
     await tester.enterText(keyboardField, 'hola');
-    final sendText = find.byKey(const ValueKey('sara-playwright-send-text'));
-    await tester.tap(sendText);
-    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sara-playwright-send-text')));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+    }
     expect(
       inputs.any((input) => input['type'] == 'text' && input['text'] == 'hola'),
       isTrue,
     );
 
-    final resume = find.byKey(const ValueKey('sara-playwright-resume-sara'));
-    await tester.tap(resume);
-    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('sara-playwright-resume-sara')));
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(milliseconds: 30));
+    }
 
     expect(actions.last, 'manual_resume');
-    expect(find.byKey(const ValueKey('test-instabox-vnc-viewer')), findsNothing);
+    expect(find.byKey(const ValueKey('sara-playwright-live-frame')), findsNothing);
     expect(find.text('Sara recuperó el control de Firefox en la misma sesión.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

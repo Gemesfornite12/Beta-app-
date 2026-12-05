@@ -7,7 +7,7 @@ import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_chat_screen.dart';
 
 void main() {
-  testWidgets('login requests with an explicit HTTPS URL start the supervised Freestyle session from chat',
+  testWidgets('login requests with an explicit HTTPS URL start the supervised InstaBox Firefox session from chat',
       (tester) async {
     final paths = <String>[];
     final client = MockClient((request) async {
@@ -19,10 +19,10 @@ void main() {
         return http.Response(jsonEncode({
           'answer': 'El navegador supervisado está listo.',
           'conversation_id': 'conversation-test',
-          'provider': 'freestyle',
-          'browser': 'chromium',
+          'provider': 'instabox',
+          'browser': 'firefox',
           'session_id': '00000000-0000-4000-8000-000000000001',
-          'freestyle_verified': true,
+          'instabox_verified': true,
         }), 200);
       }
       if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
@@ -58,7 +58,7 @@ void main() {
     expect(paths, isNot(contains('/v1/app/actions/resolve')));
     expect(find.textContaining('Sesión persistente verificada: sí'), findsOneWidget);
   });
-  testWidgets('supervisar an explicit HTTPS URL routes to Freestyle and displays Live View button',
+  testWidgets('supervisar an explicit HTTPS URL routes to InstaBox Firefox and displays Live View button',
       (tester) async {
     final paths = <String>[];
     final client = MockClient((request) async {
@@ -70,10 +70,10 @@ void main() {
         return http.Response(jsonEncode({
           'answer': 'La navegación supervisada está lista.',
           'conversation_id': 'conversation-supervise-test',
-          'provider': 'freestyle',
-          'browser': 'chromium',
+          'provider': 'instabox',
+          'browser': 'firefox',
           'session_id': '00000000-0000-4000-8000-000000000002',
-          'freestyle_verified': true,
+          'instabox_verified': true,
         }), 200);
       }
       if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
@@ -112,7 +112,7 @@ void main() {
   });
 
 
-  testWidgets('Gmail login without URL starts Freestyle and exposes Live View', (tester) async {
+  testWidgets('Gmail login without URL starts InstaBox Firefox and exposes Live View', (tester) async {
     final paths = <String>[];
     String? sentPrompt;
     final client = MockClient((request) async {
@@ -123,10 +123,10 @@ void main() {
         return http.Response(jsonEncode({
           'answer': 'Navegador preparado para iniciar sesión manualmente.',
           'conversation_id': 'gmail-login-test',
-          'provider': 'freestyle',
-          'browser': 'chromium',
+          'provider': 'instabox',
+          'browser': 'firefox',
           'session_id': '00000000-0000-4000-8000-000000000099',
-          'freestyle_verified': true,
+          'instabox_verified': true,
         }), 200);
       }
       if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
