@@ -99,7 +99,7 @@ void main() {
     );
     await tester.enterText(find.byKey(const ValueKey('provider-request-name')), 'Spotify');
     await tester.enterText(find.byKey(const ValueKey('provider-request-purpose')), 'Organizar mis listas');
-    await tester.tap(find.text('Enviar solicitud al administrador'));
+    await tester.tap(find.text('Solicitar nueva integración'));
     await tester.pumpAndSettle();
 
     expect(postedBodies, hasLength(1));
