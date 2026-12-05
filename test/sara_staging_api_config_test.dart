@@ -37,7 +37,7 @@ void main() {
         '/v1/credentials' => {'credentials': <dynamic>[]},
         '/v1/integrations/api' => {'integrations': <dynamic>[]},
         '/v1/integrations/api-providers' => {'providers': <dynamic>[]},
-        '/v1/integrations/api-requests' => {'requests': <dynamic>[]},
+        '/v1/integrations/discovery-requests' => {'requests': <dynamic>[]},
         _ => <String, dynamic>{},
       };
       return http.Response(jsonEncode(payload), 200);
@@ -68,7 +68,7 @@ void main() {
       (tester) async {
     final postedBodies = <Map<String, dynamic>>[];
     final client = MockClient((request) async {
-      if (request.url.path == '/v1/integrations/api-requests' &&
+      if (request.url.path == '/v1/integrations/discovery-requests' &&
           request.method == 'POST') {
         postedBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
         return http.Response(jsonEncode({'ok': true, 'request': {'status': 'pending'}}), 201);
@@ -77,7 +77,7 @@ void main() {
         '/v1/credentials' => {'credentials': <dynamic>[]},
         '/v1/integrations/api' => {'integrations': <dynamic>[]},
         '/v1/integrations/api-providers' => {'providers': <dynamic>[]},
-        '/v1/integrations/api-requests' => {'requests': <dynamic>[]},
+        '/v1/integrations/discovery-requests' => {'requests': <dynamic>[]},
         _ => <String, dynamic>{},
       };
       return http.Response(jsonEncode(payload), 200);
@@ -93,7 +93,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('Solicitudes de proveedores API'),
+      find.text('Solicitudes de integración'),
       400,
       scrollable: find.byType(Scrollable).first,
     );
@@ -189,10 +189,10 @@ void main() {
       '/v1/integrations/api-providers',
     ]));
     await tester.scrollUntilVisible(
-      find.text('Solicitudes de proveedores API'),
+      find.text('Solicitudes de integración'),
       400,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Solicitudes de proveedores API'), findsOneWidget);
+    expect(find.text('Solicitudes de integración'), findsOneWidget);
   });
 }

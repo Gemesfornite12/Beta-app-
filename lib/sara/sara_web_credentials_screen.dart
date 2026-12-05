@@ -172,7 +172,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       // (including Production) until the approval API is rolled out there.
       Map<String, dynamic> requestResult;
       try {
-        requestResult = await _request('/v1/integrations/api-requests');
+        requestResult = await _request('/v1/integrations/discovery-requests');
       } catch (error) {
         if (!error.toString().contains('(404)')) rethrow;
         requestResult = {'requests': <dynamic>[]};
@@ -301,7 +301,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     if (_sendingProviderRequest) return;
     setState(() { _sendingProviderRequest = true; _error = null; });
     try {
-      await _request('/v1/integrations/api-requests', method: 'POST', body: {
+      await _request('/v1/integrations/discovery-requests', method: 'POST', body: {
         'provider_name': service,
         'purpose': purpose,
       });
@@ -428,7 +428,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     child: Padding(
       padding: const EdgeInsets.all(12),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('Solicitudes de proveedores API', style: TextStyle(fontWeight: FontWeight.w700)),
+        const Text('Solicitudes de integración', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         const Text('Solicitar un proveedor nuevo', style: TextStyle(fontWeight: FontWeight.w700)),
         const Text('Solo necesitas el nombre del servicio y lo que quieres hacer. Sara investigará la documentación; no necesitas conocer una URL ni introducir claves.',
@@ -453,7 +453,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
           icon: _sendingProviderRequest
             ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
             : const Icon(Icons.outgoing_mail),
-          label: const Text('Enviar solicitud al administrador'),
+          label: const Text('Solicitar nueva integración'),
         )),
         const Divider(height: 24),
         const Text('Mis solicitudes', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -462,13 +462,13 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         else
           ..._providerRequests.map((request) {
             final status = request['status'] as String? ?? 'pending';
-            final label = status == 'approved' ? 'Aprobada' : status == 'rejected' ? 'Rechazada' : 'Pendiente';
+            final label = status == 'in_review' ? 'En revisión técnica' : status == 'rejected' ? 'Rechazada' : 'Pendiente';
             final icon = status == 'approved' ? Icons.verified : status == 'rejected' ? Icons.cancel_outlined : Icons.hourglass_top;
             return ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(icon),
               title: Text(request['provider_name'] as String? ?? 'Proveedor'),
-              subtitle: Text('${request['hostname'] ?? 'Pendiente de revisión técnica'} · $label${request['review_note'] is String ? ' · ${request['review_note']}' : ''}'),
+              subtitle: Text('$label${request['review_note'] is String ? ' · ${request['review_note']}' : ''}'),
             );
           }),
       ]),
