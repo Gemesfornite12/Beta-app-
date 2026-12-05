@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -29,16 +30,21 @@ class _SaraRadarScreenState extends State<SaraRadarScreen> {
   bool _loading = true;
   bool _ownsClient = false;
   String? _error;
+  StreamSubscription<RemoteMessage>? _pushSubscription;
 
   @override
   void initState() {
     super.initState();
     _ownsClient = widget.client == null;
     unawaited(_load());
+    _pushSubscription = FirebaseMessaging.onMessage.listen((_) {
+      if (mounted) unawaited(_load());
+    });
   }
 
   @override
   void dispose() {
+    _pushSubscription?.cancel();
     if (_ownsClient) _client.close();
     super.dispose();
   }
