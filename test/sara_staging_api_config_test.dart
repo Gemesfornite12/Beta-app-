@@ -63,6 +63,52 @@ void main() {
     expect(find.textContaining('Abre Spotify'), findsOneWidget);
   });
 
+
+  testWidgets('provider request can be submitted without a technical API URL',
+      (tester) async {
+    final postedBodies = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/integrations/api-requests' &&
+          request.method == 'POST') {
+        postedBodies.add(jsonDecode(request.body) as Map<String, dynamic>);
+        return http.Response(jsonEncode({'ok': true, 'request': {'status': 'pending'}}), 201);
+      }
+      final payload = switch (request.url.path) {
+        '/v1/credentials' => {'credentials': <dynamic>[]},
+        '/v1/integrations/api' => {'integrations': <dynamic>[]},
+        '/v1/integrations/api-providers' => {'providers': <dynamic>[]},
+        '/v1/integrations/api-requests' => {'requests': <dynamic>[]},
+        _ => <String, dynamic>{},
+      };
+      return http.Response(jsonEncode(payload), 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraWebCredentialsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Solicitudes de proveedores API'),
+      400,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.enterText(find.byKey(const ValueKey('provider-request-name')), 'Spotify');
+    await tester.enterText(find.byKey(const ValueKey('provider-request-purpose')), 'Organizar mis listas');
+    await tester.tap(find.text('Enviar solicitud al administrador'));
+    await tester.pumpAndSettle();
+
+    expect(postedBodies, hasLength(1));
+    expect(postedBodies.single['provider_name'], 'Spotify');
+    expect(postedBodies.single['purpose'], 'Organizar mis listas');
+    expect(postedBodies.single.containsKey('base_url'), isFalse);
+    expect(find.textContaining('revisarán cómo conectar Spotify'), findsOneWidget);
+  });
+
   testWidgets('Sara tasks can use the exact Staging Worker on Android and iOS builds',
       (tester) async {
     Uri? requestedUri;

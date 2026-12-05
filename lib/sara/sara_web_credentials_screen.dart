@@ -64,7 +64,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   final _apiUrl = TextEditingController();
   final _apiSecret = TextEditingController();
   final _requestProviderName = TextEditingController();
-  final _requestUrl = TextEditingController();
   final _requestPurpose = TextEditingController();
   final _connectionService = TextEditingController();
   final _connectionGoal = TextEditingController();
@@ -97,7 +96,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     _apiUrl.dispose();
     _apiSecret.dispose();
     _requestProviderName.dispose();
-    _requestUrl.dispose();
     _requestPurpose.dispose();
     _connectionService.dispose();
     _connectionGoal.dispose();
@@ -287,34 +285,34 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
   Future<void> _submitProviderRequest() async {
     final name = _requestProviderName.text.trim();
-    final url = Uri.tryParse(_requestUrl.text.trim());
     final purpose = _requestPurpose.text.trim();
-    if (name.isEmpty || name.length > 80 || purpose.isEmpty || purpose.length > 500 ||
-        url == null || url.scheme != 'https' || url.host.isEmpty ||
-        url.userInfo.isNotEmpty || url.hasQuery || url.hasFragment) {
-      _notice('Completa el nombre, una URL HTTPS válida y el motivo de la solicitud.');
+    if (name.isEmpty || name.length > 80 || purpose.isEmpty || purpose.length > 500) {
+      _notice('Escribe el nombre del servicio y qué necesitas hacer con él.');
       return;
     }
+    await _sendConnectionRequest(name, purpose);
+    if (mounted) {
+      _requestProviderName.clear();
+      _requestPurpose.clear();
+    }
+  }
+
+  Future<void> _sendConnectionRequest(String service, String purpose) async {
     if (_sendingProviderRequest) return;
     setState(() { _sendingProviderRequest = true; _error = null; });
     try {
       await _request('/v1/integrations/api-requests', method: 'POST', body: {
-        'provider_name': name,
-        'base_url': url.origin,
+        'provider_name': service,
         'purpose': purpose,
       });
-      _requestProviderName.clear();
-      _requestUrl.clear();
-      _requestPurpose.clear();
       await _refresh();
-      if (mounted) _notice('Solicitud enviada al administrador. La API no está habilitada todavía.');
+      if (mounted) _notice('Solicitud enviada. Sara y el administrador revisarán cómo conectar $service.');
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => _sendingProviderRequest = false);
     }
   }
-
 
   Future<void> _askSaraToConnect() async {
     final service = _connectionService.text.trim();
@@ -359,6 +357,14 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('Cerrar'),
+            ),
+            FilledButton.icon(
+              onPressed: _sendingProviderRequest ? null : () async {
+                Navigator.of(dialogContext).pop();
+                await _sendConnectionRequest(service, goal);
+              },
+              icon: const Icon(Icons.add_link),
+              label: const Text('Solicitar esta integración'),
             ),
           ],
         ),
@@ -425,14 +431,22 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         const Text('Solicitudes de proveedores API', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         const Text('Solicitar un proveedor nuevo', style: TextStyle(fontWeight: FontWeight.w700)),
-        const Text('Sara enviará la solicitud al administrador. No introduzcas aquí claves ni contraseñas.',
+        const Text('Solo necesitas el nombre del servicio y lo que quieres hacer. Sara investigará la documentación; no necesitas conocer una URL ni introducir claves.',
             style: TextStyle(color: Colors.white60, fontSize: 12)),
         const SizedBox(height: 10),
-        TextField(controller: _requestProviderName, decoration: _field('Nombre del proveedor')),
+        TextField(
+          key: const ValueKey('provider-request-name'),
+          controller: _requestProviderName,
+          decoration: _field('¿Qué herramienta quieres conectar?', hint: 'Ej. Spotify o Trello'),
+        ),
         const SizedBox(height: 10),
-        TextField(controller: _requestUrl, decoration: _field('URL base HTTPS', hint: 'https://api.ejemplo.com'), keyboardType: TextInputType.url),
-        const SizedBox(height: 10),
-        TextField(controller: _requestPurpose, decoration: _field('¿Para qué necesita Sara esta API?'), maxLines: 3, maxLength: 500),
+        TextField(
+          key: const ValueKey('provider-request-purpose'),
+          controller: _requestPurpose,
+          decoration: _field('¿Qué quieres que Sara haga con ella?'),
+          maxLines: 3,
+          maxLength: 500,
+        ),
         const SizedBox(height: 10),
         SizedBox(width: double.infinity, child: FilledButton.icon(
           onPressed: _sendingProviderRequest ? null : _submitProviderRequest,
@@ -454,7 +468,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               contentPadding: EdgeInsets.zero,
               leading: Icon(icon),
               title: Text(request['provider_name'] as String? ?? 'Proveedor'),
-              subtitle: Text('${request['hostname'] ?? ''} · $label${request['review_note'] is String ? ' · ${request['review_note']}' : ''}'),
+              subtitle: Text('${request['hostname'] ?? 'Pendiente de revisión técnica'} · $label${request['review_note'] is String ? ' · ${request['review_note']}' : ''}'),
             );
           }),
       ]),
