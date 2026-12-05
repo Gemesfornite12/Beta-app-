@@ -36,10 +36,10 @@ void main() {
       return http.Response(jsonEncode({'error': 'not_found'}), 404);
     });
 
-    await tester.pumpWidget(MaterialApp(home: SaraRoutinesScreen(
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaraRoutinesScreen(
       baseUri: Uri.parse(staging), client: client,
       tokenProvider: () async => 'test-firebase-token',
-    )));
+    ))));
     await tester.pumpAndSettle();
     expect(find.text('Todavía no tienes rutinas'), findsOneWidget);
 
@@ -75,10 +75,10 @@ void main() {
       return http.Response(jsonEncode({'error': 'not_found'}), 404);
     });
 
-    await tester.pumpWidget(MaterialApp(home: SaraRoutinesScreen(
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaraRoutinesScreen(
       baseUri: Uri.parse(staging), client: client,
       tokenProvider: () async => 'test-firebase-token',
-    )));
+    ))));
     await tester.pumpAndSettle();
     expect(find.text('Pausar'), findsOneWidget);
     await tester.tap(find.text('Pausar'));
@@ -98,10 +98,10 @@ void main() {
       requestCount += 1;
       return http.Response(jsonEncode({'routines': []}), 200);
     });
-    await tester.pumpWidget(MaterialApp(home: SaraRoutinesScreen(
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaraRoutinesScreen(
       baseUri: Uri.parse('https://example.com'), client: client,
       tokenProvider: () async => 'test-firebase-token',
-    )));
+    ))));
     await tester.pumpAndSettle();
     expect(requestCount, 0);
     expect(find.text('La dirección de Sara no está permitida.'), findsOneWidget);
