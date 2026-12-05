@@ -51,12 +51,14 @@ void main() {
         tokenProvider: () async => 'fake-firebase-id-token',
       ),
     ));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
 
     await tester.enterText(find.byKey(const ValueKey('connection-service')), 'Spotify');
     await tester.enterText(find.byKey(const ValueKey('connection-goal')), 'organizar mis listas');
     await tester.tap(find.text('Pedir a Sara una guía paso a paso'));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 150));
 
     expect(paths, contains('/v1/chat'));
     expect(find.text('Guía para conectar Spotify'), findsOneWidget);
