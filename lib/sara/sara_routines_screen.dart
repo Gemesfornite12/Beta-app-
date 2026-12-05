@@ -157,7 +157,7 @@ class _SaraRoutinesScreenState extends State<SaraRoutinesScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar rutina'),
-        content: const Text('Esta acción elimina la programación y su historial asociado. ¿Continuar?'),
+        content: const Text('Esta acción elimina la programación. ¿Continuar?'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Eliminar')),
@@ -210,7 +210,7 @@ class _SaraRoutinesScreenState extends State<SaraRoutinesScreen> {
   String _scheduleLabel(Map<String, dynamic> item) {
     final type = item['schedule_type'];
     if (type == 'once') return 'Una vez · ${item['run_at'] ?? item['next_run_at'] ?? ''}';
-    if (type == 'weekly') return 'Semanal · ${(item['weekdays'] as List? ?? []).join(', ')} · ${item['local_time'] ?? ''}';
+    if (type == 'weekly') {\n      const names = {1: 'Lun', 2: 'Mar', 3: 'Mié', 4: 'Jue', 5: 'Vie', 6: 'Sáb', 7: 'Dom'};\n      final days = (item['weekdays'] as List? ?? []).map((day) => names[day is int ? day : int.tryParse(day.toString())] ?? '?').join(', ');\n      return 'Semanal · $days · ${item['local_time'] ?? ''}';\n    }
     return 'Diaria · ${item['local_time'] ?? ''}';
   }
 
@@ -260,7 +260,7 @@ class _SaraRoutinesScreenState extends State<SaraRoutinesScreen> {
                 const SizedBox(height: 8),
                 const Text('Días de la semana'),
                 Wrap(spacing: 4, children: [
-                  for (final entry in const [(0, 'D'), (1, 'L'), (2, 'M'), (3, 'X'), (4, 'J'), (5, 'V'), (6, 'S')])
+                  for (final entry in const [(7, 'D'), (1, 'L'), (2, 'M'), (3, 'X'), (4, 'J'), (5, 'V'), (6, 'S')])
                     FilterChip(label: Text(entry.$2), selected: _weekdays.contains(entry.$1),
                       onSelected: (selected) => setSheetState(() {
                         if (selected) { _weekdays.add(entry.$1); } else { _weekdays.remove(entry.$1); }
@@ -321,7 +321,7 @@ class _SaraRoutinesScreenState extends State<SaraRoutinesScreen> {
         ])))
         else ..._routines.map((routine) {
           final id = routine['id']?.toString() ?? '';
-          final active = routine['status'] == 'active';
+          final status = routine['status']?.toString() ?? 'paused';\n          final active = status == 'active';\n          final canToggle = active || status == 'paused';\n          final statusLabel = active ? 'Activa' : status == 'completed' ? 'Finalizada' : status == 'paused' ? 'Pausada' : status;
           return Card(
             key: ValueKey('sara-routine-' + id),
             margin: const EdgeInsets.only(bottom: 10),
@@ -330,7 +330,7 @@ class _SaraRoutinesScreenState extends State<SaraRoutinesScreen> {
                 Icon(active ? Icons.schedule : Icons.pause_circle_outline, color: active ? Theme.of(context).colorScheme.primary : Colors.white54),
                 const SizedBox(width: 8),
                 Expanded(child: Text(routine['prompt']?.toString() ?? 'Rutina de Sara', style: const TextStyle(fontWeight: FontWeight.w700))),
-                Chip(label: Text(active ? 'Activa' : (routine['status']?.toString() ?? 'Pausada'))),
+                Chip(label: Text(statusLabel)),
               ]),
               const SizedBox(height: 4),
               Text(_scheduleLabel(routine), style: const TextStyle(color: Colors.white70)),
@@ -338,7 +338,7 @@ class _SaraRoutinesScreenState extends State<SaraRoutinesScreen> {
               const SizedBox(height: 8),
               Wrap(spacing: 4, children: [
                 TextButton(onPressed: () => _showRuns(routine), child: const Text('Historial')),
-                TextButton(onPressed: id.isEmpty ? null : () => _action(id, active ? 'pause' : 'resume'), child: Text(active ? 'Pausar' : 'Reanudar')),
+                if (canToggle) TextButton(onPressed: id.isEmpty ? null : () => _action(id, active ? 'pause' : 'resume'), child: Text(active ? 'Pausar' : 'Reanudar')),
                 TextButton(onPressed: id.isEmpty ? null : () => _delete(id), child: const Text('Eliminar')),
               ]),
             ])),
