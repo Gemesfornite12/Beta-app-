@@ -4,11 +4,7 @@ stages:
 
 flutter_quality:
   stage: test
-  tags:
-    - instabox-flutter
-  before_script:
-    - export PATH="/data/development/flutter-3.29.3/bin:$PATH"
-  image: ghcr.io/cirruslabs/flutter:3.24.0
+  image: ghcr.io/cirruslabs/flutter:3.29.3
   cache:
     key:
       files:
@@ -70,8 +66,6 @@ production_worker_health:
 
 staging_worker_health:
   stage: test
-  tags:
-    - instabox-flutter
   image: curlimages/curl:8.10.1
   script:
     - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/health
@@ -132,36 +126,7 @@ android_release_build:
 
 android_staging_debug_build:
   stage: build
-  tags:
-    - instabox-flutter
   resource_group: sara-staging-android
-  before_script:
-    - |
-      SDK_SRC=/data/development/flutter-3.29.3
-      SDK_DST="$CI_PROJECT_DIR/.ci-flutter-sdk"
-      rm -rf "$SDK_DST"
-      mkdir -p "$SDK_DST/bin" "$SDK_DST/packages"
-      cp -a "$SDK_SRC/bin/flutter" "$SDK_DST/bin/flutter"
-      for item in "$SDK_SRC"/* "$SDK_SRC"/.[!.]*; do
-        [ -e "$item" ] || continue
-        name=${item##*/}
-        [ "$name" = bin ] || [ "$name" = packages ] || ln -s "$item" "$SDK_DST/$name"
-      done
-      for item in "$SDK_SRC/bin"/* "$SDK_SRC/bin"/.[!.]*; do
-        [ -e "$item" ] || continue
-        name=${item##*/}
-        [ "$name" = flutter ] || ln -s "$item" "$SDK_DST/bin/$name"
-      done
-      for item in "$SDK_SRC/packages"/*; do
-        [ -e "$item" ] || continue
-        name=${item##*/}
-        if [ "$name" = flutter_tools ]; then
-          cp -a "$item" "$SDK_DST/packages/$name"
-        else
-          ln -s "$item" "$SDK_DST/packages/$name"
-        fi
-      done
-      export PATH="$SDK_DST/bin:$PATH"
   image: ghcr.io/cirruslabs/flutter:3.29.3
   needs:
     - job: flutter_quality
@@ -218,36 +183,7 @@ android_staging_debug_build:
 
 android_staging_signed_build:
   stage: build
-  tags:
-    - instabox-flutter
   resource_group: sara-staging-android
-  before_script:
-    - |
-      SDK_SRC=/data/development/flutter-3.29.3
-      SDK_DST="$CI_PROJECT_DIR/.ci-flutter-sdk"
-      rm -rf "$SDK_DST"
-      mkdir -p "$SDK_DST/bin" "$SDK_DST/packages"
-      cp -a "$SDK_SRC/bin/flutter" "$SDK_DST/bin/flutter"
-      for item in "$SDK_SRC"/* "$SDK_SRC"/.[!.]*; do
-        [ -e "$item" ] || continue
-        name=${item##*/}
-        [ "$name" = bin ] || [ "$name" = packages ] || ln -s "$item" "$SDK_DST/$name"
-      done
-      for item in "$SDK_SRC/bin"/* "$SDK_SRC/bin"/.[!.]*; do
-        [ -e "$item" ] || continue
-        name=${item##*/}
-        [ "$name" = flutter ] || ln -s "$item" "$SDK_DST/bin/$name"
-      done
-      for item in "$SDK_SRC/packages"/*; do
-        [ -e "$item" ] || continue
-        name=${item##*/}
-        if [ "$name" = flutter_tools ]; then
-          cp -a "$item" "$SDK_DST/packages/$name"
-        else
-          ln -s "$item" "$SDK_DST/packages/$name"
-        fi
-      done
-      export PATH="$SDK_DST/bin:$PATH"
   image: ghcr.io/cirruslabs/flutter:3.29.3
   needs:
     - job: flutter_quality
