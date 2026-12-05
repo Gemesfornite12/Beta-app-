@@ -127,7 +127,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
+    final drawerList = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    );
+    final documentsItem = find.byKey(const ValueKey('drawer-item-documentos'));
+    await tester.scrollUntilVisible(documentsItem, 240, scrollable: drawerList);
+    await tester.tap(documentsItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     // The documents screen can still be resolving its local directory here.
@@ -139,7 +145,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byKey(const ValueKey('drawer-item-musica')));
+    final musicItem = find.byKey(const ValueKey('drawer-item-musica'));
+    await tester.scrollUntilVisible(musicItem, 240, scrollable: drawerList);
+    await tester.tap(musicItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Importar audio'), findsOneWidget);
@@ -147,10 +155,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    final drawerList = find.descendant(
-      of: find.byType(Drawer),
-      matching: find.byType(Scrollable),
-    );
     final downloadsItem = find.byKey(const ValueKey('drawer-item-descargas-ajustes'));
     await tester.scrollUntilVisible(downloadsItem, 240, scrollable: drawerList);
     await tester.tap(downloadsItem);
