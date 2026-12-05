@@ -210,7 +210,11 @@ class _SaraRoutinesScreenState extends State<SaraRoutinesScreen> {
   String _scheduleLabel(Map<String, dynamic> item) {
     final type = item['schedule_type'];
     if (type == 'once') return 'Una vez · ${item['run_at'] ?? item['next_run_at'] ?? ''}';
-    if (type == 'weekly') {\n      const names = {1: 'Lun', 2: 'Mar', 3: 'Mié', 4: 'Jue', 5: 'Vie', 6: 'Sáb', 7: 'Dom'};\n      final days = (item['weekdays'] as List? ?? []).map((day) => names[day is int ? day : int.tryParse(day.toString())] ?? '?').join(', ');\n      return 'Semanal · $days · ${item['local_time'] ?? ''}';\n    }
+    if (type == 'weekly') {
+      const names = {1: 'Lun', 2: 'Mar', 3: 'Mié', 4: 'Jue', 5: 'Vie', 6: 'Sáb', 7: 'Dom'};
+      final days = (item['weekdays'] as List? ?? []).map((day) => names[day is int ? day : int.tryParse(day.toString())] ?? '?').join(', ');
+      return 'Semanal · $days · ${item['local_time'] ?? ''}';
+    }
     return 'Diaria · ${item['local_time'] ?? ''}';
   }
 
@@ -321,7 +325,10 @@ class _SaraRoutinesScreenState extends State<SaraRoutinesScreen> {
         ])))
         else ..._routines.map((routine) {
           final id = routine['id']?.toString() ?? '';
-          final status = routine['status']?.toString() ?? 'paused';\n          final active = status == 'active';\n          final canToggle = active || status == 'paused';\n          final statusLabel = active ? 'Activa' : status == 'completed' ? 'Finalizada' : status == 'paused' ? 'Pausada' : status;
+          final status = routine['status']?.toString() ?? 'paused';
+          final active = status == 'active';
+          final canToggle = active || status == 'paused';
+          final statusLabel = active ? 'Activa' : status == 'completed' ? 'Finalizada' : status == 'paused' ? 'Pausada' : status;
           return Card(
             key: ValueKey('sara-routine-' + id),
             margin: const EdgeInsets.only(bottom: 10),
