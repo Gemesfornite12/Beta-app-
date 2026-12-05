@@ -644,6 +644,7 @@ class _HomePage extends StatelessWidget {
                   BetaSection.mapas => 'Mapas · GPS, búsqueda y rutas',
                   BetaSection.sara => 'Sara IA · chat, navegador y análisis',
                   BetaSection.radar => 'Sara Radar · alertas, aprobaciones y actividad',
+                  BetaSection.routines => 'Sara Rutinas · rutinas programadas y recordatorios',
                   BetaSection.notificaciones => 'Notificaciones · avisos y actividad reciente',
                   BetaSection.documentos => 'Documentos · notas, importar y buscar',
                   BetaSection.musica => 'Música · biblioteca y reproducción local',
