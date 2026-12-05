@@ -1,77 +1,84 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_desktop_session_screen.dart';
 
 void main() {
   const sessionId = '00000000-0000-4000-8000-000000000123';
+  const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jWQAAAABJRU5ErkJggg==';
 
-  group('Sara InstaBox VNC Live View contract', () {
-    test('accepts only an owner-bound, short-lived, HTTPS control URL', () {
-      final now = DateTime.utc(2026, 12, 3, 12);
-      final valid = <String, dynamic>{
-        'session_id': sessionId,
-        'stream_url': 'https://desktop.instabox.sh/watch?token=private',
-        'expires_at': now.add(const Duration(minutes: 15)).toIso8601String(),
-        'view_only': false,
-        'transport': 'instabox_official_desktop',
-      };
+  group('Sara authenticated Firefox frame Live View contract', () {
+    test('accepts only a PNG frame from the same owner-bound session', () {
+      final png = base64Decode(pngBase64);
       expect(
-        SaraDesktopSessionScreen.parseDesktopStreamResponse(
-          valid,
+        SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+          200,
+          'image/png',
+          responseSessionId: sessionId,
           expectedSessionId: sessionId,
-          now: now,
+          bytes: png,
         ),
-        isNotNull,
+        isTrue,
       );
       expect(
-        SaraDesktopSessionScreen.parseDesktopStreamResponse(
-          {...valid, 'view_only': true},
+        SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+          200,
+          'image/png',
+          responseSessionId: '00000000-0000-4000-8000-000000000124',
           expectedSessionId: sessionId,
-          now: now,
+          bytes: png,
         ),
-        isNull,
+        isFalse,
       );
       expect(
-        SaraDesktopSessionScreen.parseDesktopStreamResponse(
-          {...valid, 'session_id': '00000000-0000-4000-8000-000000000124'},
+        SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+          200,
+          'image/jpeg',
+          responseSessionId: sessionId,
           expectedSessionId: sessionId,
-          now: now,
+          bytes: png,
         ),
-        isNull,
+        isFalse,
       );
       expect(
-        SaraDesktopSessionScreen.parseDesktopStreamResponse(
-          {...valid, 'expires_at': now.subtract(const Duration(seconds: 1)).toIso8601String()},
+        SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+          401,
+          'image/png',
+          responseSessionId: sessionId,
           expectedSessionId: sessionId,
-          now: now,
+          bytes: png,
         ),
-        isNull,
+        isFalse,
       );
       expect(
-        SaraDesktopSessionScreen.parseDesktopStreamResponse(
-          {...valid, 'stream_url': 'http://desktop.instabox.sh/watch'},
+        SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+          200,
+          'image/png',
+          responseSessionId: sessionId,
           expectedSessionId: sessionId,
-          now: now,
+          bytes: base64Decode('AQID'),
         ),
-        isNull,
+        isFalse,
       );
     });
 
-    test('rejects expired or excessively long VNC grants', () {
-      final now = DateTime.utc(2026, 12, 3, 12);
-      final base = <String, dynamic>{
-        'session_id': sessionId,
-        'stream_url': 'https://desktop.instabox.sh/watch?token=private',
-        'view_only': false,
-        'transport': 'instabox_official_desktop',
-      };
+    test('does not accept an owner-bound image larger than the frame limit', () {
+      final pngPrefix = base64Decode(pngBase64);
+      final oversized = List<int>.filled(2 * 1024 * 1024 + 1, 0);
+      oversized.setRange(0, pngPrefix.length, pngPrefix);
       expect(
-        SaraDesktopSessionScreen.parseDesktopStreamResponse(
-          {...base, 'expires_at': now.add(const Duration(hours: 2)).toIso8601String()},
+        SaraDesktopSessionScreen.acceptsLiveFrameResponse(
+          200,
+          'image/png',
+          responseSessionId: sessionId,
           expectedSessionId: sessionId,
-          now: now,
+          bytes: Uint8List.fromList(oversized),
         ),
-        isNull,
+        isFalse,
       );
     });
   });
 }
+
