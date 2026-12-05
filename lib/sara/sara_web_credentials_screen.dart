@@ -384,7 +384,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         ]),
         const SizedBox(height: 8),
         const Text(
-          'Dinos qué servicio quieres conectar y para qué. Sara buscará la documentación oficial y te explicará cómo hacerlo paso a paso, sin pedirte que conozcas APIs ni direcciones técnicas.',
+          'Dinos qué servicio quieres conectar y para qué. Sara intentará localizar la documentación oficial y te explicará cómo hacerlo paso a paso, sin pedirte que conozcas APIs ni direcciones técnicas.',
           style: TextStyle(color: Colors.white70, height: 1.4),
         ),
         const SizedBox(height: 10),

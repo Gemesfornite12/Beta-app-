@@ -30,7 +30,7 @@ void main() {
         expect(body['prompt'], contains('Spotify'));
         expect(body['prompt'], contains('organizar mis listas'));
         return http.Response(jsonEncode({
-          'answer': '1. Abre Spotify.\\n2. Revisa los permisos que Sara necesita.',
+          'answer': '1. Abre Spotify.\n2. Revisa los permisos que Sara necesita.',
         }), 200);
       }
       final payload = switch (request.url.path) {

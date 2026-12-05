@@ -160,6 +160,28 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return decoded;
   }
 
+
+  bool _isConnectionGuideRequest(String prompt) {
+    final value = prompt.trim().toLowerCase();
+    return RegExp(
+      r'^(?:(?:sara)[, ]*)?(?:(?:quiero|necesito)\s+(?:que\s+)?(?:conectes|vincules|integres|conectar|vincular|integrar)|(?:ay[uú]dame a|me ayudas a)\s+(?:conectar|vincular|integrar)|(?:conecta|conectar|vincula|vincular|integra|integrar))\b',
+    ).hasMatch(value);
+  }
+
+  String _connectionGuidePrompt(String prompt) => [
+    prompt,
+    'Responde como la guía de conexiones de Sara para una persona sin conocimientos técnicos.',
+    'Investiga la documentación oficial actual del servicio mediante búsqueda web cuando esté disponible.',
+    'Explica en español sencillo con pasos numerados: qué pantalla abrir, dónde tocar y qué permiso aceptar.',
+    'Comprueba las integraciones disponibles usando únicamente el contexto confirmado de esta solicitud; no inventes conectores.',
+    'Si no existe un conector disponible, compara la ruta oficial OAuth, MCP o API y explica cuál es la más sencilla y qué requiere desarrollo o aprobación.',
+    'No solicites al usuario URLs técnicas, JSON, código ni configuración de servidores si no son imprescindibles.',
+    'Nunca pidas contraseñas, códigos de verificación, tokens ni claves secretas en el chat. Indica que cualquier secreto debe introducirse únicamente en un formulario seguro de la aplicación.',
+    'Esta solicitud es solo para orientar: no conectes cuentas, no modifiques configuraciones y no afirmes que la conexión se completó.',
+    'Incluye enlaces a documentación oficial y diferencia claramente los pasos que el usuario puede hacer ahora de los que todavía requieren implementación o aprobación.',
+    'Si falta información, haz una sola pregunta sencilla y no abrumes al usuario con términos técnicos.',
+  ].join('\n');
+
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
     const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|entrar|accede|acceder|navega|visita|revisa|comprueba|supervisa|supervisar|monitorea|monitorear|monitoriza|monitorizar|inspecciona|inspeccionar|observa|observar|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|iniciar|instala|conecta|inicia sesi[oó]n|iniciar sesi[oó]n|login|log in)';
@@ -502,6 +524,48 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     if (_isYouTubeVideoAnalysisRequest(prompt, directBrowserUrl)) {
       try {
         await _analyzeYouTubeUrl(directBrowserUrl!, prompt);
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _error = error.toString().replaceFirst('Bad state: ', '');
+            _messages.removeLast();
+            _composer.text = prompt;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+      }
+      return;
+    }
+
+    if (_isConnectionGuideRequest(prompt)) {
+      try {
+        final result = await _request('/v1/chat', method: 'POST', body: {
+          'prompt': _connectionGuidePrompt(prompt),
+          'web_search': true,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        });
+        if (result['status'] == 'approval_required') {
+          if (mounted) {
+            setState(() => _messages.add(const _SaraChatMessage(
+              text: 'Puedo orientarte sobre cómo conectar ese servicio, pero no he realizado ninguna conexión ni cambio.',
+              fromSara: true,
+            )));
+          }
+        } else {
+          final answer = result['answer'];
+          final conversationId = result['conversation_id'];
+          if (answer is! String || answer.trim().isEmpty) {
+            throw StateError('Sara no pudo preparar la guía de conexión.');
+          }
+          if (conversationId is String && conversationId.isNotEmpty) {
+            _conversationId = conversationId;
+          }
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(text: answer, fromSara: true)));
+          }
+        }
       } catch (error) {
         if (mounted) {
           setState(() {

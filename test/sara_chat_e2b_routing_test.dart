@@ -7,6 +7,50 @@ import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_chat_screen.dart';
 
 void main() {
+
+  testWidgets('asking Sara to connect a tool returns a researched step-by-step guide in chat',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['web_search'], true);
+        expect(body['prompt'], contains('Spotify'));
+        expect(body['prompt'], contains('sin conocimientos técnicos'));
+        expect(body['prompt'], contains('Nunca pidas contraseñas'));
+        return http.Response(jsonEncode({
+          'answer': '1. Abre Spotify.\n2. Revisa y autoriza los permisos.',
+          'conversation_id': 'connect-guide-conversation',
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Quiero conectar Spotify para organizar mis listas',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, ['/v1/chat']);
+    expect(find.textContaining('Abre Spotify'), findsOneWidget);
+    expect(paths, isNot(contains('/v1/app/actions/resolve')));
+  });
+
+
   testWidgets('login requests with an explicit HTTPS URL start the supervised Freestyle session from chat',
       (tester) async {
     final paths = <String>[];
