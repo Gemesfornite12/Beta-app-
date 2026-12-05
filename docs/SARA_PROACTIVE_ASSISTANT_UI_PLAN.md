@@ -1,6 +1,6 @@
 # Sara Proactive Assistant — Flutter Staging UI plan
 
-Status: UI design baseline only. No Radar or Routines UI is claimed implemented by this document.
+Status: Sara Radar screen and navigation entry are committed. Widget tests are committed. The Flutter CI jobs are queued on the `instabox-flutter` runner; the Android build has not yet been verified.
 
 ## Existing mobile screens to reuse
 
@@ -8,12 +8,12 @@ The current branch already contains Sara chat/conversation history, task list an
 
 ## New navigation modules
 
-### Sara Radar
-- Inbox grouped by Today, Earlier, and Snoozed.
-- Each item shows source, short summary, timestamp, and safe severity/status.
-- Actions: open related task, mark read, snooze, dismiss.
-- Empty state explains that Radar only monitors sources the user connected and authorized.
-- Push notification tap deep-links to the matching Radar item or task.
+### Sara Radar — implemented
+- Added `Sara Radar` to the OmniStudio drawer/navigation.
+- Added `SaraRadarScreen` with authenticated API calls, loading/error/empty states, pull-to-refresh and FCM foreground refresh.
+- Added mark-read, 24-hour snooze and dismiss actions.
+- Added widget tests for authenticated loading, read action and empty state.
+- Provider monitoring, task deep links and notification-tap deep links remain future work.
 
 ### Sara Routines
 - List of routines with enabled/paused state and next scheduled run.
