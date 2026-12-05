@@ -15,13 +15,14 @@ The current branch already contains Sara chat/conversation history, task list an
 - Added widget tests for authenticated loading, read action and empty state.
 - Provider monitoring, task deep links and notification-tap deep links remain future work.
 
-### Sara Routines
-- List of routines with enabled/paused state and next scheduled run.
-- Create/edit flow: name, schedule, IANA time zone, allowed action, notification preference.
-- Preview the next run before saving.
-- Pause/resume and delete controls.
-- Run history with queued/running/waiting approval/completed/failed states.
-- Approval-required executions route to the existing task approval UI.
+### Sara Routines — implemented in source; CI pending
+- Added `SaraRoutinesScreen` and a drawer entry.
+- Authenticated Firebase ID-token calls to `GET/POST /v1/routines`, `PATCH /v1/routines/:id`, `DELETE /v1/routines/:id`, and `GET /v1/routines/:id/runs`.
+- Supports one-time, daily and weekly schedules; the mobile form uses `America/Costa_Rica` and local time.
+- Weekly days use ISO weekday numbers (Monday=1 through Sunday=7), matching the database scheduler.
+- Supports approval-required scheduling, pause/resume, delete confirmation, run history, loading/error/empty states and pull-to-refresh.
+- Editing an existing routine, previewing the next run, and deep-linking approvals into the task approval screen remain future work.
+- Flutter widget tests cover authenticated creation, pause/resume and rejecting an unapproved API host. CI is queued and no Android build is verified yet.
 
 ## Client/API rules
 
