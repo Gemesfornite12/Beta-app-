@@ -66,12 +66,15 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   final _requestProviderName = TextEditingController();
   final _requestUrl = TextEditingController();
   final _requestPurpose = TextEditingController();
+  final _connectionService = TextEditingController();
+  final _connectionGoal = TextEditingController();
 
   String _authType = 'bearer';
   bool _loading = false;
   bool _savingSite = false;
   bool _savingApi = false;
   bool _sendingProviderRequest = false;
+  bool _askingSaraToConnect = false;
   String? _error;
   List<Map<String, dynamic>> _sites = [];
   List<Map<String, dynamic>> _apis = [];
@@ -96,6 +99,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     _requestProviderName.dispose();
     _requestUrl.dispose();
     _requestPurpose.dispose();
+    _connectionService.dispose();
+    _connectionGoal.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -310,6 +315,109 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     }
   }
 
+
+  Future<void> _askSaraToConnect() async {
+    final service = _connectionService.text.trim();
+    final goal = _connectionGoal.text.trim();
+    if (service.isEmpty || service.length > 100 || goal.isEmpty || goal.length > 500) {
+      _notice('Escribe el nombre de la herramienta y qué quieres hacer con ella.');
+      return;
+    }
+    if (_askingSaraToConnect) return;
+    setState(() { _askingSaraToConnect = true; _error = null; });
+    try {
+      final result = await _request('/v1/chat', method: 'POST', body: {
+        'prompt': [
+          'Quiero conectar $service con Sara para este objetivo: $goal.',
+          'Actúa como una guía de integraciones para una persona sin conocimientos técnicos.',
+          'Investiga primero la documentación oficial actual del servicio y usa búsqueda web si está disponible.',
+          'Explica en español sencillo, con pasos numerados y acciones concretas en la pantalla que la persona debe abrir y el botón que debe pulsar.',
+          'Comprueba si existe un conector oficial disponible en Sara antes de proponer una integración nueva.',
+          'Si no existe, explica la opción realista más sencilla entre OAuth oficial, MCP o API oficial; distingue claramente lo que Sara ya puede hacer de lo que todavía requiere desarrollo o aprobación del administrador.',
+          'No inventes conectores, URLs, endpoints, permisos ni capacidades. Incluye enlaces oficiales cuando existan.',
+          'No afirmes que la herramienta quedó conectada: esta solicitud solo pide orientación y no autoriza cambios ni acciones externas.',
+          'Nunca solicites contraseñas, códigos de verificación, tokens ni claves secretas en el chat. Si se necesita un secreto, explica que debe introducirse únicamente en un formulario seguro de la aplicación.',
+          'Evita pedir al usuario que conozca una URL base, JSON, código o configuración técnica. Si falta un dato, haz una sola pregunta sencilla.',
+          'Termina indicando qué paso puede realizar ahora y qué parte requiere aprobación o implementación.',
+        ].join('\\n'),
+        'web_search': true,
+      });
+      final answer = result['answer'];
+      if (answer is! String || answer.trim().isEmpty) {
+        throw StateError('Sara no devolvió una guía para esta herramienta.');
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Guía para conectar $service'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(child: SelectableText(answer)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cerrar'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _askingSaraToConnect = false);
+    }
+  }
+
+  Widget _connectionGuidePanel() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Icon(Icons.auto_awesome, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('Conecta cualquier herramienta con Sara',
+              style: TextStyle(fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 8),
+        const Text(
+          'Dinos qué servicio quieres conectar y para qué. Sara buscará la documentación oficial y te explicará cómo hacerlo paso a paso, sin pedirte que conozcas APIs ni direcciones técnicas.',
+          style: TextStyle(color: Colors.white70, height: 1.4),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const ValueKey('connection-service'),
+          controller: _connectionService,
+          textInputAction: TextInputAction.next,
+          decoration: _field('¿Qué herramienta quieres conectar?', hint: 'Ej. Spotify, Trello o Dropbox'),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const ValueKey('connection-goal'),
+          controller: _connectionGoal,
+          minLines: 2,
+          maxLines: 3,
+          decoration: _field('¿Qué quieres que Sara haga con ella?',
+              hint: 'Ej. consultar mis listas y organizar mis tareas'),
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: _askingSaraToConnect ? null : _askSaraToConnect,
+            icon: _askingSaraToConnect
+                ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.integration_instructions),
+            label: Text(_askingSaraToConnect ? 'Preparando guía…' : 'Pedir a Sara una guía paso a paso'),
+          ),
+        ),
+      ]),
+    ),
+  );
+
   Widget _providerRequestsPanel() => Card(
     child: Padding(
       padding: const EdgeInsets.all(12),
@@ -483,6 +591,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
             child: Padding(padding: const EdgeInsets.all(12), child: Text(_error!)),
           ),
         ],
+        const SizedBox(height: 16),
+        _connectionGuidePanel(),
         const SizedBox(height: 20),
         _heading('Credenciales de página web', Icons.language),
         const SizedBox(height: 10),

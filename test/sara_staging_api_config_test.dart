@@ -18,6 +18,51 @@ void main() {
     expect(SaraWebCredentialsScreen.apiBaseUrl, staging);
   });
 
+
+  testWidgets('Sara explains how to connect a tool without requiring an API URL',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['web_search'], true);
+        expect(body['prompt'], contains('Spotify'));
+        expect(body['prompt'], contains('organizar mis listas'));
+        return http.Response(jsonEncode({
+          'answer': '1. Abre Spotify.\\n2. Revisa los permisos que Sara necesita.',
+        }), 200);
+      }
+      final payload = switch (request.url.path) {
+        '/v1/credentials' => {'credentials': <dynamic>[]},
+        '/v1/integrations/api' => {'integrations': <dynamic>[]},
+        '/v1/integrations/api-providers' => {'providers': <dynamic>[]},
+        '/v1/integrations/api-requests' => {'requests': <dynamic>[]},
+        _ => <String, dynamic>{},
+      };
+      return http.Response(jsonEncode(payload), 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: SaraWebCredentialsScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const ValueKey('connection-service')), 'Spotify');
+    await tester.enterText(find.byKey(const ValueKey('connection-goal')), 'organizar mis listas');
+    await tester.tap(find.text('Pedir a Sara una guía paso a paso'));
+    await tester.pumpAndSettle();
+
+    expect(paths, contains('/v1/chat'));
+    expect(find.text('Guía para conectar Spotify'), findsOneWidget);
+    expect(find.textContaining('Abre Spotify'), findsOneWidget);
+  });
+
   testWidgets('Sara tasks can use the exact Staging Worker on Android and iOS builds',
       (tester) async {
     Uri? requestedUri;
