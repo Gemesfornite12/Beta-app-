@@ -139,7 +139,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
-    await tester.tap(find.byKey(const ValueKey('drawer-item-musica')));
+    final drawerList = find.descendant(
+      of: find.byType(Drawer),
+      matching: find.byType(Scrollable),
+    );
+    final musicItem = find.byKey(const ValueKey('drawer-item-musica'));
+    await tester.scrollUntilVisible(musicItem, 240, scrollable: drawerList);
+    await tester.tap(musicItem);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.text('Importar audio'), findsOneWidget);
