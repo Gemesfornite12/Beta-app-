@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:url_launcher/url_launcher.dart';
 
 /// Credential settings shared by Sara on Android and iOS.
 /// Secrets are submitted to the authenticated Worker and are never stored locally.
@@ -50,6 +51,18 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   };
 
   String? _selectedProvider;
+
+
+  static const List<Map<String, String>> _composioCatalog = [
+    {'slug': 'gmail', 'name': 'Gmail', 'detail': 'Consultar correo y mensajes', 'icon': 'mail'},
+    {'slug': 'github', 'name': 'GitHub', 'detail': 'Consultar repositorios, issues y actividad', 'icon': 'code'},
+    {'slug': 'slack', 'name': 'Slack', 'detail': 'Consultar conversaciones y canales', 'icon': 'forum'},
+    {'slug': 'spotify', 'name': 'Spotify', 'detail': 'Consultar playlists y biblioteca', 'icon': 'music'},
+    {'slug': 'notion', 'name': 'Notion', 'detail': 'Consultar páginas y contenido', 'icon': 'description'},
+    {'slug': 'googlecalendar', 'name': 'Google Calendar', 'detail': 'Consultar eventos y agenda', 'icon': 'calendar'},
+  ];
+  String? _composioBusyToolkit;
+  final Map<String, int> _composioToolCounts = {};
 
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.apiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
@@ -203,6 +216,115 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       if (mounted) setState(() => _loading = false);
     }
   }
+
+
+  Future<void> _connectComposio(String toolkit) async {
+    if (_composioBusyToolkit != null) return;
+    setState(() { _composioBusyToolkit = toolkit; _error = null; });
+    try {
+      final result = await _request('/v1/integrations/composio/$toolkit/connect',
+          method: 'POST', body: const {});
+      final redirectText = result['redirect_url'];
+      if (redirectText is! String) throw StateError('El servidor no devolvió el enlace seguro de autorización.');
+      final redirect = Uri.tryParse(redirectText);
+      if (redirect == null || redirect.scheme != 'https' ||
+          !const {'app.composio.dev', 'connect.composio.dev'}.contains(redirect.host) ||
+          redirect.userInfo.isNotEmpty) {
+        throw StateError('El enlace de autorización no pasó la validación de seguridad.');
+      }
+      final opened = await launchUrl(redirect, mode: LaunchMode.externalApplication);
+      if (!opened) throw StateError('No se pudo abrir el navegador para autorizar la cuenta.');
+      if (mounted) _notice('Autoriza la cuenta en Composio. Después vuelve a Sara y pulsa “Actualizar herramientas”.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _composioBusyToolkit = null);
+    }
+  }
+
+  Future<void> _refreshComposioTools(String toolkit) async {
+    if (_composioBusyToolkit != null) return;
+    setState(() { _composioBusyToolkit = toolkit; _error = null; });
+    try {
+      final result = await _request('/v1/integrations/composio/$toolkit/tools');
+      final items = result['items'];
+      if (items is! List) throw StateError('El servidor devolvió un catálogo de herramientas inválido.');
+      final count = items.whereType<Map<String, dynamic>>().length;
+      if (mounted) {
+        setState(() => _composioToolCounts[toolkit] = count);
+        final name = _composioCatalog.firstWhere((item) => item['slug'] == toolkit)['name'];
+        _notice('Se encontraron $count herramientas disponibles para $name.');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _composioBusyToolkit = null);
+    }
+  }
+
+  Widget _composioIntegrationsPanel() => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.hub_outlined),
+          const SizedBox(width: 8),
+          const Expanded(child: Text('Motor compartido de integraciones',
+              style: TextStyle(fontWeight: FontWeight.w700))),
+          const Chip(label: Text('Composio')),
+        ]),
+        const SizedBox(height: 6),
+        const Text(
+          'Conecta tus cuentas una sola vez. Sara utiliza el mismo motor para descubrir y consultar las herramientas autorizadas; cada plataforma requiere tu autorización.',
+          style: TextStyle(color: Colors.white70, height: 1.4),
+        ),
+        const SizedBox(height: 10),
+        ..._composioCatalog.map((provider) {
+          final toolkit = provider['slug']!;
+          final count = _composioToolCounts[toolkit];
+          final busy = _composioBusyToolkit == toolkit;
+          final icon = switch (provider['icon']) {
+            'mail' => Icons.mail_outline,
+            'code' => Icons.code,
+            'forum' => Icons.forum_outlined,
+            'music' => Icons.music_note_outlined,
+            'description' => Icons.description_outlined,
+            'calendar' => Icons.calendar_month_outlined,
+            _ => Icons.extension_outlined,
+          };
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(icon),
+            title: Text(provider['name']!),
+            subtitle: Text(count == null
+                ? provider['detail']!
+                : provider['detail']! + ' · $count herramientas detectadas'),
+            trailing: Wrap(spacing: 4, children: [
+              IconButton(
+                tooltip: 'Actualizar herramientas',
+                onPressed: _composioBusyToolkit == null
+                    ? () => _refreshComposioTools(toolkit) : null,
+                icon: const Icon(Icons.refresh),
+              ),
+              FilledButton.tonal(
+                onPressed: _composioBusyToolkit == null
+                    ? () => _connectComposio(toolkit) : null,
+                child: busy
+                    ? const SizedBox.square(dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('Conectar'),
+              ),
+            ]),
+          );
+        }),
+        const Divider(),
+        const Text(
+          'Spotify requiere configurar primero su autorización OAuth personalizada en el backend. Las demás plataformas dependen de los métodos de autenticación que Composio tenga disponibles. Consultar herramientas no habilita acciones para modificar datos.',
+          style: TextStyle(fontSize: 12, color: Colors.white60, height: 1.4),
+        ),
+      ]),
+    ),
+  );
 
   String? _required(String? value) =>
       value == null || value.trim().isEmpty ? 'Este campo es obligatorio.' : null;
@@ -597,6 +719,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
           'Conecta páginas web y servicios API a Sara. Las claves se cifran en el servidor y no se muestran al volver a abrir esta pantalla.',
           style: TextStyle(height: 1.45),
         ),
+        _composioIntegrationsPanel(),
+        const SizedBox(height: 16),
         if (_error != null) ...[
           const SizedBox(height: 12),
           Material(
