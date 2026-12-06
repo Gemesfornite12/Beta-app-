@@ -172,7 +172,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     prompt,
     'Responde como la guía de conexiones de Sara para una persona sin conocimientos técnicos.',
     'Investiga la documentación oficial actual del servicio mediante búsqueda web cuando esté disponible.',
-    'Explica en español sencillo con pasos numerados: qué pantalla abrir, dónde tocar y qué permiso aceptar.',
+    'Explica en español sencillo con pasos numerados: qué sección consultar, dónde pulsar y qué permiso aceptar.',
     'Comprueba las integraciones disponibles usando únicamente el contexto confirmado de esta solicitud; no inventes conectores.',
     'Si no existe un conector disponible, compara la ruta oficial OAuth, MCP o API y explica cuál es la más sencilla y qué requiere desarrollo o aprobación.',
     'No solicites al usuario URLs técnicas, JSON, código ni configuración de servidores si no son imprescindibles.',
@@ -544,6 +544,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         final result = await _request('/v1/chat', method: 'POST', body: {
           'prompt': _connectionGuidePrompt(prompt),
           'web_search': true,
+          'request_mode': 'connection_guide',
           if (_conversationId != null) 'conversation_id': _conversationId,
         });
         if (result['status'] == 'approval_required') {
