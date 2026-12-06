@@ -155,12 +155,14 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                       TextField(
                         key: const ValueKey('mcp-server-name'),
                         controller: _name,
+                        onChanged: (_) => setState(() {}),
                         maxLength: 80,
                         decoration: const InputDecoration(labelText: 'Nombre', hintText: 'Mi servidor MCP'),
                       ),
                       TextField(
                         key: const ValueKey('mcp-server-url'),
                         controller: _url,
+                        onChanged: (_) => setState(() {}),
                         keyboardType: TextInputType.url,
                         autocorrect: false,
                         decoration: const InputDecoration(labelText: 'URL HTTPS', hintText: 'https://servidor.example/mcp'),
