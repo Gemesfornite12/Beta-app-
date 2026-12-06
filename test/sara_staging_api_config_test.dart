@@ -61,7 +61,10 @@ void main() {
 
     await tester.enterText(find.byKey(const ValueKey('connection-service')), 'Spotify');
     await tester.enterText(find.byKey(const ValueKey('connection-goal')), 'organizar mis listas');
-    await tester.tap(find.text('Pedir a Sara una guía paso a paso'));
+    final guideButton = find.text('Pedir a Sara una guía paso a paso');
+    await tester.ensureVisible(guideButton);
+    await tester.pumpAndSettle();
+    await tester.tap(guideButton);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
 
