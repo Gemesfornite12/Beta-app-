@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'sara_browser_screen.dart';
 import 'sara_desktop_session_screen.dart';
@@ -29,6 +30,7 @@ class SaraChatScreen extends StatefulWidget {
     this.baseUri,
     this.client,
     this.tokenProvider,
+    this.externalUrlLauncher,
     this.onOpenModule,
   });
 
@@ -36,6 +38,7 @@ class SaraChatScreen extends StatefulWidget {
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
+  final Future<bool> Function(Uri uri)? externalUrlLauncher;
   final ValueChanged<String>? onOpenModule;
 
   static const String apiBaseUrl = String.fromEnvironment(
@@ -161,6 +164,57 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   }
 
 
+  String? _composioConnectToolkit(String prompt) {
+    final value = prompt.trim().toLowerCase().replaceAllMapped(
+      RegExp(r'\b(?:quirio|quiro|qiero|quero|kiero)\b'),
+      (_) => 'quiero',
+    );
+    final startsWithConnectIntent = RegExp(
+      r'^(?:(?:sara)[, ]*)?(?:(?:quiero|necesito|quisiera)\s+(?:que\s+)?(?:conectar|conectes|vincular|vincules)|(?:conecta|conectar|vincula|vincular))\b',
+    ).hasMatch(value);
+    if (!startsWithConnectIntent ||
+        !RegExp(r'\b(?:gmail|google\s+mail)\b').hasMatch(value) ||
+        RegExp(r'\b(?:mcp|northflank)\b').hasMatch(value)) {
+      return null;
+    }
+    return 'gmail';
+  }
+
+  Future<void> _startComposioAuthorization(String toolkit, String prompt) async {
+    try {
+      final result = await _request('/v1/integrations/composio/$toolkit/connect',
+          method: 'POST', body: const {});
+      final rawRedirect = result['redirect_url'];
+      final redirect = rawRedirect is String ? Uri.tryParse(rawRedirect) : null;
+      if (redirect == null || redirect.scheme != 'https' ||
+          !const {'app.composio.dev', 'connect.composio.dev'}.contains(redirect.host) ||
+          redirect.userInfo.isNotEmpty) {
+        throw StateError('Sara no recibió un enlace de autorización seguro de Composio.');
+      }
+      final opened = widget.externalUrlLauncher != null
+          ? await widget.externalUrlLauncher!(redirect)
+          : await launchUrl(redirect, mode: LaunchMode.externalApplication);
+      if (!opened) throw StateError('No se pudo abrir la autorización de Gmail.');
+      if (mounted) {
+        setState(() => _messages.add(const _SaraChatMessage(
+          text: 'Abrí el flujo de autorización de Gmail con Composio. Falta que apruebes el acceso en el navegador; todavía no puedo marcar Gmail como conectado. Cuando termines, vuelve y pregúntame «¿Gmail quedó conectado?» para verificarlo con el backend.',
+          fromSara: true,
+        )));
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _error = error.toString().replaceFirst('Bad state: ', '');
+          _messages.removeLast();
+          _composer.text = prompt;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+    }
+  }
+
   bool _isConnectionGuideRequest(String prompt) {
     final value = prompt.trim().toLowerCase().replaceAllMapped(
       RegExp(r'\b(?:quirio|quiro|qiero|quero|kiero)\b'),
@@ -176,7 +230,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     'Responde como la guía de conexiones de Sara para una persona sin conocimientos técnicos.',
     'Investiga la documentación oficial actual del servicio mediante búsqueda web cuando esté disponible.',
     'Entiende errores de escritura frecuentes en solicitudes claras; por ejemplo, «quirio conectar Gmail» significa «quiero conectar Gmail».',
-    'Respeta la vía que nombra la persona: «Gmail con Composio» pide orientar sobre el conector de Gmail y su autorización OAuth; «MCP Northflank» pide orientar sobre el servidor o la conexión MCP de Northflank. No confundas Composio con MCP ni abras un navegador por estas frases.',
+    'Respeta la vía que nombra la persona: «Gmail con Composio» inicia el flujo real de autorización OAuth de Gmail; «MCP Northflank» consulta en vivo el MCP ya configurado. No confundas Composio con MCP. Para Northflank, informa si la consulta real respondió y aclara que eso verifica el MCP de Staging, pero no agrega una cuenta MCP nueva.',
     'Da ejemplos concretos usando el servicio y la vía mencionados. Verifica en fuentes oficiales si la conexión está disponible y qué pasos existen; si no puedes confirmarlo, dilo y no afirmes que ya está conectado.',
     'Explica en español sencillo con pasos numerados: qué sección consultar, dónde pulsar y qué permiso aceptar.',
     'Comprueba las integraciones disponibles usando únicamente el contexto confirmado de esta solicitud; no inventes conectores.',
@@ -542,6 +596,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         if (mounted) setState(() => _sending = false);
         _jumpToBottom();
       }
+      return;
+    }
+
+    final composioToolkit = _composioConnectToolkit(prompt);
+    if (composioToolkit != null) {
+      await _startComposioAuthorization(composioToolkit, prompt);
       return;
     }
 

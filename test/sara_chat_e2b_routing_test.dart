@@ -51,16 +51,31 @@ void main() {
   });
 
 
-  testWidgets('understands common misspellings and keeps Composio separate from MCP',
+  testWidgets('Gmail typo starts OAuth and Northflank MCP request invokes the configured read flow',
       (tester) async {
-    final requests = <Map<String, dynamic>>[];
+    final paths = <String>[];
+    final chatRequests = <Map<String, dynamic>>[];
+    final launchedUrls = <Uri>[];
     final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/integrations/composio/gmail/connect') {
+        return http.Response(jsonEncode({
+          'toolkit': 'gmail',
+          'status': 'authorization_required',
+          'redirect_url': 'https://connect.composio.dev/oauth/test-state',
+        }), 201);
+      }
       if (request.url.path == '/v1/chat') {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
-        requests.add(body);
+        chatRequests.add(body);
+        expect(body['request_mode'], 'connection_guide');
+        expect(body['prompt'], contains('quiero conectar MCP Northflank'));
+        expect(body['prompt'], contains('«MCP Northflank» consulta en vivo'));
         return http.Response(jsonEncode({
-          'answer': 'Te doy una guía del método que mencionaste.',
+          'answer': 'Northflank MCP respondió en Staging; consulté los proyectos en modo de solo lectura.',
           'conversation_id': 'connection-intents-test',
+          'northflank_mcp': 'queried',
+          'tools_executed': ['northflank_list_projects'],
         }), 200);
       }
       return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
@@ -73,24 +88,24 @@ void main() {
           baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
           client: client,
           tokenProvider: () async => 'fake-firebase-id-token',
+          externalUrlLauncher: (uri) async { launchedUrls.add(uri); return true; },
         ),
       ),
     ));
 
-    for (final prompt in ['quirio conectar Gmail', 'quiero conectar MCP Northflank']) {
-      await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), prompt);
-      await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
-      await tester.pumpAndSettle();
-    }
+    await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'quirio conectar Gmail');
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+    expect(paths, ['/v1/integrations/composio/gmail/connect']);
+    expect(launchedUrls, [Uri.parse('https://connect.composio.dev/oauth/test-state')]);
+    expect(find.textContaining('todavía no puedo marcar Gmail como conectado'), findsOneWidget);
 
-    expect(requests, hasLength(2));
-    expect(requests.map((body) => body['request_mode']), everyElement('connection_guide'));
-    expect(requests[0]['prompt'], contains('quirio conectar Gmail'));
-    expect(requests[0]['prompt'], contains('«Gmail con Composio»'));
-    expect(requests[0]['prompt'], contains('autorización OAuth'));
-    expect(requests[1]['prompt'], contains('quiero conectar MCP Northflank'));
-    expect(requests[1]['prompt'], contains('«MCP Northflank»'));
-    expect(requests[1]['prompt'], contains('No confundas Composio con MCP'));
+    await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'quiero conectar MCP Northflank');
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+    expect(paths.last, '/v1/chat');
+    expect(chatRequests, hasLength(1));
+    expect(find.textContaining('Northflank MCP respondió en Staging'), findsOneWidget);
   });
 
 
