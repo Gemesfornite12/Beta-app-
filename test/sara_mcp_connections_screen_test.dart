@@ -30,6 +30,7 @@ void main() {
       tokenProvider: () async => 'firebase-test-token',
     )));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(captured?.url.path, '/agents/my-agent/$uid/servers');
     expect(captured?.headers['authorization'], 'Bearer firebase-test-token');
@@ -67,6 +68,9 @@ void main() {
     final addButton = find.byKey(const ValueKey('mcp-add-server'));
     await tester.ensureVisible(addButton);
     await tester.pumpAndSettle();
+    tester.testTextInput.hide();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
     expect(tester.widget<FilledButton>(addButton).onPressed, isNotNull);
     await tester.tap(addButton);
     await tester.pumpAndSettle();
@@ -106,6 +110,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(addButton);
     await tester.pumpAndSettle();
+    tester.testTextInput.hide();
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
 
     expect(requests.last.method, 'POST');
     expect(find.textContaining('gateway seguro de Sara todavía no está configurado'), findsOneWidget);

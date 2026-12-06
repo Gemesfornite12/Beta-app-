@@ -126,10 +126,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('drawer-item-documentos')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     // The documents screen can still be resolving its local directory here.
     // Its persistent action identifies the module without coupling this
     // navigation test to the asynchronous filesystem-backed search field.
@@ -138,7 +138,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     final musicDrawerList = find.descendant(
       of: find.byType(Drawer),
       matching: find.byType(Scrollable),
@@ -147,12 +147,12 @@ void main() {
     await tester.scrollUntilVisible(musicItem, 240, scrollable: musicDrawerList);
     await tester.tap(musicItem);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(find.text('Importar audio'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('open-navigation-menu')));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     final drawerList = find.descendant(
       of: find.byType(Drawer),
       matching: find.byType(Scrollable),
@@ -161,11 +161,11 @@ void main() {
     await tester.scrollUntilVisible(downloadsItem, 240, scrollable: drawerList);
     await tester.tap(downloadsItem);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     expect(find.text('Descargar'), findsOneWidget);
     await tester.tap(find.text('Ajustes'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
     final settingsTabContext = tester.element(find.text('Ajustes'));
     expect(DefaultTabController.of(settingsTabContext).index, 1);
   });
