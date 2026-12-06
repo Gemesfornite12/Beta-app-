@@ -17,6 +17,7 @@ import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'sara/sara_chat_screen.dart';
+import 'sara/sara_mcp_connections_screen.dart';
 import 'maps/omnistudio_maps_screen.dart';
 import 'notifications/omni_push_notifications.dart';
 import 'notifications/notification_center_screen.dart';
@@ -311,6 +312,7 @@ enum BetaSection {
   chat('chat', 'Chat', Icons.chat_bubble_outline),
   mapas('mapas', 'Mapas', Icons.map_outlined),
   sara('sara', 'Sara IA', Icons.auto_awesome_outlined),
+  mcp('mcp', 'Conexiones MCP', Icons.hub_outlined),
   notificaciones('notificaciones', 'Notificaciones', Icons.notifications_outlined),
   documentos('documentos', 'Documentos', Icons.description_outlined),
   musica('musica', 'Música', Icons.music_note_outlined),
@@ -380,6 +382,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
               if (target != null) _selectSection(target);
             },
           ),
+        BetaSection.mcp => SaraMcpConnectionsScreen(uid: widget.user.uid),
         BetaSection.documentos => const LocalDocumentsScreen(),
         BetaSection.musica => const LocalMusicScreen(),
         BetaSection.descargasAjustes => _DownloadsSettingsHome(
@@ -512,6 +515,7 @@ class _HomePage extends StatelessWidget {
                   BetaSection.chat => 'Chat · texto, medios, GIFs, reacciones y búsqueda',
                   BetaSection.mapas => 'Mapas · GPS, búsqueda y rutas',
                   BetaSection.sara => 'Sara IA · chat, navegador y análisis',
+                  BetaSection.mcp => 'Servidores y herramientas MCP de tu cuenta',
                   BetaSection.notificaciones => 'Notificaciones · avisos y actividad reciente',
                   BetaSection.documentos => 'Documentos · notas, importar y buscar',
                   BetaSection.musica => 'Música · biblioteca y reproducción local',
