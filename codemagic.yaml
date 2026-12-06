@@ -39,6 +39,7 @@ workflows:
           cp -R .ci_scaffold/android ./android
           cp -R .ci_scaffold/ios ./ios
           rm -rf .ci_scaffold
+          python3 tool/set_ios_staging_target.py
       - name: Fetch and verify pinned MediaPipe model
         script: |
           mkdir -p packages/mediapipe_face_tracker/ios/Resources
@@ -47,7 +48,7 @@ workflows:
       - name: Install Flutter dependencies
         script: flutter pub get
       - name: Analyze Dart code
-        script: flutter analyze --no-fatal-infos
+        script: flutter analyze
       - name: Run Flutter tests
         script: flutter test
       - name: Configure Apple code signing
