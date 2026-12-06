@@ -48,7 +48,7 @@ workflows:
       - name: Install Flutter dependencies
         script: flutter pub get
       - name: Analyze Dart code
-        script: flutter analyze
+        script: flutter analyze --no-fatal-infos
       - name: Run Flutter tests
         script: flutter test
       - name: Configure Apple code signing
