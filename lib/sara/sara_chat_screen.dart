@@ -162,9 +162,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
 
   bool _isConnectionGuideRequest(String prompt) {
-    final value = prompt.trim().toLowerCase();
+    final value = prompt.trim().toLowerCase().replaceAllMapped(
+      RegExp(r'\b(?:quirio|quiro|qiero|quero|kiero)\b'),
+      (_) => 'quiero',
+    );
     return RegExp(
-      r'^(?:(?:sara)[, ]*)?(?:(?:quiero|necesito)\s+(?:que\s+)?(?:conectes|vincules|integres|conectar|vincular|integrar)|(?:ay[uú]dame a|me ayudas a)\s+(?:conectar|vincular|integrar)|(?:conecta|conectar|vincula|vincular|integra|integrar))\b',
+      r'^(?:(?:sara)[, ]*)?(?:(?:quiero|necesito|quisiera)\s+(?:que\s+)?(?:conectes|vincules|integres|conectar|vincular|integrar)|(?:ay[uú]dame a|me ayudas a)\s+(?:conectar|vincular|integrar)|(?:conecta|conectar|vincula|vincular|integra|integrar))\b',
     ).hasMatch(value);
   }
 
@@ -172,6 +175,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     prompt,
     'Responde como la guía de conexiones de Sara para una persona sin conocimientos técnicos.',
     'Investiga la documentación oficial actual del servicio mediante búsqueda web cuando esté disponible.',
+    'Entiende errores de escritura frecuentes en solicitudes claras; por ejemplo, «quirio conectar Gmail» significa «quiero conectar Gmail».',
+    'Respeta la vía que nombra la persona: «Gmail con Composio» pide orientar sobre el conector de Gmail y su autorización OAuth; «MCP Northflank» pide orientar sobre el servidor o la conexión MCP de Northflank. No confundas Composio con MCP ni abras un navegador por estas frases.',
+    'Da ejemplos concretos usando el servicio y la vía mencionados. Verifica en fuentes oficiales si la conexión está disponible y qué pasos existen; si no puedes confirmarlo, dilo y no afirmes que ya está conectado.',
     'Explica en español sencillo con pasos numerados: qué sección consultar, dónde pulsar y qué permiso aceptar.',
     'Comprueba las integraciones disponibles usando únicamente el contexto confirmado de esta solicitud; no inventes conectores.',
     'Si no existe un conector disponible, compara la ruta oficial OAuth, MCP o API y explica cuál es la más sencilla y qué requiere desarrollo o aprobación.',

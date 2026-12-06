@@ -51,6 +51,49 @@ void main() {
   });
 
 
+  testWidgets('understands common misspellings and keeps Composio separate from MCP',
+      (tester) async {
+    final requests = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requests.add(body);
+        return http.Response(jsonEncode({
+          'answer': 'Te doy una guía del método que mencionaste.',
+          'conversation_id': 'connection-intents-test',
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+
+    for (final prompt in ['quirio conectar Gmail', 'quiero conectar MCP Northflank']) {
+      await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), prompt);
+      await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+      await tester.pumpAndSettle();
+    }
+
+    expect(requests, hasLength(2));
+    expect(requests.map((body) => body['request_mode']), everyElement('connection_guide'));
+    expect(requests[0]['prompt'], contains('quirio conectar Gmail'));
+    expect(requests[0]['prompt'], contains('«Gmail con Composio»'));
+    expect(requests[0]['prompt'], contains('autorización OAuth'));
+    expect(requests[1]['prompt'], contains('quiero conectar MCP Northflank'));
+    expect(requests[1]['prompt'], contains('«MCP Northflank»'));
+    expect(requests[1]['prompt'], contains('No confundas Composio con MCP'));
+  });
+
+
   testWidgets('login requests with an explicit HTTPS URL start the supervised Freestyle session from chat',
       (tester) async {
     final paths = <String>[];
