@@ -428,6 +428,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
   Widget _customMcpRegistrationPanel() => ExpansionTile(
     key: const ValueKey('custom-mcp-panel'),
+    initiallyExpanded: true,
     leading: const Icon(Icons.add_link),
     title: const Text('Añadir servidor MCP personalizado'),
     subtitle: const Text('Sin elegir un proveedor fijo · Composio'),
