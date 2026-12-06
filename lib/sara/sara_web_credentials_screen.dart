@@ -14,12 +14,14 @@ class SaraWebCredentialsScreen extends StatefulWidget {
     this.baseUri,
     this.client,
     this.tokenProvider,
+    this.externalUrlLauncher,
   });
 
   final String uid;
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
+  final Future<bool> Function(Uri uri)? externalUrlLauncher;
 
   static const String apiBaseUrl = String.fromEnvironment(
     'SARA_API_BASE_URL',
@@ -81,6 +83,14 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   final _connectionService = TextEditingController();
   final _connectionGoal = TextEditingController();
   final _composioSearch = TextEditingController();
+  final _customMcpForm = GlobalKey<FormState>();
+  final _customMcpName = TextEditingController();
+  final _customMcpUrl = TextEditingController();
+  final _customMcpHeader = TextEditingController(text: 'Authorization');
+  final _customMcpDiscoveryUrl = TextEditingController();
+  String _customMcpAuthMode = 'NO_AUTH';
+  String _customMcpHeaderPrefix = 'Bearer';
+  bool _savingCustomMcp = false;
   List<Map<String, dynamic>> _composioSearchResults = [];
   bool _composioSearching = false;
 
@@ -116,6 +126,10 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     _connectionService.dispose();
     _connectionGoal.dispose();
     _composioSearch.dispose();
+    _customMcpName.dispose();
+    _customMcpUrl.dispose();
+    _customMcpHeader.dispose();
+    _customMcpDiscoveryUrl.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
   }
@@ -364,6 +378,127 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     }
   }
 
+  Future<void> _registerCustomMcp() async {
+    if (!_customMcpForm.currentState!.validate() || _savingCustomMcp) return;
+    setState(() { _savingCustomMcp = true; _error = null; });
+    try {
+      final result = await _request('/v1/integrations/composio/custom-mcp', method: 'POST', body: {
+        'name': _customMcpName.text.trim(),
+        'mcp_url': _customMcpUrl.text.trim(),
+        'auth_mode': _customMcpAuthMode,
+        if (_customMcpAuthMode == 'API_KEY') ...{
+          'header_name': _customMcpHeader.text.trim(),
+          'header_prefix': _customMcpHeaderPrefix == 'Ninguno' ? '' : _customMcpHeaderPrefix,
+        },
+        if (_customMcpAuthMode == 'DCR_OAUTH') 'discovery_url': _customMcpDiscoveryUrl.text.trim(),
+      });
+      final slug = result['toolkit'];
+      final redirectText = result['redirect_url'];
+      if (redirectText is String) {
+        final redirect = Uri.tryParse(redirectText);
+        if (redirect == null || redirect.scheme != 'https' ||
+            !const {'app.composio.dev', 'connect.composio.dev'}.contains(redirect.host) ||
+            redirect.userInfo.isNotEmpty) {
+          throw StateError('El enlace de autorización del servidor MCP no pasó la validación de seguridad.');
+        }
+        final opened = widget.externalUrlLauncher != null
+            ? await widget.externalUrlLauncher!(redirect)
+            : await launchUrl(redirect, mode: LaunchMode.externalApplication);
+        if (!opened) throw StateError('No se pudo abrir el flujo de autenticación de Composio.');
+        if (mounted) _notice('Servidor $slug registrado para tu cuenta. Autoriza el acceso en Composio; aún no lo marcaré conectado hasta verificarlo.');
+      } else if (result['tools_status'] == 'available' && result['tools_count'] is num) {
+        if (mounted) _notice('Servidor $slug registrado y comprobado: Composio encontró ${result['tools_count']} herramientas.');
+      } else {
+        if (mounted) _notice('Servidor $slug registrado en Composio, pero todavía no pude verificar la lista de herramientas.');
+      }
+      if (mounted) setState(() {
+        _customMcpName.clear();
+        _customMcpUrl.clear();
+        _customMcpDiscoveryUrl.clear();
+      });
+    } catch (error) {
+      final message = error.toString().replaceFirst('Bad state: ', '');
+      if (mounted) setState(() => _error = message.contains('composio_permission_or_plan_required')
+          ? 'Composio requiere un plan compatible con servidores MCP privados por usuario. No cambié el plan ni hice ningún pago.'
+          : message);
+    } finally {
+      if (mounted) setState(() => _savingCustomMcp = false);
+    }
+  }
+
+  Widget _customMcpRegistrationPanel() => ExpansionTile(
+    key: const ValueKey('custom-mcp-panel'),
+    leading: const Icon(Icons.add_link),
+    title: const Text('Añadir servidor MCP personalizado'),
+    subtitle: const Text('Sin elegir un proveedor fijo · Composio'),
+    childrenPadding: const EdgeInsets.fromLTRB(12, 4, 12, 14),
+    children: [
+      const Align(alignment: Alignment.centerLeft, child: Text(
+        'Necesitas la URL HTTPS pública del MCP. No pongas claves ni tokens dentro de la URL. Si requiere autenticación, Composio abre su flujo seguro; no escribas secretos en el chat.',
+        style: TextStyle(color: Colors.white70, height: 1.4),
+      )),
+      const SizedBox(height: 10),
+      Form(key: _customMcpForm, child: Column(children: [
+        TextFormField(
+          key: const ValueKey('custom-mcp-name'), controller: _customMcpName,
+          decoration: _field('Nombre del servidor', hint: 'Mis herramientas'),
+          validator: (value) => value == null || value.trim().length < 4 || value.trim().length > 30
+              ? 'Usa un nombre de 4 a 30 caracteres.' : null,
+        ),
+        const SizedBox(height: 8),
+        TextFormField(
+          key: const ValueKey('custom-mcp-url'), controller: _customMcpUrl,
+          decoration: _field('URL del servidor MCP', hint: 'https://mcp.ejemplo.com/mcp'),
+          keyboardType: TextInputType.url, validator: _https,
+        ),
+        const SizedBox(height: 8),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('custom-mcp-auth-mode'), value: _customMcpAuthMode,
+          decoration: _field('Método de autenticación'),
+          items: const [
+            DropdownMenuItem(value: 'NO_AUTH', child: Text('Sin autenticación')),
+            DropdownMenuItem(value: 'API_KEY', child: Text('API Key (Composio la solicitará)')),
+            DropdownMenuItem(value: 'DCR_OAUTH', child: Text('OAuth con registro dinámico (DCR)')),
+          ],
+          onChanged: (value) { if (value != null) setState(() => _customMcpAuthMode = value); },
+        ),
+        if (_customMcpAuthMode == 'API_KEY') ...[
+          const SizedBox(height: 8),
+          TextFormField(
+            key: const ValueKey('custom-mcp-header'), controller: _customMcpHeader,
+            decoration: _field('Encabezado de API Key', hint: 'Authorization o X-API-Key'),
+            validator: (value) => value == null || value.trim().isEmpty ? 'Indica el encabezado que espera tu servidor.' : null,
+          ),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            key: const ValueKey('custom-mcp-header-prefix'), value: _customMcpHeaderPrefix,
+            decoration: _field('Prefijo del encabezado'),
+            items: const ['Bearer', 'Token', 'ApiKey', 'Ninguno'].map((value) => DropdownMenuItem(value: value, child: Text(value))).toList(),
+            onChanged: (value) { if (value != null) setState(() => _customMcpHeaderPrefix = value); },
+          ),
+        ],
+        if (_customMcpAuthMode == 'DCR_OAUTH') ...[
+          const SizedBox(height: 8),
+          TextFormField(
+            key: const ValueKey('custom-mcp-discovery-url'), controller: _customMcpDiscoveryUrl,
+            decoration: _field('URL de descubrimiento OAuth', hint: 'https://ejemplo.com/.well-known/oauth-authorization-server'),
+            keyboardType: TextInputType.url, validator: _https,
+          ),
+        ],
+        const SizedBox(height: 8),
+        const Text('La autenticación privada por usuario puede requerir un plan Composio Pro. No se cambia ningún plan ni se cobra nada desde esta pantalla.',
+            style: TextStyle(fontSize: 12, color: Colors.white60, height: 1.4)),
+        const SizedBox(height: 10),
+        SizedBox(width: double.infinity, child: FilledButton.icon(
+          key: const ValueKey('custom-mcp-register'),
+          onPressed: _savingCustomMcp ? null : _registerCustomMcp,
+          icon: _savingCustomMcp ? const SizedBox.square(dimension: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.link),
+          label: const Text('Registrar servidor MCP'),
+        )),
+      ])),
+    ],
+  );
+
   Widget _composioIntegrationsPanel() => Card(
     child: Padding(
       padding: const EdgeInsets.all(12),
@@ -420,10 +555,12 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
           );
         }),
         const Divider(),
+        _customMcpRegistrationPanel(),
+        const Divider(),
         _composioCatalogSearchPanel(),
         const SizedBox(height: 8),
         const Text(
-          'Spotify requiere configurar primero su autorización OAuth personalizada en el backend. Las demás plataformas dependen de los métodos de autenticación que Composio tenga disponibles. Consultar herramientas no habilita acciones para modificar datos.',
+          'Los servidores MCP personalizados se registran privados para tu usuario. Composio sincroniza sus herramientas; antes de usar cualquier acción que modifique datos, Sara debe pedir aprobación.',
           style: TextStyle(fontSize: 12, color: Colors.white60, height: 1.4),
         ),
       ]),

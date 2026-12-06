@@ -109,6 +109,35 @@ void main() {
   });
 
 
+
+
+  testWidgets('generic MCP custom request opens private Composio server registration', (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      switch (request.url.path) {
+        case '/v1/credentials': return http.Response(jsonEncode({'credentials': []}), 200);
+        case '/v1/integrations/api': return http.Response(jsonEncode({'integrations': []}), 200);
+        case '/v1/integrations/api-providers': return http.Response(jsonEncode({'providers': []}), 200);
+        case '/v1/integrations/discovery-requests': return http.Response(jsonEncode({'requests': []}), 200);
+        default: return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+      }
+    });
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaraChatScreen(
+      uid: 'test-user',
+      baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+      client: client,
+      tokenProvider: () async => 'fake-firebase-id-token',
+    ))));
+    await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'quiero conectar un MCP personalizado con Composio');
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('custom-mcp-panel')), findsOneWidget);
+    expect(find.byKey(const ValueKey('custom-mcp-url')), findsOneWidget);
+    expect(paths, contains('/v1/integrations/discovery-requests'));
+    expect(paths, isNot(contains('/v1/chat')));
+  });
+
   testWidgets('login requests with an explicit HTTPS URL start the supervised Freestyle session from chat',
       (tester) async {
     final paths = <String>[];

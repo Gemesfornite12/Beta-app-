@@ -164,6 +164,19 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   }
 
 
+  bool _isCustomMcpRegistrationRequest(String prompt) {
+    final value = prompt.trim().toLowerCase().replaceAllMapped(
+      RegExp(r'\b(?:quirio|quiro|qiero|quero|kiero|costum|custommcp)\b'),
+      (_) => 'custom',
+    );
+    final mentionsMcp = RegExp(r'\bmcp\b').hasMatch(value);
+    final connectIntent = RegExp(r'\b(?:conectar|conecta|conectes|vincular|vincula|agregar|registrar|add|connect|custom|personalizado)\b').hasMatch(value);
+    if (!mentionsMcp || !connectIntent) return false;
+    final namesConfiguredNorthflank = RegExp(r'\bnorthflank\b').hasMatch(value);
+    final explicitlyWantsComposio = RegExp(r'\b(?:composio|custom|personalizado)\b').hasMatch(value);
+    return !namesConfiguredNorthflank || explicitlyWantsComposio;
+  }
+
   String? _composioConnectToolkit(String prompt) {
     final value = prompt.trim().toLowerCase().replaceAllMapped(
       RegExp(r'\b(?:quirio|quiro|qiero|quero|kiero)\b'),
@@ -596,6 +609,26 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
         if (mounted) setState(() => _sending = false);
         _jumpToBottom();
       }
+      return;
+    }
+
+    if (_isCustomMcpRegistrationRequest(prompt)) {
+      if (mounted) {
+        setState(() => _messages.add(const _SaraChatMessage(
+          text: 'Voy a abrir el registro de un MCP personalizado. Necesitarás la URL HTTPS pública y elegir el método de autenticación. Las claves no se escriben en este chat; si hace falta, Composio las pedirá en su flujo seguro.',
+          fromSara: true,
+        )));
+        _open(Scaffold(
+          appBar: AppBar(title: const Text('Sara · Servidor MCP personalizado')),
+          body: SaraWebCredentialsScreen(
+            uid: widget.uid, baseUri: _baseUri, client: widget.client,
+            tokenProvider: widget.tokenProvider,
+            externalUrlLauncher: widget.externalUrlLauncher,
+          ),
+        ));
+      }
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
       return;
     }
 
