@@ -33,7 +33,7 @@ void main() {
 
     expect(captured?.url.path, '/agents/my-agent/$uid/servers');
     expect(captured?.headers['authorization'], 'Bearer firebase-test-token');
-    final list = find.descendant(of: find.byType(RefreshIndicator), matching: find.byType(Scrollable));
+    final list = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(find.text('GitLab MCP'), 200, scrollable: list);
     expect(find.text('GitLab MCP'), findsOneWidget);
     expect(find.textContaining('1 herramientas descubiertas'), findsOneWidget);
