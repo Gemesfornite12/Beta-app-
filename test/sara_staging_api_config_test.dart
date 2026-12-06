@@ -53,6 +53,11 @@ void main() {
     ));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('connection-service')),
+      240,
+      scrollable: find.byType(Scrollable).first,
+    );
 
     await tester.enterText(find.byKey(const ValueKey('connection-service')), 'Spotify');
     await tester.enterText(find.byKey(const ValueKey('connection-goal')), 'organizar mis listas');
