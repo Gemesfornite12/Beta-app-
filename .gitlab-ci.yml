@@ -5,6 +5,7 @@ stages:
 flutter_quality:
   stage: test
   image: ghcr.io/cirruslabs/flutter:3.24.0
+  timeout: 15m
   cache:
     key:
       files:
