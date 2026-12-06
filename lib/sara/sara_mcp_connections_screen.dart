@@ -222,8 +222,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                 )
               else ...[
                 Text(
-                  _snapshot.servers.length.toString() + ' servidores · ' +
-                      _snapshot.discoveredTools.toString() + ' herramientas descubiertas',
+                  '${_snapshot.servers.length} servidores · ${_snapshot.discoveredTools} herramientas descubiertas',
                   style: const TextStyle(color: Colors.white60),
                 ),
                 for (final server in _snapshot.servers)
