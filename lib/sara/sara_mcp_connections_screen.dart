@@ -232,7 +232,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                     child: ListTile(
                       leading: const Icon(Icons.hub_outlined),
                       title: Text(server.name),
-                      subtitle: Text('Estado: ' + server.state),
+                      subtitle: Text('Estado: ${server.state}'),
                       trailing: PopupMenuButton<String>(
                         enabled: !_saving,
                         onSelected: (value) => _manage(server, reconnect: value == 'reconnect'),

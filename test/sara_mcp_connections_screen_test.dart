@@ -31,7 +31,7 @@ void main() {
     )));
     await tester.pumpAndSettle();
 
-    expect(captured?.url.path, '/agents/my-agent/' + uid + '/servers');
+    expect(captured?.url.path, '/agents/my-agent/$uid/servers');
     expect(captured?.headers['authorization'], 'Bearer firebase-test-token');
     expect(find.text('GitLab MCP'), findsOneWidget);
     expect(find.textContaining('1 herramientas descubiertas'), findsOneWidget);
@@ -67,7 +67,7 @@ void main() {
 
     final addRequest = requests.last;
     expect(addRequest.method, 'POST');
-    expect(addRequest.url.path, '/agents/my-agent/' + uid + '/add-mcp');
+    expect(addRequest.url.path, '/agents/my-agent/$uid/add-mcp');
     expect(addRequest.headers['authorization'], 'Bearer firebase-test-token');
     expect(jsonDecode(addRequest.body), {
       'name': 'Example MCP',

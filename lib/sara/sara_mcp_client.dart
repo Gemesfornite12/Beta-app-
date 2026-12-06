@@ -72,7 +72,7 @@ class SaraMcpClient {
 
   Future<String> _token() async {
     if (_tokenProvider != null) {
-      final token = await _tokenProvider!();
+      final token = await _tokenProvider();
       if (token.isEmpty) throw StateError('La sesión Firebase no tiene un token válido.');
       return token;
     }
@@ -97,7 +97,7 @@ class SaraMcpClient {
       throw StateError('La dirección del Worker MCP no está permitida.');
     }
     return _baseUri.replace(
-      path: '/agents/my-agent/' + Uri.encodeComponent(uid) + '/' + path,
+      path: '/agents/my-agent/${Uri.encodeComponent(uid)}/$path',
       query: null,
       fragment: null,
     );
@@ -112,7 +112,7 @@ class SaraMcpClient {
     final uri = _uri(path);
     final headers = <String, String>{
       'accept': 'application/json',
-      'authorization': 'Bearer ' + token,
+      'authorization': 'Bearer $token',
       if (body != null) 'content-type': 'application/json',
     };
     late final http.Response response;
@@ -142,7 +142,7 @@ class SaraMcpClient {
       if (response.statusCode == 401 || response.statusCode == 403) {
         throw StateError('Firebase no autorizó esta conexión MCP.');
       }
-      throw StateError('Sara MCP respondió ' + code + ' (' + response.statusCode.toString() + ').');
+      throw StateError('Sara MCP respondió $code (${response.statusCode}).');
     }
     return decoded;
   }
@@ -169,7 +169,7 @@ class SaraMcpClient {
 
   Future<SaraMcpSnapshot> reconnect(String serverId) async {
     final response = await _request(
-      'servers/' + Uri.encodeComponent(serverId) + '/reconnect',
+      'servers/${Uri.encodeComponent(serverId)}/reconnect',
       method: 'POST',
       body: const <String, dynamic>{},
     );
@@ -178,7 +178,7 @@ class SaraMcpClient {
 
   Future<SaraMcpSnapshot> remove(String serverId) async {
     final response = await _request(
-      'servers/' + Uri.encodeComponent(serverId),
+      'servers/${Uri.encodeComponent(serverId)}',
       method: 'DELETE',
     );
     return SaraMcpSnapshot.fromJson(response);
