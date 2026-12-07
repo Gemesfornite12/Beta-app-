@@ -45,7 +45,7 @@ class AgentReadyMcpClient {
 
   Future<String> _token() async {
     if (_tokenProvider != null) {
-      final value = await _tokenProvider!();
+      final value = await _tokenProvider();
       if (value.isEmpty) throw StateError('La sesión Firebase no tiene un token válido.');
       return value;
     }

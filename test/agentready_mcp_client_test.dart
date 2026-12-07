@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
-import '../lib/sara/agentready_mcp_client.dart';
+import 'package:omnistudio_flutter_prototype/sara/agentready_mcp_client.dart';
 
 void main() {
   const uid = 'firebase-user-123';
