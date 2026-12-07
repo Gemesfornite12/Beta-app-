@@ -234,7 +234,6 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                         enabled: !_saving,
                         onSelected: (_) => _manage(server),
                         itemBuilder: (context) => const [
-                          PopupMenuItem(value: 'reconnect', child: Text('Reconectar')),
                           PopupMenuItem(value: 'remove', child: Text('Eliminar')),
                         ],
                       ),
