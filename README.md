@@ -125,4 +125,10 @@ The Sara browser screen in Flutter now calls the direct authenticated Staging Wo
 - Android and iOS use the same HTTPS endpoint. The Staging branch/build configuration remains pinned to `https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev`; no Production host is enabled by this integration.
 
 **Verification boundary:** source integration and automated mock tests are part of this branch. A successful Flutter CI run is required before marking the change verified. Physical Android and iOS device tests and a live authenticated E2B request remain separate acceptance checks. No app-store release or Production deployment is implied.
+## AgentReady Tools MCP connection in Flutter
 
+The Sara chat tools menu includes **AgentReady Tools · Conexión MCP**. The screen uses the signed-in Firebase user's ID token to call the separate `mcp-client-cloudflare-integracion` Worker, and the Worker binds the Durable Object route to that Firebase UID.
+
+The connection is fixed to the public AgentReady Tools Streamable HTTP MCP endpoint. The Flutter client sends no provider secrets. The Worker applies a provider-specific allowlist for `search_tools`, `get_tool`, `list_categories`, and `related_tools`; write-capable community tools are denied. This integration is separate from Sara Staging's Composio integration and does not create or modify Composio accounts, sessions, or credentials.
+
+This branch contains source and mock HTTP tests only. The app must be built from this branch to display the new screen; the Worker must also be deployed with its secure egress gateway configured before a real connection can succeed. No app release or Worker deployment is performed by this commit.
