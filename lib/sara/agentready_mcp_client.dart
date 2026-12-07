@@ -23,7 +23,7 @@ class AgentReadyMcpClient {
 
   static const workerUrl = String.fromEnvironment(
     'AGENTREADY_MCP_WORKER_URL',
-    defaultValue: 'https://mcp-client-cloudflare-integracion.gonzalez24029.workers.dev',
+    defaultValue: 'https://mcp-client-cloudflare-integracion-staging.gonzalez24029.workers.dev',
   );
   static const endpointUrl = 'https://agentready-tools.com/mcp';
   static const provider = 'agentready-tools';
@@ -34,7 +34,7 @@ class AgentReadyMcpClient {
     'related_tools',
   ];
   static const _allowedHosts = {
-    'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev',
+    'mcp-client-cloudflare-integracion-staging.gonzalez24029.workers.dev',
   };
 
   final String uid;

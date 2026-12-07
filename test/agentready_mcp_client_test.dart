@@ -8,7 +8,7 @@ import 'package:omnistudio_flutter_prototype/sara/agentready_mcp_client.dart';
 
 void main() {
   const uid = 'firebase-user-123';
-  final uri = Uri.parse('https://mcp-client-cloudflare-integracion.gonzalez24029.workers.dev');
+  final uri = Uri.parse('https://mcp-client-cloudflare-integracion-staging.gonzalez24029.workers.dev');
   const token = 'firebase-id-token';
 
   test('connects AgentReady catalog with Firebase bearer token and read-only policy', () async {
