@@ -151,7 +151,7 @@ class AgentReadyMcpClient {
 
   Future<List<AgentReadyMcpServer>> disconnect(String serverId) async {
     if (serverId.isEmpty || serverId.length > 128 ||
-        RegExp(r'[\\u0000-\\u001f/\\\\]').hasMatch(serverId)) {
+        RegExp(r'[\u0000-\u001f/\\]').hasMatch(serverId)) {
       throw StateError('Identificador de servidor no válido.');
     }
     await _request('/servers/${Uri.encodeComponent(serverId)}', method: 'DELETE');
