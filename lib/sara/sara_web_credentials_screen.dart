@@ -65,6 +65,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   ];
   String? _composioBusyToolkit;
   final Map<String, int> _composioToolCounts = {};
+  Map<String, dynamic> _composioStatus = {};
+  bool _composioStatusLoading = false;
 
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.apiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
@@ -110,6 +112,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   void initState() {
     super.initState();
     _refresh();
+    _loadComposioStatus();
   }
 
   @override
@@ -236,6 +239,40 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   }
 
 
+
+  Future<void> _loadComposioStatus({bool showNotice = false}) async {
+    if (_composioStatusLoading) return;
+    setState(() => _composioStatusLoading = true);
+    try {
+      final result = await _request('/v1/integrations/composio/status');
+      final accounts = result['connected_accounts'];
+      final sessions = result['sessions'];
+      final tools = result['approved_read_only_tools'];
+      if (accounts is! List || sessions is! List || tools is! List) {
+        throw StateError('El estado de Composio devolvió una respuesta incompleta.');
+      }
+      final counts = <String, int>{};
+      for (final row in tools.whereType<Map<String, dynamic>>()) {
+        final toolkit = row['toolkit'];
+        if (toolkit is String) counts[toolkit] = (counts[toolkit] ?? 0) + 1;
+      }
+      if (!mounted) return;
+      setState(() {
+        _composioStatus = result;
+        _composioToolCounts..clear()..addAll(counts);
+      });
+      if (showNotice) {
+        final active = accounts.whereType<Map<String, dynamic>>()
+            .where((row) => (row['status'] as String? ?? '').toUpperCase() == 'ACTIVE').length;
+        _notice('Composio verificado: ' + active.toString() + ' cuentas activas y ' +
+            tools.length.toString() + ' herramientas aprobadas disponibles en sesiones reales.');
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _composioStatusLoading = false);
+    }
+  }
 
   Future<void> _searchComposioCatalog() async {
     if (_composioSearching) return;
@@ -366,10 +403,12 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       final items = result['items'];
       if (items is! List) throw StateError('El servidor devolvió un catálogo de herramientas inválido.');
       final count = items.whereType<Map<String, dynamic>>().length;
+      await _loadComposioStatus();
       if (mounted) {
-        setState(() => _composioToolCounts[toolkit] = count);
-        final name = _composioCatalog.firstWhere((item) => item['slug'] == toolkit)['name'];
-        _notice('Se encontraron $count herramientas disponibles para $name.');
+        final known = _composioCatalog.where((item) => item['slug'] == toolkit);
+        final name = known.isNotEmpty ? known.first['name']! : toolkit;
+        _notice('Se encontraron ' + count.toString() + ' herramientas en la sesión de ' + name +
+            '. La disponibilidad aprobada se muestra por separado.');
       }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
@@ -510,16 +549,72 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
           const Expanded(child: Text('Motor compartido de integraciones',
               style: TextStyle(fontWeight: FontWeight.w700))),
           const Chip(label: Text('Composio')),
+          IconButton(
+            tooltip: 'Verificar cuentas y herramientas',
+            onPressed: _composioStatusLoading ? null : () => _loadComposioStatus(showNotice: true),
+            icon: _composioStatusLoading
+                ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.sync),
+          ),
         ]),
         const SizedBox(height: 6),
         const Text(
-          'Conecta tus cuentas una sola vez. Sara utiliza el mismo motor para descubrir y consultar las herramientas autorizadas; cada plataforma requiere tu autorización.',
+          'Conecta tus cuentas una sola vez. Sara consulta el catálogo real de cada sesión; una política configurada no significa que una herramienta ya esté disponible.',
           style: TextStyle(color: Colors.white70, height: 1.4),
         ),
+        const SizedBox(height: 8),
+        if (_composioStatus.isNotEmpty) ...[
+          Text('API Composio: ' + (_composioStatus['status'] == 'reachable' ? 'accesible' : 'no disponible'),
+              style: TextStyle(fontSize: 12, color: _composioStatus['status'] == 'reachable' ? Colors.greenAccent : Colors.orangeAccent)),
+          const SizedBox(height: 4),
+          Builder(builder: (context) {
+            final accounts = (_composioStatus['connected_accounts'] as List? ?? const [])
+                .whereType<Map<String, dynamic>>().toList();
+            final sessions = (_composioStatus['sessions'] as List? ?? const [])
+                .whereType<Map<String, dynamic>>().toList();
+            final tools = (_composioStatus['approved_read_only_tools'] as List? ?? const [])
+                .whereType<Map<String, dynamic>>().toList();
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Cuentas: ' + accounts.length.toString() + ' · Sesiones: ' +
+                  sessions.length.toString() + ' · Herramientas aprobadas verificadas: ' + tools.length.toString(),
+                  style: const TextStyle(fontSize: 12, color: Colors.white70)),
+              if (accounts.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                ...accounts.map((account) => Text(
+                  '• ' + (account['toolkit'] as String? ?? 'Plataforma') + ': ' +
+                  (account['status'] as String? ?? 'UNKNOWN') +
+                  (account['alias'] is String ? ' · ' + (account['alias'] as String) : ''),
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                )),
+              ],
+              if (sessions.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                ...sessions.map((session) => Text(
+                  '• Sesión ' + (session['toolkit'] as String? ?? 'Plataforma') + ': ' +
+                  (session['status'] as String? ?? 'sin verificar') + ' · ' +
+                  (session['tools_count'] ?? 0).toString() + ' herramientas en catálogo',
+                  style: const TextStyle(fontSize: 12, color: Colors.white70),
+                )),
+              ],
+              if (accounts.isEmpty && sessions.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text('Aún no hay cuentas ni sesiones para este usuario. Conecta una plataforma para iniciar.',
+                      style: TextStyle(fontSize: 12, color: Colors.white60)),
+                ),
+            ]);
+          }),
+        ] else if (_composioStatusLoading)
+          const Text('Consultando cuentas, sesiones y catálogo vivo…',
+              style: TextStyle(fontSize: 12, color: Colors.white60)),
         const SizedBox(height: 10),
         ..._composioCatalog.map((provider) {
           final toolkit = provider['slug']!;
           final count = _composioToolCounts[toolkit];
+          final accounts = (_composioStatus['connected_accounts'] as List? ?? const [])
+              .whereType<Map<String, dynamic>>()
+              .where((row) => row['toolkit'] == toolkit).toList();
+          final active = accounts.any((row) => (row['status'] as String? ?? '').toUpperCase() == 'ACTIVE');
           final busy = _composioBusyToolkit == toolkit;
           final icon = switch (provider['icon']) {
             'mail' => Icons.mail_outline,
@@ -534,9 +629,11 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
             contentPadding: EdgeInsets.zero,
             leading: Icon(icon),
             title: Text(provider['name']!),
-            subtitle: Text(count == null
-                ? provider['detail']!
-                : provider['detail']! + ' · $count herramientas detectadas'),
+            subtitle: Text([
+              provider['detail']!,
+              active ? 'Cuenta activa' : (accounts.isNotEmpty ? 'Cuenta requiere atención' : 'Sin cuenta conectada'),
+              if (count != null) count.toString() + ' herramientas aprobadas verificadas',
+            ].join(' · ')),
             trailing: Wrap(spacing: 4, children: [
               IconButton(
                 tooltip: 'Actualizar herramientas',
@@ -550,7 +647,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
                 child: busy
                     ? const SizedBox.square(dimension: 16,
                         child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Conectar'),
+                    : Text(active ? 'Reconectar' : 'Conectar'),
               ),
             ]),
           );
@@ -561,7 +658,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         _composioCatalogSearchPanel(),
         const SizedBox(height: 8),
         const Text(
-          'Los servidores MCP personalizados se registran privados para tu usuario. Composio sincroniza sus herramientas; antes de usar cualquier acción que modifique datos, Sara debe pedir aprobación.',
+          'Los servidores MCP personalizados se registran privados para tu usuario. Las acciones que modifiquen datos requieren aprobación explícita.',
           style: TextStyle(fontSize: 12, color: Colors.white60, height: 1.4),
         ),
       ]),
