@@ -96,9 +96,28 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
     }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       final code = decoded['error'] is String ? decoded['error'] as String : 'mcp_request_failed';
-      throw StateError('$code (HTTP ${response.statusCode})');
+      throw StateError(_friendlyError(response.statusCode, code));
     }
     return decoded;
+  }
+
+  String _friendlyError(int status, String code) {
+    if (status == 401 || code.contains('reauthorization_required') || code == 'unauthorized') {
+      return 'La sesión o autorización venció. Vuelve a iniciar sesión y autoriza de nuevo la conexión MCP desde Sara. No se completó la operación.';
+    }
+    if (status == 403 || code.contains('insufficient_permissions') || code.contains('forbidden')) {
+      return 'Faltan permisos para esta operación. Sara no la completó ni cambiará a otra conexión para evitar el bloqueo. Autoriza el permiso específico que solicita el proveedor y vuelve a intentarlo. Código: $code.';
+    }
+    if (status == 404 || code.contains('not_found')) {
+      return 'El servidor o recurso no existe o no está visible para esta cuenta. Verifica la URL y los permisos de acceso. Código: $code.';
+    }
+    if (status == 429 || code.contains('rate_limited')) {
+      return 'El proveedor limitó temporalmente las solicitudes. Espera antes de volver a intentarlo. Código: $code.';
+    }
+    if (status >= 500 || code.contains('unavailable') || code.contains('timeout')) {
+      return 'No se pudo verificar el estado del proveedor. La causa puede ser una interrupción temporal; Sara no asumirá que faltan permisos. Código: $code.';
+    }
+    return 'No se pudo completar la operación (HTTP $status). Código: $code.';
   }
 
   Future<void> _refresh() async {
@@ -193,7 +212,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
               Text('Tus servidores MCP', style: TextStyle(fontWeight: FontWeight.w700)),
             ]),
             const SizedBox(height: 8),
-            const Text('Registra un servidor MCP remoto para tu cuenta. Sara limita el registro a HTTPS público y a las herramientas de solo lectura que declares.'),
+            const Text('Registra un servidor MCP remoto para tu cuenta. Sara limita el registro a HTTPS público y a las herramientas de solo lectura que declares. Si una tarea necesita permisos adicionales, te indicará el bloqueo y qué autorización debes completar.'),
             const SizedBox(height: 8),
             const Text('Esta versión no solicita claves API ni OAuth. No pegues secretos aquí. La autenticación segura de servidores que la requieran se habilitará mediante un flujo protegido.', style: TextStyle(color: Colors.orangeAccent)),
           ]),
