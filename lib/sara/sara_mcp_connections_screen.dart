@@ -88,7 +88,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
         _snapshot = result;
         _name.clear();
         _url.clear();
-        _notice = 'Servidor registrado. Sara consultará sus capacidades MCP.';
+        _notice = 'Borrador registrado en Sara Staging. La conexión y ejecución remota aún no están habilitadas.';
         _saving = false;
       });
     } catch (error) {
@@ -114,7 +114,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
       if (!mounted) return;
       setState(() {
         _snapshot = result;
-        _notice = reconnect ? 'Solicitud de reconexión completada.' : 'Servidor MCP eliminado.';
+        _notice = 'Servidor MCP eliminado.';
         _saving = false;
       });
     } catch (error) {
@@ -139,7 +139,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                   style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700)),
               const SizedBox(height: 8),
               const Text(
-                'Conecta servidores MCP a tu cuenta de Sara. Cada conexión queda aislada por tu identidad Firebase.',
+                'Registra servidores MCP como borradores en tu cuenta de Sara. Cada registro queda aislado por tu identidad Firebase.',
                 style: TextStyle(color: Colors.white70, height: 1.4),
               ),
               const SizedBox(height: 18),
@@ -174,7 +174,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                             ? null
                             : _add,
                         icon: const Icon(Icons.add_link),
-                        label: Text(_saving ? 'Procesando…' : 'Conectar servidor'),
+                        label: Text(_saving ? 'Procesando…' : 'Registrar borrador'),
                       ),
                     ],
                   ),
@@ -186,7 +186,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                 child: Padding(
                   padding: EdgeInsets.all(14),
                   child: Text(
-                    'Compatibilidad actual: servidores públicos HTTPS con MCP Streamable HTTP y respuestas JSON. OAuth, claves de proveedores, SSE y ejecución de herramientas remotas todavía no están habilitados. Nunca pegues contraseñas ni tokens en la URL.',
+                    'Estado actual: solo se registra la dirección HTTPS como borrador. Sara todavía no se conecta al servidor, no descubre herramientas ni ejecuta tools/call. OAuth y credenciales externas no están habilitados. Nunca pegues contraseñas ni tokens en la URL.',
                     style: TextStyle(color: Colors.white70, height: 1.4),
                   ),
                 ),
@@ -222,7 +222,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                 )
               else ...[
                 Text(
-                  '${_snapshot.servers.length} servidores · ${_snapshot.discoveredTools} herramientas descubiertas',
+                  '${_snapshot.servers.length} servidores registrados',
                   style: const TextStyle(color: Colors.white60),
                 ),
                 for (final server in _snapshot.servers)
@@ -231,10 +231,10 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                     child: ListTile(
                       leading: const Icon(Icons.hub_outlined),
                       title: Text(server.name),
-                      subtitle: Text('Estado: ${server.state}'),
+                      subtitle: Text(server.state == 'draft'\n                          ? 'Borrador · puente remoto pendiente'\n                          : 'Estado: ${server.state}'),
                       trailing: PopupMenuButton<String>(
                         enabled: !_saving,
-                        onSelected: (value) => _manage(server, reconnect: value == 'reconnect'),
+                        onSelected: (_) => _manage(server, reconnect: false),
                         itemBuilder: (context) => const [
                           PopupMenuItem(value: 'reconnect', child: Text('Reconectar')),
                           PopupMenuItem(value: 'remove', child: Text('Eliminar')),
