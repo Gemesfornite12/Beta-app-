@@ -100,7 +100,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
     }
   }
 
-  Future<void> _manage(SaraMcpServer server, {required bool reconnect}) async {
+  Future<void> _manage(SaraMcpServer server) async {
     if (_saving) return;
     setState(() {
       _saving = true;
@@ -108,9 +108,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
       _notice = null;
     });
     try {
-      final result = reconnect
-          ? await _api.reconnect(server.id)
-          : await _api.remove(server.id);
+      final result = await _api.remove(server.id);
       if (!mounted) return;
       setState(() {
         _snapshot = result;
@@ -234,7 +232,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
                       subtitle: Text(server.state == 'draft'\n                          ? 'Borrador · puente remoto pendiente'\n                          : 'Estado: ${server.state}'),
                       trailing: PopupMenuButton<String>(
                         enabled: !_saving,
-                        onSelected: (_) => _manage(server, reconnect: false),
+                        onSelected: (_) => _manage(server),
                         itemBuilder: (context) => const [
                           PopupMenuItem(value: 'reconnect', child: Text('Reconectar')),
                           PopupMenuItem(value: 'remove', child: Text('Eliminar')),
