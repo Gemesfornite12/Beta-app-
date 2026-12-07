@@ -15,6 +15,7 @@ import 'sara_desktop_session_screen.dart';
 import 'sara_code_screen.dart';
 import 'sara_crypto_generator_screen.dart';
 import 'sara_connection_diagnostics_screen.dart';
+import 'agentready_mcp_connections_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
@@ -920,6 +921,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       case 'diagnostics':
                         _open(SaraConnectionDiagnosticsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
                         break;
+                      case 'agentready':
+                        _open(AgentReadyMcpConnectionsScreen(uid: widget.uid));
+                        break;
                       case 'browser':
                         _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
                         break;
@@ -967,6 +971,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     PopupMenuItem(value: 'code', child: ListTile(leading: Icon(Icons.code), title: Text('Sara Code · GitHub y GitLab'), dense: true)),
                     PopupMenuItem(value: 'diagnostics', child: ListTile(
                       leading: Icon(Icons.health_and_safety_outlined), title: Text('Diagnóstico de conexión'), dense: true)),
+                    PopupMenuItem(value: 'agentready', child: ListTile(
+                      leading: Icon(Icons.hub_outlined), title: Text('AgentReady Tools · Conexión MCP'), dense: true)),
                     PopupMenuItem(value: 'browser', child: ListTile(
                       leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
                     PopupMenuItem(value: 'web', child: ListTile(
