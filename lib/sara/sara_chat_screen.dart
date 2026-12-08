@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'agentready_chat_routing.dart';
 import 'sara_browser_screen.dart';
 import 'sara_desktop_session_screen.dart';
 import 'sara_code_screen.dart';
@@ -256,17 +257,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     'Si falta información, haz una sola pregunta sencilla y no abrumes al usuario con términos técnicos.',
   ].join('\n');
 
-  bool _isAgentReadyMcpSearchRequest(String prompt) {
-    final value = prompt.toLowerCase();
-    final mentionsCatalog =
-        RegExp(r'\b(?:agentready|agent\s+ready)\b').hasMatch(value);
-    final mentionsMcp =
-        RegExp(r'\b(?:mcp|herramientas?|tools|servidores?|apis?)\b').hasMatch(value);
-    final asksToSearch = RegExp(
-      r'\b(?:busca(?:r)?|consulta(?:r)?|lista(?:r)?|encuentra|encontrar|explora(?:r)?|revisa(?:r)?)\b',
-    ).hasMatch(value);
-    return mentionsCatalog && mentionsMcp && asksToSearch;
-  }
+  bool _isAgentReadyMcpSearchRequest(String prompt) =>
+      isAgentReadyMcpSearchRequest(prompt);
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
