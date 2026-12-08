@@ -164,6 +164,16 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return decoded;
   }
 
+  bool _isAgentReadyMcpSearchRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    final mentionsCatalog = RegExp(r'\\b(?:agentready|agent\\s+ready)\\b').hasMatch(value);
+    final mentionsMcp = RegExp(r'\\b(?:mcp|herramientas?|tools|servidores?|apis?)\\b').hasMatch(value);
+    final asksToSearch = RegExp(
+      r'\\b(?:busca(?:r)?|consulta(?:r)?|lista(?:r)?|encuentra|encontrar|explora(?:r)?|revisa(?:r)?)\\b',
+    ).hasMatch(value);
+    return mentionsCatalog && mentionsMcp && asksToSearch;
+  }
+
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
     const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|entrar|accede|acceder|navega|visita|revisa|comprueba|supervisa|supervisar|monitorea|monitorear|monitoriza|monitorizar|inspecciona|inspeccionar|observa|observar|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|iniciar|instala|conecta|inicia sesi[oó]n|iniciar sesi[oó]n|login|log in)';
@@ -616,6 +626,26 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     } catch (_) {
       // The app-action API is additive: if it is unavailable, keep normal chat
       // and task routing available instead of blocking the conversation.
+    }
+    if (_isAgentReadyMcpSearchRequest(prompt)) {
+      if (mounted) {
+        setState(() => _messages.add(const _SaraChatMessage(
+          text: 'Voy a consultar AgentReady Tools mediante MCP. No necesitas proporcionar una URL HTTPS.',
+          fromSara: true,
+        )));
+        _open(Scaffold(
+          appBar: AppBar(title: const Text('Sara · Consulta MCP')),
+          body: SaraTasksScreen(
+            baseUri: _baseUri,
+            initialExecutionMode: 'guide',
+            initialPrompt: prompt,
+            autoStartTask: true,
+          ),
+        ));
+      }
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+      return;
     }
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
