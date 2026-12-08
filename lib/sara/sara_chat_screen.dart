@@ -15,6 +15,7 @@ import 'sara_desktop_session_screen.dart';
 import 'sara_code_screen.dart';
 import 'sara_crypto_generator_screen.dart';
 import 'sara_connection_diagnostics_screen.dart';
+import 'sara_mcp_connections_screen.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
@@ -254,6 +255,18 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     'Incluye enlaces a documentación oficial y diferencia claramente los pasos que el usuario puede hacer ahora de los que todavía requieren implementación o aprobación.',
     'Si falta información, haz una sola pregunta sencilla y no abrumes al usuario con términos técnicos.',
   ].join('\n');
+
+  bool _isAgentReadyMcpSearchRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    final mentionsCatalog =
+        RegExp(r'\b(?:agentready|agent\s+ready)\b').hasMatch(value);
+    final mentionsMcp =
+        RegExp(r'\b(?:mcp|herramientas?|tools|servidores?|apis?)\b').hasMatch(value);
+    final asksToSearch = RegExp(
+      r'\b(?:busca(?:r)?|consulta(?:r)?|lista(?:r)?|encuentra|encontrar|explora(?:r)?|revisa(?:r)?)\b',
+    ).hasMatch(value);
+    return mentionsCatalog && mentionsMcp && asksToSearch;
+  }
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
@@ -795,6 +808,26 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       // The app-action API is additive: if it is unavailable, keep normal chat
       // and task routing available instead of blocking the conversation.
     }
+    if (_isAgentReadyMcpSearchRequest(prompt)) {
+      if (mounted) {
+        setState(() => _messages.add(const _SaraChatMessage(
+          text: 'Voy a consultar AgentReady Tools mediante MCP. No necesitas proporcionar una URL HTTPS.',
+          fromSara: true,
+        )));
+        _open(Scaffold(
+          appBar: AppBar(title: const Text('Sara · Consulta MCP')),
+          body: SaraTasksScreen(
+            baseUri: _baseUri,
+            initialExecutionMode: 'guide',
+            initialPrompt: prompt,
+            autoStartTask: true,
+          ),
+        ));
+      }
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+      return;
+    }
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
       final gitLabApiTask = _isGitLabApiTask(prompt);
@@ -1108,6 +1141,9 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                       case 'diagnostics':
                         _open(SaraConnectionDiagnosticsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
                         break;
+                      case 'mcp':
+                        _open(SaraMcpConnectionsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        break;
                       case 'browser':
                         _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
                         break;
@@ -1155,6 +1191,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                     PopupMenuItem(value: 'code', child: ListTile(leading: Icon(Icons.code), title: Text('Sara Code · GitHub y GitLab'), dense: true)),
                     PopupMenuItem(value: 'diagnostics', child: ListTile(
                       leading: Icon(Icons.health_and_safety_outlined), title: Text('Diagnóstico de conexión'), dense: true)),
+                    PopupMenuItem(value: 'mcp', child: ListTile(
+                      leading: Icon(Icons.hub_outlined), title: Text('Conectar servidores MCP'), dense: true)),
                     PopupMenuItem(value: 'browser', child: ListTile(
                       leading: Icon(Icons.travel_explore), title: Text('Navegación web de Sara'), dense: true)),
                     PopupMenuItem(value: 'web', child: ListTile(
