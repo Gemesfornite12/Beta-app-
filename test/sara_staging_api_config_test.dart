@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_tasks_screen.dart';
+import 'package:omnistudio_flutter_prototype/sara/sara_chat_screen.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_image_analysis_screen.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_video_analysis_screen.dart';
 import 'package:omnistudio_flutter_prototype/sara/sara_web_credentials_screen.dart';
@@ -205,4 +206,31 @@ void main() {
     );
     expect(find.text('Solicitudes de integración'), findsOneWidget);
   });
+
+  testWidgets('Sara chat refuses the Production Worker before sending Firebase credentials',
+      (tester) async {
+    var requests = 0;
+    final client = MockClient((request) async {
+      requests++;
+      return http.Response(jsonEncode({'answer': 'unexpected'}), 200);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+    await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'Hola');
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(requests, 0);
+    expect(find.textContaining('dirección del servidor de Sara no es válida'), findsOneWidget);
+  });
+
 }

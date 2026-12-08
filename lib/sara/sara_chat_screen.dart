@@ -125,7 +125,6 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
   }) async {
     const allowedHosts = {
       'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev',
-      'ai-agent-ultimate.gonzalez24029.workers.dev',
     };
     if (_baseUri.scheme != 'https' ||
         !allowedHosts.contains(_baseUri.host) ||
