@@ -16,6 +16,7 @@ import 'sara_code_screen.dart';
 import 'sara_crypto_generator_screen.dart';
 import 'sara_connection_diagnostics_screen.dart';
 import 'agentready_mcp_connections_screen.dart';
+import 'agentready_chat_routing.dart';
 import 'sara_image_analysis_screen.dart';
 import 'sara_tasks_screen.dart';
 import 'sara_video_analysis_screen.dart';
@@ -164,15 +165,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return decoded;
   }
 
-  bool _isAgentReadyMcpSearchRequest(String prompt) {
-    final value = prompt.toLowerCase();
-    final mentionsCatalog = RegExp(r'\\b(?:agentready|agent\\s+ready)\\b').hasMatch(value);
-    final mentionsMcp = RegExp(r'\\b(?:mcp|herramientas?|tools|servidores?|apis?)\\b').hasMatch(value);
-    final asksToSearch = RegExp(
-      r'\\b(?:busca(?:r)?|consulta(?:r)?|lista(?:r)?|encuentra|encontrar|explora(?:r)?|revisa(?:r)?)\\b',
-    ).hasMatch(value);
-    return mentionsCatalog && mentionsMcp && asksToSearch;
-  }
+  bool _isAgentReadyMcpSearchRequest(String prompt) =>
+      isAgentReadyMcpSearchRequest(prompt);
 
   bool _isDirectTaskRequest(String prompt) {
     final value = prompt.trim().toLowerCase();
