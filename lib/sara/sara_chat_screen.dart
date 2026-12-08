@@ -767,6 +767,26 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       }
       return;
     }
+    if (_isAgentReadyMcpSearchRequest(prompt)) {
+      if (mounted) {
+        setState(() => _messages.add(const _SaraChatMessage(
+          text: 'Voy a consultar AgentReady Tools mediante MCP. No necesitas proporcionar una URL HTTPS.',
+          fromSara: true,
+        )));
+        _open(Scaffold(
+          appBar: AppBar(title: const Text('Sara · Consulta MCP')),
+          body: SaraTasksScreen(
+            baseUri: _baseUri,
+            initialExecutionMode: 'guide',
+            initialPrompt: prompt,
+            autoStartTask: true,
+          ),
+        ));
+      }
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+      return;
+    }
     try {
       final appAction = await _request(
 
@@ -807,26 +827,6 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     } catch (_) {
       // The app-action API is additive: if it is unavailable, keep normal chat
       // and task routing available instead of blocking the conversation.
-    }
-    if (_isAgentReadyMcpSearchRequest(prompt)) {
-      if (mounted) {
-        setState(() => _messages.add(const _SaraChatMessage(
-          text: 'Voy a consultar AgentReady Tools mediante MCP. No necesitas proporcionar una URL HTTPS.',
-          fromSara: true,
-        )));
-        _open(Scaffold(
-          appBar: AppBar(title: const Text('Sara · Consulta MCP')),
-          body: SaraTasksScreen(
-            baseUri: _baseUri,
-            initialExecutionMode: 'guide',
-            initialPrompt: prompt,
-            autoStartTask: true,
-          ),
-        ));
-      }
-      if (mounted) setState(() => _sending = false);
-      _jumpToBottom();
-      return;
     }
     if (_isDirectTaskRequest(prompt)) {
       final googleSignup = _isGoogleAccountCreation(prompt);
