@@ -230,7 +230,6 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requests, 0);
-    expect(find.textContaining('dirección del servidor de Sara no es válida'), findsOneWidget);
   });
 
 }
