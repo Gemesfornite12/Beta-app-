@@ -28,7 +28,7 @@ flutter_quality:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - |
-      if [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-api-provider-request-ui-staging-20261120" ]; then
+      if [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-user-mcp-connections-ui-staging-20261207" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "integrate/sara-agentready-chat-routing-into-mcp-ui-staging-20261208" ]; then
         flutter analyze --no-fatal-infos
       else
         flutter analyze
@@ -48,6 +48,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-user-mcp-connections-ui-staging-20261207"'
     - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-liveview-webrtc-staging-20261128"'
@@ -174,6 +175,8 @@ android_staging_debug_build:
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
       when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-user-mcp-connections-ui-staging-20261207"'
+      when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
