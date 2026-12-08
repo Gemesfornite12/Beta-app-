@@ -233,7 +233,30 @@ android_staging_signed_build:
     - rm -rf android/.gradle
     - mkdir -p "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
     - ln -s "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID" android/.gradle
-    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - |
+      ci_resource_snapshot() {
+        printf "\n=== Runner resources: %s ===\n" "$1"
+        date -u +"UTC %Y-%m-%dT%H:%M:%SZ"
+        df -h "$CI_PROJECT_DIR" /tmp /opt/android-sdk-linux 2>&1 || true
+        df -i "$CI_PROJECT_DIR" /tmp /opt/android-sdk-linux 2>&1 || true
+        free -h 2>&1 || true
+        for metric in memory.current memory.max memory.events; do
+          if [ -r "/sys/fs/cgroup/$metric" ]; then
+            printf '%s=' "$metric"
+            tr '\n' ' ' < "/sys/fs/cgroup/$metric"
+            printf '\n'
+          fi
+        done
+      }
+      ci_resource_snapshot "before assembleRelease"
+      (
+        while sleep 60; do
+          ci_resource_snapshot "during assembleRelease"
+        done
+      ) &
+      resource_monitor_pid=$!
+      trap 'kill "$resource_monitor_pid" 2>/dev/null || true' EXIT
+      flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "OmniStudio-Android-Staging-Signed-$CI_COMMIT_SHORT_SHA"
     when: on_success
