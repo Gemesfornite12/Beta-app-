@@ -14,8 +14,29 @@ class _RecordingClient extends http.BaseClient {
     final streamed = request as http.Request;
     requests.add(streamed);
     final body = streamed.method == 'POST'
-        ? {'servers': [{'name': 'AgentReady Tools', 'provider': 'agentready-tools', 'status': 'connected'}], 'status': 'registered'}
-        : {'servers': []};
+        ? {
+            'servers': {
+              'servers': {
+                'agentready-server-1': {
+                  'name': 'AgentReady Tools',
+                  'server_url': 'https://mcp-proxy.example/agentready',
+                  'state': 'connected',
+                },
+              },
+            },
+            'status': 'registered',
+          }
+        : {
+            'servers': {
+              'servers': {
+                'agentready-server-1': {
+                  'name': 'AgentReady Tools',
+                  'server_url': 'https://mcp-proxy.example/agentready',
+                  'state': 'connected',
+                },
+              },
+            },
+          };
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode(body)));
     return http.StreamedResponse(Stream.value(bytes), 200,
         headers: {'content-type': 'application/json'});
@@ -23,7 +44,8 @@ class _RecordingClient extends http.BaseClient {
 }
 
 void main() {
-  testWidgets('connects the AgentReady read-only catalog with one tap', (tester) async {
+  testWidgets('connects AgentReady via the authenticated per-user MCP Worker routes',
+      (tester) async {
     final client = _RecordingClient();
     await tester.pumpWidget(MaterialApp(
       home: SaraMcpConnectionsScreen(
@@ -40,6 +62,11 @@ void main() {
     await tester.pumpAndSettle();
 
     final registration = client.requests.singleWhere((request) => request.method == 'POST');
+    expect(registration.url.host, 'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev');
+    expect(registration.url.path,
+        '/agents/my-agent/firebase-user-1/add-mcp');
+    expect(registration.headers['authorization'], 'Bearer firebase-id-token');
+
     final payload = jsonDecode(registration.body) as Map<String, dynamic>;
     expect(payload['name'], 'AgentReady Tools');
     expect(payload['provider'], 'agentready-tools');
@@ -47,6 +74,12 @@ void main() {
     expect(payload['allowed_read_only_tools'], [
       'search_tools', 'get_tool', 'list_categories', 'related_tools',
     ]);
+
+    final listRequests = client.requests.where((request) => request.method == 'GET');
+    expect(listRequests, isNotEmpty);
+    expect(listRequests.every((request) =>
+        request.url.host == 'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev' &&
+        request.url.path == '/agents/my-agent/firebase-user-1/servers'), isTrue);
     expect(find.textContaining('AgentReady Tools'), findsWidgets);
   });
 }
