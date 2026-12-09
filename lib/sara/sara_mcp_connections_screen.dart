@@ -139,6 +139,15 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
     }
   }
 
+  Future<void> _connectAgentReady() async {
+    if (_saving) return;
+    _name.text = 'AgentReady Tools';
+    _provider.text = 'agentready-tools';
+    _url.text = 'https://agentready-tools.com/mcp';
+    _tools.text = 'search_tools, get_tool, list_categories, related_tools';
+    await _register();
+  }
+
   Future<void> _register() async {
     if (_saving) return;
     final name = _name.text.trim();
@@ -221,7 +230,20 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
         Card(child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Agregar servidor', style: TextStyle(fontWeight: FontWeight.w700)),
+            const Text('Catálogo público', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            const Text('Conecta AgentReady Tools sin copiar URLs ni configurar claves. Sara solo habilitará las cuatro herramientas de consulta de solo lectura.'),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              key: const ValueKey('sara-mcp-connect-agentready'),
+              onPressed: _saving ? null : _connectAgentReady,
+              icon: _saving
+                  ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.hub_outlined),
+              label: Text(_saving ? 'Conectando…' : 'Conectar AgentReady Tools'),
+            ),
+            const Divider(height: 28),
+            const Text('Agregar servidor manualmente', style: TextStyle(fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nombre para mostrar', hintText: 'Mi servidor Notion')),
             const SizedBox(height: 8),
