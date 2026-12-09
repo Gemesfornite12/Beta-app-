@@ -139,6 +139,8 @@ android_staging_debug_build:
     paths:
       - build/app/outputs/flutter-apk/app-debug.apk
   rules:
+    - if: '$CI_COMMIT_BRANCH == "build/agentready-staging-test-apk-20261209"'
+      when: manual
     - if: '$CI_COMMIT_BRANCH == "build/sara-android-staging-debug-apk-2026-11-13"'
       when: manual
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
