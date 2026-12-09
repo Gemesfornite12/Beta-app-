@@ -41,6 +41,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "feat/flutter-agentready-mcp-connect-20261207"'
     - if: '$CI_COMMIT_BRANCH == "feat/flutter-agentready-mcp-central-worker-staging-20261207"'
+    - if: '$CI_COMMIT_BRANCH == "build/agentready-staging-test-apk-20261209"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
 
 production_worker_health:
