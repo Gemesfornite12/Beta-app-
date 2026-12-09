@@ -25,8 +25,8 @@ class SaraMcpConnectionsScreen extends StatefulWidget {
 }
 
 class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
-  static const _stagingHost = 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
-  late final Uri _baseUri = widget.baseUri ?? Uri.parse('https://$_stagingHost');
+  static const _mcpWorkerHost = 'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev';
+  late final Uri _baseUri = widget.baseUri ?? Uri.parse('https://$_mcpWorkerHost');
   late final http.Client _client = widget.client ?? http.Client();
   final _name = TextEditingController();
   final _provider = TextEditingController();
@@ -69,10 +69,11 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
   }
 
   Future<Map<String, dynamic>> _request(String method, {Map<String, dynamic>? body}) async {
-    if (_baseUri.scheme != 'https' || _baseUri.host != _stagingHost ||
+    if (_baseUri.scheme != 'https' || _baseUri.host != _mcpWorkerHost ||
         _baseUri.port != 443 || _baseUri.userInfo.isNotEmpty ||
-        _baseUri.hasQuery || _baseUri.hasFragment) {
-      throw StateError('El registro de servidores MCP está habilitado únicamente en Staging.');
+        _baseUri.hasQuery || _baseUri.hasFragment ||
+        (method != 'GET' && method != 'POST')) {
+      throw StateError('La conexión MCP solo puede usar el Worker autorizado de Sara Staging.');
     }
     final token = await _getToken();
     final headers = <String, String>{
@@ -80,7 +81,8 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
       'authorization': 'Bearer $token',
       if (body != null) 'content-type': 'application/json',
     };
-    final uri = _baseUri.resolve('/v1/mcp-client/servers');
+    final userRoute = '/agents/my-agent/${Uri.encodeComponent(widget.uid)}';
+    final uri = _baseUri.resolve('$userRoute/${method == 'GET' ? 'servers' : 'add-mcp'}');
     final response = method == 'GET'
         ? await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30))
         : await _client.post(uri, headers: headers, body: jsonEncode(body))
@@ -126,9 +128,15 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
     try {
       final result = await _request('GET');
       final raw = result['servers'];
+      final serverMap = raw is Map ? raw['servers'] : null;
       final servers = raw is List
           ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
-          : <Map<String, dynamic>>[];
+          : serverMap is Map
+              ? serverMap.entries.where((entry) => entry.value is Map).map((entry) => {
+                  'server_id': entry.key.toString(),
+                  ...Map<String, dynamic>.from(entry.value as Map),
+                }).toList()
+              : <Map<String, dynamic>>[];
       if (!mounted) return;
       setState(() { _servers = servers; });
     } catch (error) {
