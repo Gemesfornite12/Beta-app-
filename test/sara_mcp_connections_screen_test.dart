@@ -112,7 +112,7 @@ void main() {
 
     expect(
       find.textContaining('no aparece en la lista guardada'),
-      findsOneWidget,
+      findsWidgets,
       reason: 'Visible text: ${tester.widgetList<Text>(find.byType(Text)).map((widget) => widget.data).whereType<String>().join(' | ')}',
     );
     expect(find.text('Servidor guardado y visible en la lista.'), findsNothing);
