@@ -88,7 +88,11 @@ void main() {
         request.url.host == 'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev' &&
         request.url.path == '/agents/my-agent/firebase-user-1/servers'), isTrue);
     expect(find.textContaining('AgentReady Tools'), findsWidgets);
-    expect(find.text('Servidor guardado y visible en la lista.'), findsOneWidget);
+    expect(
+      find.text('Servidor guardado y visible en la lista.'),
+      findsOneWidget,
+      reason: 'Visible text: ${tester.widgetList<Text>(find.byType(Text)).map((widget) => widget.data).whereType<String>().join(' | ')}',
+    );
   });
 
   testWidgets('does not claim saved or clear the form when accepted server is absent from persisted list',
@@ -106,7 +110,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('sara-mcp-connect-agentready')));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('no aparece en la lista guardada'), findsOneWidget);
+    expect(
+      find.textContaining('no aparece en la lista guardada'),
+      findsOneWidget,
+      reason: 'Visible text: ${tester.widgetList<Text>(find.byType(Text)).map((widget) => widget.data).whereType<String>().join(' | ')}',
+    );
     expect(find.text('Servidor guardado y visible en la lista.'), findsNothing);
     final fields = tester.widgetList<TextField>(find.byType(TextField));
     expect(fields.any((field) => field.controller?.text == 'AgentReady Tools'), isTrue);
