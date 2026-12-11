@@ -328,9 +328,18 @@ if ANDROID_CONFIG.exists():
             lambda match: match.group(1) + "1.9.24",
             settings_text,
         )
-        from mapbox_gradle_config import configure_mapbox_maven_repository
-        settings_text = configure_mapbox_maven_repository(settings_text)
         settings.write_text(settings_text, encoding="utf-8")
+
+    # Mapbox is a library dependency repository; register it in the generated
+    # root project's allprojects.repositories block, not settings.gradle.
+    from mapbox_gradle_config import configure_mapbox_maven_repository
+    root_build = Path(".ci_scaffold/android/build.gradle")
+    if not root_build.exists():
+        root_build = Path(".ci_scaffold/android/build.gradle.kts")
+    if not root_build.exists():
+        raise RuntimeError("Generated Android project has no root build.gradle")
+    root_text = configure_mapbox_maven_repository(root_build.read_text(encoding="utf-8"))
+    root_build.write_text(root_text, encoding="utf-8")
 
     wrapper = Path(".ci_scaffold/android/gradle/wrapper/gradle-wrapper.properties")
     if wrapper.exists():
