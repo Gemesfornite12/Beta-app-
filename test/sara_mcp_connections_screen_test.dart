@@ -7,19 +7,29 @@ import 'package:http/http.dart' as http;
 import 'package:omnistudio_flutter_prototype/sara/sara_mcp_connections_screen.dart';
 
 class _RecordingClient extends http.BaseClient {
+  _RecordingClient({this.serverVisibleAfterRegistration = true});
+
+  final bool serverVisibleAfterRegistration;
   final requests = <http.Request>[];
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     final streamed = request as http.Request;
     requests.add(streamed);
+    final serverMap = serverVisibleAfterRegistration
+        ? {
+            'agentready-server-1': {
+              'name': 'AgentReady Tools',
+              'state': 'connected',
+            },
+          }
+        : <String, dynamic>{};
     final body = streamed.method == 'POST'
         ? {
             'servers': {
               'servers': {
                 'agentready-server-1': {
                   'name': 'AgentReady Tools',
-                  'server_url': 'https://mcp-proxy.example/agentready',
                   'state': 'connected',
                 },
               },
@@ -28,13 +38,10 @@ class _RecordingClient extends http.BaseClient {
           }
         : {
             'servers': {
-              'servers': {
-                'agentready-server-1': {
-                  'name': 'AgentReady Tools',
-                  'server_url': 'https://mcp-proxy.example/agentready',
-                  'state': 'connected',
-                },
-              },
+              'servers': serverMap,
+              'tools': [],
+              'resources': [],
+              'prompts': [],
             },
           };
     final bytes = Uint8List.fromList(utf8.encode(jsonEncode(body)));
@@ -81,5 +88,28 @@ void main() {
         request.url.host == 'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev' &&
         request.url.path == '/agents/my-agent/firebase-user-1/servers'), isTrue);
     expect(find.textContaining('AgentReady Tools'), findsWidgets);
+    expect(find.text('Servidor guardado y visible en la lista.'), findsOneWidget);
+  });
+
+  testWidgets('does not claim saved or clear the form when accepted server is absent from persisted list',
+      (tester) async {
+    final client = _RecordingClient(serverVisibleAfterRegistration: false);
+    await tester.pumpWidget(MaterialApp(
+      home: SaraMcpConnectionsScreen(
+        uid: 'firebase-user-1',
+        client: client,
+        tokenProvider: () async => 'firebase-id-token',
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('sara-mcp-connect-agentready')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('no aparece en la lista guardada'), findsOneWidget);
+    expect(find.text('Servidor guardado y visible en la lista.'), findsNothing);
+    final fields = tester.widgetList<TextField>(find.byType(TextField));
+    expect(fields.any((field) => field.controller?.text == 'AgentReady Tools'), isTrue);
+    expect(fields.any((field) => field.controller?.text == 'https://agentready-tools.com/mcp'), isTrue);
   });
 }
