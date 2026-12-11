@@ -1133,7 +1133,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
                         _open(SaraConnectionDiagnosticsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
                         break;
                       case 'mcp':
-                        _open(SaraMcpConnectionsScreen(uid: widget.uid, baseUri: _baseUri, client: widget.client, tokenProvider: widget.tokenProvider));
+                        _open(SaraMcpConnectionsScreen(uid: widget.uid, client: widget.client, tokenProvider: widget.tokenProvider));
                         break;
                       case 'browser':
                         _open(SaraBrowserScreen(uid: widget.uid, baseUri: _baseUri));
