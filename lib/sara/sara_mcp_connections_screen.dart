@@ -151,9 +151,26 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
     }
   }
 
+  void _showFeedback(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(
+        content: Text(message),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: isError ? Theme.of(context).colorScheme.error : null,
+        duration: const Duration(seconds: 4),
+      ));
+  }
+
   Future<void> _connectAgentReady() async {
     debugPrint('[Sara MCP] AgentReady action started; saving=$_saving');
     if (_saving) return;
+    setState(() {
+      _notice = 'Toque recibido. Preparando conexión con AgentReady Tools…';
+      _error = null;
+    });
+    _showFeedback('Toque recibido: iniciando AgentReady Tools.');
     _name.text = 'AgentReady Tools';
     _provider.text = 'agentready-tools';
     _url.text = 'https://agentready-tools.com/mcp';
@@ -209,10 +226,15 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
         _url.clear();
         _tools.clear();
       });
+      _showFeedback('AgentReady Tools guardado y visible en tu lista.');
     } catch (error, stackTrace) {
       debugPrint('[Sara MCP] registration failed: $error');
       debugPrintStack(stackTrace: stackTrace);
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      if (mounted) {
+        final message = error.toString().replaceFirst('Bad state: ', '');
+        setState(() => _error = message);
+        _showFeedback(message, isError: true);
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
