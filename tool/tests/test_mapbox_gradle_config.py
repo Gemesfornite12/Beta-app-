@@ -1,6 +1,9 @@
+import io
 import unittest
+from contextlib import redirect_stdout
+from unittest.mock import patch
 
-from mapbox_gradle_config import configure_mapbox_maven_repository
+from mapbox_gradle_config import configure_mapbox_maven_repository, report_mapbox_downloads_token_status
 
 
 class ConfigureMapboxMavenRepositoryTests(unittest.TestCase):
@@ -23,6 +26,23 @@ allprojects {
     }
 }
 '''
+
+    def test_reports_present_without_printing_token_value(self):
+        output = io.StringIO()
+        with patch.dict("os.environ", {"MAPBOX_DOWNLOADS_TOKEN": "secret-test-value"}):
+            with redirect_stdout(output):
+                status = report_mapbox_downloads_token_status()
+        self.assertEqual(status, "PRESENTE")
+        self.assertIn("MAPBOX_DOWNLOADS_TOKEN: PRESENTE", output.getvalue())
+        self.assertNotIn("secret-test-value", output.getvalue())
+
+    def test_reports_absent_when_token_is_missing(self):
+        output = io.StringIO()
+        with patch.dict("os.environ", {}, clear=True):
+            with redirect_stdout(output):
+                status = report_mapbox_downloads_token_status()
+        self.assertEqual(status, "AUSENTE")
+        self.assertIn("MAPBOX_DOWNLOADS_TOKEN: AUSENTE", output.getvalue())
 
     def test_adds_authenticated_mapbox_repository_to_groovy_project_dependencies(self):
         result = configure_mapbox_maven_repository(self.build_file, kotlin_dsl=False)
