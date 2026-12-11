@@ -276,10 +276,10 @@ for gradle_path in (
     # flutter_local_notifications requires core library desugaring and its dependency.
     if gradle_path.suffix == ".kts":
         enabled_line = "        isCoreLibraryDesugaringEnabled = true"
-        dependency_line = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")'
+        dependency_line = '    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")'
     else:
         enabled_line = "        coreLibraryDesugaringEnabled true"
-        dependency_line = "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.0.4'"
+        dependency_line = "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'"
 
     if "isCoreLibraryDesugaringEnabled" not in text and "coreLibraryDesugaringEnabled true" not in text:
         if "compileOptions {" not in text:
