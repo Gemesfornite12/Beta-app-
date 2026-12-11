@@ -328,6 +328,8 @@ if ANDROID_CONFIG.exists():
             lambda match: match.group(1) + "1.9.24",
             settings_text,
         )
+        from mapbox_gradle_config import configure_mapbox_maven_repository
+        settings_text = configure_mapbox_maven_repository(settings_text)
         settings.write_text(settings_text, encoding="utf-8")
 
     wrapper = Path(".ci_scaffold/android/gradle/wrapper/gradle-wrapper.properties")
