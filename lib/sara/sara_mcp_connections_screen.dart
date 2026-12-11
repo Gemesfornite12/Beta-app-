@@ -239,6 +239,14 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (_notice != null) Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(_notice!, style: const TextStyle(color: Colors.greenAccent)),
+        ),
+        if (_error != null) Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ),
         Card(child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -299,14 +307,6 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
             ),
           ]),
         )),
-        if (_notice != null) Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(_notice!, style: const TextStyle(color: Colors.greenAccent)),
-        ),
-        if (_error != null) Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        ),
         const SizedBox(height: 16),
         Row(children: [
           const Expanded(child: Text('Servidores registrados', style: TextStyle(fontWeight: FontWeight.w700))),
