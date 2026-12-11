@@ -152,12 +152,15 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
   }
 
   Future<void> _connectAgentReady() async {
+    debugPrint('[Sara MCP] AgentReady action started; saving=$_saving');
     if (_saving) return;
     _name.text = 'AgentReady Tools';
     _provider.text = 'agentready-tools';
     _url.text = 'https://agentready-tools.com/mcp';
     _tools.text = 'search_tools, get_tool, list_categories, related_tools';
+    debugPrint('[Sara MCP] AgentReady form populated; starting registration');
     await _register();
+    debugPrint('[Sara MCP] AgentReady registration handler completed');
   }
 
   Future<void> _register() async {
@@ -177,6 +180,7 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
       setState(() => _error = 'Revisa el nombre, proveedor, URL HTTPS y la lista de herramientas de solo lectura.');
       return;
     }
+    debugPrint('[Sara MCP] validation passed for "$name"; starting POST');
     setState(() { _saving = true; _error = null; _notice = null; });
     try {
       await _request('POST', body: {
@@ -185,9 +189,11 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
         'provider': provider,
         'allowed_read_only_tools': tools,
       });
+      debugPrint('[Sara MCP] POST completed; requesting persisted server list');
       // A successful POST only means the Worker accepted the request. Verify
       // the authoritative per-user list before clearing the user's form.
       final servers = await _fetchServers();
+      debugPrint('[Sara MCP] GET completed; persisted server count=${servers.length}; names=${servers.map((server) => server['name']).toList()}');
       final isSaved = servers.any((server) => server['name'] == name);
       if (!isSaved) {
         throw StateError(
@@ -203,7 +209,9 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
         _url.clear();
         _tools.clear();
       });
-    } catch (error) {
+    } catch (error, stackTrace) {
+      debugPrint('[Sara MCP] registration failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
       if (mounted) setState(() => _saving = false);
