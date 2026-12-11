@@ -21,6 +21,9 @@ workflows:
         - pattern: "ci/codemagic-ios-cloud-build-staging-2026-11-13"
           include: true
           source: true
+        - pattern: "feat/sara-api-provider-request-ui-staging-20261120"
+          include: true
+          source: true
         - pattern: "main"
           include: false
           source: true
