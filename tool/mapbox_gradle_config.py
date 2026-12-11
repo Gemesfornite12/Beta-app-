@@ -22,20 +22,20 @@ def configure_mapbox_maven_repository(build_text: str, kotlin_dsl: bool | None =
     if kotlin_dsl is None:
         # Flutter's generated Kotlin root build uses typed task registration;
         # Groovy's generated equivalent uses the two-argument register form.
-        kotlin_dsl = bool(re.search(r"tasks\\.register\\s*<", build_text))
+        kotlin_dsl = bool(re.search(r"tasks\.register\s*<", build_text))
 
-    pattern = r"(?s)(allprojects\\s*\\{.*?\\brepositories\\s*\\{)"
+    pattern = r"(?s)(allprojects\s*\{.*?\brepositories\s*\{)"
     match = re.search(pattern, build_text)
     if not match:
         raise ValueError("Generated Android root Gradle file has no allprojects.repositories block")
 
     import_line = "import org.gradle.authentication.http.BasicAuthentication"
     if import_line not in build_text:
-        build_text = import_line + "\\n" + build_text
+        build_text = import_line + "\n" + build_text
         match = re.search(pattern, build_text)
 
     if kotlin_dsl:
-        repository = \` 
+        repository = '''
         maven {
             url = uri("https://api.mapbox.com/downloads/v2/releases/maven")
             credentials {
@@ -48,9 +48,9 @@ def configure_mapbox_maven_repository(build_text: str, kotlin_dsl: bool | None =
                 create<BasicAuthentication>("basic")
             }
         }
-\`
+'''
     else:
-        repository = \`
+        repository = '''
         maven {
             url "https://api.mapbox.com/downloads/v2/releases/maven"
             authentication { basic(BasicAuthentication) }
@@ -61,5 +61,5 @@ def configure_mapbox_maven_repository(build_text: str, kotlin_dsl: bool | None =
                     .getOrNull()
             }
         }
-\`
+'''
     return build_text[: match.end()] + repository + build_text[match.end() :]
