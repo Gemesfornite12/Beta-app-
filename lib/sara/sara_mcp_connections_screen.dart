@@ -122,21 +122,25 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
     return 'No se pudo completar la operación (HTTP $status). Código: $code.';
   }
 
+  Future<List<Map<String, dynamic>>> _fetchServers() async {
+    final result = await _request('GET');
+    final raw = result['servers'];
+    final serverMap = raw is Map ? raw['servers'] : null;
+    return raw is List
+        ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+        : serverMap is Map
+            ? serverMap.entries.where((entry) => entry.value is Map).map((entry) => {
+                'server_id': entry.key.toString(),
+                ...Map<String, dynamic>.from(entry.value as Map),
+              }).toList()
+            : <Map<String, dynamic>>[];
+  }
+
   Future<void> _refresh() async {
     if (_loading) return;
     setState(() { _loading = true; _error = null; _notice = null; });
     try {
-      final result = await _request('GET');
-      final raw = result['servers'];
-      final serverMap = raw is Map ? raw['servers'] : null;
-      final servers = raw is List
-          ? raw.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
-          : serverMap is Map
-              ? serverMap.entries.where((entry) => entry.value is Map).map((entry) => {
-                  'server_id': entry.key.toString(),
-                  ...Map<String, dynamic>.from(entry.value as Map),
-                }).toList()
-              : <Map<String, dynamic>>[];
+      final servers = await _fetchServers();
       if (!mounted) return;
       setState(() { _servers = servers; });
     } catch (error) {
@@ -175,23 +179,30 @@ class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
     }
     setState(() { _saving = true; _error = null; _notice = null; });
     try {
-      final result = await _request('POST', body: {
+      await _request('POST', body: {
         'name': name,
         'url': endpoint,
         'provider': provider,
         'allowed_read_only_tools': tools,
       });
+      // A successful POST only means the Worker accepted the request. Verify
+      // the authoritative per-user list before clearing the user's form.
+      final servers = await _fetchServers();
+      final isSaved = servers.any((server) => server['name'] == name);
+      if (!isSaved) {
+        throw StateError(
+          'Sara aceptó la solicitud, pero el servidor no aparece en la lista guardada. Los datos del formulario se conservaron.',
+        );
+      }
       if (!mounted) return;
       setState(() {
-        _notice = result['status'] is String
-            ? 'Servidor registrado: ${result['status']}.'
-            : 'Solicitud de registro aceptada por Sara.';
+        _servers = servers;
+        _notice = 'Servidor guardado y visible en la lista.';
         _name.clear();
         _provider.clear();
         _url.clear();
         _tools.clear();
       });
-      await _refresh();
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
