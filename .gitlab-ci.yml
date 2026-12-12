@@ -28,7 +28,7 @@ flutter_quality:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - |
-      if [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-user-mcp-connections-ui-staging-20261207" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "integrate/sara-agentready-chat-routing-into-mcp-ui-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/agentready-mcp-route-before-task-resolver-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/sara-agentready-one-tap-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/sara-agentready-mcp-endpoint-20261209" ]; then
+      if [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_COMMIT_BRANCH" = "fix/agentready-mcp-staging-worker-host-20261211" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-user-mcp-connections-ui-staging-20261207" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "integrate/sara-agentready-chat-routing-into-mcp-ui-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/agentready-mcp-route-before-task-resolver-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/sara-agentready-one-tap-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/sara-agentready-mcp-endpoint-20261209" ]; then
         flutter analyze --no-fatal-infos
       else
         flutter analyze
@@ -48,6 +48,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "fix/agentready-mcp-staging-worker-host-20261211"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-user-mcp-connections-ui-staging-20261207"'
     - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
@@ -72,6 +73,7 @@ staging_worker_health:
     - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/health
   rules:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "fix/agentready-mcp-staging-worker-host-20261211"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
@@ -274,6 +276,8 @@ android_staging_signed_build:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
       when: manual
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "fix/agentready-mcp-staging-worker-host-20261211"'
+      when: manual
       when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
       when: manual
