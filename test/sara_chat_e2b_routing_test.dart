@@ -111,6 +111,51 @@ void main() {
 
 
 
+
+  testWidgets('AgentReady MCP catalog search returns the live Sara chat result, not a guide task',
+      (tester) async {
+    final paths = <String>[];
+    final requests = <Map<String, dynamic>>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        requests.add(body);
+        expect(body['prompt'], 'Busca herramientas MCP en AgentReady para validar correos');
+        expect(body['web_search'], false);
+        expect(request.headers['authorization'], 'Bearer fake-firebase-id-token');
+        return http.Response(jsonEncode({
+          'answer': 'Encontré 2 opciones en AgentReady Tools:\n- MailCheck — MCP',
+          'conversation_id': 'agentready-search-conversation',
+          'agentready_mcp': 'queried',
+          'tools_executed': ['agentready_tools.search_tools'],
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: SaraChatScreen(
+        uid: 'test-user',
+        baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+        client: client,
+        tokenProvider: () async => 'fake-firebase-id-token',
+      )),
+    ));
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Busca herramientas MCP en AgentReady para validar correos',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, ['/v1/chat']);
+    expect(requests, hasLength(1));
+    expect(find.textContaining('Encontré 2 opciones en AgentReady Tools'), findsOneWidget);
+    expect(find.textContaining('Voy a consultar AgentReady Tools mediante MCP'), findsNothing);
+    expect(paths, isNot(contains('/v1/tasks')));
+  });
+
   testWidgets('generic MCP custom request opens private Composio server registration', (tester) async {
     final paths = <String>[];
     final client = MockClient((request) async {

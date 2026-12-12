@@ -759,23 +759,42 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       return;
     }
     if (_isAgentReadyMcpSearchRequest(prompt)) {
-      if (mounted) {
-        setState(() => _messages.add(const _SaraChatMessage(
-          text: 'Voy a consultar AgentReady Tools mediante MCP. No necesitas proporcionar una URL HTTPS.',
-          fromSara: true,
-        )));
-        _open(Scaffold(
-          appBar: AppBar(title: const Text('Sara · Consulta MCP')),
-          body: SaraTasksScreen(
-            baseUri: _baseUri,
-            initialExecutionMode: 'guide',
-            initialPrompt: prompt,
-            autoStartTask: true,
-          ),
-        ));
+      try {
+        final result = await _request(
+          '/v1/chat',
+          method: 'POST',
+          body: {
+            'prompt': prompt,
+            'web_search': false,
+            if (_conversationId != null) 'conversation_id': _conversationId,
+          },
+        );
+        final answer = result['answer'];
+        final conversationId = result['conversation_id'];
+        if (answer is! String || answer.trim().isEmpty) {
+          throw StateError('Sara no devolvió el resultado de la búsqueda MCP.');
+        }
+        if (conversationId is String && conversationId.isNotEmpty) {
+          _conversationId = conversationId;
+        }
+        if (mounted) {
+          setState(() => _messages.add(_SaraChatMessage(
+            text: answer,
+            fromSara: true,
+          )));
+        }
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _error = error.toString().replaceFirst('Bad state: ', '');
+            _messages.removeLast();
+            _composer.text = prompt;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
       }
-      if (mounted) setState(() => _sending = false);
-      _jumpToBottom();
       return;
     }
     try {
