@@ -25,7 +25,7 @@ class SaraMcpConnectionsScreen extends StatefulWidget {
 }
 
 class _SaraMcpConnectionsScreenState extends State<SaraMcpConnectionsScreen> {
-  static const _mcpWorkerHost = 'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev';
+  static const _mcpWorkerHost = 'mcp-client-cloudflare-integracion-staging.gonzalez24029.workers.dev';
   late final Uri _baseUri = widget.baseUri ?? Uri.parse('https://$_mcpWorkerHost');
   late final http.Client _client = widget.client ?? http.Client();
   final _name = TextEditingController();
