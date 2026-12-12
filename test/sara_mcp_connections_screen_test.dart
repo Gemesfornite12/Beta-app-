@@ -69,7 +69,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final registration = client.requests.singleWhere((request) => request.method == 'POST');
-    expect(registration.url.host, 'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev');
+    expect(registration.url.host, 'mcp-client-cloudflare-integracion-staging.gonzalez24029.workers.dev');
     expect(registration.url.path,
         '/agents/my-agent/firebase-user-1/add-mcp');
     expect(registration.headers['authorization'], 'Bearer firebase-id-token');
@@ -85,7 +85,7 @@ void main() {
     final listRequests = client.requests.where((request) => request.method == 'GET');
     expect(listRequests, isNotEmpty);
     expect(listRequests.every((request) =>
-        request.url.host == 'mcp-client-cloudflare-integracion.gonzalez24029.workers.dev' &&
+        request.url.host == 'mcp-client-cloudflare-integracion-staging.gonzalez24029.workers.dev' &&
         request.url.path == '/agents/my-agent/firebase-user-1/servers'), isTrue);
     expect(find.textContaining('AgentReady Tools'), findsWidgets);
     expect(
