@@ -83,7 +83,6 @@ void main() {
     expect(called, isFalse);
     expect(find.byKey(const ValueKey('composio-platform-error')), findsOneWidget);
   });
-}
 
 
 testWidgets('pending destructive approval shows exact action and second confirmation before posting', (tester) async {
@@ -123,3 +122,4 @@ testWidgets('pending destructive approval shows exact action and second confirma
   final approved = requests.where((r)=>r.url.path.endsWith('/approve')).single;
   expect(approved.headers['x-sara-device-id'],'123e4567-e89b-42d3-a456-426614174000');
 });
+}
