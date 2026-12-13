@@ -56,7 +56,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
 
   String? _composioBusyToolkit;
-  final Map<String, int> _composioToolCounts = {};
 
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.apiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
@@ -363,27 +362,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       final opened = await launchUrl(redirect, mode: LaunchMode.externalApplication);
       if (!opened) throw StateError('No se pudo abrir el navegador para autorizar la cuenta.');
       if (mounted) _notice('Autoriza la cuenta en Composio. Después vuelve a Sara y pulsa “Actualizar herramientas”.');
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
-    } finally {
-      if (mounted) setState(() => _composioBusyToolkit = null);
-    }
-  }
-
-  Future<void> _refreshComposioTools(String toolkit) async {
-    if (_composioBusyToolkit != null) return;
-    setState(() { _composioBusyToolkit = toolkit; _error = null; });
-    try {
-      final result = await _request('/v1/integrations/composio/$toolkit/tools');
-      final items = result['items'];
-      if (items is! List) throw StateError('El servidor devolvió un catálogo de herramientas inválido.');
-      final count = items.whereType<Map<String, dynamic>>().length;
-      if (mounted) {
-        setState(() => _composioToolCounts[toolkit] = count);
-        final match = _composioSearchResults.where((item) => item['slug'] == toolkit);
-        final name = match.isEmpty ? toolkit : (match.first['name'] as String? ?? toolkit);
-        _notice('Se encontraron $count herramientas disponibles para $name.');
-      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
