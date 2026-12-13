@@ -1,9 +1,12 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:url_launcher/url_launcher.dart';
+
+import 'sara_vault_local_key_store.dart';
 
 /// Per-user Composio platform discovery and OAuth connection UI.
 /// Catalog discovery is separate from permission to execute tools.
@@ -14,12 +17,14 @@ class SaraComposioPlatformsScreen extends StatefulWidget {
     this.baseUri,
     this.client,
     this.tokenProvider,
+    this.deviceIdProvider,
   });
 
   final String uid;
   final Uri? baseUri;
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
+  final Future<String> Function()? deviceIdProvider;
 
   @override
   State<SaraComposioPlatformsScreen> createState() => _SaraComposioPlatformsScreenState();
@@ -33,6 +38,9 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
   );
   late final http.Client _client = widget.client ?? http.Client();
   final _search = TextEditingController();
+  final _deviceStore = SaraVaultLocalKeyStore();
+  List<Map<String, dynamic>> _pendingApprovals = [];
+  bool _approving = false;
   List<Map<String, dynamic>> _catalog = [];
   List<Map<String, dynamic>> _accounts = [];
   List<Map<String, dynamic>> _sessions = [];
@@ -72,7 +80,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     return token;
   }
 
-  Future<Map<String, dynamic>> _request(String path, {String method = 'GET'}) async {
+  Future<Map<String, dynamic>> _request(String path, {String method = 'GET', Map<String, dynamic>? body}) async {
     if (_baseUri.scheme != 'https' || _baseUri.host != _stagingHost ||
         _baseUri.port != 443 || _baseUri.userInfo.isNotEmpty ||
         _baseUri.hasQuery || _baseUri.hasFragment) {
@@ -80,9 +88,10 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     }
     final token = await _token();
     final uri = _baseUri.resolve(path);
-    final headers = {'accept': 'application/json', 'authorization': 'Bearer $token'};
+    final deviceId = await _deviceId();
+    final headers = {'accept': 'application/json', 'authorization': 'Bearer $token', 'x-sara-device-id': deviceId};
     final response = method == 'POST'
-        ? await _client.post(uri, headers: headers).timeout(const Duration(seconds: 30))
+        ? await _client.post(uri, headers: {...headers, if (body != null) 'content-type': 'application/json'}, body: body == null ? null : jsonEncode(body)).timeout(const Duration(seconds: 30))
         : await _client.get(uri, headers: headers).timeout(const Duration(seconds: 30));
     final decoded = jsonDecode(response.body);
     if (decoded is! Map<String, dynamic>) throw StateError('Respuesta inválida del servidor.');
@@ -91,6 +100,94 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       throw StateError('$code (${response.statusCode})');
     }
     return decoded;
+  }
+
+  Future<String> _deviceId() => widget.deviceIdProvider?.call() ?? _deviceStore.getOrCreateDeviceId(ownerUid: widget.uid);
+
+  Future<void> _ensureApprovalDevice() async {
+    final deviceId = await _deviceId();
+    final token = await _token();
+    final response = await _client.post(
+      _baseUri.resolve('/v1/vault/devices'),
+      headers: {'authorization': 'Bearer $token', 'content-type': 'application/json', 'accept': 'application/json'},
+      body: jsonEncode({'device_id': deviceId, 'platform': Platform.isIOS ? 'ios' : 'android', 'label': 'Sara · dispositivo actual'}),
+    ).timeout(const Duration(seconds: 20));
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      final code = (jsonDecode(response.body) as Map<String, dynamic>)['error'];
+      throw StateError('No se pudo registrar este dispositivo para aprobar acciones (${code ?? response.statusCode}).');
+    }
+  }
+
+  Future<void> _loadPendingApprovals() async {
+    try {
+      await _ensureApprovalDevice();
+      final result = await _request('/v1/integrations/composio/approvals/pending');
+      final values = result['approvals'];
+      if (!mounted) return;
+      setState(() => _pendingApprovals = values is List ? values.whereType<Map<String, dynamic>>().toList() : []);
+    } catch (error) {
+      if (mounted) setState(() => _error = _message(error));
+    }
+  }
+
+  Future<void> _reviewApproval(Map<String, dynamic> item) async {
+    final id = item['approval_id'];
+    if (id is! String) return;
+    final destructive = item['risk'] == 'destructive';
+    final args = item['arguments'] is Map ? Map<String, dynamic>.from(item['arguments'] as Map) : <String, dynamic>{};
+    final decision = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(destructive ? 'Confirmar acción destructiva' : 'Revisar acción de YouTube'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Servicio: ${item['toolkit'] ?? 'Composio'}'),
+          const SizedBox(height: 6),
+          Text('Acción: ${item['tool_slug'] ?? 'sin nombre'}'),
+          if (destructive) ...[
+            const SizedBox(height: 12),
+            const Text('Esta acción puede borrar o cambiar contenido y podría ser irreversible. No se ejecutará a menos que la apruebes aquí.', style: TextStyle(fontWeight: FontWeight.w700)),
+          ],
+          const SizedBox(height: 12),
+          const Text('Datos exactos enviados:'),
+          const SizedBox(height: 4),
+          SelectableText(const JsonEncoder.withIndent('  ').convert(args)),
+          const SizedBox(height: 8),
+          const Text('La aprobación es para esta operación exacta, se usa una sola vez y vence en cinco minutos.'),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, 'later'), child: const Text('Ahora no')),
+          TextButton(onPressed: () => Navigator.pop(dialogContext, 'reject'), child: const Text('Rechazar')),
+          FilledButton(onPressed: () => Navigator.pop(dialogContext, 'approve'), child: Text(destructive ? 'Aprobar borrado' : 'Aprobar y ejecutar')),
+        ],
+      ),
+    );
+    if (decision != 'approve' && decision != 'reject') return;
+    if (decision == 'approve') {
+      final finalConfirm = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(destructive ? '¿Aprobar esta acción de YouTube?' : '¿Ejecutar esta acción?'),
+          content: Text(destructive
+              ? 'Vas a permitir que Sara ejecute una sola vez ${item['tool_slug']} en ${item['toolkit']} con los datos que acabas de revisar. Si puede borrar contenido, puede ser irreversible.'
+              : 'Vas a permitir que Sara ejecute una sola vez ${item['tool_slug']} en ${item['toolkit']} con los datos que acabas de revisar.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Sí, aprobar una vez')),
+          ],
+        ),
+      );
+      if (finalConfirm != true) return;
+    }
+    setState(() => _approving = true);
+    try {
+      await _request('/v1/integrations/composio/approvals/$id/$decision', method: 'POST', body: const {});
+      if (mounted) setState(() => _notice = decision == 'approve' ? 'Aprobación registrada. La ejecución se limita a esta acción exacta.' : 'Acción rechazada; no se ejecutó.');
+      await _loadPendingApprovals();
+    } catch (error) {
+      if (mounted) setState(() => _error = _message(error));
+    } finally {
+      if (mounted) setState(() => _approving = false);
+    }
   }
 
   Future<void> _searchPlatforms() async {
@@ -116,6 +213,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
   Future<void> _refresh() async {
     if (mounted) setState(() { _loading = true; _error = null; });
     try {
+      await _ensureApprovalDevice();
       final result = await _request('/v1/integrations/composio/status');
       final accounts = result['connected_accounts'];
       final sessions = result['sessions'];
@@ -131,6 +229,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
         _loading = false;
       });
       await _searchPlatforms();
+      await _loadPendingApprovals();
     } catch (error) {
       if (mounted) setState(() { _error = _message(error); _loading = false; });
     }
@@ -159,6 +258,107 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       });
     } catch (error) {
       if (mounted) setState(() { _error = _message(error); _connecting = false; });
+    }
+  }
+
+  bool _toolRequiresApproval(Map<String, dynamic> tool) {
+    final slug = tool['slug'] as String? ?? tool['tool_slug'] as String? ?? '';
+    final pieces = slug.split(RegExp(r'[_-]+')).where((part) => part.isNotEmpty).toList();
+    final verb = pieces.length > 1 ? pieces[1].toUpperCase() : '';
+    return !{'GET','LIST','QUERY','SEARCH','FIND','LOOKUP','READ','FETCH','DOWNLOAD','CHECK','VERIFY','INSPECT','VIEW','SHOW','RETRIEVE'}.contains(verb);
+  }
+
+  Future<void> _prepareToolAction(String toolkit, Map<String, dynamic> tool) async {
+    final slug = tool['slug'] as String? ?? tool['tool_slug'] as String?;
+    if (slug == null || !_toolRequiresApproval(tool)) return;
+    final rawSchema = tool['input_parameters'];
+    final schema = rawSchema is Map ? Map<String, dynamic>.from(rawSchema) : <String, dynamic>{};
+    if (schema.length > 24) {
+      setState(() => _error = 'Esta acción tiene demasiados campos para mostrarla de forma segura. No se preparó.');
+      return;
+    }
+    final fields = <String, TextEditingController>{for (final key in schema.keys) key.toString(): TextEditingController()};
+    Map<String, dynamic>? arguments;
+    final destructive = RegExp(r'(delete|remove|destroy|purge|revoke|ban|suspend|terminate|wipe|erase|borrar|eliminar|revocar)', caseSensitive: false)
+        .hasMatch('$slug ${tool['name'] ?? ''}');
+    try {
+      arguments = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(builder: (dialogContext, refreshDialog) => AlertDialog(
+          title: Text(destructive ? 'Preparar posible borrado' : 'Preparar acción'),
+          content: SizedBox(width: 460, child: SingleChildScrollView(child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Servicio: $toolkit · Acción: ${tool['name'] ?? slug}'),
+              const SizedBox(height: 8),
+              Text(destructive
+                ? 'Esta acción puede borrar o cambiar contenido. Primero se creará una solicitud pendiente; nada se ejecutará hasta que revises y apruebes los datos exactos.'
+                : 'Completa los datos que Sara necesita. Esto solo prepara una solicitud; nada se ejecutará hasta que revises y apruebes los datos exactos.'),
+              const SizedBox(height: 12),
+              for (final entry in schema.entries)
+                Padding(padding: const EdgeInsets.only(bottom: 10), child: TextField(
+                  controller: fields[entry.key.toString()],
+                  minLines: entry.value is Map && (entry.value as Map)['type'] == 'string' ? 1 : 1,
+                  maxLines: entry.value is Map && (entry.value as Map)['type'] == 'string' && ((entry.value as Map)['description'] as String? ?? '').length > 45 ? 3 : 1,
+                  decoration: InputDecoration(
+                    labelText: '${entry.key}${entry.value is Map && (entry.value as Map)['required'] == true ? ' (obligatorio)' : ''}',
+                    helperText: entry.value is Map ? (entry.value as Map)['description'] as String? : null,
+                    border: const OutlineInputBorder(),
+                  ),
+                )),
+              if (schema.isEmpty) const Text('Esta herramienta no requiere argumentos adicionales.'),
+            ],
+          ))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+            FilledButton(onPressed: () {
+              final result = <String, dynamic>{};
+              for (final entry in schema.entries) {
+                final key = entry.key.toString();
+                final raw = fields[key]?.text ?? '';
+                final definition = entry.value is Map ? Map<String, dynamic>.from(entry.value as Map) : <String, dynamic>{};
+                if (raw.trim().isEmpty) {
+                  if (definition['required'] == true) {
+                    setState(() => _error = 'Completa el campo obligatorio: $key');
+                    return;
+                  }
+                  continue;
+                }
+                final type = definition['type'];
+                try {
+                  if (type == 'integer') result[key] = int.parse(raw.trim());
+                  else if (type == 'number') result[key] = num.parse(raw.trim());
+                  else if (type == 'boolean') result[key] = raw.trim().toLowerCase() == 'true';
+                  else if (type == 'array' || type == 'object') result[key] = jsonDecode(raw);
+                  else result[key] = raw;
+                } catch (_) {
+                  setState(() => _error = 'Revisa el formato de $key.');
+                  return;
+                }
+              }
+              Navigator.pop(dialogContext, result);
+            }, child: const Text('Preparar para revisar')),
+          ],
+        )),
+      );
+    } finally {
+      for (final controller in fields.values) { controller.dispose(); }
+    }
+    if (arguments == null) return;
+    try {
+      await _ensureApprovalDevice();
+      setState(() { _approving = true; _error = null; });
+      final result = await _request('/v1/integrations/composio/$toolkit/execute', method: 'POST', body: {'tool_slug': slug, 'arguments': arguments});
+      if (result['status'] != 'waiting_approval' || result['requires_user_confirmation'] != true) {
+        throw StateError('El servidor no creó una solicitud de aprobación; no continúes.');
+      }
+      if (mounted) setState(() => _notice = 'Solicitud preparada. Revísala en “Acciones que esperan tu aprobación”; todavía no se ejecutó.');
+      await _loadPendingApprovals();
+    } catch (error) {
+      if (mounted) setState(() => _error = _message(error));
+    } finally {
+      if (mounted) setState(() => _approving = false);
     }
   }
 
@@ -283,6 +483,21 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
               )),
             if (!_loading && _sessions.isEmpty)
               const Text('Todavía no hay plataformas conectadas a esta cuenta.'),
+            const SizedBox(height: 16),
+            Row(children: [
+              const Expanded(child: Text('Acciones que esperan tu aprobación', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+              IconButton(tooltip: 'Actualizar aprobaciones', onPressed: _approving ? null : _loadPendingApprovals, icon: const Icon(Icons.refresh)),
+            ]),
+            if (_pendingApprovals.isEmpty)
+              const Text('No hay acciones pendientes. Sara no debe ejecutar cambios ni borrados si no aparecen aquí para revisión.'),
+            for (final approval in _pendingApprovals)
+              Card(child: ListTile(
+                leading: Icon(approval['risk'] == 'destructive' ? Icons.warning_amber_rounded : Icons.pending_actions, color: approval['risk'] == 'destructive' ? Colors.orange : null),
+                title: Text('${approval['toolkit'] ?? 'Composio'} · ${approval['tool_slug'] ?? 'Acción'}'),
+                subtitle: Text(approval['risk'] == 'destructive' ? 'Puede borrar o cambiar contenido' : 'Revisa los datos antes de ejecutar'),
+                trailing: FilledButton.tonal(onPressed: _approving ? null : () => _reviewApproval(approval), child: const Text('Revisar')),
+              )),
+            if (_approving) const LinearProgressIndicator(),
             if (_selectedToolkit != null) ...[
               const SizedBox(height: 12),
               Text('Herramientas · $_selectedToolkit', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
@@ -290,7 +505,9 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
                 Card(child: ListTile(
                   title: Text(tool['name'] as String? ?? tool['slug'] as String? ?? 'Herramienta'),
                   subtitle: Text(tool['slug'] as String? ?? ''),
-                  trailing: const Chip(label: Text('Descubierta')),
+                  trailing: _toolRequiresApproval(tool)
+                      ? FilledButton.tonal(onPressed: _approving ? null : () => _prepareToolAction(_selectedToolkit!, tool), child: const Text('Preparar'))
+                      : const Chip(label: Text('Solo lectura')),
                 )),
             ],
             if (_error != null) Padding(
