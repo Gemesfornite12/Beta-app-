@@ -646,6 +646,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
 
     final composioCatalogToolkit = composioToolCatalogToolkitFromPrompt(prompt);
     if (composioCatalogToolkit != null) {
+      const toolkitLabels = <String, String>{
+        'youtube': 'YouTube',
+        'github': 'GitHub',
+        'notion': 'Notion',
+        'googlecalendar': 'Google Calendar',
+        'slack': 'Slack',
+        'gmail': 'Gmail',
+      };
+      final toolkitLabel = toolkitLabels[composioCatalogToolkit] ?? composioCatalogToolkit;
       try {
         final result = await _request(
           '/v1/integrations/composio/$composioCatalogToolkit/tools',
@@ -669,15 +678,15 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           ].join('\\n');
         }).join('\\n');
         final answer = tools.isEmpty
-            ? 'Composio no devolvió herramientas para la sesión de YouTube. La cuenta puede estar conectada, pero el catálogo de esta sesión está vacío. No se ejecutó ninguna acción.'
-            : 'Herramientas disponibles en la sesión de Composio · YouTube (solo consulta):\\n\\n$lines\\n\\nSe muestran ${tools.length} herramientas como máximo. Solo se consultó el catálogo; no se ejecutó, publicó, modificó ni eliminó nada.';
+            ? 'Composio no devolvió herramientas para la sesión de $toolkitLabel. La cuenta puede estar conectada, pero el catálogo de esta sesión está vacío. No se ejecutó ninguna acción.'
+            : 'Herramientas disponibles en la sesión de Composio · $toolkitLabel (solo consulta):\\n\\n$lines\\n\\nSe muestran ${tools.length} herramientas como máximo. Solo se consultó el catálogo; no se ejecutó, publicó, modificó ni eliminó nada.';
         if (mounted) {
           setState(() => _messages.add(_SaraChatMessage(text: answer, fromSara: true)));
         }
       } catch (error) {
         if (mounted) {
           setState(() => _messages.add(_SaraChatMessage(
-            text: 'No pude consultar el catálogo de herramientas de YouTube en Composio: ${error.toString().replaceFirst('Bad state: ', '')}',
+            text: 'No pude consultar el catálogo de herramientas de $toolkitLabel en Composio: ${error.toString().replaceFirst('Bad state: ', '')}',
             fromSara: true,
           )));
         }
