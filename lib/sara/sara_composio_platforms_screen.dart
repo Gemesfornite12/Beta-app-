@@ -34,6 +34,8 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
   late final http.Client _client = widget.client ?? http.Client();
   final _search = TextEditingController();
   List<Map<String, dynamic>> _catalog = [];
+  String? _nextCursor;
+  int? _totalItems;
   List<Map<String, dynamic>> _accounts = [];
   List<Map<String, dynamic>> _sessions = [];
   List<Map<String, dynamic>> _tools = [];
@@ -93,17 +95,44 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     return decoded;
   }
 
-  Future<void> _searchPlatforms() async {
+  Future<void> _searchPlatforms({String? cursor}) async {
     if (_searching) return;
-    setState(() { _searching = true; _error = null; });
+    final append = cursor != null;
+    setState(() {
+      _searching = true;
+      _error = null;
+      if (!append) {
+        _catalog = [];
+        _nextCursor = null;
+        _totalItems = null;
+      }
+    });
     try {
-      final query = Uri.encodeQueryComponent(_search.text.trim());
-      final result = await _request('/v1/integrations/composio/toolkits?search=$query');
+      final params = <String, String>{'limit': '100'};
+      final query = _search.text.trim();
+      if (query.isNotEmpty) params['search'] = query;
+      if (cursor != null) params['cursor'] = cursor;
+      final path = Uri(path: '/v1/integrations/composio/toolkits', queryParameters: params).toString();
+      final result = await _request(path);
       final items = result['items'];
       if (items is! List) throw StateError('El catálogo de plataformas devolvió un formato inválido.');
+      final next = result['next_cursor'];
+      if (next != null && (next is! String || next.length > 512)) {
+        throw StateError('El catálogo devolvió un cursor inválido.');
+      }
+      final total = result['total_items'];
+      if (total != null && total is! num) throw StateError('El total de plataformas no es válido.');
       if (!mounted) return;
       setState(() {
-        _catalog = items.whereType<Map<String, dynamic>>().toList();
+        final page = items.whereType<Map<String, dynamic>>().toList();
+        final combined = append ? [..._catalog, ...page] : page;
+        final seen = <String>{};
+        _catalog = combined.where((item) {
+          final slug = item['slug'];
+          return slug is String && seen.add(slug);
+        }).toList();
+        _nextCursor = next as String?;
+        _totalItems = total is num ? total.toInt() : null;
         _searching = false;
       });
     } catch (error) {
@@ -241,7 +270,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
             ),
             const SizedBox(height: 8),
             if (_catalog.isNotEmpty) ...[
-              const Text('Plataformas disponibles', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+              Text(_totalItems == null ? 'Plataformas disponibles' : 'Plataformas disponibles · ${_catalog.length} de $_totalItems', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
               for (final item in _catalog)
                 Card(
                   child: ListTile(
@@ -261,6 +290,13 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
                 ),
             ] else if (!_searching && !_loading)
               const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Escribe una plataforma y pulsa buscar.')),
+            if (_nextCursor != null)
+              OutlinedButton.icon(
+                key: const ValueKey('composio-platform-load-more'),
+                onPressed: _searching || _loading ? null : () => _searchPlatforms(cursor: _nextCursor),
+                icon: const Icon(Icons.expand_more),
+                label: const Text('Cargar más plataformas'),
+              ),
             const SizedBox(height: 16),
             Row(children: [
               const Expanded(child: Text('Mis plataformas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
