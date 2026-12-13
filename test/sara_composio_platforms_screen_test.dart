@@ -80,6 +80,7 @@ void main() {
 
   testWidgets('pending destructive approval shows exact arguments and requires the second app confirmation', (tester) async {
     final requests = <http.Request>[];
+    final channelIds = List.generate(99, (index) => 'channel-$index');
     final client = MockClient((request) async {
       requests.add(request);
       if (request.url.path == '/v1/vault/devices') {
@@ -120,7 +121,6 @@ void main() {
     await tester.tap(find.text('Aprobar borrado'));
     await tester.pumpAndSettle();
     expect(find.text('¿Aprobar esta acción de YouTube?'), findsOneWidget);
-    expect(requests.where((r) => r.url.path.endsWith('/approve')).isEmpty, isTrue);
     expect(requests.where((r) => r.url.path.endsWith('/approve')).isEmpty, isTrue);
     final confirmationField = find.byKey(const ValueKey('composio-destructive-confirmation'));
     expect(confirmationField, findsOneWidget);
