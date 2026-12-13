@@ -177,52 +177,15 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
         setState(() => _error = 'No se puede aprobar: falta el identificador exacto de la herramienta.');
         return;
       }
-      final confirmationController = TextEditingController();
-      try {
-        final finalConfirm = await showDialog<bool>(
-          context: context,
-          builder: (dialogContext) => StatefulBuilder(
-            builder: (dialogContext, setDialogState) => AlertDialog(
-              title: Text(destructive ? '¿Aprobar esta acción de YouTube?' : '¿Ejecutar esta acción?'),
-              content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(destructive
-                    ? 'Vas a permitir que Sara ejecute una sola vez $toolSlug en ${item['toolkit']} con los datos exactos que revisaste. Si puede borrar contenido, puede ser irreversible.'
-                    : 'Vas a permitir que Sara ejecute una sola vez $toolSlug en ${item['toolkit']} con los datos que acabas de revisar.'),
-                if (destructive) ...[
-                  const SizedBox(height: 14),
-                  const Text('Para confirmar un borrado, escribe exactamente CONFIRMO.'),
-                  const SizedBox(height: 8),
-                  TextField(
-                    key: const ValueKey('composio-destructive-confirmation'),
-                    controller: confirmationController,
-                    autofocus: true,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onChanged: (_) => setDialogState(() {}),
-                    decoration: const InputDecoration(
-                      labelText: 'Escribe CONFIRMO',
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-                ],
-              ])),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-                FilledButton(
-                  key: const ValueKey('composio-destructive-confirm-button'),
-                  onPressed: destructive
-                      ? (confirmationController.text == 'CONFIRMO' ? () => Navigator.pop(dialogContext, true) : null)
-                      : () => Navigator.pop(dialogContext, true),
-                  child: const Text('Sí, aprobar una vez'),
-                ),
-              ],
-            ),
-          ),
-        );
-        if (!mounted || finalConfirm != true) return;
-      } finally {
-        confirmationController.dispose();
-      }
+      final finalConfirm = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => _ComposioDestructiveConfirmationDialog(
+          toolSlug: toolSlug,
+          toolkit: item['toolkit']?.toString() ?? 'Composio',
+          destructive: destructive,
+        ),
+      );
+      if (!mounted || finalConfirm != true) return;
     }
     setState(() => _approving = true);
     try {
@@ -617,5 +580,76 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
         ),
       ),
     );
+  }
+}
+
+
+/// Keeps confirmation text inside the dialog state without an externally
+/// disposed controller surviving the route's reverse animation.
+class _ComposioDestructiveConfirmationDialog extends StatelessWidget {
+  const _ComposioDestructiveConfirmationDialog({
+    required this.toolSlug,
+    required this.toolkit,
+    required this.destructive,
+  });
+
+  final String toolSlug;
+  final String toolkit;
+  final bool destructive;
+
+  @override
+  Widget build(BuildContext context) {
+    var confirmation = '';
+    return StatefulBuilder(
+        builder: (context, setDialogState) {
+          return AlertDialog(
+            title: Text(destructive
+                ? '¿Aprobar esta acción de YouTube?'
+                : '¿Ejecutar esta acción?'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(destructive
+                      ? 'Vas a permitir que Sara ejecute una sola vez $toolSlug en $toolkit con los datos exactos que revisaste. Si puede borrar contenido, puede ser irreversible.'
+                      : 'Vas a permitir que Sara ejecute una sola vez $toolSlug en $toolkit con los datos que acabas de revisar.'),
+                  if (destructive) ...[
+                    const SizedBox(height: 14),
+                    const Text('Para confirmar un borrado, escribe exactamente CONFIRMO.'),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const ValueKey('composio-destructive-confirmation'),
+                      autofocus: true,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      onChanged: (value) => setDialogState(() => confirmation = value),
+                      decoration: const InputDecoration(
+                        labelText: 'Escribe CONFIRMO',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                key: const ValueKey('composio-destructive-confirm-button'),
+                onPressed: destructive
+                    ? (confirmation == 'CONFIRMO'
+                        ? () => Navigator.pop(context, true)
+                        : null)
+                    : () => Navigator.pop(context, true),
+                child: const Text('Sí, aprobar una vez'),
+              ),
+            ],
+          );
+        },
+      );
   }
 }

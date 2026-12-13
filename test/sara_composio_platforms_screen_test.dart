@@ -141,5 +141,6 @@ void main() {
       'tool_slug': 'YOUTUBE_DELETE_CHANNELS',
       'target': {'channel_ids': channelIds},
     });
+    expect(tester.takeException(), isNull);
   });
 }
