@@ -537,6 +537,180 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
     ),
   );
 
+  String? _required(String? value) =>
+      value == null || value.trim().isEmpty ? 'Este campo es obligatorio.' : null;
+
+  String? _https(String? value) {
+    final uri = value == null ? null : Uri.tryParse(value.trim());
+    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
+      return 'Introduce una dirección HTTPS válida.';
+    }
+    return null;
+  }
+
+  Future<void> _saveSite() async {
+    if (!_websiteForm.currentState!.validate() || _savingSite) return;
+    setState(() { _savingSite = true; _error = null; });
+    try {
+      await _request('/v1/credentials', method: 'POST', body: {
+        'label': _siteLabel.text.trim(),
+        'website_url': _siteUrl.text.trim(),
+        'username': _siteUser.text.trim(),
+        'password': _sitePassword.text,
+      });
+      _siteLabel.clear();
+      _siteUrl.clear();
+      _siteUser.clear();
+      _sitePassword.clear();
+      await _refresh();
+      if (mounted) _notice('Credenciales web guardadas cifradas.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _savingSite = false);
+    }
+  }
+
+  bool _isApiHostApproved(String value) {
+    final uri = Uri.tryParse(value.trim());
+    if (uri == null || uri.host.isEmpty) return false;
+    return _approvedProviders.values.any((approved) {
+      final approvedUri = Uri.tryParse(approved);
+      return approvedUri != null && approvedUri.host.toLowerCase() == uri.host.toLowerCase();
+    });
+  }
+
+  Future<void> _saveApi() async {
+    if (!_apiForm.currentState!.validate() || _savingApi) return;
+    if (!_isApiHostApproved(_apiUrl.text)) {
+      _notice('Este dominio no está autorizado todavía. No se envió ni guardó la clave API. Solicita al administrador que lo incluya en la lista permitida.');
+      return;
+    }
+    setState(() { _savingApi = true; _error = null; });
+    try {
+      final result = await _request('/v1/integrations/api', method: 'POST', body: {
+        'name': _apiName.text.trim(),
+        'base_url': _apiUrl.text.trim(),
+        'auth_type': _authType,
+        'secret': _authType == 'none' ? '' : _apiSecret.text,
+      });
+      _apiSecret.clear();
+      await _refresh();
+      if (result['authorization_required'] == true) {
+        if (mounted) _notice('Dominio pendiente de autorización del administrador. La clave API no se guardó.');
+      } else {
+        _apiName.clear();
+        _apiUrl.clear();
+        if (mounted) _notice('API guardada. La credencial se cifra en el servidor.');
+      }
+    } catch (error) {
+      final message = error.toString().replaceFirst('Bad state: ', '');
+      if (mounted) {
+        setState(() => _error = message.contains('api_connector_host_not_allowlisted')
+            ? 'Este dominio aún no está aprobado. No se guardó ninguna clave. Vuelve a pulsar Guardar para enviar la solicitud al administrador.'
+            : message);
+      }
+    } finally {
+      if (mounted) setState(() => _savingApi = false);
+    }
+  }
+
+
+  Future<void> _submitProviderRequest() async {
+    final name = _requestProviderName.text.trim();
+    final purpose = _requestPurpose.text.trim();
+    if (name.isEmpty || name.length > 80 || purpose.isEmpty || purpose.length > 500) {
+      _notice('Escribe el nombre del servicio y qué necesitas hacer con él.');
+      return;
+    }
+    await _sendConnectionRequest(name, purpose);
+    if (mounted) {
+      _requestProviderName.clear();
+      _requestPurpose.clear();
+    }
+  }
+
+  Future<void> _sendConnectionRequest(String service, String purpose) async {
+    if (_sendingProviderRequest) return;
+    setState(() { _sendingProviderRequest = true; _error = null; });
+    try {
+      await _request('/v1/integrations/discovery-requests', method: 'POST', body: {
+        'provider_name': service,
+        'purpose': purpose,
+      });
+      await _refresh();
+      if (mounted) _notice('Solicitud enviada. Sara y el administrador revisarán cómo conectar $service.');
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+    } finally {
+      if (mounted) setState(() => _sendingProviderRequest = false);
+    }
+  }
+
+  Future<void> _askSaraToConnect() async {
+    final service = _connectionService.text.trim();
+    final goal = _connectionGoal.text.trim();
+    if (service.isEmpty || service.length > 100 || goal.isEmpty || goal.length > 500) {
+      _notice('Escribe el nombre de la herramienta y qué quieres hacer con ella.');
+      return;
+    }
+    if (_askingSaraToConnect) return;
+    setState(() { _askingSaraToConnect = true; _error = null; });
+    try {
+      final result = await _request('/v1/chat', method: 'POST', body: {
+        'prompt': [
+          'Quiero conectar $service con Sara para este objetivo: $goal.',
+          'Actúa como una guía de integraciones para una persona sin conocimientos técnicos.',
+          'Investiga primero la documentación oficial actual del servicio y usa búsqueda web si está disponible.',
+          'Explica en español sencillo, con pasos numerados y acciones concretas en la pantalla que la persona debe abrir y el botón que debe pulsar.',
+          'Comprueba si existe un conector oficial disponible en Sara antes de proponer una integración nueva.',
+          'Si no existe, explica la opción realista más sencilla entre OAuth oficial, MCP o API oficial; distingue claramente lo que Sara ya puede hacer de lo que todavía requiere desarrollo o aprobación del administrador.',
+          'No inventes conectores, URLs, endpoints, permisos ni capacidades. Incluye enlaces oficiales cuando existan.',
+          'No afirmes que la herramienta quedó conectada: esta solicitud solo pide orientación y no autoriza cambios ni acciones externas.',
+          'Nunca solicites contraseñas, códigos de verificación, tokens ni claves secretas en el chat. Si se necesita un secreto, explica que debe introducirse únicamente en un formulario seguro de la aplicación.',
+          'Evita pedir al usuario que conozca una URL base, JSON, código o configuración técnica. Si falta un dato, haz una sola pregunta sencilla.',
+          'Termina indicando qué paso puede realizar ahora y qué parte requiere aprobación o implementación.',
+        ].join('\\n'),
+        'web_search': true,
+      });
+      final answer = result['answer'];
+      if (answer is! String || answer.trim().isEmpty) {
+        throw StateError('Sara no devolvió una guía para esta herramienta.');
+      }
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text('Guía para conectar $service'),
+          content: SizedBox(
+            width: 520,
+            child: SingleChildScrollView(child: SelectableText(answer)),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cerrar'),
+            ),
+            FilledButton.icon(
+              onPressed: _sendingProviderRequest ? null : () async {
+                Navigator.of(dialogContext).pop();
+                await _sendConnectionRequest(service, goal);
+              },
+              icon: const Icon(Icons.add_link),
+              label: const Text('Solicitar esta integración'),
+            ),
+          ],
+        ),
+      );
+    } catch (error) {
+      if (mounted) {
+        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _askingSaraToConnect = false);
+    }
+  }
+
   Widget _connectionGuidePanel() => Card(
     child: Padding(
       padding: const EdgeInsets.all(12),
