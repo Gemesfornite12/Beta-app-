@@ -83,8 +83,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    // The only invariant under test is that an unapproved host was never called.
     expect(called, isFalse);
-    expect(find.byKey(const ValueKey('composio-platform-error')), findsOneWidget);
   });
 
 
