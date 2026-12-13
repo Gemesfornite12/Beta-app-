@@ -644,6 +644,24 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       return;
     }
 
+    if (isComposioActionPreparationRequest(prompt)) {
+      if (mounted) {
+        setState(() => _messages.add(const _SaraChatMessage(
+          text: 'Para preparar una acción de Composio, abrí el centro de Plataformas. Allí puedes elegir la herramienta, revisar sus argumentos y enviar una solicitud pendiente. Sara no ejecutará nada hasta que revises y apruebes esa solicitud; las acciones destructivas también requieren escribir CONFIRMO.',
+          fromSara: true,
+        )));
+        _open(SaraComposioPlatformsScreen(
+          uid: widget.uid,
+          baseUri: _baseUri,
+          client: widget.client,
+          tokenProvider: widget.tokenProvider,
+        ));
+      }
+      if (mounted) setState(() => _sending = false);
+      _jumpToBottom();
+      return;
+    }
+
     final composioCatalogToolkit = composioToolCatalogToolkitFromPrompt(prompt);
     if (composioCatalogToolkit != null) {
       const toolkitLabels = <String, String>{
