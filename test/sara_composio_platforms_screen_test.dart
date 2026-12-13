@@ -43,6 +43,7 @@ void main() {
     expect(find.text('YouTube'), findsOneWidget);
     expect(find.text('Slack'), findsOneWidget);
     expect(find.text('youtube'), findsOneWidget);
+    expect(find.textContaining('Conectada · 1 herramientas descubiertas'), findsOneWidget);
     expect(requests.any((request) => request.headers['authorization'] == 'Bearer firebase-test-token'), isTrue);
     expect(requests.any((request) => request.url.path == '/v1/integrations/composio/toolkits'), isTrue);
   });

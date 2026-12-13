@@ -180,8 +180,17 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     }
   }
 
-  bool _isConnected(String toolkit) => _sessions.any((row) => row['toolkit'] == toolkit) ||
+  bool _isConnected(String toolkit) =>
       _accounts.any((row) => row['toolkit'] == toolkit && row['status'] == 'ACTIVE');
+
+  bool _hasSession(String toolkit) =>
+      _sessions.any((row) => row['toolkit'] == toolkit);
+
+  String _connectionLabel(String toolkit) {
+    if (_isConnected(toolkit)) return 'Conectada';
+    if (_hasSession(toolkit)) return 'Autorización pendiente';
+    return 'No conectada';
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -264,7 +273,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
               Card(child: ListTile(
                 leading: const Icon(Icons.link, color: Colors.green),
                 title: Text(session['toolkit'] as String? ?? 'Plataforma'),
-                subtitle: Text('Sesión conectada · ${grouped[session['toolkit']]?.length ?? 0} herramientas descubiertas'),
+                subtitle: Text('${_connectionLabel(session['toolkit'] as String? ?? '')} · ${grouped[session['toolkit']]?.length ?? 0} herramientas descubiertas'),
                 trailing: IconButton(
                   tooltip: 'Ver herramientas',
                   onPressed: _loading || session['toolkit'] is! String
