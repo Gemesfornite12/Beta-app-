@@ -55,16 +55,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   String? _selectedProvider;
 
 
-  static const List<Map<String, String>> _composioCatalog = [
-    {'slug': 'gmail', 'name': 'Gmail', 'detail': 'Consultar correo y mensajes', 'icon': 'mail'},
-    {'slug': 'github', 'name': 'GitHub', 'detail': 'Consultar repositorios, issues y actividad', 'icon': 'code'},
-    {'slug': 'slack', 'name': 'Slack', 'detail': 'Consultar conversaciones y canales', 'icon': 'forum'},
-    {'slug': 'spotify', 'name': 'Spotify', 'detail': 'Consultar playlists y biblioteca', 'icon': 'music'},
-    {'slug': 'notion', 'name': 'Notion', 'detail': 'Consultar páginas y contenido', 'icon': 'description'},
-    {'slug': 'googlecalendar', 'name': 'Google Calendar', 'detail': 'Consultar eventos y agenda', 'icon': 'calendar'},
-  ];
   String? _composioBusyToolkit;
-  final Map<String, int> _composioToolCounts = {};
 
   late final Uri _baseUri = widget.baseUri ?? Uri.parse(SaraWebCredentialsScreen.apiBaseUrl);
   late final http.Client _client = widget.client ?? http.Client();
@@ -93,6 +84,8 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   bool _savingCustomMcp = false;
   List<Map<String, dynamic>> _composioSearchResults = [];
   bool _composioSearching = false;
+  String? _composioNextCursor;
+  int? _composioTotalItems;
 
   String _authType = 'bearer';
   bool _loading = false;
@@ -237,27 +230,49 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
 
 
 
-  Future<void> _searchComposioCatalog() async {
+  Future<void> _searchComposioCatalog({String? cursor}) async {
     if (_composioSearching) return;
     final query = _composioSearch.text.trim();
     if (query.length > 80) {
       _notice('La búsqueda debe tener 80 caracteres o menos.');
       return;
     }
-    setState(() { _composioSearching = true; _error = null; });
+    final append = cursor != null;
+    setState(() {
+      _composioSearching = true;
+      _error = null;
+      if (!append) {
+        _composioSearchResults = [];
+        _composioNextCursor = null;
+        _composioTotalItems = null;
+      }
+    });
     try {
-      final path = query.isEmpty
-          ? '/v1/integrations/composio/toolkits'
-          : '/v1/integrations/composio/toolkits?search=${Uri.encodeQueryComponent(query)}';
+      final params = <String, String>{'limit': '100'};
+      if (query.isNotEmpty) params['search'] = query;
+      if (cursor != null) params['cursor'] = cursor;
+      final path = Uri(path: '/v1/integrations/composio/toolkits', queryParameters: params).toString();
       final result = await _request(path);
       final items = result['items'];
       if (items is! List) throw StateError('El catálogo de Composio devolvió una respuesta inválida.');
+      final page = items.whereType<Map<String, dynamic>>()
+          .where((item) => item['slug'] is String &&
+              RegExp(r'^[a-z0-9_]{2,64}$').hasMatch(item['slug'] as String))
+          .toList();
+      final next = result['next_cursor'];
+      if (next != null && (next is! String || next.length > 512)) {
+        throw StateError('El catálogo devolvió un cursor inválido.');
+      }
+      final total = result['total_items'];
+      if (total != null && total is! num) throw StateError('El total de plataformas no es válido.');
       if (mounted) {
-        setState(() => _composioSearchResults = items
-            .whereType<Map<String, dynamic>>()
-            .where((item) => item['slug'] is String &&
-                RegExp(r'^[a-z0-9_]{2,64}$').hasMatch(item['slug'] as String))
-            .toList());
+        setState(() {
+          final combined = append ? [..._composioSearchResults, ...page] : page;
+          final seen = <String>{};
+          _composioSearchResults = combined.where((item) => seen.add(item['slug'] as String)).toList();
+          _composioNextCursor = next as String?;
+          _composioTotalItems = total is num ? total.toInt() : null;
+        });
       }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
@@ -269,14 +284,16 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
   Widget _composioCatalogSearchPanel() => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      const Text('Buscar más plataformas',
+      const Text('Buscar plataformas en todo Composio',
+          key: ValueKey('credentials-composio-search-heading'),
           style: TextStyle(fontWeight: FontWeight.w700)),
       const SizedBox(height: 4),
-      const Text('Busca en el catálogo de Composio para encontrar otros servicios compatibles, sin crear una integración independiente.',
+      const Text('Busca en el catálogo completo de Composio. Si una plataforma está disponible, puedes autorizar su conexión aquí.',
           style: TextStyle(color: Colors.white60, fontSize: 12)),
       const SizedBox(height: 8),
       Row(children: [
         Expanded(child: TextField(
+          key: const ValueKey('credentials-composio-search'),
           controller: _composioSearch,
           textInputAction: TextInputAction.search,
           onSubmitted: (_) => _searchComposioCatalog(),
@@ -288,6 +305,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         )),
         const SizedBox(width: 8),
         IconButton.filled(
+          key: const ValueKey('credentials-composio-search-button'),
           tooltip: 'Buscar conectores',
           onPressed: _composioSearching ? null : _searchComposioCatalog,
           icon: _composioSearching
@@ -296,6 +314,12 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               : const Icon(Icons.search),
         ),
       ]),
+      if (_composioTotalItems != null) ...[
+        const SizedBox(height: 6),
+        Text('${_composioSearchResults.length} de $_composioTotalItems plataformas encontradas',
+            key: const ValueKey('credentials-composio-result-count'),
+            style: const TextStyle(color: Colors.white60, fontSize: 12)),
+      ],
       if (_composioSearchResults.isNotEmpty) ...[
         const SizedBox(height: 8),
         ..._composioSearchResults.map((item) {
@@ -331,6 +355,15 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
               style: TextStyle(color: Colors.white60)),
         ),
       ],
+      if (_composioNextCursor != null) ...[
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const ValueKey('credentials-composio-load-more'),
+          onPressed: _composioSearching ? null : () => _searchComposioCatalog(cursor: _composioNextCursor),
+          icon: const Icon(Icons.expand_more),
+          label: const Text('Cargar más plataformas'),
+        ),
+      ],
     ],
   );
 
@@ -351,26 +384,6 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
       final opened = await launchUrl(redirect, mode: LaunchMode.externalApplication);
       if (!opened) throw StateError('No se pudo abrir el navegador para autorizar la cuenta.');
       if (mounted) _notice('Autoriza la cuenta en Composio. Después vuelve a Sara y pulsa “Actualizar herramientas”.');
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
-    } finally {
-      if (mounted) setState(() => _composioBusyToolkit = null);
-    }
-  }
-
-  Future<void> _refreshComposioTools(String toolkit) async {
-    if (_composioBusyToolkit != null) return;
-    setState(() { _composioBusyToolkit = toolkit; _error = null; });
-    try {
-      final result = await _request('/v1/integrations/composio/$toolkit/tools');
-      final items = result['items'];
-      if (items is! List) throw StateError('El servidor devolvió un catálogo de herramientas inválido.');
-      final count = items.whereType<Map<String, dynamic>>().length;
-      if (mounted) {
-        setState(() => _composioToolCounts[toolkit] = count);
-        final name = _composioCatalog.firstWhere((item) => item['slug'] == toolkit)['name'];
-        _notice('Se encontraron $count herramientas disponibles para $name.');
-      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
     } finally {
@@ -513,234 +526,16 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
         ]),
         const SizedBox(height: 6),
         const Text(
-          'Conecta tus cuentas una sola vez. Sara utiliza el mismo motor para descubrir y consultar las herramientas autorizadas; cada plataforma requiere tu autorización.',
+          'Busca servicios en el catálogo completo. Cada plataforma requiere tu autorización antes de conectar la cuenta.',
           style: TextStyle(color: Colors.white70, height: 1.4),
         ),
         const SizedBox(height: 10),
-        ..._composioCatalog.map((provider) {
-          final toolkit = provider['slug']!;
-          final count = _composioToolCounts[toolkit];
-          final busy = _composioBusyToolkit == toolkit;
-          final icon = switch (provider['icon']) {
-            'mail' => Icons.mail_outline,
-            'code' => Icons.code,
-            'forum' => Icons.forum_outlined,
-            'music' => Icons.music_note_outlined,
-            'description' => Icons.description_outlined,
-            'calendar' => Icons.calendar_month_outlined,
-            _ => Icons.extension_outlined,
-          };
-          return ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: Icon(icon),
-            title: Text(provider['name']!),
-            subtitle: Text(count == null
-                ? provider['detail']!
-                : provider['detail']! + ' · $count herramientas detectadas'),
-            trailing: Wrap(spacing: 4, children: [
-              IconButton(
-                tooltip: 'Actualizar herramientas',
-                onPressed: _composioBusyToolkit == null
-                    ? () => _refreshComposioTools(toolkit) : null,
-                icon: const Icon(Icons.refresh),
-              ),
-              FilledButton.tonal(
-                onPressed: _composioBusyToolkit == null
-                    ? () => _connectComposio(toolkit) : null,
-                child: busy
-                    ? const SizedBox.square(dimension: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('Conectar'),
-              ),
-            ]),
-          );
-        }),
+        _composioCatalogSearchPanel(),
         const Divider(),
         _customMcpRegistrationPanel(),
-        const Divider(),
-        _composioCatalogSearchPanel(),
-        const SizedBox(height: 8),
-        const Text(
-          'Los servidores MCP personalizados se registran privados para tu usuario. Composio sincroniza sus herramientas; antes de usar cualquier acción que modifique datos, Sara debe pedir aprobación.',
-          style: TextStyle(fontSize: 12, color: Colors.white60, height: 1.4),
-        ),
       ]),
     ),
   );
-
-  String? _required(String? value) =>
-      value == null || value.trim().isEmpty ? 'Este campo es obligatorio.' : null;
-
-  String? _https(String? value) {
-    final uri = value == null ? null : Uri.tryParse(value.trim());
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) {
-      return 'Introduce una dirección HTTPS válida.';
-    }
-    return null;
-  }
-
-  Future<void> _saveSite() async {
-    if (!_websiteForm.currentState!.validate() || _savingSite) return;
-    setState(() { _savingSite = true; _error = null; });
-    try {
-      await _request('/v1/credentials', method: 'POST', body: {
-        'label': _siteLabel.text.trim(),
-        'website_url': _siteUrl.text.trim(),
-        'username': _siteUser.text.trim(),
-        'password': _sitePassword.text,
-      });
-      _siteLabel.clear();
-      _siteUrl.clear();
-      _siteUser.clear();
-      _sitePassword.clear();
-      await _refresh();
-      if (mounted) _notice('Credenciales web guardadas cifradas.');
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
-    } finally {
-      if (mounted) setState(() => _savingSite = false);
-    }
-  }
-
-  bool _isApiHostApproved(String value) {
-    final uri = Uri.tryParse(value.trim());
-    if (uri == null || uri.host.isEmpty) return false;
-    return _approvedProviders.values.any((approved) {
-      final approvedUri = Uri.tryParse(approved);
-      return approvedUri != null && approvedUri.host.toLowerCase() == uri.host.toLowerCase();
-    });
-  }
-
-  Future<void> _saveApi() async {
-    if (!_apiForm.currentState!.validate() || _savingApi) return;
-    if (!_isApiHostApproved(_apiUrl.text)) {
-      _notice('Este dominio no está autorizado todavía. No se envió ni guardó la clave API. Solicita al administrador que lo incluya en la lista permitida.');
-      return;
-    }
-    setState(() { _savingApi = true; _error = null; });
-    try {
-      final result = await _request('/v1/integrations/api', method: 'POST', body: {
-        'name': _apiName.text.trim(),
-        'base_url': _apiUrl.text.trim(),
-        'auth_type': _authType,
-        'secret': _authType == 'none' ? '' : _apiSecret.text,
-      });
-      _apiSecret.clear();
-      await _refresh();
-      if (result['authorization_required'] == true) {
-        if (mounted) _notice('Dominio pendiente de autorización del administrador. La clave API no se guardó.');
-      } else {
-        _apiName.clear();
-        _apiUrl.clear();
-        if (mounted) _notice('API guardada. La credencial se cifra en el servidor.');
-      }
-    } catch (error) {
-      final message = error.toString().replaceFirst('Bad state: ', '');
-      if (mounted) {
-        setState(() => _error = message.contains('api_connector_host_not_allowlisted')
-            ? 'Este dominio aún no está aprobado. No se guardó ninguna clave. Vuelve a pulsar Guardar para enviar la solicitud al administrador.'
-            : message);
-      }
-    } finally {
-      if (mounted) setState(() => _savingApi = false);
-    }
-  }
-
-
-  Future<void> _submitProviderRequest() async {
-    final name = _requestProviderName.text.trim();
-    final purpose = _requestPurpose.text.trim();
-    if (name.isEmpty || name.length > 80 || purpose.isEmpty || purpose.length > 500) {
-      _notice('Escribe el nombre del servicio y qué necesitas hacer con él.');
-      return;
-    }
-    await _sendConnectionRequest(name, purpose);
-    if (mounted) {
-      _requestProviderName.clear();
-      _requestPurpose.clear();
-    }
-  }
-
-  Future<void> _sendConnectionRequest(String service, String purpose) async {
-    if (_sendingProviderRequest) return;
-    setState(() { _sendingProviderRequest = true; _error = null; });
-    try {
-      await _request('/v1/integrations/discovery-requests', method: 'POST', body: {
-        'provider_name': service,
-        'purpose': purpose,
-      });
-      await _refresh();
-      if (mounted) _notice('Solicitud enviada. Sara y el administrador revisarán cómo conectar $service.');
-    } catch (error) {
-      if (mounted) setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
-    } finally {
-      if (mounted) setState(() => _sendingProviderRequest = false);
-    }
-  }
-
-  Future<void> _askSaraToConnect() async {
-    final service = _connectionService.text.trim();
-    final goal = _connectionGoal.text.trim();
-    if (service.isEmpty || service.length > 100 || goal.isEmpty || goal.length > 500) {
-      _notice('Escribe el nombre de la herramienta y qué quieres hacer con ella.');
-      return;
-    }
-    if (_askingSaraToConnect) return;
-    setState(() { _askingSaraToConnect = true; _error = null; });
-    try {
-      final result = await _request('/v1/chat', method: 'POST', body: {
-        'prompt': [
-          'Quiero conectar $service con Sara para este objetivo: $goal.',
-          'Actúa como una guía de integraciones para una persona sin conocimientos técnicos.',
-          'Investiga primero la documentación oficial actual del servicio y usa búsqueda web si está disponible.',
-          'Explica en español sencillo, con pasos numerados y acciones concretas en la pantalla que la persona debe abrir y el botón que debe pulsar.',
-          'Comprueba si existe un conector oficial disponible en Sara antes de proponer una integración nueva.',
-          'Si no existe, explica la opción realista más sencilla entre OAuth oficial, MCP o API oficial; distingue claramente lo que Sara ya puede hacer de lo que todavía requiere desarrollo o aprobación del administrador.',
-          'No inventes conectores, URLs, endpoints, permisos ni capacidades. Incluye enlaces oficiales cuando existan.',
-          'No afirmes que la herramienta quedó conectada: esta solicitud solo pide orientación y no autoriza cambios ni acciones externas.',
-          'Nunca solicites contraseñas, códigos de verificación, tokens ni claves secretas en el chat. Si se necesita un secreto, explica que debe introducirse únicamente en un formulario seguro de la aplicación.',
-          'Evita pedir al usuario que conozca una URL base, JSON, código o configuración técnica. Si falta un dato, haz una sola pregunta sencilla.',
-          'Termina indicando qué paso puede realizar ahora y qué parte requiere aprobación o implementación.',
-        ].join('\\n'),
-        'web_search': true,
-      });
-      final answer = result['answer'];
-      if (answer is! String || answer.trim().isEmpty) {
-        throw StateError('Sara no devolvió una guía para esta herramienta.');
-      }
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text('Guía para conectar $service'),
-          content: SizedBox(
-            width: 520,
-            child: SingleChildScrollView(child: SelectableText(answer)),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Cerrar'),
-            ),
-            FilledButton.icon(
-              onPressed: _sendingProviderRequest ? null : () async {
-                Navigator.of(dialogContext).pop();
-                await _sendConnectionRequest(service, goal);
-              },
-              icon: const Icon(Icons.add_link),
-              label: const Text('Solicitar esta integración'),
-            ),
-          ],
-        ),
-      );
-    } catch (error) {
-      if (mounted) {
-        setState(() => _error = error.toString().replaceFirst('Bad state: ', ''));
-      }
-    } finally {
-      if (mounted) setState(() => _askingSaraToConnect = false);
-    }
-  }
 
   Widget _connectionGuidePanel() => Card(
     child: Padding(
@@ -1004,7 +799,7 @@ class _SaraWebCredentialsScreenState extends State<SaraWebCredentialsScreen> {
           child: Column(children: [
             DropdownButtonFormField<String>(
               value: _selectedProvider,
-              decoration: _field('Proveedor API (opcional)'),
+              decoration: _field('Proveedor API (atajos; otras plataformas se buscan en Composio)'),
               isExpanded: true,
               items: [
                 const DropdownMenuItem<String>(value: null, child: Text('API personalizada')),
