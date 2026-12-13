@@ -78,7 +78,10 @@ void main() {
       client: client,
       tokenProvider: () async => 'firebase-test-token',
     )));
-    await tester.pumpAndSettle();
+    // The rejected-URL state leaves a progress animation alive in this screen;
+    // pump a bounded frame rather than waiting for every ticker to become idle.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(called, isFalse);
     expect(find.byKey(const ValueKey('composio-platform-error')), findsOneWidget);
