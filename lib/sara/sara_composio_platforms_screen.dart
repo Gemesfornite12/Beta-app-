@@ -137,14 +137,22 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     if (id is! String) return;
     final destructive = item['risk'] == 'destructive';
     final args = item['arguments'] is Map ? Map<String, dynamic>.from(item['arguments'] as Map) : <String, dynamic>{};
+    final toolSlug = item['tool_slug']?.toString() ?? '';
+    final channelCount = args.entries
+        .where((entry) => entry.key.toLowerCase().contains('channel') && entry.value is List)
+        .fold<int>(0, (count, entry) => count + (entry.value as List).length);
     final decision = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(destructive ? 'Confirmar acción destructiva' : 'Revisar acción de YouTube'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Servicio: ${item['toolkit'] ?? 'Composio'}'),
+          Text('Servicio: \${item['toolkit'] ?? 'Composio'}'),
           const SizedBox(height: 6),
-          Text('Acción: ${item['tool_slug'] ?? 'sin nombre'}'),
+          Text('Acción: \${toolSlug.isEmpty ? 'sin nombre' : toolSlug}'),
+          if (channelCount > 0) ...[
+            const SizedBox(height: 8),
+            Text('Canales incluidos en esta acción: $channelCount', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.orangeAccent)),
+          ],
           if (destructive) ...[
             const SizedBox(height: 12),
             const Text('Esta acción puede borrar o cambiar contenido y podría ser irreversible. No se ejecutará a menos que la apruebes aquí.', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -165,24 +173,63 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     );
     if (decision != 'approve' && decision != 'reject') return;
     if (decision == 'approve') {
-      final finalConfirm = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(destructive ? '¿Aprobar esta acción de YouTube?' : '¿Ejecutar esta acción?'),
-          content: Text(destructive
-              ? 'Vas a permitir que Sara ejecute una sola vez ${item['tool_slug']} en ${item['toolkit']} con los datos que acabas de revisar. Si puede borrar contenido, puede ser irreversible.'
-              : 'Vas a permitir que Sara ejecute una sola vez ${item['tool_slug']} en ${item['toolkit']} con los datos que acabas de revisar.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, true), child: const Text('Sí, aprobar una vez')),
-          ],
-        ),
-      );
-      if (!mounted || finalConfirm != true) return;
+      if (destructive && toolSlug.isEmpty) {
+        setState(() => _error = 'No se puede aprobar: falta el identificador exacto de la herramienta.');
+        return;
+      }
+      final confirmationController = TextEditingController();
+      try {
+        final finalConfirm = await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => StatefulBuilder(
+            builder: (dialogContext, setDialogState) => AlertDialog(
+              title: Text(destructive ? '¿Aprobar esta acción de YouTube?' : '¿Ejecutar esta acción?'),
+              content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(destructive
+                    ? 'Vas a permitir que Sara ejecute una sola vez $toolSlug en \${item['toolkit']} con los datos exactos que revisaste. Si puede borrar contenido, puede ser irreversible.'
+                    : 'Vas a permitir que Sara ejecute una sola vez $toolSlug en \${item['toolkit']} con los datos que acabas de revisar.'),
+                if (destructive) ...[
+                  const SizedBox(height: 14),
+                  const Text('Para confirmar un borrado, escribe exactamente CONFIRMO.'),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const ValueKey('composio-destructive-confirmation'),
+                    controller: confirmationController,
+                    autofocus: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    onChanged: (_) => setDialogState(() {}),
+                    decoration: const InputDecoration(
+                      labelText: 'Escribe CONFIRMO',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ],
+              ])),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: const Text('Cancelar')),
+                FilledButton(
+                  key: const ValueKey('composio-destructive-confirm-button'),
+                  onPressed: destructive
+                      ? (confirmationController.text == 'CONFIRMO' ? () => Navigator.pop(dialogContext, true) : null)
+                      : () => Navigator.pop(dialogContext, true),
+                  child: const Text('Sí, aprobar una vez'),
+                ),
+              ],
+            ),
+          ),
+        );
+        if (!mounted || finalConfirm != true) return;
+      } finally {
+        confirmationController.dispose();
+      }
     }
     setState(() => _approving = true);
     try {
-      await _request('/v1/integrations/composio/approvals/$id/$decision', method: 'POST', body: const {});
+      final approvalBody = decision == 'approve' && destructive
+          ? <String, dynamic>{'confirmation': 'CONFIRMO', 'tool_slug': toolSlug, 'target': args}
+          : const <String, dynamic>{};
+      await _request('/v1/integrations/composio/approvals/$id/$decision', method: 'POST', body: approvalBody);
       if (mounted) setState(() => _notice = decision == 'approve' ? 'Aprobación registrada. La ejecución se limita a esta acción exacta.' : 'Acción rechazada; no se ejecutó.');
       await _loadPendingApprovals();
     } catch (error) {
