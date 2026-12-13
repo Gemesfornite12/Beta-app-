@@ -176,7 +176,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
           ],
         ),
       );
-      if (finalConfirm != true) return;
+      if (!mounted || finalConfirm != true) return;
     }
     setState(() => _approving = true);
     try {
@@ -327,11 +327,17 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
                 }
                 final type = definition['type'];
                 try {
-                  if (type == 'integer') result[key] = int.parse(raw.trim());
-                  else if (type == 'number') result[key] = num.parse(raw.trim());
-                  else if (type == 'boolean') result[key] = raw.trim().toLowerCase() == 'true';
-                  else if (type == 'array' || type == 'object') result[key] = jsonDecode(raw);
-                  else result[key] = raw;
+                  if (type == 'integer') {
+                    result[key] = int.parse(raw.trim());
+                  } else if (type == 'number') {
+                    result[key] = num.parse(raw.trim());
+                  } else if (type == 'boolean') {
+                    result[key] = raw.trim().toLowerCase() == 'true';
+                  } else if (type == 'array' || type == 'object') {
+                    result[key] = jsonDecode(raw);
+                  } else {
+                    result[key] = raw;
+                  }
                 } catch (_) {
                   setState(() => _error = 'Revisa el formato de $key.');
                   return;

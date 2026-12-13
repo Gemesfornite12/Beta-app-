@@ -89,16 +89,20 @@ testWidgets('pending destructive approval shows exact action and second confirma
   final requests = <http.Request>[];
   final client = MockClient((request) async {
     requests.add(request);
-    if (request.url.path == '/v1/vault/devices') return http.Response(jsonEncode({'registered': true}), 201);
+    if (request.url.path == '/v1/vault/devices') {
+      return http.Response(jsonEncode({'registered': true}), 201);
+    }
     if (request.url.path == '/v1/integrations/composio/status') return http.Response(jsonEncode({
       'connected_accounts': [{'toolkit':'youtube','status':'ACTIVE'}],
       'sessions':[{'toolkit':'youtube'}], 'discovered_tools':[],
     }),200);
-    if (request.url.path == '/v1/integrations/composio/toolkits') return http.Response(jsonEncode({'items':[]}),200);
+    if (request.url.path == '/v1/integrations/composio/toolkits') {
+      return http.Response(jsonEncode({'items':[]}),200);
+    }
     if (request.url.path == '/v1/integrations/composio/approvals/pending') return http.Response(jsonEncode({'approvals':[{
       'approval_id':'123e4567-e89b-42d3-a456-426614174000', 'toolkit':'youtube',
       'tool_slug':'YOUTUBE_DELETE_VIDEO', 'risk':'destructive',
-      'arguments':{'video_id':'video-exact'}, 'expires_at':'2026-12-13T18:30:00Z',
+      'arguments':{'video_id':'video-exact'}, 'expires_at':'2030-12-13T18:30:00Z',
     }]}),200);
     if (request.url.path.endsWith('/approve')) return http.Response(jsonEncode({'status':'executed'}),200);
     return http.Response('{}',404);
