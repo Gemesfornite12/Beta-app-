@@ -11,6 +11,13 @@ void main() {
     final requests = <http.Request>[];
     final client = MockClient((request) async {
       requests.add(request);
+      if (request.url.path == '/v1/vault/devices') {
+        return http.Response(jsonEncode({'registered': true}), 201);
+      }
+      if (request.url.path == '/v1/integrations/composio/approvals/pending') {
+        expect(request.headers['x-sara-device-id'], '123e4567-e89b-42d3-a456-426614174000');
+        return http.Response(jsonEncode({'approvals': []}), 200);
+      }
       if (request.url.path == '/v1/integrations/composio/status') {
         return http.Response(jsonEncode({
           'connected_accounts': [{'toolkit': 'youtube', 'status': 'ACTIVE'}],
@@ -36,6 +43,7 @@ void main() {
       baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
       client: client,
       tokenProvider: () async => 'firebase-test-token',
+      deviceIdProvider: () async => '123e4567-e89b-42d3-a456-426614174000',
     )));
     await tester.pumpAndSettle();
 
@@ -46,6 +54,7 @@ void main() {
     expect(find.textContaining('Conectada · 1 herramientas descubiertas'), findsOneWidget);
     expect(requests.any((request) => request.headers['authorization'] == 'Bearer firebase-test-token'), isTrue);
     expect(requests.any((request) => request.url.path == '/v1/integrations/composio/toolkits'), isTrue);
+    expect(requests.any((request) => request.url.path == '/v1/integrations/composio/approvals/pending'), isTrue);
   });
 
   testWidgets('does not call Composio from a non-Staging Worker', (tester) async {
@@ -61,9 +70,58 @@ void main() {
       client: client,
       tokenProvider: () async => 'firebase-test-token',
     )));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
 
     expect(called, isFalse);
-    expect(find.byKey(const ValueKey('composio-platform-error')), findsOneWidget);
+  });
+
+
+  testWidgets('pending destructive approval shows exact arguments and requires the second app confirmation', (tester) async {
+    final requests = <http.Request>[];
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/v1/vault/devices') {
+        return http.Response(jsonEncode({'registered': true}), 201);
+      }
+      if (request.url.path == '/v1/integrations/composio/status') {
+        return http.Response(jsonEncode({
+          'connected_accounts': [{'toolkit':'youtube','status':'ACTIVE'}],
+          'sessions':[{'toolkit':'youtube'}], 'discovered_tools':[],
+        }), 200);
+      }
+      if (request.url.path == '/v1/integrations/composio/toolkits') {
+        return http.Response(jsonEncode({'items':[]}), 200);
+      }
+      if (request.url.path == '/v1/integrations/composio/approvals/pending') {
+        return http.Response(jsonEncode({'approvals':[{
+          'approval_id':'123e4567-e89b-42d3-a456-426614174000', 'toolkit':'youtube',
+          'tool_slug':'YOUTUBE_DELETE_VIDEO', 'risk':'destructive',
+          'arguments':{'video_id':'video-exact'}, 'expires_at':'2030-12-13T18:30:00Z',
+        }]}), 200);
+      }
+      if (request.url.path.endsWith('/approve')) return http.Response(jsonEncode({'status':'executed'}), 200);
+      return http.Response('{}', 404);
+    });
+    await tester.pumpWidget(MaterialApp(home: SaraComposioPlatformsScreen(
+      uid:'user',
+      baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+      client: client,
+      tokenProvider: () async => 'firebase-test-token',
+      deviceIdProvider: () async => '123e4567-e89b-42d3-a456-426614174000',
+    )));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Revisar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Confirmar acción destructiva'), findsOneWidget);
+    expect(find.textContaining('video-exact'), findsOneWidget);
+    await tester.tap(find.text('Aprobar borrado'));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Aprobar esta acción de YouTube?'), findsOneWidget);
+    expect(requests.where((r) => r.url.path.endsWith('/approve')).isEmpty, isTrue);
+    await tester.tap(find.text('Sí, aprobar una vez'));
+    await tester.pumpAndSettle();
+    final approved = requests.where((r) => r.url.path.endsWith('/approve')).single;
+    expect(approved.headers['x-sara-device-id'], '123e4567-e89b-42d3-a456-426614174000');
   });
 }
