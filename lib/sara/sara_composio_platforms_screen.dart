@@ -146,9 +146,9 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       builder: (dialogContext) => AlertDialog(
         title: Text(destructive ? 'Confirmar acción destructiva' : 'Revisar acción de YouTube'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('Servicio: \${item['toolkit'] ?? 'Composio'}'),
+          Text('Servicio: ${item['toolkit'] ?? 'Composio'}'),
           const SizedBox(height: 6),
-          Text('Acción: \${toolSlug.isEmpty ? 'sin nombre' : toolSlug}'),
+          Text('Acción: ${toolSlug.isEmpty ? 'sin nombre' : toolSlug}'),
           if (channelCount > 0) ...[
             const SizedBox(height: 8),
             Text('Canales incluidos en esta acción: $channelCount', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.orangeAccent)),
@@ -186,8 +186,8 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
               title: Text(destructive ? '¿Aprobar esta acción de YouTube?' : '¿Ejecutar esta acción?'),
               content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(destructive
-                    ? 'Vas a permitir que Sara ejecute una sola vez $toolSlug en \${item['toolkit']} con los datos exactos que revisaste. Si puede borrar contenido, puede ser irreversible.'
-                    : 'Vas a permitir que Sara ejecute una sola vez $toolSlug en \${item['toolkit']} con los datos que acabas de revisar.'),
+                    ? 'Vas a permitir que Sara ejecute una sola vez $toolSlug en ${item['toolkit']} con los datos exactos que revisaste. Si puede borrar contenido, puede ser irreversible.'
+                    : 'Vas a permitir que Sara ejecute una sola vez $toolSlug en ${item['toolkit']} con los datos que acabas de revisar.'),
                 if (destructive) ...[
                   const SizedBox(height: 14),
                   const Text('Para confirmar un borrado, escribe exactamente CONFIRMO.'),
