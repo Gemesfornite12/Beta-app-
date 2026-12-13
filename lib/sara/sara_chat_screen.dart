@@ -11,6 +11,7 @@ import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'agentready_chat_routing.dart';
+import 'composio_chat_routing.dart';
 import 'sara_browser_screen.dart';
 import 'sara_desktop_session_screen.dart';
 import 'sara_code_screen.dart';
@@ -640,6 +641,50 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     final composioToolkit = _composioConnectToolkit(prompt);
     if (composioToolkit != null) {
       await _startComposioAuthorization(composioToolkit, prompt);
+      return;
+    }
+
+    final composioCatalogToolkit = composioToolCatalogToolkitFromPrompt(prompt);
+    if (composioCatalogToolkit != null) {
+      try {
+        final result = await _request(
+          '/v1/integrations/composio/$composioCatalogToolkit/tools',
+        );
+        final rawItems = result['items'];
+        if (rawItems is! List) {
+          throw StateError('Composio devolvió un catálogo de herramientas inválido.');
+        }
+        final tools = rawItems.whereType<Map<String, dynamic>>().take(100).toList();
+        final lines = tools.map((tool) {
+          final name = (tool['name'] as String?)?.trim();
+          final slug = (tool['slug'] as String?)?.trim() ??
+              (tool['tool_slug'] as String?)?.trim() ?? '';
+          final description = (tool['description'] as String?)?.trim();
+          final label = name == null || name.isEmpty ? slug : name;
+          return [
+            '- $label',
+            if (slug.isNotEmpty && slug != label) '  Slug: $slug',
+            if (description != null && description.isNotEmpty)
+              '  Descripción: ${description.replaceAll(RegExp(r'[\\r\\n]+'), ' ').substring(0, description.length > 240 ? 240 : description.length)}',
+          ].join('\\n');
+        }).join('\\n');
+        final answer = tools.isEmpty
+            ? 'Composio no devolvió herramientas para la sesión de YouTube. La cuenta puede estar conectada, pero el catálogo de esta sesión está vacío. No se ejecutó ninguna acción.'
+            : 'Herramientas disponibles en la sesión de Composio · YouTube (solo consulta):\\n\\n$lines\\n\\nSe muestran ${tools.length} herramientas como máximo. Solo se consultó el catálogo; no se ejecutó, publicó, modificó ni eliminó nada.';
+        if (mounted) {
+          setState(() => _messages.add(_SaraChatMessage(text: answer, fromSara: true)));
+        }
+      } catch (error) {
+        if (mounted) {
+          setState(() => _messages.add(_SaraChatMessage(
+            text: 'No pude consultar el catálogo de herramientas de YouTube en Composio: ${error.toString().replaceFirst('Bad state: ', '')}',
+            fromSara: true,
+          )));
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+      }
       return;
     }
 
