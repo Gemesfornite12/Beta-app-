@@ -48,12 +48,10 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
   void initState() {
     super.initState();
     _refresh();
-    _search.addListener(_onSearchChanged);
   }
 
   @override
   void dispose() {
-    _search.removeListener(_onSearchChanged);
     _search.dispose();
     if (widget.client == null) _client.close();
     super.dispose();
@@ -93,10 +91,6 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       throw StateError('$code (${response.statusCode})');
     }
     return decoded;
-  }
-
-  void _onSearchChanged() {
-    if (_search.debounceActive) return;
   }
 
   Future<void> _searchPlatforms() async {
