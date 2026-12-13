@@ -44,4 +44,22 @@ void main() {
       }
     });
   });
+
+  group('isComposioActionPreparationRequest', () {
+    test('routes explicit Composio action requests to the review screen', () {
+      expect(isComposioActionPreparationRequest('Quiero preparar una acción de Composio en Gmail'), isTrue);
+      expect(isComposioActionPreparationRequest('Ejecuta esta herramienta usando Composio'), isTrue);
+    });
+
+    test('does not route requests without Composio or explicit action intent', () {
+      expect(isComposioActionPreparationRequest('Ejecuta una tarea en GitHub'), isFalse);
+      expect(isComposioActionPreparationRequest('Consulta el catálogo de herramientas de Composio'), isFalse);
+    });
+
+    test('does not route explicit read-only or no-execution instructions', () {
+      expect(isComposioActionPreparationRequest('No ejecutes nada en Composio'), isFalse);
+      expect(isComposioActionPreparationRequest('Consulta herramientas de Composio sin ejecutar'), isFalse);
+    });
+  });
+
 }
