@@ -9,7 +9,6 @@ import 'package:omnistudio_flutter_prototype/sara/sara_composio_platforms_screen
 void main() {
   testWidgets('shows searchable Composio platforms and connected account catalog', (tester) async {
     final requests = <http.Request>[];
-    final channelIds = List.generate(99, (index) => 'channel-$index');
     final client = MockClient((request) async {
       requests.add(request);
       if (request.url.path == '/v1/vault/devices') {
