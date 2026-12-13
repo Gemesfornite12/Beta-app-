@@ -35,12 +35,12 @@ String? composioToolCatalogToolkitFromPrompt(String prompt) {
 /// It never executes anything: the chat only opens the existing review UI.
 bool isComposioActionPreparationRequest(String prompt) {
   final value = prompt.toLowerCase();
-  final mentionsComposio = RegExp(r'\\bcomposio\\b').hasMatch(value);
+  final mentionsComposio = RegExp(r'\bcomposio\b').hasMatch(value);
   final asksToPrepare = RegExp(
-    r'\\b(?:ejecuta(?:r)?|realiza(?:r)?|prepara(?:r)?|usar|usa|run|execute|perform)\\b',
+    r'\b(?:ejecuta(?:r)?|realiza(?:r)?|prepara(?:r)?|usar|usa|run|execute|perform)\b',
   ).hasMatch(value);
   final deniesExecution = RegExp(
-    r'\\b(?:no\\s+(?:ejecutes|ejecutar|realices|realizar)|sin\\s+ejecutar|no\\s+ejecuci[oó]n)\\b',
+    r'\b(?:no\s+(?:ejecutes|ejecutar|realices|realizar)|sin\s+ejecutar|no\s+ejecuci[oó]n)\b',
   ).hasMatch(value);
   return mentionsComposio && asksToPrepare && !deniesExecution;
 }
