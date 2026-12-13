@@ -1,15 +1,15 @@
 /// Routes explicit, read-only requests to inspect a connected Composio toolkit catalog.
 String? composioToolCatalogToolkitFromPrompt(String prompt) {
   final value = prompt.toLowerCase();
-  final mentionsComposio = RegExp(r'\\bcomposio\\b').hasMatch(value);
+  final mentionsComposio = RegExp(r'\bcomposio\b').hasMatch(value);
   final mentionsTools = RegExp(
-    r'\\b(?:herramientas?|tools?|search_tools|get_tool_schemas|cat[aá]logo|schemas?)\\b',
+    r'\b(?:herramientas?|tools?|search_tools|get_tool_schemas|cat[aá]logo|schemas?)\b',
   ).hasMatch(value);
   final asksToInspect = RegExp(
-    r'\\b(?:busca(?:r)?|consulta(?:r)?|lista(?:r)?|muestra(?:r)?|ver|revisa(?:r)?|search|list|show|find|inspect)\\b',
+    r'\b(?:busca(?:r)?|consulta(?:r)?|lista(?:r)?|muestra(?:r)?|ver|revisa(?:r)?|search|list|show|find|inspect)\b',
   ).hasMatch(value);
   final asksToMutate = RegExp(
-    r'\\b(?:ejecuta(?:r)?|publica(?:r)?|sube|actualiza(?:r)?|modifica(?:r)?|borra(?:r)?|elimina(?:r)?|env[ií]a|crea(?:r)?|programa(?:r)?|invita(?:r)?|delete|remove|publish|upload|update|execute|send|create|schedule|invite|post)\\b',
+    r'\b(?:ejecuta(?:r)?|publica(?:r)?|sube|actualiza(?:r)?|modifica(?:r)?|borra(?:r)?|elimina(?:r)?|env[ií]a|crea(?:r)?|programa(?:r)?|invita(?:r)?|delete|remove|publish|upload|update|execute|send|create|schedule|invite|post)\b',
   ).hasMatch(value);
 
   if (!mentionsComposio || !mentionsTools || !asksToInspect || asksToMutate) {
@@ -17,12 +17,12 @@ String? composioToolCatalogToolkitFromPrompt(String prompt) {
   }
 
   const toolkitPatterns = <String, String>{
-    'youtube': r'\\b(?:youtube|you\\s*tube)\\b',
-    'github': r'\\bgithub\\b',
-    'notion': r'\\bnotion\\b',
-    'googlecalendar': r'\\b(?:google\\s*calendar|googlecalendar|calendar\\s+de\\s+google)\\b',
-    'slack': r'\\bslack\\b',
-    'gmail': r'\\b(?:gmail|google\\s+mail)\\b',
+    'youtube': r'\b(?:youtube|you\s*tube)\b',
+    'github': r'\bgithub\b',
+    'notion': r'\bnotion\b',
+    'googlecalendar': r'\b(?:google\s*calendar|googlecalendar|calendar\s+de\s+google)\b',
+    'slack': r'\bslack\b',
+    'gmail': r'\b(?:gmail|google\s+mail)\b',
   };
 
   for (final entry in toolkitPatterns.entries) {

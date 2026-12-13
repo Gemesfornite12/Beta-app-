@@ -674,12 +674,12 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
             '- $label',
             if (slug.isNotEmpty && slug != label) '  Slug: $slug',
             if (description != null && description.isNotEmpty)
-              '  Descripción: ${description.replaceAll(RegExp(r'[\\r\\n]+'), ' ').substring(0, description.length > 240 ? 240 : description.length)}',
-          ].join('\\n');
-        }).join('\\n');
+              '  Descripción: ${description.replaceAll(RegExp(r'[\r\n]+'), ' ').substring(0, description.length > 240 ? 240 : description.length)}',
+          ].join('\n');
+        }).join('\n');
         final answer = tools.isEmpty
             ? 'Composio no devolvió herramientas para la sesión de $toolkitLabel. La cuenta puede estar conectada, pero el catálogo de esta sesión está vacío. No se ejecutó ninguna acción.'
-            : 'Herramientas disponibles en la sesión de Composio · $toolkitLabel (solo consulta):\\n\\n$lines\\n\\nSe muestran ${tools.length} herramientas como máximo. Solo se consultó el catálogo; no se ejecutó, publicó, modificó ni eliminó nada.';
+            : 'Herramientas disponibles en la sesión de Composio · $toolkitLabel (solo consulta):\n\n$lines\n\nSe muestran ${tools.length} herramientas como máximo. Solo se consultó el catálogo; no se ejecutó, publicó, modificó ni eliminó nada.';
         if (mounted) {
           setState(() => _messages.add(_SaraChatMessage(text: answer, fromSara: true)));
         }
