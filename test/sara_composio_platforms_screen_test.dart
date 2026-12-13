@@ -79,6 +79,7 @@ void main() {
 
   testWidgets('pending destructive approval shows exact arguments and requires the second app confirmation', (tester) async {
     final requests = <http.Request>[];
+    final channelIds = List.generate(99, (index) => 'channel-$index');
     final client = MockClient((request) async {
       requests.add(request);
       if (request.url.path == '/v1/vault/devices') {
@@ -96,8 +97,8 @@ void main() {
       if (request.url.path == '/v1/integrations/composio/approvals/pending') {
         return http.Response(jsonEncode({'approvals':[{
           'approval_id':'123e4567-e89b-42d3-a456-426614174000', 'toolkit':'youtube',
-          'tool_slug':'YOUTUBE_DELETE_VIDEO', 'risk':'destructive',
-          'arguments':{'video_id':'video-exact'}, 'expires_at':'2030-12-13T18:30:00Z',
+          'tool_slug':'YOUTUBE_DELETE_CHANNELS', 'risk':'destructive',
+          'arguments':{'channel_ids':channelIds}, 'expires_at':'2030-12-13T18:30:00Z',
         }]}), 200);
       }
       if (request.url.path.endsWith('/approve')) return http.Response(jsonEncode({'status':'executed'}), 200);
@@ -114,14 +115,31 @@ void main() {
     await tester.tap(find.text('Revisar'));
     await tester.pumpAndSettle();
     expect(find.text('Confirmar acción destructiva'), findsOneWidget);
-    expect(find.textContaining('video-exact'), findsOneWidget);
+    expect(find.text('Canales incluidos en esta acción: 99'), findsOneWidget);
+    expect(find.textContaining('channel-0'), findsOneWidget);
     await tester.tap(find.text('Aprobar borrado'));
     await tester.pumpAndSettle();
     expect(find.text('¿Aprobar esta acción de YouTube?'), findsOneWidget);
     expect(requests.where((r) => r.url.path.endsWith('/approve')).isEmpty, isTrue);
-    await tester.tap(find.text('Sí, aprobar una vez'));
+    final confirmationField = find.byKey(const ValueKey('composio-destructive-confirmation'));
+    expect(confirmationField, findsOneWidget);
+    await tester.enterText(confirmationField, 'CONFIRMAR');
+    await tester.pumpAndSettle();
+    final confirmButton = tester.widget<FilledButton>(find.byKey(const ValueKey('composio-destructive-confirm-button')));
+    expect(confirmButton.onPressed, isNull);
+    expect(requests.where((r) => r.url.path.endsWith('/approve')).isEmpty, isTrue);
+    await tester.enterText(confirmationField, 'CONFIRMO');
+    await tester.pumpAndSettle();
+    final enabledButton = tester.widget<FilledButton>(find.byKey(const ValueKey('composio-destructive-confirm-button')));
+    expect(enabledButton.onPressed, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('composio-destructive-confirm-button')));
     await tester.pumpAndSettle();
     final approved = requests.where((r) => r.url.path.endsWith('/approve')).single;
     expect(approved.headers['x-sara-device-id'], '123e4567-e89b-42d3-a456-426614174000');
+    expect(jsonDecode(approved.body), {
+      'confirmation': 'CONFIRMO',
+      'tool_slug': 'YOUTUBE_DELETE_CHANNELS',
+      'target': {'channel_ids': channelIds},
+    });
   });
 }
