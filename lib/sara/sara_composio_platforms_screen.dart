@@ -18,6 +18,10 @@ class SaraComposioPlatformsScreen extends StatefulWidget {
     this.client,
     this.tokenProvider,
     this.deviceIdProvider,
+    this.initialToolkit,
+    this.initialToolSlug,
+    this.initialArguments = const {},
+    this.initialToolName,
   });
 
   final String uid;
@@ -25,6 +29,10 @@ class SaraComposioPlatformsScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
   final Future<String> Function()? deviceIdProvider;
+  final String? initialToolkit;
+  final String? initialToolSlug;
+  final Map<String, dynamic> initialArguments;
+  final String? initialToolName;
 
   @override
   State<SaraComposioPlatformsScreen> createState() => _SaraComposioPlatformsScreenState();
@@ -41,6 +49,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
   final _deviceStore = SaraVaultLocalKeyStore();
   List<Map<String, dynamic>> _pendingApprovals = [];
   bool _approving = false;
+  bool _initialActionOpened = false;
   List<Map<String, dynamic>> _catalog = [];
   String? _nextCursor;
   int? _totalItems;
@@ -269,9 +278,41 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       await _searchPlatforms();
       await _ensureApprovalDevice();
       await _loadPendingApprovals();
+      await _openInitialActionIfNeeded();
     } catch (error) {
       if (mounted) setState(() { _error = _message(error); _loading = false; });
     }
+  }
+
+  Future<void> _openInitialActionIfNeeded() async {
+    final toolkit = widget.initialToolkit;
+    final slug = widget.initialToolSlug;
+    if (_initialActionOpened || toolkit == null || slug == null) return;
+    _initialActionOpened = true;
+    await _loadTools(toolkit);
+    if (!mounted) return;
+    Map<String, dynamic>? tool;
+    for (final item in _tools) {
+      if (item['toolkit'] == toolkit && (item['slug'] ?? item['tool_slug']) == slug) {
+        tool = item;
+        break;
+      }
+    }
+    if (tool == null) {
+      setState(() => _error = 'La herramienta propuesta ya no aparece en la sesión conectada. No se preparó ninguna acción.');
+      return;
+    }
+    final rawSchema = tool['input_parameters'];
+    final schema = rawSchema is Map ? Map<String, dynamic>.from(rawSchema) : <String, dynamic>{};
+    if (widget.initialArguments.keys.any((key) => !schema.containsKey(key))) {
+      setState(() => _error = 'Los datos propuestos no coinciden con el esquema actual de Composio. No se preparó ninguna acción.');
+      return;
+    }
+    final enriched = <String, dynamic>{
+      ...tool,
+      'name': widget.initialToolName ?? tool['name'] ?? slug,
+    };
+    await _prepareToolAction(toolkit, enriched, initialArguments: widget.initialArguments);
   }
 
   Future<void> _connect(String toolkit, String name) async {
@@ -307,7 +348,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     return !{'GET','LIST','QUERY','SEARCH','FIND','LOOKUP','READ','FETCH','DOWNLOAD','CHECK','VERIFY','INSPECT','VIEW','SHOW','RETRIEVE'}.contains(verb);
   }
 
-  Future<void> _prepareToolAction(String toolkit, Map<String, dynamic> tool) async {
+  Future<void> _prepareToolAction(String toolkit, Map<String, dynamic> tool, {Map<String, dynamic> initialArguments = const {}}) async {
     final slug = tool['slug'] as String? ?? tool['tool_slug'] as String?;
     if (slug == null || !_toolRequiresApproval(tool)) return;
     final rawSchema = tool['input_parameters'];
@@ -316,7 +357,16 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       setState(() => _error = 'Esta acción tiene demasiados campos para mostrarla de forma segura. No se preparó.');
       return;
     }
-    final fields = <String, TextEditingController>{for (final key in schema.keys) key.toString(): TextEditingController()};
+    final fields = <String, TextEditingController>{
+      for (final key in schema.keys)
+        key.toString(): TextEditingController(
+          text: initialArguments.containsKey(key.toString())
+              ? (initialArguments[key.toString()] is String
+                  ? initialArguments[key.toString()] as String
+                  : jsonEncode(initialArguments[key.toString()]))
+              : '',
+        ),
+    };
     Map<String, dynamic>? arguments;
     final destructive = RegExp(r'(delete|remove|destroy|purge|revoke|ban|suspend|terminate|wipe|erase|borrar|eliminar|revocar)', caseSensitive: false)
         .hasMatch('$slug ${tool['name'] ?? ''}');
