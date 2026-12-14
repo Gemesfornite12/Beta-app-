@@ -239,10 +239,10 @@ void main() {
         return http.Response(jsonEncode({
           'answer': 'El navegador supervisado está listo.',
           'conversation_id': 'conversation-test',
-          'provider': 'freestyle',
-          'browser': 'chromium',
+          'provider': 'instabox',
+          'browser': 'firefox',
           'session_id': '00000000-0000-4000-8000-000000000001',
-          'freestyle_verified': true,
+          'instabox_verified': true,
         }), 200);
       }
       if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
@@ -276,7 +276,10 @@ void main() {
       '/v1/chat',
     ]);
     expect(paths, isNot(contains('/v1/app/actions/resolve')));
+    expect(find.textContaining('Proveedor: InstaBox'), findsOneWidget);
+    expect(find.textContaining('Navegador: Firefox'), findsOneWidget);
     expect(find.textContaining('Sesión persistente verificada: sí'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sara-open-desktop-live-view')), findsOneWidget);
   });
   testWidgets('supervisar an explicit HTTPS URL routes to Freestyle and displays Live View button',
       (tester) async {
@@ -290,10 +293,10 @@ void main() {
         return http.Response(jsonEncode({
           'answer': 'La navegación supervisada está lista.',
           'conversation_id': 'conversation-supervise-test',
-          'provider': 'freestyle',
-          'browser': 'chromium',
+          'provider': 'instabox',
+          'browser': 'firefox',
           'session_id': '00000000-0000-4000-8000-000000000002',
-          'freestyle_verified': true,
+          'instabox_verified': true,
         }), 200);
       }
       if (request.url.path == '/v1/browser/e2b/session/human-ticket') {
