@@ -143,10 +143,8 @@ void main() {
     });
     expect(tester.takeException(), isNull);
   });
-}
 
-
-testWidgets('chat-proposed Composio write opens prefilled review and does not execute automatically', (tester) async {
+  testWidgets('chat-proposed Composio write opens prefilled review and does not execute automatically', (tester) async {
   final requests = <http.Request>[];
   final client = MockClient((request) async {
     requests.add(request);
@@ -180,3 +178,5 @@ testWidgets('chat-proposed Composio write opens prefilled review and does not ex
   expect(requests.where((request) => request.url.path.endsWith('/execute')).isEmpty, isTrue);
   expect(tester.takeException(), isNull);
 });
+
+}
