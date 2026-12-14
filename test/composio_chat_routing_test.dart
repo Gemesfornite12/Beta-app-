@@ -96,5 +96,31 @@ void main() {
     });
   });
 
+  group('isComposioNaturalActionRequest', () {
+    test('routes natural Composio writes to the chat planner', () {
+      expect(isComposioNaturalActionRequest(
+        'Usa Composio para crear en mi Notion una página llamada Flutter - Prueba de Sara',
+      ), isTrue);
+      expect(isComposioNaturalActionRequest(
+        'Usa Composio para actualizar una página en Notion',
+      ), isTrue);
+      expect(isComposioNaturalActionRequest(
+        'Create a page in Notion using Composio',
+      ), isTrue);
+    });
+
+    test('does not reroute reads or unrelated requests', () {
+      expect(isComposioNaturalActionRequest(
+        'Busca una página en Notion con Composio',
+      ), isFalse);
+      expect(isComposioNaturalActionRequest(
+        'Háblame de Flutter y Composio',
+      ), isFalse);
+      expect(isComposioNaturalActionRequest(
+        'Usa Composio para crear una página',
+      ), isFalse);
+    });
+  });
+
 
 }

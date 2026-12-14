@@ -262,7 +262,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       isAgentReadyMcpSearchRequest(prompt);
 
   bool _isDirectTaskRequest(String prompt) {
-    if (isConnectedProviderReadRequest(prompt)) return false;
+    if (isConnectedProviderReadRequest(prompt) ||
+        isComposioNaturalActionRequest(prompt)) return false;
     final value = prompt.trim().toLowerCase();
     const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|entrar|accede|acceder|navega|visita|revisa|comprueba|supervisa|supervisar|monitorea|monitorear|monitoriza|monitorizar|inspecciona|inspeccionar|observa|observar|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|iniciar|instala|conecta|inicia sesi[oó]n|iniciar sesi[oó]n|login|log in)';
     if (RegExp('^(?:sara[, ]+)?$action\\b').hasMatch(value)) return true;
@@ -694,7 +695,8 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       return;
     }
 
-    if (isComposioActionPreparationRequest(prompt)) {
+    if (isComposioActionPreparationRequest(prompt) &&
+        !isComposioNaturalActionRequest(prompt)) {
       if (mounted) {
         setState(() => _messages.add(const _SaraChatMessage(
           text: 'Para preparar una acción de Composio, abrí el centro de Plataformas. Allí puedes elegir la herramienta, revisar sus argumentos y enviar una solicitud pendiente. Sara no ejecutará nada hasta que revises y apruebes esa solicitud; las acciones destructivas también requieren escribir CONFIRMO.',
