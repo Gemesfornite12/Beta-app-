@@ -67,3 +67,24 @@ bool isComposioActionPreparationRequest(String prompt) {
   ).hasMatch(value);
   return mentionsComposio && asksToPrepare && !deniesExecution;
 }
+
+
+/// Natural-language writes through Composio must reach the Worker planner so
+/// it can resolve the connected session and open the exact review UI.
+bool isComposioNaturalActionRequest(String prompt) {
+  final value = prompt.toLowerCase()
+      .replaceAll(RegExp(r'[áàäâ]'), 'a')
+      .replaceAll(RegExp(r'[éèëê]'), 'e')
+      .replaceAll(RegExp(r'[íìïî]'), 'i')
+      .replaceAll(RegExp(r'[óòöô]'), 'o')
+      .replaceAll(RegExp(r'[úùüû]'), 'u')
+      .replaceAll('ü', 'u');
+  final mentionsComposio = RegExp(r'\bcomposio\b').hasMatch(value);
+  final mentionsProvider = RegExp(
+    r'\b(?:notion|google(?:\s+drive|\s+calendar)?|gmail|outlook|microsoft|slack|github|gitlab|dropbox|onedrive|sharepoint|hubspot|shopify|supabase|spotify|paypal|trello|asana|linear|jira|airtable|salesforce|discord|telegram|youtube)\b',
+  ).hasMatch(value);
+  final asksToWrite = RegExp(
+    r'\b(?:cre(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|actualiz(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|modific(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|elimin(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|borr(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|env(?:ia|iar|ias|ian|iamos|iais|iando|iado|ie|ien|iemos|io)(?:me|te|lo|la|los|las|le|les|nos|se)?|public(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|sub(?:e|ir|es|en|imos|iendo|ido)(?:me|te|lo|la|los|las|le|les|nos|se)?|delete|remove|update|send|publish|upload|create)\b',
+  ).hasMatch(value);
+  return mentionsComposio && mentionsProvider && asksToWrite;
+}
