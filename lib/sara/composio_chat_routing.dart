@@ -9,9 +9,17 @@ bool isConnectedProviderReadRequest(String prompt) {
   final asksToRead = RegExp(
     r'\b(?:busca(?:r)?|consulta(?:r)?|lee(?:r)?|revisa(?:r)?|muestra(?:r)?|encuentra|lista(?:r)?|search|find|read|list|show|look\s+up)\b',
   ).hasMatch(value);
+  // Match Spanish clitic forms too (e.g. actualízala, créalo, elimínalo).
+  // Normalize accents so both imperative and conjugated forms fail closed.
+  final normalized = value
+      .replaceAll(RegExp(r'[áàäâ]'), 'a')
+      .replaceAll(RegExp(r'[éèëê]'), 'e')
+      .replaceAll(RegExp(r'[íìïî]'), 'i')
+      .replaceAll(RegExp(r'[óòöô]'), 'o')
+      .replaceAll(RegExp(r'[úùüû]'), 'u');
   final asksToWrite = RegExp(
-    r'\b(?:crea(?:r)?|actualiza(?:r)?|modifica(?:r)?|elimina(?:r)?|borra(?:r)?|env[ií]a|publica(?:r)?|sube|delete|remove|update|send|publish|upload|create)\b',
-  ).hasMatch(value);
+    r'\b(?:crea(?:r|[nd]|s|mos|is)?|actualiza(?:r|[nd]|s|mos|is)?|modifica(?:r|[nd]|s|mos|is)?|elimina(?:r|[nd]|s|mos|is)?|borra(?:r|[nd]|s|mos|is)?|envia(?:r|[nd]|s|mos|is)?|publica(?:r|[nd]|s|mos|is)?|sube|delete|remove|update|send|publish|upload|create)\b',
+  ).hasMatch(normalized);
   return mentionsProvider && asksToRead && !asksToWrite;
 }
 

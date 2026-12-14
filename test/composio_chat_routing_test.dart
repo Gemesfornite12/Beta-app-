@@ -81,6 +81,9 @@ void main() {
       expect(isConnectedProviderReadRequest('Háblame de Notion'), isFalse);
       expect(isConnectedProviderReadRequest('Crea una página en Notion'), isFalse);
       expect(isConnectedProviderReadRequest('Busca una página en Notion y actualízala'), isFalse);
+      expect(isConnectedProviderReadRequest('Busca una página en Notion y créala'), isFalse);
+      expect(isConnectedProviderReadRequest('Busca en GitHub y elimina el issue'), isFalse);
+      expect(isConnectedProviderReadRequest('Search a Notion page and update it'), isFalse);
     });
   });
 
