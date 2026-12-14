@@ -18,7 +18,7 @@ bool isConnectedProviderReadRequest(String prompt) {
       .replaceAll(RegExp(r'[óòöô]'), 'o')
       .replaceAll(RegExp(r'[úùüû]'), 'u');
   final asksToWrite = RegExp(
-    r'\b(?:crea(?:r|[nd]|s|mos|is)?|actualiza(?:r|[nd]|s|mos|is)?|modifica(?:r|[nd]|s|mos|is)?|elimina(?:r|[nd]|s|mos|is)?|borra(?:r|[nd]|s|mos|is)?|envia(?:r|[nd]|s|mos|is)?|publica(?:r|[nd]|s|mos|is)?|sube|delete|remove|update|send|publish|upload|create)\b',
+    r'\b(?:cre(?:a|ar|an|ando|ado|e|en|emos|o|amos)\w*|actualiz\w*|modific\w*|elimin\w*|borr\w*|env[i]?\w*|public\w*|sube|delete\w*|remove\w*|update\w*|send\w*|publish\w*|upload\w*|create\w*)\b',
   ).hasMatch(normalized);
   return mentionsProvider && asksToRead && !asksToWrite;
 }
