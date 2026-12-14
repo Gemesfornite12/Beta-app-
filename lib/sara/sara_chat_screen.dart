@@ -1017,6 +1017,41 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       } else {
         final answer = result['answer'];
         final conversationId = result['conversation_id'];
+        if (answer is String && answer.startsWith('COMPOSIO_ACTION_PENDING:') &&
+            _baseUri.host == 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev') {
+          final action = jsonDecode(answer.substring('COMPOSIO_ACTION_PENDING:'.length));
+          if (action is! Map<String, dynamic> ||
+              action['toolkit'] is! String || action['tool_slug'] is! String ||
+              action['arguments'] is! Map) {
+            throw StateError('Sara detectó una acción, pero no pudo preparar una revisión segura. No se ejecutó.');
+          }
+          final toolkit = action['toolkit'] as String;
+          final toolSlug = action['tool_slug'] as String;
+          final toolName = action['name'] as String? ?? toolSlug;
+          final arguments = Map<String, dynamic>.from(action['arguments'] as Map);
+          if (conversationId is String && conversationId.isNotEmpty) {
+            _conversationId = conversationId;
+          }
+          if (mounted) {
+            setState(() => _messages.add(_SaraChatMessage(
+              text: 'Detecté una acción de $toolkit: $toolName. No se ejecutó. Revisa los datos propuestos y decide si quieres prepararla; la ejecución requerirá tu aprobación posterior.',
+              fromSara: true,
+            )));
+            _open(SaraComposioPlatformsScreen(
+              uid: widget.uid,
+              baseUri: _baseUri,
+              client: widget.client,
+              tokenProvider: widget.tokenProvider,
+              initialToolkit: toolkit,
+              initialToolSlug: toolSlug,
+              initialArguments: arguments,
+              initialToolName: toolName,
+            ));
+          }
+          if (mounted) setState(() => _sending = false);
+          _jumpToBottom();
+          return;
+        }
         if (answer is! String || answer.trim().isEmpty) {
           throw StateError('Sara no devolviÃ³ una respuesta.');
         }
