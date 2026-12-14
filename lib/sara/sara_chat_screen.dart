@@ -792,18 +792,21 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
           final provider = result['provider'];
           final browser = result['browser'];
           final sessionId = result['session_id'];
-          final verified = result['freestyle_verified'] == true;
-          if (provider != 'freestyle' || browser != 'chromium' ||
-              !verified || sessionId is! String || sessionId.isEmpty) {
+          final verified =
+              (provider == 'freestyle' && browser == 'chromium' &&
+                  result['freestyle_verified'] == true) ||
+              (provider == 'instabox' && browser == 'firefox' &&
+                  result['instabox_verified'] == true);
+          if (!verified || sessionId is! String || sessionId.trim().isEmpty) {
             throw StateError(
-              'Sara no confirmó una sesión Freestyle/Playwright persistente. No abriré una sesión E2B alternativa.',
+              'Sara no confirmó una sesión persistente de navegador. No abriré una sesión E2B alternativa.',
             );
           }
           _activeE2BSessionId = sessionId;
           _activeE2BPageUrl = browserStartUrl;
           final details = <String>[
-            'Proveedor: Freestyle/Playwright',
-            'Navegador: Chromium',
+            'Proveedor: ${provider == 'instabox' ? 'InstaBox' : 'Freestyle/Playwright'}',
+            'Navegador: ${browser == 'firefox' ? 'Firefox' : 'Chromium'}',
             'Sesión persistente verificada: sí',
             'session_id: $sessionId',
           ];
