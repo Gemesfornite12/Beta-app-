@@ -262,6 +262,7 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
       isAgentReadyMcpSearchRequest(prompt);
 
   bool _isDirectTaskRequest(String prompt) {
+    if (isConnectedProviderReadRequest(prompt)) return false;
     final value = prompt.trim().toLowerCase();
     const action = r'(?:crear|crea|haz|hacer|realiza|abre|abrir|entra|entrar|accede|acceder|navega|visita|revisa|comprueba|supervisa|supervisar|monitorea|monitorear|monitoriza|monitorizar|inspecciona|inspeccionar|observa|observar|registra|configura|descarga|sube|env[ií]a|reserva|compra|publica|elimina|actualiza|modifica|completa|rellena|busca|inicia|iniciar|instala|conecta|inicia sesi[oó]n|iniciar sesi[oó]n|login|log in)';
     if (RegExp('^(?:sara[, ]+)?$action\\b').hasMatch(value)) return true;
