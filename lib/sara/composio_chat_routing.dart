@@ -17,8 +17,17 @@ bool isConnectedProviderReadRequest(String prompt) {
       .replaceAll(RegExp(r'[íìïî]'), 'i')
       .replaceAll(RegExp(r'[óòöô]'), 'o')
       .replaceAll(RegExp(r'[úùüû]'), 'u');
+  const clitic = r'(?:me|te|lo|la|los|las|le|les|nos|se)?';
   final asksToWrite = RegExp(
-    r'\b(?:cre(?:a|ar|an|ando|ado|e|en|emos|o|amos)\w*|actualiz\w*|modific\w*|elimin\w*|borr\w*|env[i]?\w*|public\w*|sube|delete\w*|remove\w*|update\w*|send\w*|publish\w*|upload\w*|create\w*)\b',
+    r'\b(?:cre(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)' + clitic +
+        r'|actualiz(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)' + clitic +
+        r'|modific(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)' + clitic +
+        r'|elimin(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)' + clitic +
+        r'|borr(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)' + clitic +
+        r'|env(?:ia|iar|ias|ian|iamos|iais|iando|iado|ie|ien|iemos|io)' + clitic +
+        r'|public(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)' + clitic +
+        r'|sub(?:e|ir|es|en|imos|iendo|ido)' + clitic +
+        r'|delet(?:e|es|ed|ing)|remov(?:e|es|ed|ing)|updat(?:e|es|ed|ing)|send|publish|upload|creat(?:e|es|ed|ing))\b',
   ).hasMatch(normalized);
   return mentionsProvider && asksToRead && !asksToWrite;
 }
