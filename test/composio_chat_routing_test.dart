@@ -80,7 +80,19 @@ void main() {
     test('does not classify general mentions or write operations as read-only', () {
       expect(isConnectedProviderReadRequest('Háblame de Notion'), isFalse);
       expect(isConnectedProviderReadRequest('Crea una página en Notion'), isFalse);
-      expect(isConnectedProviderReadRequest('Busca una página en Notion y actualízala'), isFalse);
+      const writePrompts = [
+        'Busca una página en Notion y actualízala',
+        'Busca una página en Notion y actualízalo',
+        'Busca una página en Notion y modifícala',
+        'Busca una página en Notion y elimínala',
+        'Busca una página en Notion y bórrala',
+        'Busca una página en Notion y créala',
+        'Busca una página en Notion y envíala',
+        'Busca una página en Notion y actualizala',
+      ];
+      for (final prompt in writePrompts) {
+        expect(isConnectedProviderReadRequest(prompt), isFalse, reason: prompt);
+      }
     });
   });
 

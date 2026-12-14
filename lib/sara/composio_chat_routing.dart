@@ -2,7 +2,13 @@
 /// Identifies read-only requests for connected providers so they remain in the
 /// normal chat/Composio flow instead of being mistaken for browser tasks.
 bool isConnectedProviderReadRequest(String prompt) {
-  final value = prompt.toLowerCase();
+  final value = prompt.toLowerCase()
+      .replaceAll('á', 'a')
+      .replaceAll('é', 'e')
+      .replaceAll('í', 'i')
+      .replaceAll('ó', 'o')
+      .replaceAll('ú', 'u')
+      .replaceAll('ü', 'u');
   final mentionsProvider = RegExp(
     r'\b(?:notion|google(?:\s+drive|\s+calendar)?|drive|gmail|outlook|microsoft|slack|github|gitlab|dropbox|onedrive|sharepoint|hubspot|shopify|supabase|spotify|paypal|trello|asana|linear|jira|airtable|salesforce|discord|telegram|youtube)\b',
   ).hasMatch(value);
@@ -10,7 +16,7 @@ bool isConnectedProviderReadRequest(String prompt) {
     r'\b(?:busca(?:r)?|consulta(?:r)?|lee(?:r)?|revisa(?:r)?|muestra(?:r)?|encuentra|lista(?:r)?|search|find|read|list|show|look\s+up)\b',
   ).hasMatch(value);
   final asksToWrite = RegExp(
-    r'\b(?:crea(?:r)?|actualiza(?:r)?|modifica(?:r)?|elimina(?:r)?|borra(?:r)?|env[ií]a|publica(?:r)?|sube|delete|remove|update|send|publish|upload|create)\b',
+    r'\b(?:cre(?:a|ar)|actualiz(?:a|ar)|modific(?:a|ar)|elimin(?:a|ar)|borr(?:a|ar)|envia|public(?:a|ar)|sub(?:e|ir)|(?:crea|actualiza|modifica|elimina|borra|envia|publica|sube)(?:me|te|lo|la|los|las|le|les|se)|delete|remove|update|send|publish|upload|create)\b',
   ).hasMatch(value);
   return mentionsProvider && asksToRead && !asksToWrite;
 }
