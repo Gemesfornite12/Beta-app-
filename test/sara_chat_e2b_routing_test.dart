@@ -502,5 +502,52 @@ void main() {
     expect(find.textContaining('audio todavía no se ha analizado'),
         findsOneWidget);
   });
+
+  testWidgets('connected Notion page search stays in normal chat and reaches Composio routing',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/app/actions/resolve') {
+        return http.Response(jsonEncode({'action': null}), 200);
+      }
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['prompt'],
+            'Busca en mi Notion una página que contenga información sobre Flutter.');
+        return http.Response(jsonEncode({
+          'answer': 'Encontré una página de Notion sobre Flutter.',
+          'conversation_id': 'notion-read-routing-test',
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse(
+              'https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Busca en mi Notion una página que contenga información sobre Flutter.',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, ['/v1/app/actions/resolve', '/v1/chat']);
+    expect(find.textContaining('Encontré una página de Notion sobre Flutter.'),
+        findsOneWidget);
+    expect(find.textContaining('He reconocido una tarea'), findsNothing);
+    expect(find.text('Sara · Ejecutar tarea'), findsNothing);
+  });
+
 }
 

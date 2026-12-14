@@ -62,4 +62,27 @@ void main() {
     });
   });
 
+
+  group('isConnectedProviderReadRequest', () {
+    test('recognizes read-only searches across connected providers', () {
+      const prompts = [
+        'Busca en mi Notion una página que contenga información sobre Flutter.',
+        'Lee mis documentos de Google Drive sobre OmniStudio.',
+        'Busca mensajes en mi Slack sobre el despliegue.',
+        'Busca issues en GitLab sobre Sara.',
+        'Find a page in my Notion about Flutter',
+      ];
+      for (final prompt in prompts) {
+        expect(isConnectedProviderReadRequest(prompt), isTrue, reason: prompt);
+      }
+    });
+
+    test('does not classify general mentions or write operations as read-only', () {
+      expect(isConnectedProviderReadRequest('Háblame de Notion'), isFalse);
+      expect(isConnectedProviderReadRequest('Crea una página en Notion'), isFalse);
+      expect(isConnectedProviderReadRequest('Busca una página en Notion y actualízala'), isFalse);
+    });
+  });
+
+
 }

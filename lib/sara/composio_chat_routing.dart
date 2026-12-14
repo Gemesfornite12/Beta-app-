@@ -1,3 +1,20 @@
+
+/// Identifies read-only requests for connected providers so they remain in the
+/// normal chat/Composio flow instead of being mistaken for browser tasks.
+bool isConnectedProviderReadRequest(String prompt) {
+  final value = prompt.toLowerCase();
+  final mentionsProvider = RegExp(
+    r'\b(?:notion|google(?:\s+drive|\s+calendar)?|drive|gmail|outlook|microsoft|slack|github|gitlab|dropbox|onedrive|sharepoint|hubspot|shopify|supabase|spotify|paypal|trello|asana|linear|jira|airtable|salesforce|discord|telegram|youtube)\b',
+  ).hasMatch(value);
+  final asksToRead = RegExp(
+    r'\b(?:busca(?:r)?|consulta(?:r)?|lee(?:r)?|revisa(?:r)?|muestra(?:r)?|encuentra|lista(?:r)?|search|find|read|list|show|look\s+up)\b',
+  ).hasMatch(value);
+  final asksToWrite = RegExp(
+    r'\b(?:crea(?:r)?|actualiza(?:r)?|modifica(?:r)?|elimina(?:r)?|borra(?:r)?|env[ií]a|publica(?:r)?|sube|delete|remove|update|send|publish|upload|create)\b',
+  ).hasMatch(value);
+  return mentionsProvider && asksToRead && !asksToWrite;
+}
+
 /// Routes explicit, read-only requests to inspect a connected Composio toolkit catalog.
 String? composioToolCatalogToolkitFromPrompt(String prompt) {
   final value = prompt.toLowerCase();
