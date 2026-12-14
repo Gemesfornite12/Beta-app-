@@ -276,6 +276,7 @@ android_staging_signed_build:
     - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
       when: manual
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+      when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/agentready-mcp-staging-worker-host-20261211"'
       when: manual
       when: manual
