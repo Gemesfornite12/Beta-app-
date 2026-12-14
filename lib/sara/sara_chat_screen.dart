@@ -324,6 +324,22 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     return uri.toString();
   }
 
+  bool _isYouTubeComposioSearchRequest(String prompt) {
+    final value = prompt.toLowerCase();
+    final mentionsYouTube = RegExp(r'\b(?:youtube|youtu\.be)\b').hasMatch(value);
+    final asksToSearch = RegExp(
+      r'\b(?:busca(?:r|me)?|buscar|encuentra|encontrar|search|find|look\s+up)\b',
+    ).hasMatch(value);
+    final asksForVideoContent = RegExp(
+      r'\b(?:videos?|canales?|channels?|shorts?|playlists?)\b',
+    ).hasMatch(value);
+    final explicitlyOpensBrowser = RegExp(
+      r'\b(?:abre|abrir|supervisa|supervisar|navega|navegar|inspecciona|inspeccionar|observa|observar)\b',
+    ).hasMatch(value);
+    return mentionsYouTube && asksToSearch && asksForVideoContent &&
+        !explicitlyOpensBrowser && _explicitTaskTargetUrl(prompt) == null;
+  }
+
   bool _isYouTubeVideoAnalysisRequest(String prompt, String? targetUrl) {
     if (targetUrl == null) return false;
     final uri = Uri.tryParse(targetUrl);
@@ -600,6 +616,39 @@ class _SaraChatScreenState extends State<SaraChatScreen> {
     _jumpToBottom();
     final directBrowserUrl = _explicitTaskTargetUrl(prompt);
     final browserStartUrl = _isSupervisedBrowserRequest(prompt) ? _browserStartUrl(prompt) : directBrowserUrl;
+    if (_isYouTubeComposioSearchRequest(prompt)) {
+      try {
+        final result = await _request('/v1/chat', method: 'POST', body: {
+          'prompt': prompt,
+          'web_search': false,
+          if (_conversationId != null) 'conversation_id': _conversationId,
+        });
+        final answer = result['answer'];
+        final conversationId = result['conversation_id'];
+        if (answer is! String || answer.trim().isEmpty) {
+          throw StateError('Sara no devolvió los resultados de la búsqueda de YouTube.');
+        }
+        if (conversationId is String && conversationId.isNotEmpty) {
+          _conversationId = conversationId;
+        }
+        if (mounted) {
+          setState(() => _messages.add(_SaraChatMessage(text: answer, fromSara: true)));
+        }
+      } catch (error) {
+        if (mounted) {
+          setState(() {
+            _error = error.toString().replaceFirst('Bad state: ', '');
+            _messages.removeLast();
+            _composer.text = prompt;
+          });
+        }
+      } finally {
+        if (mounted) setState(() => _sending = false);
+        _jumpToBottom();
+      }
+      return;
+    }
+
     if (_isYouTubeVideoAnalysisRequest(prompt, directBrowserUrl)) {
       try {
         await _analyzeYouTubeUrl(directBrowserUrl!, prompt);

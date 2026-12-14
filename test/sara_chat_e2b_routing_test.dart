@@ -8,6 +8,50 @@ import 'package:omnistudio_flutter_prototype/sara/sara_chat_screen.dart';
 
 void main() {
 
+  testWidgets('ordinary YouTube video search goes to Sara chat for the Composio read-only route, not browser or catalog',
+      (tester) async {
+    final paths = <String>[];
+    final client = MockClient((request) async {
+      paths.add(request.url.path);
+      if (request.url.path == '/v1/chat') {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        expect(body['prompt'], 'Busca videos de YouTube sobre Costa Rica');
+        expect(body['web_search'], false);
+        return http.Response(jsonEncode({
+          'answer': 'Resultados de YouTube obtenidos mediante Composio: volcanes de Costa Rica.',
+          'conversation_id': 'youtube-composio-search-test',
+          'execution': 'model_with_persistent_memory',
+        }), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SaraChatScreen(
+          uid: 'test-user',
+          baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+          client: client,
+          tokenProvider: () async => 'fake-firebase-id-token',
+        ),
+      ),
+    ));
+
+    await tester.enterText(
+      find.byKey(const ValueKey('sara-chat-composer')),
+      'Busca videos de YouTube sobre Costa Rica',
+    );
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(paths, ['/v1/chat']);
+    expect(find.textContaining('Resultados de YouTube obtenidos mediante Composio'), findsOneWidget);
+    expect(paths, isNot(contains('/v1/integrations/composio/youtube/tools')));
+    expect(paths, isNot(contains('/v1/browser/e2b/session/start')));
+    expect(paths, isNot(contains('/v1/browser/steel/session')));
+  });
+
+
   testWidgets('asking Sara to connect a tool returns a researched step-by-step guide in chat',
       (tester) async {
     final paths = <String>[];
