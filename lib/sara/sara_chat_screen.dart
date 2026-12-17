@@ -184,7 +184,6 @@ baseUri: _baseUri,
 client: widget.client,
 tokenProvider: widget.tokenProvider,
 deviceIdProvider: _approvalDeviceId,
-initialApprovalId: id,
 ));
 } catch (error) {
 if (mounted) setState(() => _error = 'No pude abrir la revisión. No se ejecutó la acción. ${error.toString().replaceFirst('Bad state: ', '')}');
