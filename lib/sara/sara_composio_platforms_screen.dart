@@ -22,7 +22,6 @@ class SaraComposioPlatformsScreen extends StatefulWidget {
     this.initialToolSlug,
     this.initialArguments = const {},
     this.initialToolName,
-    this.initialApprovalId,
   });
 
   final String uid;
@@ -34,7 +33,6 @@ class SaraComposioPlatformsScreen extends StatefulWidget {
   final String? initialToolSlug;
   final Map<String, dynamic> initialArguments;
   final String? initialToolName;
-  final String? initialApprovalId;
 
   @override
   State<SaraComposioPlatformsScreen> createState() => _SaraComposioPlatformsScreenState();
@@ -52,7 +50,6 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
   List<Map<String, dynamic>> _pendingApprovals = [];
   bool _approving = false;
   bool _initialActionOpened = false;
-  bool _initialApprovalOpened = false;
   List<Map<String, dynamic>> _catalog = [];
   String? _nextCursor;
   int? _totalItems;
@@ -139,7 +136,6 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       final values = result['approvals'];
       if (!mounted) return;
       setState(() => _pendingApprovals = values is List ? values.whereType<Map<String, dynamic>>().toList() : []);
-      if (widget.initialApprovalId != null) await _openInitialApprovalIfNeeded();
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     }
@@ -282,38 +278,10 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       await _searchPlatforms();
       await _ensureApprovalDevice();
       await _loadPendingApprovals();
-      if (widget.initialApprovalId != null) {
-        await _openInitialApprovalIfNeeded();
-      }
-      if (widget.initialApprovalId == null) {
-        await _openInitialActionIfNeeded();
-      }
+      await _openInitialActionIfNeeded();
     } catch (error) {
       if (mounted) setState(() { _error = _message(error); _loading = false; });
     }
-  }
-
-  Future<void> _openInitialApprovalIfNeeded() async {
-    final id = widget.initialApprovalId;
-    if (id == null || id.isEmpty || !mounted) return;
-    Map<String, dynamic>? match;
-    for (final item in _pendingApprovals) {
-      if (item['approval_id'] == id) {
-        match = item;
-        break;
-      }
-    }
-    if (match == null) {
-      if (_pendingApprovals.isNotEmpty) {
-        setState(() => _error = 'La aprobación ya no está pendiente, venció o no pertenece a este dispositivo. No se ejecutó nada.');
-      }
-      return;
-    }
-    if (_initialApprovalOpened) return;
-    _initialApprovalOpened = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _reviewApproval(match!);
-    });
   }
 
   Future<void> _openInitialActionIfNeeded() async {
