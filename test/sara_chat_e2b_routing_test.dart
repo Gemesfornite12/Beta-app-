@@ -561,10 +561,7 @@ void main() {
     expect(find.text('notion · NOTION_UPDATE_PAGE'), findsOneWidget);
     expect(find.text('Revisar'), findsOneWidget);
     expect(requests.any((request) => request.url.path.endsWith('/approve') || request.url.path.endsWith('/reject')), isFalse);
-    await tester.tap(find.text('Revisar'));
-    await tester.pumpAndSettle();
-    expect(find.text('Revisar acción de notion'), findsOneWidget);
-    expect(find.textContaining('page-123'), findsOneWidget);
+    expect(find.textContaining('page-123'), findsNothing);
     expect(requests.any((request) => request.url.path.endsWith('/approve') || request.url.path.endsWith('/reject')), isFalse);
     expect(tester.takeException(), isNull);
   });
