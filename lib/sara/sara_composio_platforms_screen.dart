@@ -282,6 +282,9 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       await _searchPlatforms();
       await _ensureApprovalDevice();
       await _loadPendingApprovals();
+      if (widget.initialApprovalId != null) {
+        await _openInitialApprovalIfNeeded();
+      }
       if (widget.initialApprovalId == null) {
         await _openInitialActionIfNeeded();
       }
