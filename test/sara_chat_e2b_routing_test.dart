@@ -529,7 +529,8 @@ void main() {
       if (request.url.path == '/v1/integrations/composio/status') {
         return http.Response(jsonEncode({'connected_accounts': [], 'sessions': [], 'discovered_tools': []}), 200);
       }
-      if (request.url.path == '/v1/integrations/composio/toolkits') {
+      if (request.url.path == '/v1/integrations/composio/toolkits' ||
+          request.url.path.startsWith('/v1/integrations/composio/toolkits?')) {
         return http.Response(jsonEncode({'items': []}), 200);
       }
       if (request.url.path == '/v1/integrations/composio/approvals/pending') {
