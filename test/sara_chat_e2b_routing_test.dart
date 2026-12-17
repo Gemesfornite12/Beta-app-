@@ -503,6 +503,73 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('Composio approval_required response opens explicit approval review without executing', (tester) async {
+    final requests = <http.Request>[];
+    final deviceId = '123e4567-e89b-42d3-a456-426614174000';
+    final approvalId = '223e4567-e89b-42d3-a456-426614174000';
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/v1/app/actions/resolve') {
+        return http.Response(jsonEncode({'action': null}), 200);
+      }
+      if (request.url.path == '/v1/vault/devices') {
+        expect(jsonDecode(request.body)['device_id'], deviceId);
+        return http.Response(jsonEncode({'registered': true}), 201);
+      }
+      if (request.url.path == '/v1/chat') {
+        expect(request.headers['x-sara-device-id'], deviceId);
+        return http.Response(jsonEncode({
+          'status': 'approval_required', 'provider': 'composio',
+          'approval_id': approvalId, 'toolkit': 'notion',
+          'tool_slug': 'NOTION_UPDATE_PAGE', 'risk': 'normal',
+          'arguments': {'page_id': 'page-123', 'title': 'Flutter'},
+          'conversation_id': 'approval-test',
+        }), 202);
+      }
+      if (request.url.path == '/v1/integrations/composio/status') {
+        return http.Response(jsonEncode({'connected_accounts': [], 'sessions': [], 'discovered_tools': []}), 200);
+      }
+      if (request.url.path == '/v1/integrations/composio/toolkits' ||
+          request.url.path.startsWith('/v1/integrations/composio/toolkits?')) {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (request.url.path == '/v1/integrations/composio/approvals/pending') {
+        expect(request.headers['x-sara-device-id'], deviceId);
+        return http.Response(jsonEncode({'approvals': [{
+          'approval_id': approvalId, 'toolkit': 'notion',
+          'tool_slug': 'NOTION_UPDATE_PAGE', 'risk': 'normal',
+          'arguments': {'page_id': 'page-123', 'title': 'Flutter'},
+        }]}), 200);
+      }
+      if (request.url.path.endsWith('/approve') || request.url.path.endsWith('/reject')) {
+        return http.Response(jsonEncode({'status': 'executed'}), 200);
+      }
+      return http.Response(jsonEncode({'error': 'unexpected_route'}), 404);
+    });
+
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: SaraChatScreen(
+      uid: 'test-user',
+      baseUri: Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+      client: client,
+      tokenProvider: () async => 'fake-firebase-id-token',
+      approvalDeviceIdProvider: () async => deviceId,
+    ))));
+    await tester.enterText(find.byKey(const ValueKey('sara-chat-composer')), 'Actualiza mi página de Flutter en Notion');
+    await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('pendiente de tu aprobación. No se ejecutó.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sara-review-composio-approval')), findsOneWidget);
+    expect(requests.any((request) => request.url.path.endsWith('/approve') || request.url.path.endsWith('/reject')), isFalse);
+    await tester.tap(find.byKey(const ValueKey('sara-review-composio-approval')));
+    await tester.pumpAndSettle();
+    expect(find.text('Acciones que esperan tu aprobación'), findsOneWidget);
+    expect(find.text('notion · NOTION_UPDATE_PAGE'), findsOneWidget);
+    expect(find.text('Revisar'), findsOneWidget);
+    expect(requests.any((request) => request.url.path.endsWith('/approve') || request.url.path.endsWith('/reject')), isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('connected Notion page search stays in normal chat and reaches Composio routing',
       (tester) async {
     final paths = <String>[];
@@ -550,4 +617,3 @@ void main() {
   });
 
 }
-

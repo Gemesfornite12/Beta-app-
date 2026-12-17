@@ -153,7 +153,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     final decision = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(destructive ? 'Confirmar acción destructiva' : 'Revisar acción de YouTube'),
+        title: Text(destructive ? 'Confirmar acción destructiva' : 'Revisar acción de ${item['toolkit'] ?? 'Composio'}'),
         content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Servicio: ${item['toolkit'] ?? 'Composio'}'),
           const SizedBox(height: 6),
