@@ -79,7 +79,6 @@ bool isComposioNaturalActionRequest(String prompt) {
       .replaceAll(RegExp(r'[óòöô]'), 'o')
       .replaceAll(RegExp(r'[úùüû]'), 'u')
       .replaceAll('ü', 'u');
-  final mentionsComposio = RegExp(r'\bcomposio\b').hasMatch(value);
   final mentionsProvider = RegExp(
     r'\b(?:notion|google(?:\s+drive|\s+calendar)?|gmail|outlook|microsoft|slack|github|gitlab|dropbox|onedrive|sharepoint|hubspot|shopify|supabase|spotify|paypal|trello|asana|linear|jira|airtable|salesforce|discord|telegram|youtube)\b',
   ).hasMatch(value);
