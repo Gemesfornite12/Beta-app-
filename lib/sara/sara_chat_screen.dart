@@ -1025,7 +1025,7 @@ fromSara: true,
 composioApproval: approval,
 )));
 }
-await _openComposioApproval(approval);
+// The review button below opens the approval UI only after the user taps it.
 } else if (result['status'] == 'approval_required') {
 if (mounted) {
 setState(() => _messages.add(_SaraChatMessage(
