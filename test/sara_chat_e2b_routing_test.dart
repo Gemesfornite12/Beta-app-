@@ -558,11 +558,14 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('sara-chat-send')));
     await tester.pumpAndSettle();
 
+    expect(find.textContaining('pendiente de tu aprobación. No se ejecutó.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sara-review-composio-approval')), findsOneWidget);
+    expect(requests.any((request) => request.url.path.endsWith('/approve') || request.url.path.endsWith('/reject')), isFalse);
+    await tester.tap(find.byKey(const ValueKey('sara-review-composio-approval')));
+    await tester.pumpAndSettle();
     expect(find.text('Acciones que esperan tu aprobación'), findsOneWidget);
     expect(find.text('notion · NOTION_UPDATE_PAGE'), findsOneWidget);
     expect(find.text('Revisar'), findsOneWidget);
-    expect(requests.any((request) => request.url.path.endsWith('/approve') || request.url.path.endsWith('/reject')), isFalse);
-    expect(find.textContaining('page-123'), findsNothing);
     expect(requests.any((request) => request.url.path.endsWith('/approve') || request.url.path.endsWith('/reject')), isFalse);
     expect(tester.takeException(), isNull);
   });
