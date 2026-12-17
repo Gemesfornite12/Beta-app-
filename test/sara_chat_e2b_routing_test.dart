@@ -509,6 +509,9 @@ void main() {
     final approvalId = '223e4567-e89b-42d3-a456-426614174000';
     final client = MockClient((request) async {
       requests.add(request);
+      if (request.url.path == '/v1/app/actions/resolve') {
+        return http.Response(jsonEncode({'action': null}), 200);
+      }
       if (request.url.path == '/v1/vault/devices') {
         expect(jsonDecode(request.body)['device_id'], deviceId);
         return http.Response(jsonEncode({'registered': true}), 201);
