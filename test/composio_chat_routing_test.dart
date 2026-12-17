@@ -107,6 +107,9 @@ void main() {
       expect(isComposioNaturalActionRequest(
         'Create a page in Notion using Composio',
       ), isTrue);
+      expect(isComposioNaturalActionRequest(
+        'Actualiza mi página de Flutter en Notion',
+      ), isTrue);
     });
 
     test('does not reroute reads or unrelated requests', () {
