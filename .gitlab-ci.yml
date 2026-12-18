@@ -1,3 +1,31 @@
+# Runner housekeeping: keep build outputs until GitLab finishes artifact upload.
+default:
+  after_script:
+    - |
+      set +e
+      echo "Runner cleanup: removing temporary build caches (APK/AAB outputs are preserved)."
+      if [ -n "${CI_PROJECT_DIR:-}" ] && [ -d "$CI_PROJECT_DIR" ]; then
+        if [ -L "$CI_PROJECT_DIR/android/.gradle" ]; then
+          gradle_link="$(readlink "$CI_PROJECT_DIR/android/.gradle" 2>/dev/null)"
+          case "$gradle_link" in
+            "$CI_PROJECT_DIR"/.ci-gradle-project-cache-*)
+              rm -f -- "$CI_PROJECT_DIR/android/.gradle"
+              ;;
+          esac
+        fi
+        if [ -n "${CI_JOB_ID:-}" ]; then
+          rm -rf -- "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
+        fi
+        rm -rf -- "$CI_PROJECT_DIR/.pub-cache"
+      fi
+      if [ "${HOME:-}" = "/home/gitlab-runner" ]; then
+        rm -rf -- "$HOME/.gradle/caches" "$HOME/.gradle/daemon" "$HOME/.gradle/native" "$HOME/.gradle/notifications"
+        rm -rf -- "$HOME/.pub-cache" "$HOME/.dart-tool" "$HOME/.cache/flutter" "$HOME/.cache/dart" "$HOME/.npm/_cacache"
+        find "$HOME/.npm/_logs" -type f -mtime +7 -delete 2>/dev/null || true
+      fi
+      echo "Runner cache cleanup finished; artifact paths were not touched."
+      true
+
 stages:
   - test
   - build
