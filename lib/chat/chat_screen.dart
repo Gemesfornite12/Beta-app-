@@ -17,6 +17,8 @@ import 'private_chat_conversation.dart';
 import 'private_chat_repository.dart';
 import 'private_chat_request.dart';
 import 'private_chat_request_repository.dart';
+import 'group_chat.dart';
+import 'group_chat_screen.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -30,6 +32,7 @@ class ChatScreen extends StatefulWidget {
     this.privateChatPrivacyPreferences,
     this.privateChatRepository,
     this.privateChatRequestRepository,
+    this.groupChatRepository,
     this.videoControllerFactory = const PlatformChatVideoControllerFactory(),
   });
 
@@ -42,6 +45,7 @@ class ChatScreen extends StatefulWidget {
   final PrivateChatPrivacyPreferences? privateChatPrivacyPreferences;
   final PrivateChatRepository? privateChatRepository;
   final PrivateChatRequestRepository? privateChatRequestRepository;
+  final GroupChatRepository? groupChatRepository;
   final ChatVideoControllerFactory videoControllerFactory;
 
   @override
@@ -865,6 +869,20 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: const Icon(Icons.forum_rounded, color: Colors.white, size: 25),
                     ),
                     const Spacer(),
+                    if (widget.groupChatRepository != null)
+                      IconButton(
+                        key: const ValueKey('open-firebase-group-chats'),
+                        tooltip: 'Grupos y presencia',
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GroupChatScreen(
+                              uid: widget.uid,
+                              repository: widget.groupChatRepository!,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.groups_rounded, color: Colors.white),
+                      ),
                     const Icon(Icons.bolt_rounded, color: Color(0xFFE2D9FF), size: 18),
                     const SizedBox(width: 5),
                     const Text('OMNICHAT',
