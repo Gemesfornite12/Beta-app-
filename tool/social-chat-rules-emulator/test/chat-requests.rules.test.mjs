@@ -35,6 +35,28 @@ test('requester can create pending request to a public profile', async () => {
   await assertSucceeds(set(requestRef('requester'), requestData()));
 });
 
+test('recipient can listen to inbox parent; requester and outsiders cannot read the whole inbox', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await set(ref(context.database(), 'social_test/chatRequests/target/requester'), requestData());
+  });
+  const recipientInbox = ref(
+    env.authenticatedContext('target').database(),
+    'social_test/chatRequests/target'
+  );
+  const requesterInbox = ref(
+    env.authenticatedContext('requester').database(),
+    'social_test/chatRequests/target'
+  );
+  const outsiderInbox = ref(
+    env.authenticatedContext('outsider').database(),
+    'social_test/chatRequests/target'
+  );
+  await assertSucceeds(get(recipientInbox));
+  await assertFails(get(requesterInbox));
+  await assertFails(get(outsiderInbox));
+  await assertSucceeds(get(requestRef('requester')));
+});
+
 test('third party cannot read request; requester and recipient can', async () => {
   await env.withSecurityRulesDisabled(async (context) => {
     await set(ref(context.database(), 'social_test/chatRequests/target/requester'), requestData());
