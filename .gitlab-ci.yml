@@ -65,7 +65,7 @@ flutter_quality:
       if [ "$CI_COMMIT_BRANCH" = "feat/chat-calls-staging-20261129" ]; then
         flutter test test/chat_call_service_test.dart
       elif [ "$CI_COMMIT_BRANCH" = "feat/private-chat-requests-staging-20261219" ]; then
-        flutter test test/private_chat_request_test.dart
+        flutter test test/private_chat_request_test.dart test/private_chat_conversation_test.dart
       else
         flutter test
       fi
