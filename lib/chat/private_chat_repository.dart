@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
 
 import 'private_chat_conversation.dart';
+import 'private_chat_presence.dart';
 import 'private_chat_request.dart';
 
 abstract interface class PrivateChatRepository {
@@ -21,6 +24,36 @@ abstract interface class PrivateChatRepository {
     required String currentUid,
     required String conversationId,
     required String text,
+  });
+
+  Stream<PrivateChatPresence> watchPresence({
+    required String currentUid,
+    required String conversationId,
+    required String peerUid,
+  });
+
+  Stream<PrivateChatTyping> watchTyping({
+    required String currentUid,
+    required String conversationId,
+    required String peerUid,
+  });
+
+  Stream<bool> watchConnection();
+
+  Future<void> markOnline({
+    required String currentUid,
+    required String conversationId,
+  });
+
+  Future<void> markOffline({
+    required String currentUid,
+    required String conversationId,
+  });
+
+  Future<void> setTyping({
+    required String currentUid,
+    required String conversationId,
+    required bool isTyping,
   });
 }
 
@@ -153,6 +186,151 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       throw StateError('Firebase no pudo generar el identificador del mensaje.');
     }
     await messageRef.set(payload);
+    _requireUid(currentUid);
+  }
+
+  @override
+  Stream<PrivateChatPresence> watchPresence({
+    required String currentUid,
+    required String conversationId,
+    required String peerUid,
+  }) async* {
+    if (peerUid.trim().isEmpty || peerUid == currentUid) {
+      throw ArgumentError('El otro participante debe tener un UID distinto.');
+    }
+    await _requireMembership(currentUid, conversationId);
+    await for (final event in _database
+        .ref('privateChats/$conversationId/presence/$peerUid')
+        .onValue) {
+      _requireUid(currentUid);
+      yield PrivateChatPresence.fromMap(event.snapshot.value);
+    }
+  }
+
+  @override
+  Stream<PrivateChatTyping> watchTyping({
+    required String currentUid,
+    required String conversationId,
+    required String peerUid,
+  }) async* {
+    if (peerUid.trim().isEmpty || peerUid == currentUid) {
+      throw ArgumentError('El otro participante debe tener un UID distinto.');
+    }
+    await _requireMembership(currentUid, conversationId);
+    final reference =
+        _database.ref('privateChats/$conversationId/typing/$peerUid');
+    await for (final typing in _watchTypingReference(reference)) {
+      _requireUid(currentUid);
+      yield typing;
+    }
+  }
+
+  Stream<PrivateChatTyping> _watchTypingReference(DatabaseReference reference) {
+    late StreamController<PrivateChatTyping> controller;
+    StreamSubscription<DatabaseEvent>? subscription;
+    Timer? expiryTimer;
+    controller = StreamController<PrivateChatTyping>(
+      onListen: () {
+        subscription = reference.onValue.listen((event) {
+          expiryTimer?.cancel();
+          final now = DateTime.now();
+          final typing = PrivateChatTyping.fromMap(event.snapshot.value, now: now);
+          controller.add(typing);
+          if (typing.isTyping) {
+            final elapsed = now.millisecondsSinceEpoch -
+                typing.updatedAtMilliseconds;
+            final remaining = Duration(
+              milliseconds: const Duration(seconds: 8).inMilliseconds - elapsed,
+            );
+            expiryTimer = Timer(
+              remaining.isNegative ? Duration.zero : remaining,
+              () => controller.add(PrivateChatTyping.inactive),
+            );
+          }
+        }, onError: controller.addError);
+      },
+      onCancel: () async {
+        expiryTimer?.cancel();
+        await subscription?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  @override
+  Stream<bool> watchConnection() => _database
+      .ref('.info/connected')
+      .onValue
+      .map((event) => event.snapshot.value == true);
+
+  @override
+  Future<void> markOnline({
+    required String currentUid,
+    required String conversationId,
+  }) async {
+    await _requireMembership(currentUid, conversationId);
+    final presence = _database
+        .ref('privateChats/$conversationId/presence/$currentUid');
+    final typing = _database
+        .ref('privateChats/$conversationId/typing/$currentUid');
+    await presence.onDisconnect().set({
+      'online': false,
+      'lastSeen': ServerValue.timestamp,
+    });
+    await typing.onDisconnect().set({
+      'isTyping': false,
+      'updatedAt': ServerValue.timestamp,
+    });
+    await presence.set({
+      'online': true,
+      'lastSeen': ServerValue.timestamp,
+    });
+    _requireUid(currentUid);
+  }
+
+  @override
+  Future<void> markOffline({
+    required String currentUid,
+    required String conversationId,
+  }) async {
+    await _requireMembership(currentUid, conversationId);
+    final presence = _database
+        .ref('privateChats/$conversationId/presence/$currentUid');
+    final typing = _database
+        .ref('privateChats/$conversationId/typing/$currentUid');
+    await presence.onDisconnect().cancel();
+    await typing.onDisconnect().cancel();
+    await presence.set({
+      'online': false,
+      'lastSeen': ServerValue.timestamp,
+    });
+    await typing.set({
+      'isTyping': false,
+      'updatedAt': ServerValue.timestamp,
+    });
+  }
+
+  @override
+  Future<void> setTyping({
+    required String currentUid,
+    required String conversationId,
+    required bool isTyping,
+  }) async {
+    await _requireMembership(currentUid, conversationId);
+    final reference =
+        _database.ref('privateChats/$conversationId/typing/$currentUid');
+    if (isTyping) {
+      await reference.onDisconnect().set({
+        'isTyping': false,
+        'updatedAt': ServerValue.timestamp,
+      });
+    } else {
+      await reference.onDisconnect().cancel();
+    }
+    await reference.set({
+      'isTyping': isTyping,
+      'updatedAt': ServerValue.timestamp,
+    });
     _requireUid(currentUid);
   }
 }
