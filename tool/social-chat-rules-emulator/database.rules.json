@@ -274,6 +274,24 @@
             }
           }
         }
+      },
+      "groupChatsByUser": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          "$groupId": {
+            ".write": "auth != null && auth.uid == $uid && newData.val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true",
+            ".validate": "newData.val() == true"
+          }
+        }
+      },
+      "groupInvitations": {
+        "$uid": {
+          ".read": "auth != null && auth.uid == $uid",
+          "$groupId": {
+            ".write": "auth != null && ((auth.uid != $uid && newData.val() == true && root.child('groupChats').child($groupId).child('invitations').child($uid).child('inviteeUid').val() == $uid && root.child('groupChats').child($groupId).child('invitations').child($uid).child('status').val() == 'pending') || (auth.uid == $uid && !newData.exists()))",
+            ".validate": "newData.val() == true"
+          }
+        }
       }
     },
     "calls_test": {
