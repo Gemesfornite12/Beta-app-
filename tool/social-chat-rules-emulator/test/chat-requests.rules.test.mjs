@@ -31,6 +31,49 @@ const requestData = (overrides = {}) => ({
 const requestRef = (uid, target = 'target') =>
   ref(env.authenticatedContext(uid).database(), `social_test/chatRequests/${target}/requester`);
 
+const acceptedMeta = {
+  participantA: 'requester',
+  participantB: 'target',
+  members: { requester: true, target: true },
+  createdAt: 2000,
+  updatedAt: 2000
+};
+const privateMetaRef = (uid) =>
+  ref(env.authenticatedContext(uid).database(), 'privateChats/requester__target/meta');
+const privateMessagesRef = (uid) =>
+  ref(env.authenticatedContext(uid).database(), 'privateChats/requester__target/messages/message-1');
+
+test('private conversation metadata can only be created after an accepted request', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await set(ref(context.database(), 'social_test/chatRequests/target/requester'),
+      requestData({ status: 'accepted', updatedAt: 2000 }));
+  });
+  await assertSucceeds(set(privateMetaRef('target'), acceptedMeta));
+  await assertFails(get(privateMetaRef('outsider')));
+  await assertSucceeds(get(privateMetaRef('requester')));
+});
+
+test('pending requests cannot create a private conversation', async () => {
+  await assertFails(set(privateMetaRef('requester'), acceptedMeta));
+});
+
+test('only conversation members can read or send immutable private messages', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await set(ref(context.database(), 'social_test/chatRequests/target/requester'),
+      requestData({ status: 'accepted', updatedAt: 2000 }));
+    await set(ref(context.database(), 'privateChats/requester__target/meta'), acceptedMeta);
+  });
+  const message = { senderUid: 'requester', text: 'Hola', timestamp: 3000 };
+  await assertSucceeds(set(privateMessagesRef('requester'), message));
+  await assertFails(get(privateMessagesRef('outsider')));
+  await assertFails(set(privateMessagesRef('outsider'), {
+    senderUid: 'outsider', text: 'Intrusión', timestamp: 3001
+  }));
+  await assertFails(set(privateMessagesRef('target'), {
+    senderUid: 'requester', text: 'Suplantación', timestamp: 3002
+  }));
+});
+
 test('requester can create pending request to a public profile', async () => {
   await assertSucceeds(set(requestRef('requester'), requestData()));
 });
