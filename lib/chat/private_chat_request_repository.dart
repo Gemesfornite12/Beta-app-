@@ -26,11 +26,7 @@ class FirebasePrivateChatRequestRepository
     FirebaseDatabase? database,
     int Function()? clock,
   })  : _auth = auth ?? FirebaseAuth.instance,
-        _database = database ??
-            FirebaseDatabase.instanceFor(
-              app: FirebaseAuth.instance.app,
-              databaseURL: 'https://omnistudio-caaf5-default-rtdb.firebaseio.com',
-            ),
+        _database = database ?? FirebaseDatabase.instance,
         _clock = clock ?? DateTime.now().millisecondsSinceEpoch;
 
   final FirebaseAuth _auth;
