@@ -22,11 +22,13 @@ class _SocialScreenState extends State<SocialScreen> {
   late Future<List<SocialPost>> _feed;
   final TextEditingController _composerController = TextEditingController();
   final TextEditingController _feedSearchController = TextEditingController();
+  final TextEditingController _peopleSearchController = TextEditingController();
+  Future<List<SocialUser>>? _peopleResults;
+  int _socialMode = 0;
   final Map<String, bool> _likedByPost = {};
   final Map<String, bool> _likePending = {};
   final Map<String, String> _likeErrors = {};
   final Set<String> _likeReadFailed = {};
-  bool _showCamera = false;
   bool _publishing = false;
   String? _publishError;
 
@@ -105,6 +107,7 @@ class _SocialScreenState extends State<SocialScreen> {
   void dispose() {
     _composerController.dispose();
     _feedSearchController.dispose();
+    _peopleSearchController.dispose();
     super.dispose();
   }
 
@@ -151,27 +154,124 @@ class _SocialScreenState extends State<SocialScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-            child: SegmentedButton<bool>(
+            child: SegmentedButton<int>(
               key: const ValueKey('social-mode-switch'),
               segments: const [
-                ButtonSegment<bool>(
-                  value: false,
+                ButtonSegment<int>(
+                  value: 0,
                   icon: Icon(Icons.dynamic_feed_outlined),
                   label: Text('Publicaciones'),
                 ),
-                ButtonSegment<bool>(
-                  value: true,
+                ButtonSegment<int>(
+                  value: 1,
+                  icon: Icon(Icons.person_search_outlined),
+                  label: Text('Personas'),
+                ),
+                ButtonSegment<int>(
+                  value: 2,
                   icon: Icon(Icons.camera_alt_outlined),
                   label: Text('Cámara'),
                 ),
               ],
-              selected: {_showCamera},
+              selected: {_socialMode},
               onSelectionChanged: (selection) =>
-                  setState(() => _showCamera = selection.first),
+                  setState(() => _socialMode = selection.first),
             ),
           ),
           Expanded(
-            child: _showCamera ? widget.cameraBuilder(context) : _buildFeed(),
+            child: _socialMode == 2
+                ? widget.cameraBuilder(context)
+                : _socialMode == 1
+                    ? _buildPeopleSearch()
+                    : _buildFeed(),
+          ),
+        ],
+      );
+
+  void _searchPeople() {
+    final query = _peopleSearchController.text.trim();
+    if (query.isEmpty) return;
+    setState(() {
+      _peopleResults = widget.repository.searchUsers(widget.uid, query);
+    });
+  }
+
+  Widget _buildPeopleSearch() => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  key: const ValueKey('social-people-search'),
+                  controller: _peopleSearchController,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _searchPeople(),
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: 'Buscar por usuario o nombre',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const ValueKey('social-people-search-button'),
+                onPressed: _peopleSearchController.text.trim().isEmpty
+                    ? null
+                    : _searchPeople,
+                child: const Text('Buscar'),
+              ),
+            ]),
+          ),
+          const _SocialNotice(
+            text: 'La búsqueda muestra únicamente perfiles públicos del directorio. '
+                'Los perfiles privados no se muestran.',
+          ),
+          Expanded(
+            child: _peopleResults == null
+                ? const Center(child: Text('Escribe un nombre o usuario para buscar.'))
+                : FutureBuilder<List<SocialUser>>(
+                    future: _peopleResults,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      if (snapshot.hasError) {
+                        return Center(
+                          child: Text('No se pudo buscar: ${snapshot.error}'),
+                        );
+                      }
+                      final users = snapshot.data ?? const <SocialUser>[];
+                      if (users.isEmpty) {
+                        return const Center(child: Text('No se encontraron perfiles públicos.'));
+                      }
+                      return ListView.builder(
+                        key: const ValueKey('social-people-results'),
+                        itemCount: users.length,
+                        itemBuilder: (context, index) {
+                          final user = users[index];
+                          return ListTile(
+                            leading: CircleAvatar(
+                              backgroundImage: _validAvatarUrl(user.avatarUrl)
+                                  ? NetworkImage(user.avatarUrl)
+                                  : null,
+                              child: !_validAvatarUrl(user.avatarUrl)
+                                  ? const Icon(Icons.person_outline)
+                                  : null,
+                            ),
+                            title: Text(user.displayName),
+                            subtitle: Text('@${user.username}'),
+                            trailing: const Tooltip(
+                              message: 'La solicitud de chat privado aún no tiene una ruta autorizada en Firebase.',
+                              child: Chip(label: Text('Chat pendiente')),
+                            ),
+                          );
+                        },
+                      );
+                    },
+                  ),
           ),
         ],
       );
@@ -323,6 +423,12 @@ class _SocialScreenState extends State<SocialScreen> {
           ),
         ),
       );
+}
+
+bool _validAvatarUrl(String value) {
+  final uri = Uri.tryParse(value.trim());
+  return uri != null && uri.host.isNotEmpty &&
+      (uri.scheme == 'https' || uri.scheme == 'http');
 }
 
 class _PostCard extends StatelessWidget {

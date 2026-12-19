@@ -146,15 +146,18 @@ class FakeChatRepository implements ChatRepository {
 class FakeSocialRepository implements SocialRepository {
   FakeSocialRepository({
     List<SocialPost>? posts,
+    List<SocialUser>? users,
     Set<String>? initiallyLikedPostKeys,
     this.publishError,
     this.publishGate,
     this.likeError,
     this.likeGate,
   })  : posts = List<SocialPost>.of(posts ?? const []),
+        users = List<SocialUser>.of(users ?? const []),
         likedPostKeys = Set<String>.of(initiallyLikedPostKeys ?? const {});
 
   final List<SocialPost> posts;
+  final List<SocialUser> users;
   final Object? publishError;
   final Future<void>? publishGate;
   final Object? likeError;
@@ -166,6 +169,10 @@ class FakeSocialRepository implements SocialRepository {
   final List<({String uid, String ownerUid, String postId, bool liked})> likeWrites = [];
 
   String _postKey(SocialPost post) => '${post.ownerUid}:${post.id}';
+
+  @override
+  Future<List<SocialUser>> searchUsers(String uid, String query) async =>
+      filterSocialUsers(users, query);
 
   @override
   Future<List<SocialPost>> loadFeed(String uid) async {

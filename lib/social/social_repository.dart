@@ -3,6 +3,57 @@ import 'package:firebase_database/firebase_database.dart';
 
 import '../chat/chat_repository.dart';
 
+class SocialUser {
+  const SocialUser({
+    required this.uid,
+    required this.username,
+    required this.displayName,
+    this.avatarUrl = '',
+    required this.visibility,
+  });
+
+  final String uid;
+  final String username;
+  final String displayName;
+  final String avatarUrl;
+  final String visibility;
+
+  factory SocialUser.fromDirectory(
+    String handle,
+    String key,
+    Map<Object?, Object?> map,
+  ) {
+    final uid = _text(map['uid']).isEmpty ? key : _text(map['uid']);
+    final username = _text(map['username']).isEmpty
+        ? handle
+        : _text(map['username']);
+    return SocialUser(
+      uid: uid,
+      username: username,
+      displayName: _text(map['displayName']).isEmpty
+          ? username
+          : _text(map['displayName']),
+      avatarUrl: _text(map['avatarUrl']),
+      visibility: _text(map['visibility']),
+    );
+  }
+}
+
+/// Searches only the authenticated user's visible directory entries.
+/// Private profiles are excluded by the repository before this filter runs.
+List<SocialUser> filterSocialUsers(
+  Iterable<SocialUser> users,
+  String query,
+) {
+  final normalized = query.trim().toLowerCase();
+  if (normalized.isEmpty) return const [];
+  return users.where((user) {
+    if (user.visibility != 'public') return false;
+    return user.username.toLowerCase().contains(normalized) ||
+        user.displayName.toLowerCase().contains(normalized);
+  }).toList(growable: false);
+}
+
 class SocialPostMedia {
   const SocialPostMedia({
     required this.mediaPath,
@@ -106,17 +157,18 @@ Map<String, Object?> betaLikedPostPreference(SocialPost post) => {
       'topics': <String, bool>{for (final topic in post.topics) topic: true},
     };
 
+/// Adapter for Beta's existing `social_test` namespace. Feed reads preserve
+/// the existing access model; text publishing writes only the signed-in user's
+/// existing profile-backed post and, for public profiles, its public-feed index.
+/// It never creates a profile or identity.
 abstract interface class SocialRepository {
+  Future<List<SocialUser>> searchUsers(String uid, String query);
   Future<List<SocialPost>> loadFeed(String uid);
   Future<SocialPost> publishText(String uid, String caption);
   Future<bool> isLiked(String uid, SocialPost post);
   Future<void> setLiked(String uid, SocialPost post, bool liked);
 }
 
-/// Adapter for Beta's existing `social_test` namespace. Feed reads preserve
-/// the existing access model; text publishing writes only the signed-in user's
-/// existing profile-backed post and, for public profiles, its public-feed index.
-/// It never creates a profile or identity.
 class FirebaseSocialRepository implements SocialRepository {
   FirebaseSocialRepository({
     FirebaseAuth? auth,
@@ -137,6 +189,58 @@ class FirebaseSocialRepository implements SocialRepository {
       throw StateError('La sesión cambió; vuelve a abrir Social.');
     }
     return current.uid;
+  }
+
+  @override
+  Future<List<SocialUser>> searchUsers(String uid, String query) async {
+    final currentUid = _requireUid(uid);
+    final normalized = query.trim();
+    if (normalized.isEmpty) return const [];
+
+    final directory = await _database.ref('social_test/directory').get();
+    _requireUid(uid);
+    final candidates = <String, SocialUser>{};
+    for (final handle in directory.children) {
+      final handleName = handle.key;
+      if (handleName == null) continue;
+      for (final entry in handle.children) {
+        final key = entry.key;
+        final value = entry.value;
+        if (key == null || value is! Map) continue;
+        final profile = Map<Object?, Object?>.from(value);
+        final user = SocialUser.fromDirectory(handleName, key, profile);
+        // Directory reads are broad. Require the authoritative profile record
+        // to confirm public visibility before returning any identity.
+        if (user.uid == currentUid || user.visibility != 'public') continue;
+        if (filterSocialUsers([user], normalized).isNotEmpty) {
+          candidates[user.uid] = user;
+        }
+      }
+    }
+
+    final verified = await Future.wait(candidates.values.map((user) async {
+      try {
+        final snapshot =
+            await _database.ref('social_test/profiles/${user.uid}').get();
+        final value = snapshot.value;
+        if (value is! Map) return null;
+        final profile = Map<Object?, Object?>.from(value);
+        if (_text(profile['uid']) != user.uid ||
+            _text(profile['visibility']) != 'public') {
+          return null;
+        }
+        return user;
+      } catch (_) {
+        // Private profiles are unreadable under the deployed RTDB rules.
+        return null;
+      }
+    }));
+    _requireUid(uid);
+    final results = verified.whereType<SocialUser>().toList()
+      ..sort((a, b) => a.displayName.toLowerCase().compareTo(
+            b.displayName.toLowerCase(),
+          ));
+    return results.take(50).toList(growable: false);
   }
 
   @override
