@@ -31,7 +31,7 @@ class FirebasePrivateChatRequestRepository
               app: FirebaseAuth.instance.app,
               databaseURL: 'https://omnistudio-caaf5-default-rtdb.firebaseio.com',
             ),
-        _clock = clock ?? DateTime.now().millisecondsSinceEpoch;
+        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
