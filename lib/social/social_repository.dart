@@ -163,6 +163,8 @@ Map<String, Object?> betaLikedPostPreference(SocialPost post) => {
 /// It never creates a profile or identity.
 abstract interface class SocialRepository {
   Future<List<SocialUser>> searchUsers(String uid, String query);
+  Future<String> loadMyUsername(String uid);
+  Future<void> updateMyUsername(String uid, String username);
   Future<List<SocialPost>> loadFeed(String uid);
   Future<SocialPost> publishText(String uid, String caption);
   Future<bool> isLiked(String uid, SocialPost post);
@@ -189,6 +191,89 @@ class FirebaseSocialRepository implements SocialRepository {
       throw StateError('La sesión cambió; vuelve a abrir Social.');
     }
     return current.uid;
+  }
+
+  @override
+  Future<String> loadMyUsername(String uid) async {
+    final currentUid = _requireUid(uid);
+    final snapshot = await _database.ref('social_test/profiles/$currentUid').get();
+    _requireUid(uid);
+    final value = snapshot.value;
+    if (value is! Map) return '';
+    final profile = Map<Object?, Object?>.from(value);
+    if (_text(profile['uid']) != currentUid) return '';
+    return _text(profile['username']).trim().toLowerCase();
+  }
+
+  @override
+  Future<void> updateMyUsername(String uid, String username) async {
+    final currentUid = _requireUid(uid);
+    final normalized = normalizeSocialUsername(username);
+    final root = _database.ref('social_test');
+    final profileRef = root.child('profiles/$currentUid');
+    final profileSnapshot = await profileRef.get();
+    _requireUid(uid);
+    final value = profileSnapshot.value;
+    if (value is! Map) {
+      throw StateError('No existe un perfil Social para esta cuenta.');
+    }
+    final profile = Map<Object?, Object?>.from(value);
+    if (_text(profile['uid']) != currentUid) {
+      throw StateError('El perfil Social no coincide con la sesión.');
+    }
+    final oldUsername = _text(profile['username']).trim().toLowerCase();
+    if (oldUsername == normalized) return;
+
+    final claimRef = root.child('usernameClaims/$normalized');
+    final claim = await claimRef.runTransaction((current) {
+      if (current == null) {
+        return Transaction.success({'uid': currentUid, 'usernameLower': normalized});
+      }
+      if (current is Map && _text(current['uid']) == currentUid) {
+        return Transaction.success({'uid': currentUid, 'usernameLower': normalized});
+      }
+      return Transaction.abort();
+    }, applyLocally: false);
+    if (!claim.committed) {
+      throw StateError('Ese nombre de usuario ya está en uso. Prueba con otro.');
+    }
+
+    try {
+      _requireUid(uid);
+      final updates = <String, Object?>{
+        'profiles/$currentUid/username': normalized,
+        'profiles/$currentUid/usernameLower': normalized,
+        'directory/$normalized/$currentUid': {
+          'uid': currentUid,
+          'username': normalized,
+          'usernameLower': normalized,
+          'displayName': _text(profile['displayName']),
+          'avatarUrl': _text(profile['avatarUrl']),
+          'visibility': _text(profile['visibility']),
+        },
+      };
+      await root.update(updates);
+      _requireUid(uid);
+      if (oldUsername.isNotEmpty && oldUsername != normalized) {
+        await root.child('directory/$oldUsername/$currentUid').remove();
+        final oldClaimRef = root.child('usernameClaims/$oldUsername');
+        final oldClaim = (await oldClaimRef.get()).value;
+        if (oldClaim is Map && _text(oldClaim['uid']) == currentUid) {
+          await oldClaimRef.remove();
+        }
+      }
+    } catch (_) {
+      // Release only a newly acquired reservation if the profile/index update failed.
+      if (claim.committed) {
+        try {
+          final latest = (await claimRef.get()).value;
+          if (latest is Map && _text(latest['uid']) == currentUid) {
+            await claimRef.remove();
+          }
+        } catch (_) {}
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -445,6 +530,14 @@ List<SocialPostMedia> _socialMediaItems(Object? value) {
       mimeType: _text(item['mimeType']),
     );
   }).whereType<SocialPostMedia>().toList();
+}
+
+String normalizeSocialUsername(String username) {
+  final normalized = username.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
+  if (!RegExp(r'^[a-z0-9._]{3,20}$').hasMatch(normalized)) {
+    throw ArgumentError('Usa de 3 a 20 caracteres: letras, números, punto o guion bajo.');
+  }
+  return normalized;
 }
 
 String _text(Object? value) => value is String ? value : '';

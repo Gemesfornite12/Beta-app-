@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../social/social_repository.dart';
 import 'package:share_plus/share_plus.dart';
 
 const _moduleAccent = Color(0xFFB6A9FF);
@@ -683,16 +684,42 @@ class LocalSettingsScreen extends StatefulWidget {
     required this.email,
     required this.displayName,
     required this.onSignOut,
+    required this.uid,
+    required this.socialRepository,
   });
   final String email;
   final String displayName;
   final VoidCallback onSignOut;
+  final String uid;
+  final SocialRepository socialRepository;
   @override State<LocalSettingsScreen> createState() => _LocalSettingsScreenState();
 }
 class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
   bool _notifications = true, _sound = true, _loading = true;
+  final TextEditingController _usernameController = TextEditingController();
+  bool _usernameLoading = true, _usernameSaving = false;
+  String? _usernameError;
   String _language = 'Español', _appearance = 'Oscuro';
-  @override void initState() { super.initState(); _load(); }
+  @override void initState() { super.initState(); _load(); _loadUsername(); }
+  @override void dispose() { _usernameController.dispose(); super.dispose(); }
+  Future<void> _loadUsername() async {
+    try {
+      final username = await widget.socialRepository.loadMyUsername(widget.uid);
+      if (mounted) setState(() { _usernameController.text = username; _usernameLoading = false; });
+    } catch (error) {
+      if (mounted) setState(() { _usernameError = error.toString(); _usernameLoading = false; });
+    }
+  }
+  Future<void> _saveUsername() async {
+    if (_usernameSaving) return;
+    setState(() { _usernameSaving = true; _usernameError = null; });
+    try {
+      await widget.socialRepository.updateMyUsername(widget.uid, _usernameController.text);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nombre de usuario guardado.')));
+    } catch (error) {
+      if (mounted) setState(() => _usernameError = error.toString());
+    } finally { if (mounted) setState(() => _usernameSaving = false); }
+  }
   Future<void> _load() async {
     try {
       final p = await SharedPreferences.getInstance();
@@ -720,6 +747,20 @@ class _LocalSettingsScreenState extends State<LocalSettingsScreen> {
           subtitle: Text(widget.email.isEmpty ? 'Sesión activa' : widget.email),
         ),
       ),
+      const Text('Perfil Social', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      if (_usernameLoading) const LinearProgressIndicator(),
+      if (!_usernameLoading) Card(child: Padding(padding: const EdgeInsets.all(12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TextField(key: const ValueKey('settings-social-username'), controller: _usernameController,
+          enabled: !_usernameSaving, maxLength: 20, textCapitalization: TextCapitalization.none,
+          decoration: const InputDecoration(labelText: 'Nombre de usuario', prefixText: '@', helperText: '3–20: letras minúsculas, números, punto o guion bajo.')),
+        if (_usernameError != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_usernameError!, style: const TextStyle(color: Colors.redAccent))),
+        Align(alignment: Alignment.centerRight, child: FilledButton.icon(
+          key: const ValueKey('settings-save-username'), onPressed: _usernameSaving ? null : _saveUsername,
+          icon: _usernameSaving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.save),
+          label: const Text('Guardar usuario'),
+        )),
+      ]))),
+      const SizedBox(height: 12),
       const Text('Preferencias de este dispositivo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       SwitchListTile(title: const Text('Notificaciones'),
         subtitle: const Text('Preferencia local; no cambia los permisos del sistema.'),

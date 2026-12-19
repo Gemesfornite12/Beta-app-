@@ -164,6 +164,7 @@ class FakeSocialRepository implements SocialRepository {
         users = List<SocialUser>.of(users ?? const []),
         likedPostKeys = Set<String>.of(initiallyLikedPostKeys ?? const {});
 
+  String username = 'test-user';
   final List<SocialPost> posts;
   final List<SocialUser> users;
   final Object? publishError;
@@ -181,6 +182,14 @@ class FakeSocialRepository implements SocialRepository {
   @override
   Future<List<SocialUser>> searchUsers(String uid, String query) async =>
       filterSocialUsers(users, query);
+
+  @override
+  Future<String> loadMyUsername(String uid) async => username;
+
+  @override
+  Future<void> updateMyUsername(String uid, String next) async {
+    username = normalizeSocialUsername(next);
+  }
 
   @override
   Future<List<SocialPost>> loadFeed(String uid) async {

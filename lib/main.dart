@@ -533,6 +533,8 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             email: widget.user.email ?? '',
             displayName: widget.user.displayName ?? '',
             onSignOut: widget.authGateway.signOut,
+            uid: widget.user.uid,
+            socialRepository: widget.socialRepository ?? FirebaseSocialRepository(),
           ),
       };
 
@@ -612,10 +614,12 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
 
 
 class _DownloadsSettingsHome extends StatelessWidget {
-  const _DownloadsSettingsHome({required this.email, required this.displayName, required this.onSignOut});
+  const _DownloadsSettingsHome({required this.email, required this.displayName, required this.onSignOut, required this.uid, required this.socialRepository});
   final String email;
   final String displayName;
   final VoidCallback onSignOut;
+  final String uid;
+  final SocialRepository socialRepository;
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: 2,
@@ -626,7 +630,7 @@ class _DownloadsSettingsHome extends StatelessWidget {
       ]),
       Expanded(child: TabBarView(children: [
         const LocalDownloadsScreen(),
-        LocalSettingsScreen(email: email, displayName: displayName, onSignOut: onSignOut),
+        LocalSettingsScreen(email: email, displayName: displayName, onSignOut: onSignOut, uid: uid, socialRepository: socialRepository),
       ])),
     ]),
   );

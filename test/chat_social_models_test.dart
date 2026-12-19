@@ -145,3 +145,11 @@ void main() {
     expect(filterSocialUsers(users, 'private'), isEmpty);
   });
 }
+
+
+test('social username normalization accepts unique format shape and rejects invalid names', () {
+  expect(normalizeSocialUsername(' @Cris_2026 '), 'cris_2026');
+  expect(() => normalizeSocialUsername('ab'), throwsArgumentError);
+  expect(() => normalizeSocialUsername('Bad Name'), throwsArgumentError);
+  expect(() => normalizeSocialUsername('this_username_is_way_too_long'), throwsArgumentError);
+});

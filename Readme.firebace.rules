@@ -85,15 +85,15 @@
         "$uid": {
           ".read": "auth != null && (auth.uid == $uid || data.child('visibility').val() == 'public')",
           ".write": "auth != null && auth.uid == $uid",
-          ".validate": "!newData.exists() || (newData.child('uid').val() == $uid && (newData.child('visibility').val() == 'public' || newData.child('visibility').val() == 'private'))"
+          ".validate": "!newData.exists() || (newData.child('uid').val() == $uid && (newData.child('visibility').val() == 'public' || newData.child('visibility').val() == 'private') && ((data.exists() && newData.child('username').val() == data.child('username').val() && newData.child('usernameLower').val() == data.child('usernameLower').val()) || (newData.child('username').isString() && newData.child('username').val().matches(/^[a-z0-9._]{3,20}$/) && newData.child('usernameLower').val() == newData.child('username').val() && root.child('social_test').child('usernameClaims').child(newData.child('usernameLower').val()).child('uid').val() == $uid)))"
         }
       },
       "directory": {
         ".read": "auth != null",
         "$handle": {
           "$uid": {
-            ".write": "auth != null && auth.uid == $uid",
-            ".validate": "!newData.exists() || (newData.child('uid').val() == $uid && newData.child('usernameLower').val() == $handle)"
+            ".write": "auth != null && auth.uid == $uid && (!newData.exists() || root.child('social_test').child('usernameClaims').child($handle).child('uid').val() == $uid)",
+            ".validate": "!newData.exists() || (newData.child('uid').val() == $uid && newData.child('usernameLower').val() == $handle && newData.child('username').val() == $handle)"
           }
         }
       },
@@ -168,7 +168,7 @@
             ],
             "$commentId": {
               ".write": "auth != null && !data.exists() && newData.exists() && newData.child('authorUid').val() == auth.uid && root.child('social_test').child('postsByUser').child($ownerUid).child($postId).exists() && (auth.uid == $ownerUid || root.child('social_test').child('profiles').child($ownerUid).child('visibility').val() == 'public' || root.child('social_test').child('followers').child($ownerUid).child(auth.uid).child('status').val() == 'accepted')",
-              ".validate": "!newData.exists() || (newData.hasChildren(['authorUid', 'authorUsername', 'authorDisplayName', 'text', 'createdAt']) && newData.child('authorUid').isString() && newData.child('authorUid').val() == auth.uid && newData.child('authorUsername').isString() && newData.child('authorDisplayName').isString() && newData.child('text').isString() && newData.child('text').val().matches(/.*\\S.*/) && newData.child('text').val().length <= 1000 && newData.child('createdAt').isNumber())",
+              ".validate": "!newData.exists() || (newData.hasChildren(['authorUid', 'authorUsername', 'authorDisplayName', 'text', 'createdAt']) && newData.child('authorUid').isString() && newData.child('authorUid').val() == auth.uid && newData.child('authorUsername').isString() && newData.child('authorDisplayName').isString() && newData.child('text').isString() && newData.child('text').val().matches(/.*[^[:space:]].*/) && newData.child('text').val().length <= 1000 && newData.child('createdAt').isNumber())",
               "authorUid": {
                 ".validate": true
               },
@@ -291,6 +291,13 @@
             ".write": "auth != null && ((auth.uid != $uid && root.child('groupChats').child($groupId).child('invitations').child($uid).child('inviterUid').val() == auth.uid && newData.val() == true && root.child('groupChats').child($groupId).child('invitations').child($uid).child('inviteeUid').val() == $uid && root.child('groupChats').child($groupId).child('invitations').child($uid).child('status').val() == 'pending') || (auth.uid == $uid && !newData.exists()))",
             ".validate": "newData.val() == true"
           }
+        }
+      },
+      "usernameClaims": {
+        ".read": "auth != null",
+        "$handle": {
+          ".write": "auth != null && ((newData.exists() && newData.child('uid').val() == auth.uid && (data.child('uid').val() == auth.uid || (!data.exists() && (!root.child('social_test').child('directory').child($handle).exists() || (root.child('social_test').child('directory').child($handle).child(auth.uid).exists() && root.child('social_test').child('directory').child($handle).numChildren() == 1))))) || (!newData.exists() && data.child('uid').val() == auth.uid))",
+          ".validate": "!newData.exists() || (newData.hasChildren(['uid','usernameLower']) && newData.child('uid').val() == auth.uid && newData.child('usernameLower').val() == $handle)"
         }
       }
     },
