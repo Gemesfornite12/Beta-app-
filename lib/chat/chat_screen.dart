@@ -12,6 +12,10 @@ import 'chat_voice_note.dart';
 import 'chat_repository.dart';
 import 'gif_file_validation.dart';
 import 'private_chat_privacy.dart';
+import 'private_chat_conversation.dart';
+import 'private_chat_repository.dart';
+import 'private_chat_request.dart';
+import 'private_chat_request_repository.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -23,6 +27,8 @@ class ChatScreen extends StatefulWidget {
     this.callService,
     this.onCallScreenChanged,
     this.privateChatPrivacyPreferences,
+    this.privateChatRepository,
+    this.privateChatRequestRepository,
     this.videoControllerFactory = const PlatformChatVideoControllerFactory(),
   });
 
@@ -33,6 +39,8 @@ class ChatScreen extends StatefulWidget {
   final ChatCallService? callService;
   final ValueChanged<bool>? onCallScreenChanged;
   final PrivateChatPrivacyPreferences? privateChatPrivacyPreferences;
+  final PrivateChatRepository? privateChatRepository;
+  final PrivateChatRequestRepository? privateChatRequestRepository;
   final ChatVideoControllerFactory videoControllerFactory;
 
   @override
@@ -42,6 +50,7 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   late Future<List<ChatChannel>> _channels;
   ChatChannel? _selectedChannel;
+  String? _privateConversationId;
   Stream<List<ChatMessage>>? _messages;
   final _messageController = TextEditingController();
   final _messageSearchController = TextEditingController();
@@ -161,6 +170,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _openChannel(ChatChannel channel) {
+    _privateConversationId = null;
     _callPollTimer?.cancel();
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
@@ -457,6 +467,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendAttachment() async {
     final channel = _selectedChannel;
+    if (_privateConversationId != null) return;
     final attachment = _pendingAttachment;
     if (channel == null || attachment == null || _sending) return;
     setState(() {
@@ -544,7 +555,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendVoiceNote(ChatVoiceRecording recording) async {
     final channel = _selectedChannel;
-    if (channel == null || _sending) return;
+    if (channel == null || _sending || _privateConversationId != null) return;
     setState(() { _sending = true; _sendError = null; _autoScrollAfterSend = true; });
     try {
       await widget.repository.sendVoiceNote(uid: widget.uid, channelId: channel.id, filePath: recording.filePath, mimeType: recording.mimeType, durationMs: recording.durationMs, waveform: recording.waveform);
@@ -555,6 +566,129 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) setState(() { _sendError = error.toString(); _autoScrollAfterSend = false; });
       rethrow;
     } finally { if (mounted) setState(() => _sending = false); }
+  }
+
+  Future<void> _respondToPrivateRequest(
+    PrivateChatRequest request,
+    PrivateChatRequestStatus status,
+  ) async {
+    final requests = widget.privateChatRequestRepository;
+    final privateChats = widget.privateChatRepository;
+    if (requests == null || privateChats == null) return;
+    try {
+      await requests.respond(
+        recipientUid: widget.uid,
+        request: request,
+        status: status,
+      );
+      if (status == PrivateChatRequestStatus.accepted) {
+        final conversationId = await privateChats.ensureConversation(
+          currentUid: widget.uid,
+          request: request,
+        );
+        if (!mounted) return;
+        _openPrivateConversation(conversationId, request.requesterUid);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Solicitud privada rechazada.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo responder la solicitud: $error')),
+        );
+      }
+    }
+  }
+
+  void _openPrivateConversation(String conversationId, String peerUid) {
+    final privateChats = widget.privateChatRepository;
+    if (privateChats == null) return;
+    final channel = ChatChannel(
+      id: conversationId,
+      name: 'Chat privado · $peerUid',
+      isDirect: true,
+      memberUids: [widget.uid, peerUid],
+    );
+    _callPollTimer?.cancel();
+    _privateConversationId = conversationId;
+    _lastRenderedMessageId = null;
+    _hasRenderedInitialMessages = false;
+    _autoScrollAfterSend = false;
+    _messageSearchController.clear();
+    setState(() {
+      _selectedChannel = channel;
+      _messages = privateChats.watchMessages(
+        currentUid: widget.uid,
+        conversationId: conversationId,
+      ).map((items) => items
+          .map((item) => privateChatMessageToChatMessage(item, conversationId))
+          .toList(growable: false));
+      _sendError = null;
+      _showJumpToLatest = false;
+      _activeCallId = null;
+      _activeCallMode = null;
+      _protectIpInCalls = false;
+      _privacyPreferenceLoading = false;
+    });
+  }
+
+  Widget _buildIncomingPrivateRequests() {
+    final requests = widget.privateChatRequestRepository;
+    if (requests == null) return const SizedBox.shrink();
+    return StreamBuilder<List<PrivateChatRequest>>(
+      stream: requests.watchIncoming(widget.uid),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const ListTile(
+            leading: Icon(Icons.lock_outline),
+            title: Text('No se pudieron cargar las solicitudes privadas.'),
+          );
+        }
+        final pending = snapshot.data ?? const <PrivateChatRequest>[];
+        if (pending.isEmpty) return const SizedBox.shrink();
+        return Card(
+          margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          child: Column(
+            children: [
+              const ListTile(
+                leading: Icon(Icons.mark_chat_unread_outlined),
+                title: Text('Solicitudes de chat privado'),
+              ),
+              for (final request in pending)
+                ListTile(
+                  title: Text(request.requesterUid),
+                  subtitle: Text(request.message.isEmpty
+                      ? 'Quiere iniciar una conversación privada.'
+                      : request.message),
+                  trailing: Wrap(
+                    spacing: 2,
+                    children: [
+                      IconButton(
+                        tooltip: 'Rechazar solicitud',
+                        onPressed: () => _respondToPrivateRequest(
+                          request,
+                          PrivateChatRequestStatus.rejected,
+                        ),
+                        icon: const Icon(Icons.close),
+                      ),
+                      IconButton(
+                        tooltip: 'Aceptar y abrir en Chat',
+                        onPressed: () => _respondToPrivateRequest(
+                          request,
+                          PrivateChatRequestStatus.accepted,
+                        ),
+                        icon: const Icon(Icons.check),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _sendMessage() async {
@@ -572,7 +706,17 @@ class _ChatScreenState extends State<ChatScreen> {
       _autoScrollAfterSend = true;
     });
     try {
-      await widget.repository.sendText(widget.uid, channel.id, text);
+      if (_privateConversationId case final conversationId?) {
+        final privateChats = widget.privateChatRepository;
+        if (privateChats == null) throw StateError('Chat privado no disponible.');
+        await privateChats.sendText(
+          currentUid: widget.uid,
+          conversationId: conversationId,
+          text: text,
+        );
+      } else {
+        await widget.repository.sendText(widget.uid, channel.id, text);
+      }
       if (!mounted) return;
       _messageController.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
@@ -596,6 +740,7 @@ class _ChatScreenState extends State<ChatScreen> {
     if (channel != null) return _buildMessages(channel);
     return Column(
       children: [
+        _buildIncomingPrivateRequests(),
         const _ReadOnlyNotice(
           text: 'Chat · conversaciones directas y grupales existentes en tiempo real. Puedes enviar texto, '
               'fotos, GIFs y videos, iniciar llamadas de voz/video, buscar mensajes en cada conversación y usar '
@@ -745,6 +890,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   tooltip: 'Volver a conversaciones',
                   onPressed: () => setState(() {
                     _selectedChannel = null;
+                    _privateConversationId = null;
                     _messages = null;
                     _channels = widget.repository.loadChannels(widget.uid);
                     _sendError = null;
@@ -763,7 +909,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Text(channel.name,
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
-                if (channel.isDirect)
+                if (channel.isDirect && _privateConversationId == null)
                   IconButton(
                     key: const ValueKey('private-chat-privacy-button'),
                     tooltip: _protectIpInCalls
@@ -775,7 +921,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       color: _protectIpInCalls ? Colors.lightGreenAccent : null,
                     ),
                   ),
-                if (channel.isDirect || channel.isGroup) ...[
+                if (_privateConversationId == null && (channel.isDirect || channel.isGroup)) ...[
                   if (_activeCallId != null)
                     IconButton(
                       key: const ValueKey('chat-join-active-call'),
@@ -805,10 +951,10 @@ class _ChatScreenState extends State<ChatScreen> {
               ],
             ),
           ),
-          const _ReadOnlyNotice(
-            text: 'Chat directo o grupal · texto, fotos, videos, GIFs, búsqueda dentro de esta conversación, '
-                'reacciones con selector, notas de voz y llamadas de voz/video disponibles. Pendiente: validar notas de voz en dispositivo real, buscar usuarios, solicitar chats '
-                'privados o grupales, ampliar las reacciones y administrar grupos; faltan estados de entrega/lectura y presencia.',
+          _ReadOnlyNotice(
+            text: _privateConversationId == null
+                ? 'Chat normal o grupal · texto, fotos, videos, GIFs, reacciones, notas de voz y llamadas.'
+                : 'Chat privado seguro · mensajes de texto. Archivos, notas de voz, reacciones y llamadas se mantienen deshabilitados hasta conectarlos al canal privado protegido.',
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
@@ -953,13 +1099,15 @@ class _ChatScreenState extends State<ChatScreen> {
             padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                IconButton(key: const ValueKey('chat-attach-button'), tooltip: 'Adjuntar foto, video o GIF', onPressed: _sending ? null : _selectAttachment, icon: const Icon(Icons.attach_file)),
+                if (_privateConversationId == null)
+                  IconButton(key: const ValueKey('chat-attach-button'), tooltip: 'Adjuntar foto, video o GIF', onPressed: _sending ? null : _selectAttachment, icon: const Icon(Icons.attach_file)),
                 Expanded(child: TextField(key: const ValueKey('chat-message-input'), controller: _messageController, minLines: 1, maxLines: 5, textInputAction: TextInputAction.newline, contentInsertionConfiguration: ContentInsertionConfiguration(allowedMimeTypes: const ['image/gif'], onContentInserted: _handleKeyboardContent), onChanged: (_) => setState(() { if (_sendError != null) _sendError = null; }), decoration: const InputDecoration(hintText: 'Escribe un mensaje o leyenda', border: OutlineInputBorder(), isDense: true))),
                 const SizedBox(width: 8),
                 if (_messageController.text.trim().isNotEmpty || _pendingAttachment != null)
                   IconButton.filled(key: const ValueKey('chat-send-button'), tooltip: _pendingAttachment == null ? 'Enviar mensaje' : 'Subir y enviar archivo', onPressed: _sending ? null : _sendMessage, icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send)),
               ]),
-              Align(alignment: Alignment.centerRight, child: ChatVoiceNoteComposer(key: ValueKey('chat-voice-composer-${channel.id}'), enabled: channel.includesUid(widget.uid) && _messageController.text.trim().isEmpty && _pendingAttachment == null, busy: _sending, onSend: _sendVoiceNote)),
+              if (_privateConversationId == null)
+                Align(alignment: Alignment.centerRight, child: ChatVoiceNoteComposer(key: ValueKey('chat-voice-composer-${channel.id}'), enabled: channel.includesUid(widget.uid) && _messageController.text.trim().isEmpty && _pendingAttachment == null, busy: _sending, onSend: _sendVoiceNote)),
             ]),
           )),
         ],

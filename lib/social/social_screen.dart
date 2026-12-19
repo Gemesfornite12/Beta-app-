@@ -2,8 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../chat/private_chat_request.dart';
 import '../chat/private_chat_request_repository.dart';
-import '../chat/private_chat_repository.dart';
-import '../chat/private_chat_screen.dart';
 import 'social_repository.dart';
 
 class SocialScreen extends StatefulWidget {
@@ -215,32 +213,6 @@ class _SocialScreenState extends State<SocialScreen> {
     }
   }
 
-  Future<void> _openPrivateChat(PrivateChatRequest request, String peerLabel) async {
-    final chats = widget.privateChatRepository;
-    if (chats == null) return;
-    try {
-      final conversationId = await chats.ensureConversation(
-        currentUid: widget.uid,
-        request: request,
-      );
-      if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => PrivateChatScreen(
-          uid: widget.uid,
-          conversationId: conversationId,
-          repository: chats,
-          peerLabel: peerLabel,
-        ),
-      ));
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo abrir el chat privado: $error')),
-        );
-      }
-    }
-  }
-
   Future<void> _respondToPrivateChat(
     PrivateChatRequest request,
     PrivateChatRequestStatus status,
@@ -253,11 +225,9 @@ class _SocialScreenState extends State<SocialScreen> {
         request: request,
         status: status,
       );
-      if (status == PrivateChatRequestStatus.accepted) {
-        await _openPrivateChat(request, request.requesterUid);
-      } else if (mounted) {
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Solicitud rechazada.')),
+          const SnackBar(content: Text('Solicitud respondida. Abre Chat para continuar la conversación privada.')),
         );
       }
     } catch (error) {

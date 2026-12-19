@@ -492,6 +492,8 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             email: widget.user.email,
             repository: widget.chatRepository ?? FirebaseChatRepository(),
             callService: _callService,
+            privateChatRepository: FirebasePrivateChatRepository(),
+            privateChatRequestRepository: FirebasePrivateChatRequestRepository(),
             onCallScreenChanged: (open) => _callScreenOpen = open,
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),

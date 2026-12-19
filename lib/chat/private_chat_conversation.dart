@@ -1,4 +1,5 @@
 import 'private_chat_request.dart';
+import 'chat_repository.dart';
 
 String privateChatConversationId(String firstUid, String secondUid) {
   final first = firstUid.trim();
@@ -88,3 +89,18 @@ class PrivateChatMessage {
     );
   }
 }
+
+
+/// Adapts the secure private-chat schema to the shared conversation renderer.
+ChatMessage privateChatMessageToChatMessage(
+  PrivateChatMessage message,
+  String conversationId,
+) => ChatMessage(
+      id: message.id,
+      channelId: conversationId,
+      senderName: message.senderUid,
+      senderEmail: '',
+      senderId: message.senderUid,
+      text: message.text,
+      timestamp: message.timestamp,
+    );
