@@ -9,6 +9,7 @@ import 'chat_call_screen.dart';
 import 'chat_call_service.dart';
 import 'chat_repository.dart';
 import 'gif_file_validation.dart';
+import 'private_chat_privacy.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -19,6 +20,7 @@ class ChatScreen extends StatefulWidget {
     this.attachmentPicker,
     this.callService,
     this.onCallScreenChanged,
+    this.privateChatPrivacyPreferences,
   });
 
   final String uid;
@@ -27,6 +29,7 @@ class ChatScreen extends StatefulWidget {
   final ChatAttachmentPicker? attachmentPicker;
   final ChatCallService? callService;
   final ValueChanged<bool>? onCallScreenChanged;
+  final PrivateChatPrivacyPreferences? privateChatPrivacyPreferences;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -51,12 +54,17 @@ class _ChatScreenState extends State<ChatScreen> {
   Timer? _callPollTimer;
   String? _activeCallId;
   String? _activeCallMode;
+  bool _protectIpInCalls = false;
+  bool _privacyPreferenceLoading = false;
+  late final PrivateChatPrivacyPreferences _privacyPreferences;
 
   @override
   void initState() {
     super.initState();
     _attachmentPicker = widget.attachmentPicker ?? DeviceChatAttachmentPicker();
     _callService = widget.callService ?? ChatCallService.forCurrentUser();
+    _privacyPreferences = widget.privateChatPrivacyPreferences ??
+        SharedPreferencesPrivateChatPrivacyPreferences();
     _channels = widget.repository.loadChannels(widget.uid);
     _messageScrollController.addListener(_updateJumpButton);
   }
@@ -146,11 +154,90 @@ class _ChatScreenState extends State<ChatScreen> {
       _showJumpToLatest = false;
       _activeCallId = null;
       _activeCallMode = null;
+      _protectIpInCalls = false;
+      _privacyPreferenceLoading = channel.isDirect;
     });
+    unawaited(_loadPrivateChatPrivacy(channel));
     unawaited(_refreshActiveCall());
     _callPollTimer = Timer.periodic(const Duration(seconds: 8), (_) {
       unawaited(_refreshActiveCall());
     });
+  }
+
+  Future<void> _loadPrivateChatPrivacy(ChatChannel channel) async {
+    if (!channel.isDirect) return;
+    try {
+      final enabled = await _privacyPreferences.protectIpInCalls(widget.uid, channel.id);
+      if (!mounted || _selectedChannel?.id != channel.id) return;
+      setState(() {
+        _protectIpInCalls = enabled;
+        _privacyPreferenceLoading = false;
+      });
+    } catch (error) {
+      if (!mounted || _selectedChannel?.id != channel.id) return;
+      setState(() => _privacyPreferenceLoading = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo leer la preferencia de privacidad: $error')),
+      );
+    }
+  }
+
+  Future<void> _openPrivateChatPrivacy() async {
+    final channel = _selectedChannel;
+    if (channel == null || !channel.isDirect || _privacyPreferenceLoading) return;
+    var enabled = _protectIpInCalls;
+    var saving = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          key: const ValueKey('private-chat-privacy-dialog'),
+          title: const Text('Privacidad del chat privado'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SwitchListTile.adaptive(
+                key: const ValueKey('private-chat-protect-ip-switch'),
+                contentPadding: EdgeInsets.zero,
+                value: enabled,
+                onChanged: saving ? null : (next) async {
+                  setDialogState(() => saving = true);
+                  try {
+                    await _privacyPreferences.setProtectIpInCalls(widget.uid, channel.id, next);
+                    if (!mounted) return;
+                    setDialogState(() {
+                      enabled = next;
+                      saving = false;
+                    });
+                    setState(() => _protectIpInCalls = next);
+                  } catch (error) {
+                    setDialogState(() => saving = false);
+                    if (mounted) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(content: Text('No se guardó el ajuste: $error')),
+                      );
+                    }
+                  }
+                },
+                title: const Text('Proteger IP en llamadas'),
+                subtitle: Text(enabled
+                    ? 'Llamadas solo por relay TURN. Si Metered no entrega TURN, no conectará por vía directa.'
+                    : 'Una llamada podría conectarse directamente y mostrar tu IP a la otra persona.'),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Prueba de Staging: tu plan Metered Free tiene 20 GB al mes. Los servidores gratuitos son para desarrollo y pruebas, no producción. La llamada puede tener más latencia y se detendrá si no hay relay.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Listo')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _refreshActiveCall() async {
@@ -225,6 +312,7 @@ class _ChatScreenState extends State<ChatScreen> {
           chatId: channel.id,
           mode: mode,
           email: email,
+          protectIp: channel.isDirect && _protectIpInCalls,
         ),
       ));
     } finally {
@@ -596,6 +684,8 @@ class _ChatScreenState extends State<ChatScreen> {
                     _showJumpToLatest = false;
                     _activeCallId = null;
                     _activeCallMode = null;
+                    _protectIpInCalls = false;
+                    _privacyPreferenceLoading = false;
                     _callPollTimer?.cancel();
                   }),
                   icon: const Icon(Icons.arrow_back),
@@ -604,6 +694,18 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Text(channel.name,
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
+                if (channel.isDirect)
+                  IconButton(
+                    key: const ValueKey('private-chat-privacy-button'),
+                    tooltip: _protectIpInCalls
+                        ? 'Privacidad: proteger IP activado'
+                        : 'Ajustes de privacidad del chat',
+                    onPressed: _privacyPreferenceLoading ? null : _openPrivateChatPrivacy,
+                    icon: Icon(
+                      _protectIpInCalls ? Icons.shield : Icons.shield_outlined,
+                      color: _protectIpInCalls ? Colors.lightGreenAccent : null,
+                    ),
+                  ),
                 if (channel.isDirect || channel.isGroup) ...[
                   if (_activeCallId != null)
                     IconButton(

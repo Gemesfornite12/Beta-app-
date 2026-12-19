@@ -5,6 +5,7 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:metered_realtime/metered_realtime.dart';
 
 import 'chat_call_service.dart';
+import 'private_chat_privacy.dart';
 
 class ChatCallScreen extends StatefulWidget {
   const ChatCallScreen({
@@ -14,6 +15,7 @@ class ChatCallScreen extends StatefulWidget {
     required this.chatId,
     required this.mode,
     required this.email,
+    this.protectIp = false,
   });
 
   final ChatCallService service;
@@ -21,6 +23,7 @@ class ChatCallScreen extends StatefulWidget {
   final String chatId;
   final String mode;
   final String email;
+  final bool protectIp;
 
   @override
   State<ChatCallScreen> createState() => _ChatCallScreenState();
@@ -64,6 +67,8 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
       var useInitialToken = true;
       final peer = MeteredPeer(
         MeteredPeerOptions(
+          rtcPeerConnectionFactory: (configuration) =>
+              createPrivateCallPeerConnection(configuration, protectIp: widget.protectIp),
           tokenProvider: () async {
             if (useInitialToken) {
               useInitialToken = false;
@@ -390,6 +395,12 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
         ],
       ),
       body: Column(children: [
+        if (widget.protectIp)
+          const MaterialBanner(
+            content: Text('Protección IP activa · conexión solo por relay TURN de Metered'),
+            leading: Icon(Icons.shield),
+            actions: [SizedBox.shrink()],
+          ),
         if (_connecting) const LinearProgressIndicator(),
         if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!, style: const TextStyle(color: Colors.red))),
         Expanded(
