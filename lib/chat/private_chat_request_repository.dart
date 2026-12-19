@@ -27,7 +27,7 @@ class FirebasePrivateChatRequestRepository
     int Function()? clock,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _database = database ?? FirebaseDatabase.instance,
-        _clock = clock ?? DateTime.now().millisecondsSinceEpoch;
+        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
