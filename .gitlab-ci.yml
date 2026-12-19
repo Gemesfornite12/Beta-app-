@@ -64,6 +64,8 @@ flutter_quality:
     - |
       if [ "$CI_COMMIT_BRANCH" = "feat/chat-calls-staging-20261129" ]; then
         flutter test test/chat_call_service_test.dart
+      elif [ "$CI_COMMIT_BRANCH" = "feat/private-chat-requests-staging-20261219" ]; then
+        flutter test test/private_chat_request_test.dart
       else
         flutter test
       fi
@@ -85,6 +87,7 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
     - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
+    - if: '$CI_COMMIT_BRANCH == "feat/private-chat-requests-staging-20261219"'
 
 production_worker_health:
   stage: test
