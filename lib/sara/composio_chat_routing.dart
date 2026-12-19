@@ -16,7 +16,7 @@ bool isConnectedProviderReadRequest(String prompt) {
     r'\b(?:busca(?:r)?|consulta(?:r)?|lee(?:r)?|revisa(?:r)?|muestra(?:r)?|encuentra|lista(?:r)?|search|find|read|list|show|look\s+up)\b',
   ).hasMatch(value);
   final asksToWrite = RegExp(
-    r'\b(?:cre(?:a|ar)|actualiz(?:a|ar)|modific(?:a|ar)|elimin(?:a|ar)|borr(?:a|ar)|envia|public(?:a|ar)|sub(?:e|ir)|(?:crea|actualiza|modifica|elimina|borra|envia|publica|sube)(?:me|te|lo|la|los|las|le|les|se)|delete|remove|update|send|publish|upload|create)\b',
+    r'\b(?:cre(?:a|ar)|actualiz(?:a|ar)|modific(?:a|ar)|elimin(?:a|ar)|borr(?:a|ar)|envia|public(?:a|ar)|sub(?:e|ir)|(?:crea|actualiza|modifica|elimina|borra|envia|publica|sube)(?:me|te|lo|la|los|las|le|les|se)|modificacion(?:es)?|actualizacion(?:es)?|edita(?:r|s|n|mos|ndo|do|e|en)?|escribe|escribir|agrega|agregar|anade|anadir|modify|edit|write|add|modificacion(?:es)?|actualizacion(?:es)?|edita(?:r|s|n|mos|ndo|do|e|en)?|escribe|escribir|agrega|agregar|anade|anadir|modify|edit|write|add|delete|remove|update|send|publish|upload|create)\b',
   ).hasMatch(value);
   return mentionsProvider && asksToRead && !asksToWrite;
 }
@@ -83,7 +83,7 @@ bool isComposioNaturalActionRequest(String prompt) {
     r'\b(?:notion|google(?:\s+drive|\s+calendar)?|gmail|outlook|microsoft|slack|github|gitlab|dropbox|onedrive|sharepoint|hubspot|shopify|supabase|spotify|paypal|trello|asana|linear|jira|airtable|salesforce|discord|telegram|youtube)\b',
   ).hasMatch(value);
   final asksToWrite = RegExp(
-    r'\b(?:cre(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|actualiz(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|modific(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|elimin(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|borr(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|env(?:ia|iar|ias|ian|iamos|iais|iando|iado|ie|ien|iemos|io)(?:me|te|lo|la|los|las|le|les|nos|se)?|public(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|sub(?:e|ir|es|en|imos|iendo|ido)(?:me|te|lo|la|los|las|le|les|nos|se)?|delete|remove|update|send|publish|upload|create)\b',
+    r'\b(?:cre(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|actualiz(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|modific(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|elimin(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|borr(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|env(?:ia|iar|ias|ian|iamos|iais|iando|iado|ie|ien|iemos|io)(?:me|te|lo|la|los|las|le|les|nos|se)?|public(?:a|ar|as|an|amos|ais|ando|ado|e|en|emos|o)(?:me|te|lo|la|los|las|le|les|nos|se)?|sub(?:e|ir|es|en|imos|iendo|ido)(?:me|te|lo|la|los|las|le|les|nos|se)?|modificacion(?:es)?|actualizacion(?:es)?|edita(?:r|s|n|mos|ndo|do|e|en)?|escribe|escribir|agrega|agregar|anade|anadir|modify|edit|write|add|delete|remove|update|send|publish|upload|create)\b',
   ).hasMatch(value);
   return mentionsProvider && asksToWrite;
 }
