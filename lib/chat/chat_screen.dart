@@ -17,6 +17,9 @@ import 'private_chat_conversation.dart';
 import 'private_chat_repository.dart';
 import 'private_chat_request.dart';
 import 'private_chat_request_repository.dart';
+import 'group_chat.dart';
+import 'group_chat_screen.dart';
+import 'private_chat_presence_repository.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -30,6 +33,8 @@ class ChatScreen extends StatefulWidget {
     this.privateChatPrivacyPreferences,
     this.privateChatRepository,
     this.privateChatRequestRepository,
+    this.groupChatRepository,
+    this.privateChatPresenceRepository,
     this.videoControllerFactory = const PlatformChatVideoControllerFactory(),
   });
 
@@ -42,6 +47,8 @@ class ChatScreen extends StatefulWidget {
   final PrivateChatPrivacyPreferences? privateChatPrivacyPreferences;
   final PrivateChatRepository? privateChatRepository;
   final PrivateChatRequestRepository? privateChatRequestRepository;
+  final GroupChatRepository? groupChatRepository;
+  final PrivateChatPresenceRepository? privateChatPresenceRepository;
   final ChatVideoControllerFactory videoControllerFactory;
 
   @override
@@ -73,6 +80,8 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _protectIpInCalls = false;
   bool _privacyPreferenceLoading = false;
   late final PrivateChatPrivacyPreferences _privacyPreferences;
+  Stream<Map<String, ChatPresence>>? _privatePresence;
+  String? _privatePeerUid;
 
   @override
   void initState() {
@@ -87,6 +96,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
+    final activePrivateId = _privateConversationId;
+    if (activePrivateId != null) {
+      unawaited(widget.privateChatPresenceRepository?.setOffline(uid: widget.uid, conversationId: activePrivateId) ?? Future<void>.value());
+    }
     final pending = _pendingAttachment;
     if (pending != null && !_sending) {
       unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
@@ -182,7 +195,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _openChannel(ChatChannel channel) {
+    final previousPrivateId = _privateConversationId;
+    if (previousPrivateId != null) unawaited(widget.privateChatPresenceRepository?.setOffline(uid: widget.uid, conversationId: previousPrivateId) ?? Future<void>.value());
     _privateConversationId = null;
+    _privatePeerUid = null;
+    _privatePresence = null;
     _callPollTimer?.cancel();
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
@@ -624,7 +641,18 @@ class _ChatScreenState extends State<ChatScreen> {
       memberUids: [widget.uid, peerUid],
     );
     _callPollTimer?.cancel();
+    final previousPrivateId = _privateConversationId;
+    if (previousPrivateId != null && previousPrivateId != conversationId) {
+      unawaited(widget.privateChatPresenceRepository?.setOffline(uid: widget.uid, conversationId: previousPrivateId) ?? Future<void>.value());
+    }
     _privateConversationId = conversationId;
+    _privatePeerUid = peerUid;
+    _privatePresence = widget.privateChatPresenceRepository?.watchPresence(uid: widget.uid, conversationId: conversationId);
+    if (widget.privateChatPresenceRepository != null) {
+      unawaited(widget.privateChatPresenceRepository!.setOnline(uid: widget.uid, conversationId: conversationId).catchError((Object error) {
+        if (mounted) setState(() => _sendError = 'No se pudo actualizar la presencia: $error');
+      }));
+    }
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
     _autoScrollAfterSend = false;
@@ -865,6 +893,20 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: const Icon(Icons.forum_rounded, color: Colors.white, size: 25),
                     ),
                     const Spacer(),
+                    if (widget.groupChatRepository != null)
+                      IconButton(
+                        key: const ValueKey('open-firebase-group-chats'),
+                        tooltip: 'Grupos y presencia',
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GroupChatScreen(
+                              uid: widget.uid,
+                              repository: widget.groupChatRepository!,
+                            ),
+                          ),
+                        ),
+                        icon: const Icon(Icons.groups_rounded, color: Colors.white),
+                      ),
                     const Icon(Icons.bolt_rounded, color: Color(0xFFE2D9FF), size: 18),
                     const SizedBox(width: 5),
                     const Text('OMNICHAT',
@@ -1069,8 +1111,14 @@ class _ChatScreenState extends State<ChatScreen> {
                   key: const ValueKey('chat-back-to-channels'),
                   tooltip: 'Volver a conversaciones',
                   onPressed: () => setState(() {
+                    final previousPrivateId = _privateConversationId;
+                    if (previousPrivateId != null) {
+                      unawaited(widget.privateChatPresenceRepository?.setOffline(uid: widget.uid, conversationId: previousPrivateId) ?? Future<void>.value());
+                    }
                     _selectedChannel = null;
                     _privateConversationId = null;
+                    _privatePeerUid = null;
+                    _privatePresence = null;
                     _messages = null;
                     _channels = widget.repository.loadChannels(widget.uid);
                     _sendError = null;
@@ -1086,8 +1134,24 @@ class _ChatScreenState extends State<ChatScreen> {
                   icon: const Icon(Icons.arrow_back),
                 ),
                 Expanded(
-                  child: Text(channel.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(channel.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (_privateConversationId != null && _privatePeerUid != null && _privatePresence != null)
+                        StreamBuilder<Map<String, ChatPresence>>(
+                          stream: _privatePresence,
+                          builder: (context, snapshot) {
+                            final online = snapshot.data?[_privatePeerUid!]?.online == true;
+                            return Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.circle, size: 8, color: online ? Colors.greenAccent : Colors.white38),
+                              const SizedBox(width: 5),
+                              Text(online ? 'En línea' : 'Desconectado', style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                            ]);
+                          },
+                        ),
+                    ],
+                  ),
                 ),
                 if (channel.isDirect && _privateConversationId == null)
                   IconButton(
