@@ -18,17 +18,21 @@ void main() {
     expect((config['iceServers'] as List).length, 1);
   });
 
-  test('protect IP fails closed when TURN credentials are missing', () {
+  test('protect IP fails closed and reports missing TURN', () {
+    var notified = false;
     expect(
-      () => privateCallRtcConfiguration({
-        'iceServers': [{'urls': 'stun:stun.example.test:3478'}],
-      }, protectIp: true),
+      () => privateCallRtcConfiguration(
+        {'iceServers': [{'urls': 'stun:stun.example.test:3478'}]},
+        protectIp: true,
+        onMissingTurn: () => notified = true,
+      ),
       throwsA(isA<StateError>().having(
         (error) => error.message,
         'message',
         contains('no entregó TURN'),
       )),
     );
+    expect(notified, isTrue);
   });
 
   test('unprotected setting preserves normal ICE defaults', () {

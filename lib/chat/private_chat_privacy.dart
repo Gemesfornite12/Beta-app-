@@ -31,6 +31,7 @@ class SharedPreferencesPrivateChatPrivacyPreferences
 Map<String, dynamic> privateCallRtcConfiguration(
   Map<String, dynamic> configuration, {
   required bool protectIp,
+  void Function()? onMissingTurn,
 }) {
   final config = Map<String, dynamic>.from(configuration);
   if (!protectIp) return config;
@@ -38,6 +39,7 @@ Map<String, dynamic> privateCallRtcConfiguration(
   final servers = config['iceServers'];
   final hasTurn = servers is List && servers.any(_containsTurnUrl);
   if (!hasTurn) {
+    onMissingTurn?.call();
     throw StateError(
       'Metered no entregó TURN. La llamada se canceló para no exponer tu IP.',
     );
@@ -51,8 +53,13 @@ Map<String, dynamic> privateCallRtcConfiguration(
 Future<RtcPeerConnectionLike> createPrivateCallPeerConnection(
   Map<String, dynamic> configuration, {
   required bool protectIp,
+  void Function()? onMissingTurn,
 }) => flutterWebrtcFactory(
-      privateCallRtcConfiguration(configuration, protectIp: protectIp));
+      privateCallRtcConfiguration(
+        configuration,
+        protectIp: protectIp,
+        onMissingTurn: onMissingTurn,
+      ));
 
 bool _containsTurnUrl(Object? server) {
   if (server is! Map) return false;
