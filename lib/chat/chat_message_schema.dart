@@ -40,3 +40,17 @@ Map<String, Object?> betaChatAttachmentMessage({
     'sentTimestamp': timestamp,
   };
 }
+
+
+Map<String, Object?> betaChatVoiceNoteMessage({
+  required String messageId, required String channelId, required String senderId,
+  required String senderName, required String senderEmail, required int timestamp,
+  required String mediaUrl, required int durationMs, required List<double> waveform,
+}) {
+  if (senderId.trim().isEmpty) throw ArgumentError('UID de Firebase requerido.');
+  if (mediaUrl.trim().isEmpty || durationMs <= 0) throw ArgumentError('Audio y duración válidos requeridos.');
+  if (waveform.length > 48 || waveform.any((x) => !x.isFinite || x < 0 || x > 1)) throw ArgumentError.value(waveform, 'waveform');
+  final seconds = (durationMs / 1000).round();
+  final label = '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
+  return {'firestoreId': messageId, 'channelId': channelId, 'senderId': senderId, 'senderName': senderName, 'senderEmail': senderEmail, 'text': '🎙 Nota de voz · $label', 'timestamp': timestamp, 'mediaType': 'audio', 'mediaUrl': mediaUrl, 'mediaThumbnail': '', 'audioDurationMs': durationMs, 'audioWaveform': waveform, 'reactions': '', 'deliveryStatus': 'enviado', 'sentTimestamp': timestamp};
+}
