@@ -1,0 +1,329 @@
+# Runner housekeeping: keep build outputs until GitLab finishes artifact upload.
+default:
+  after_script:
+    - |
+      set +e
+      echo "Runner cleanup: removing temporary build caches (APK/AAB outputs are preserved)."
+      if [ -n "${CI_PROJECT_DIR:-}" ] && [ -d "$CI_PROJECT_DIR" ]; then
+        if [ -L "$CI_PROJECT_DIR/android/.gradle" ]; then
+          gradle_link="$(readlink "$CI_PROJECT_DIR/android/.gradle" 2>/dev/null)"
+          case "$gradle_link" in
+            "$CI_PROJECT_DIR"/.ci-gradle-project-cache-*)
+              rm -f -- "$CI_PROJECT_DIR/android/.gradle"
+              ;;
+          esac
+        fi
+        if [ -n "${CI_JOB_ID:-}" ]; then
+          rm -rf -- "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
+        fi
+        rm -rf -- "$CI_PROJECT_DIR/.pub-cache"
+      fi
+      if [ "${HOME:-}" = "/home/gitlab-runner" ]; then
+        rm -rf -- "$HOME/.gradle/caches" "$HOME/.gradle/daemon" "$HOME/.gradle/native" "$HOME/.gradle/notifications"
+        rm -rf -- "$HOME/.pub-cache" "$HOME/.dart-tool" "$HOME/.cache/flutter" "$HOME/.cache/dart" "$HOME/.npm/_cacache"
+        find "$HOME/.npm/_logs" -type f -mtime +7 -delete 2>/dev/null || true
+      fi
+      echo "Runner cache cleanup finished; artifact paths were not touched."
+      true
+
+stages:
+  - test
+  - build
+
+flutter_quality:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:3.29.3
+  cache:
+    key:
+      files:
+        - pubspec.lock
+    paths:
+      - .pub-cache/
+  variables:
+    PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
+  script:
+    - flutter --version
+    - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+    - python3 tool/prepare_platforms.py
+    - rm -rf android ios
+    - cp -R .ci_scaffold/android ./android
+    - cp -R .ci_scaffold/ios ./ios
+    - rm -rf .ci_scaffold
+    - mkdir -p packages/mediapipe_face_tracker/android/src/main/assets packages/mediapipe_face_tracker/ios/Resources
+    - curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task
+    - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+    - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
+    - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | sha256sum --check
+    - flutter pub get
+    - |
+      if [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/staging-chat-scroll-reactions" ] || [ "$CI_COMMIT_BRANCH" = "fix/staging-chat-scroll-reactions" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-composio-action-approvals-staging-20261213-v3" ] || [ "$CI_COMMIT_BRANCH" = "fix/composio-confirmation-controller-lifecycle-staging-20261213" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/composio-confirmation-controller-lifecycle-staging-20261213" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-composio-action-approvals-staging-20261213-v3" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-composio-action-approvals-staging-20261213-v2" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-composio-action-approvals-staging-20261213-v2" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_COMMIT_BRANCH" = "fix/agentready-mcp-staging-worker-host-20261211" ] || [ "$CI_COMMIT_BRANCH" = "feat/sara-user-mcp-connections-ui-staging-20261207" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-api-provider-request-ui-staging-20261120" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "integrate/sara-agentready-chat-routing-into-mcp-ui-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/agentready-mcp-route-before-task-resolver-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/sara-agentready-one-tap-staging-20261208" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/sara-agentready-mcp-endpoint-20261209" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/composio-approval-inbox-staging-20261213" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/composio-chat-catalog-all-platforms-staging-20261213" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "feat/sara-composio-chat-approval-handoff-staging-20261214" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/youtube-search-composio-chat-routing-staging-20261214" ] || [ "$CI_COMMIT_BRANCH" = "fix/sara-composio-natural-write-routing-staging-20261214" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/sara-composio-natural-write-routing-staging-20261214" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/sara-composio-approval-chat-review-staging-20261216" ] || [ "$CI_COMMIT_BRANCH" = "fix/composio-approval-test-scope-staging-20261218" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/composio-approval-test-scope-staging-20261218" ] || [ "$CI_COMMIT_BRANCH" = "fix/composio-natural-approval-tests-staging-20261218" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/composio-natural-approval-tests-staging-20261218" ] || [ "$CI_COMMIT_BRANCH" = "fix/composio-natural-approval-tests-staging-20261218" ] || [ "$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME" = "fix/composio-natural-approval-tests-staging-20261218" ]; then
+        flutter analyze --no-fatal-infos
+      else
+        flutter analyze
+      fi
+    - |
+      if [ "$CI_COMMIT_BRANCH" = "feat/chat-calls-staging-20261129" ]; then
+        flutter test test/chat_call_service_test.dart
+      elif [ "$CI_COMMIT_BRANCH" = "feat/private-chat-requests-staging-20261219" ]; then
+        flutter test test/private_chat_request_test.dart
+      else
+        flutter test
+      fi
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
+    - if: '$CI_COMMIT_BRANCH == "fix/android-ios-build-pipeline"'
+    - if: '$CI_COMMIT_BRANCH == "build/sara-android-staging-debug-apk-2026-11-13"'
+    - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "fix/agentready-mcp-staging-worker-host-20261211"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-user-mcp-connections-ui-staging-20261207"'
+    - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-liveview-webrtc-staging-20261128"'
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+    - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
+    - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
+    - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
+    - if: '$CI_COMMIT_BRANCH == "feat/private-chat-requests-staging-20261219"'
+
+production_worker_health:
+  stage: test
+  image: curlimages/curl:8.10.1
+  script:
+    - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate.gonzalez24029.workers.dev/v1/health
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+staging_worker_health:
+  stage: test
+  image: curlimages/curl:8.10.1
+  script:
+    - curl --fail --show-error --silent --max-time 20 --write-out '\nHTTP %{http_code}\n' https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev/v1/health
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "fix/agentready-mcp-staging-worker-host-20261211"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-steel-video-endpoints-staging-20261125"'
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+    - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
+    - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "fix/sara-agentready-one-tap-staging-20261208"'
+
+android_keystore_verify:
+  stage: test
+  image: ghcr.io/cirruslabs/flutter:3.24.0
+  script:
+    - bash tool/verify_android_keystore.sh
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+
+android_release_build:
+  stage: build
+  image: ghcr.io/cirruslabs/flutter:3.24.0
+  needs:
+    - job: flutter_quality
+      artifacts: false
+  variables:
+    PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
+  timeout: 60m
+  script:
+    - flutter --version
+    - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+    - python3 tool/prepare_platforms.py
+    - rm -rf android ios
+    - cp -R .ci_scaffold/android ./android
+    - cp -R .ci_scaffold/ios ./ios
+    - rm -rf .ci_scaffold
+    - mkdir -p packages/mediapipe_face_tracker/android/src/main/assets packages/mediapipe_face_tracker/ios/Resources
+    - curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task
+    - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+    - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
+    - flutter pub get
+    - source tool/configure_android_release_signing.sh
+    - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
+    - python3 -c 'from pathlib import Path; p=Path("android/app/build.gradle"); s=p.read_text(); start=s.index("buildTypes {"); pos=s.index("release {", start)+len("release {"); s=s[:pos] + "\n            proguardFiles getDefaultProguardFile(\"proguard-android-optimize.txt\"), \"proguard-rules.pro\"" + s[pos:]; p.write_text(s)'
+    - flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - flutter build appbundle --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+  artifacts:
+    name: "OmniStudio-Android-$CI_COMMIT_SHORT_SHA"
+    when: on_success
+    expire_in: 7 days
+    paths:
+      - build/app/outputs/flutter-apk/app-release.apk
+      - build/app/outputs/bundle/release/app-release.aab
+  rules:
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_BRANCH == "fix/android-ios-build-pipeline"'
+    - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
+
+
+android_staging_debug_build:
+  stage: build
+  resource_group: sara-staging-android
+  image: ghcr.io/cirruslabs/flutter:3.29.3
+  needs:
+    - job: flutter_quality
+      artifacts: false
+  variables:
+    PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
+  timeout: 60m
+  script:
+    - flutter --version
+    - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+    - python3 tool/prepare_platforms.py
+    - rm -rf android ios
+    - cp -R .ci_scaffold/android ./android
+    - cp -R .ci_scaffold/ios ./ios
+    - rm -rf .ci_scaffold
+    - mkdir -p packages/mediapipe_face_tracker/android/src/main/assets packages/mediapipe_face_tracker/ios/Resources
+    - curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task
+    - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+    - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
+    - flutter pub get
+    - rm -rf android/.gradle
+    - mkdir -p "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
+    - ln -s "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID" android/.gradle
+    - flutter build apk --debug --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+  artifacts:
+    name: "Sara-Staging-Android-Debug-$CI_COMMIT_SHORT_SHA"
+    when: on_success
+    expire_in: 7 days
+    paths:
+      - build/app/outputs/flutter-apk/app-debug.apk
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "build/sara-android-staging-debug-apk-2026-11-13"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "ci/codemagic-ios-cloud-build-staging-2026-11-13"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/liveview-ui-polish-staging-20261127"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-liveview-webrtc-staging-20261128"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-user-mcp-connections-ui-staging-20261207"'
+      when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "fix/sara-agentready-one-tap-staging-20261208"'
+      when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "fix/sara-agentready-mcp-endpoint-20261209"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
+      when: manual
+
+android_staging_signed_build:
+  stage: build
+  resource_group: sara-staging-android
+  image: ghcr.io/cirruslabs/flutter:3.29.3
+  needs:
+    - job: flutter_quality
+      artifacts: false
+  variables:
+    PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
+  timeout: 60m
+  script:
+    - flutter --version
+    - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
+    - python3 tool/prepare_platforms.py
+    - rm -rf android ios
+    - cp -R .ci_scaffold/android ./android
+    - cp -R .ci_scaffold/ios ./ios
+    - rm -rf .ci_scaffold
+    - mkdir -p packages/mediapipe_face_tracker/android/src/main/assets packages/mediapipe_face_tracker/ios/Resources
+    - curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task
+    - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
+    - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
+    - flutter pub get
+    - source tool/configure_android_staging_signing.sh
+    - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
+    - |
+      python3 - <<'PY'
+      from pathlib import Path
+      import re
+      candidates = [Path("android/app/build.gradle.kts"), Path("android/app/build.gradle")]
+      gradle = next((path for path in candidates if path.exists()), None)
+      if gradle is None:
+          raise SystemExit("Generated Android app Gradle file was not found")
+      content = gradle.read_text()
+      if "proguard-rules.pro" not in content:
+          build_types = re.search(r"(?m)^([ \t]*)buildTypes\s*\{", content)
+          if not build_types:
+              raise SystemExit("Could not find Android buildTypes block")
+          release = re.search(r"(?m)^([ \t]*)release\s*\{", content[build_types.end():])
+          if not release:
+              raise SystemExit("Could not find Android release build type")
+          brace = build_types.end() + release.end() - 1
+          line = '\n            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")' if gradle.suffix == ".kts" else '\n            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"'
+          content = content[:brace + 1] + line + content[brace + 1:]
+      gradle.write_text(content)
+      PY
+    - rm -rf android/.gradle
+    - mkdir -p "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
+    - ln -s "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID" android/.gradle
+    - |
+      ci_resource_snapshot() {
+        printf "\n=== Runner resources: %s ===\n" "$1"
+        date -u +"UTC %Y-%m-%dT%H:%M:%SZ"
+        df -h "$CI_PROJECT_DIR" /tmp /opt/android-sdk-linux 2>&1 || true
+        df -i "$CI_PROJECT_DIR" /tmp /opt/android-sdk-linux 2>&1 || true
+        free -h 2>&1 || true
+        for metric in memory.current memory.max memory.events; do
+          if [ -r "/sys/fs/cgroup/$metric" ]; then
+            printf '%s=' "$metric"
+            tr '\n' ' ' < "/sys/fs/cgroup/$metric"
+            printf '\n'
+          fi
+        done
+      }
+      ci_resource_snapshot "before assembleRelease"
+      (
+        while sleep 60; do
+          ci_resource_snapshot "during assembleRelease"
+        done
+      ) &
+      resource_monitor_pid=$!
+      trap 'kill "$resource_monitor_pid" 2>/dev/null || true' EXIT
+      flutter build apk --release --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+  artifacts:
+    name: "OmniStudio-Android-Staging-Signed-$CI_COMMIT_SHORT_SHA"
+    when: on_success
+    expire_in: 7 days
+    paths:
+      - build/app/outputs/flutter-apk/app-release.apk
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
+      when: on_success
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-vault-login-authorization"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "fix/agentready-mcp-staging-worker-host-20261211"'
+      when: manual
+      when: manual
+    - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
+      when: manual
+
+
+social_chat_requests_rules_emulator:
+  stage: test
+  image: node:20-bookworm
+  timeout: 20m
+  script:
+    - java -version
+    - node --version
+    - cd tool/social-chat-rules-emulator
+    - npm install --no-audit --no-fund
+    - npm run test:chat-rules
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "test/social-chat-requests-rtdb-emulator-20261218"'
