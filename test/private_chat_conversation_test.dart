@@ -1,0 +1,93 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:omnistudio_flutter_prototype/chat/private_chat_conversation.dart';
+import 'package:omnistudio_flutter_prototype/chat/private_chat_request.dart';
+
+void main() {
+  group('Private chat conversation', () {
+    test('uses the same stable conversation ID regardless of participant order', () {
+      expect(privateChatConversationId('user-b', 'user-a'),
+          privateChatConversationId('user-a', 'user-b'));
+      expect(privateChatConversationId('user-b', 'user-a'), 'user-a__user-b');
+    });
+
+    test('rejects empty or identical participant UIDs', () {
+      expect(() => privateChatConversationId('', 'user-a'), throwsArgumentError);
+      expect(() => privateChatConversationId('user-a', 'user-a'), throwsArgumentError);
+    });
+
+    test('creates metadata only for an accepted request and includes both members', () {
+      final request = PrivateChatRequest(
+        requesterUid: 'user-a',
+        targetUid: 'user-b',
+        status: PrivateChatRequestStatus.accepted,
+        message: '',
+        createdAt: 100,
+        updatedAt: 200,
+      );
+      expect(
+        privateChatConversationMetaPayload(request: request, timestamp: 300),
+        {
+          'participantA': 'user-a',
+          'participantB': 'user-b',
+          'members': {'user-a': true, 'user-b': true},
+          'createdAt': 300,
+          'updatedAt': 300,
+        },
+      );
+    });
+
+    test('does not create a conversation for pending or rejected requests', () {
+      for (final status in [
+        PrivateChatRequestStatus.pending,
+        PrivateChatRequestStatus.rejected,
+      ]) {
+        final request = PrivateChatRequest(
+          requesterUid: 'user-a',
+          targetUid: 'user-b',
+          status: status,
+          message: '',
+          createdAt: 100,
+          updatedAt: 200,
+        );
+        expect(
+          () => privateChatConversationMetaPayload(request: request, timestamp: 300),
+          throwsStateError,
+        );
+      }
+    });
+
+    test('validates private text message content and size', () {
+      expect(
+        privateChatMessagePayload(senderUid: 'user-a', text: ' Hola ', timestamp: 400),
+        {'senderUid': 'user-a', 'text': 'Hola', 'timestamp': 400},
+      );
+      expect(
+        () => privateChatMessagePayload(senderUid: 'user-a', text: '  ', timestamp: 400),
+        throwsArgumentError,
+      );
+      expect(
+        () => privateChatMessagePayload(senderUid: 'user-a', text: List.filled(4001, 'x').join(), timestamp: 400),
+        throwsArgumentError,
+      );
+    });
+
+    test('parses only well-formed private messages', () {
+      final message = PrivateChatMessage.fromMap('message-1', {
+        'senderUid': 'user-a',
+        'text': 'Hola',
+        'timestamp': 400,
+      });
+      expect(message.id, 'message-1');
+      expect(message.senderUid, 'user-a');
+      expect(message.text, 'Hola');
+      expect(
+        () => PrivateChatMessage.fromMap('message-2', {
+          'senderUid': 'user-a',
+          'text': '',
+          'timestamp': 400,
+        }),
+        throwsFormatException,
+      );
+    });
+  });
+}
