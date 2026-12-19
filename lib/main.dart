@@ -478,21 +478,27 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
     _scaffoldKey.currentState?.closeDrawer();
   }
 
+  PrivateChatRequestRepository? _privateChatRequestsIfFirebaseReady() =>
+      Firebase.apps.isEmpty ? null : FirebasePrivateChatRequestRepository();
+
+  PrivateChatRepository? _privateChatsIfFirebaseReady() =>
+      Firebase.apps.isEmpty ? null : FirebasePrivateChatRepository();
+
   Widget _sectionBody() => switch (_section) {
         BetaSection.inicio => _HomePage(onOpenSection: _selectSection),
         BetaSection.socialCamera => SocialScreen(
             uid: widget.user.uid,
             repository: widget.socialRepository ?? FirebaseSocialRepository(),
             cameraBuilder: (_) => const CameraFilterScreen(),
-            privateChatRequestRepository: FirebasePrivateChatRequestRepository(),
+            privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
           ),
         BetaSection.chat => ChatScreen(
             uid: widget.user.uid,
             email: widget.user.email,
             repository: widget.chatRepository ?? FirebaseChatRepository(),
             callService: _callService,
-            privateChatRepository: FirebasePrivateChatRepository(),
-            privateChatRequestRepository: FirebasePrivateChatRequestRepository(),
+            privateChatRepository: _privateChatsIfFirebaseReady(),
+            privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
             onCallScreenChanged: (open) => _callScreenOpen = open,
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
