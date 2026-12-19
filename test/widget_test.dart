@@ -229,7 +229,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
     expect(find.text('Hola desde el mock'), findsOneWidget);
-    expect(find.textContaining('reacciones con selector'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-add-reaction-message-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-back-to-channels')), findsOneWidget);
     expect(repository.watchedChannels, ['channel-1']);
     expect(repository.sentTexts, isEmpty);
