@@ -286,8 +286,7 @@ class _SocialScreenState extends State<SocialScreen> {
                             ),
                             title: Text(user.displayName),
                             subtitle: Text('@${user.username}'),
-                            trailing: widget.privateChatRequestRepository == null ||
-                                    widget.privateChatRepository == null
+                            trailing: widget.privateChatRequestRepository == null
                                 ? const Chip(label: Text('Chat no disponible'))
                                 : SizedBox(
                                     width: 132,
