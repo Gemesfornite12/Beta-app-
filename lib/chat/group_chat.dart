@@ -1,0 +1,270 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_database/firebase_database.dart';
+
+import 'chat_repository.dart';
+
+class GroupChat {
+  const GroupChat({required this.id, required this.name, required this.creatorUid, required this.memberUids, required this.createdAt});
+  final String id;
+  final String name;
+  final String creatorUid;
+  final List<String> memberUids;
+  final int createdAt;
+
+  factory GroupChat.fromMap(String id, Map<Object?, Object?> map) {
+    final name = map['name'];
+    final creator = map['creatorUid'];
+    final members = map['members'];
+    final created = map['createdAt'];
+    if (id.trim().isEmpty || name is! String || name.trim().isEmpty || name.length > 80 ||
+        creator is! String || creator.isEmpty || members is! Map || created is! num) {
+      throw const FormatException('Grupo no válido.');
+    }
+    final memberUids = members.entries.where((e) => e.value == true && e.key is String)
+        .map((e) => e.key as String).toList(growable: false);
+    if (!memberUids.contains(creator)) throw const FormatException('El creador debe pertenecer al grupo.');
+    return GroupChat(id: id, name: name, creatorUid: creator, memberUids: memberUids, createdAt: created.toInt());
+  }
+}
+
+class GroupInvitation {
+  const GroupInvitation({required this.groupId, required this.inviterUid, required this.inviteeUid, required this.status, required this.createdAt});
+  final String groupId;
+  final String inviterUid;
+  final String inviteeUid;
+  final String status;
+  final int createdAt;
+
+  factory GroupInvitation.fromMap(Map<Object?, Object?> map) {
+    final groupId = map['groupId'], inviter = map['inviterUid'], invitee = map['inviteeUid'];
+    final status = map['status'], created = map['createdAt'];
+    if (groupId is! String || groupId.isEmpty || inviter is! String || inviter.isEmpty ||
+        invitee is! String || invitee.isEmpty || !['pending','accepted','rejected'].contains(status) ||
+        created is! num) throw const FormatException('Invitación de grupo no válida.');
+    return GroupInvitation(groupId: groupId, inviterUid: inviter, inviteeUid: invitee, status: status as String, createdAt: created.toInt());
+  }
+}
+
+class GroupChatMessage {
+  const GroupChatMessage({required this.id, required this.senderUid, required this.text, required this.timestamp});
+  final String id, senderUid, text;
+  final int timestamp;
+
+  factory GroupChatMessage.fromMap(String id, Map<Object?, Object?> map) {
+    final sender = map['senderUid'], text = map['text'], timestamp = map['timestamp'];
+    if (id.isEmpty || sender is! String || sender.isEmpty || text is! String ||
+        text.trim().isEmpty || text.length > 4000 || timestamp is! num || timestamp <= 0) {
+      throw const FormatException('Mensaje grupal no válido.');
+    }
+    return GroupChatMessage(id: id, senderUid: sender, text: text, timestamp: timestamp.toInt());
+  }
+}
+
+class ChatPresence {
+  const ChatPresence({required this.online, required this.lastSeen});
+  final bool online;
+  final int lastSeen;
+
+  factory ChatPresence.fromMap(Object? value) {
+    if (value is! Map || value['online'] is! bool || value['lastSeen'] is! num) {
+      throw const FormatException('Presencia no válida.');
+    }
+    return ChatPresence(online: value['online'] as bool, lastSeen: (value['lastSeen'] as num).toInt());
+  }
+}
+
+String validateGroupName(String value) {
+  final name = value.trim();
+  if (name.isEmpty || name.length > 80) throw ArgumentError('El nombre debe tener entre 1 y 80 caracteres.');
+  return name;
+}
+
+String validateGroupInvitee(String currentUid, String inviteeUid) {
+  final uid = inviteeUid.trim();
+  if (uid.isEmpty || uid == currentUid) throw ArgumentError('Indica el UID de otro usuario.');
+  return uid;
+}
+
+Map<String, Object> groupMetaPayload({required String groupId, required String name, required String creatorUid, required int timestamp}) {
+  if (groupId.trim().isEmpty || creatorUid.trim().isEmpty || timestamp <= 0) throw ArgumentError('Datos del grupo no válidos.');
+  return {'groupId': groupId, 'name': validateGroupName(name), 'creatorUid': creatorUid,
+    'admins': {creatorUid: true}, 'members': {creatorUid: true}, 'createdAt': timestamp, 'updatedAt': timestamp};
+}
+
+Map<String, Object> groupInvitationPayload({required String groupId, required String inviterUid, required String inviteeUid, required int timestamp}) {
+  if (groupId.trim().isEmpty || inviterUid.trim().isEmpty || timestamp <= 0) throw ArgumentError('Invitación no válida.');
+  validateGroupInvitee(inviterUid, inviteeUid);
+  return {'groupId': groupId, 'inviterUid': inviterUid, 'inviteeUid': inviteeUid, 'status': 'pending', 'createdAt': timestamp, 'updatedAt': timestamp};
+}
+
+Map<String, Object> groupMessagePayload({required String senderUid, required String text, required int timestamp}) {
+  final message = text.trim();
+  if (senderUid.trim().isEmpty || message.isEmpty || message.length > 4000 || timestamp <= 0) throw ArgumentError('El mensaje debe tener entre 1 y 4000 caracteres.');
+  return {'senderUid': senderUid, 'text': message, 'timestamp': timestamp};
+}
+
+abstract interface class GroupChatRepository {
+  Future<String> createGroup({required String uid, required String name});
+  Future<void> invite({required String uid, required String groupId, required String inviteeUid});
+  Stream<List<GroupChat>> watchGroups(String uid);
+  Stream<List<GroupInvitation>> watchInvitations(String uid);
+  Future<void> respondToInvitation({required String uid, required GroupInvitation invitation, required bool accept});
+  Stream<List<GroupChatMessage>> watchMessages({required String uid, required String groupId});
+  Future<void> sendMessage({required String uid, required String groupId, required String text});
+  Stream<Map<String, ChatPresence>> watchPresence({required String uid, required String groupId});
+  Future<void> setOnline({required String uid, required String groupId});
+  Future<void> setOffline({required String uid, required String groupId});
+}
+
+class FirebaseGroupChatRepository implements GroupChatRepository {
+  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock})
+      : _auth = auth ?? FirebaseAuth.instance,
+        _database = database ?? FirebaseDatabase.instanceFor(app: (auth ?? FirebaseAuth.instance).app, databaseURL: omniRealtimeDatabaseUrl),
+        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+  final FirebaseAuth _auth;
+  final FirebaseDatabase _database;
+  final int Function() _clock;
+
+  void _requireUid(String uid) {
+    if (uid.trim().isEmpty || _auth.currentUser?.uid != uid) throw StateError('La sesión cambió; vuelve a abrir el chat.');
+  }
+
+  @override
+  Future<String> createGroup({required String uid, required String name}) async {
+    _requireUid(uid);
+    final ref = _database.ref('groupChats').push();
+    final id = ref.key;
+    if (id == null) throw StateError('Firebase no pudo generar el ID del grupo.');
+    final payload = groupMetaPayload(groupId: id, name: name, creatorUid: uid, timestamp: _clock());
+    await ref.child('meta').set(payload);
+    await _database.ref('social_test/groupChatsByUser/$uid/$id').set(true);
+    _requireUid(uid);
+    return id;
+  }
+
+  @override
+  Future<void> invite({required String uid, required String groupId, required String inviteeUid}) async {
+    _requireUid(uid);
+    final target = validateGroupInvitee(uid, inviteeUid);
+    final invitation = groupInvitationPayload(groupId: groupId, inviterUid: uid, inviteeUid: target, timestamp: _clock());
+    await _database.ref('groupChats/$groupId/invitations/$target').set(invitation);
+    await _database.ref('social_test/groupInvitations/$target/$groupId').set(true);
+    _requireUid(uid);
+  }
+
+  @override
+  Stream<List<GroupChat>> watchGroups(String uid) async* {
+    _requireUid(uid);
+    await for (final event in _database.ref('social_test/groupChatsByUser/$uid').onValue) {
+      _requireUid(uid);
+      final ids = event.snapshot.children.where((c) => c.key != null && c.value == true).map((c) => c.key!).toList();
+      final groups = <GroupChat>[];
+      for (final id in ids) {
+        final snap = await _database.ref('groupChats/$id/meta').get();
+        if (snap.value is Map) {
+          try { groups.add(GroupChat.fromMap(id, Map<Object?, Object?>.from(snap.value as Map))); } on FormatException { }
+        }
+      }
+      groups.sort((a,b) => b.createdAt.compareTo(a.createdAt));
+      yield groups;
+    }
+  }
+
+  @override
+  Stream<List<GroupInvitation>> watchInvitations(String uid) async* {
+    _requireUid(uid);
+    await for (final event in _database.ref('social_test/groupInvitations/$uid').onValue) {
+      _requireUid(uid);
+      final invitations = <GroupInvitation>[];
+      for (final child in event.snapshot.children) {
+        if (child.key == null || child.value != true) continue;
+        final snap = await _database.ref('groupChats/${child.key}/invitations/$uid').get();
+        if (snap.value is Map) {
+          try {
+            final invitation = GroupInvitation.fromMap(Map<Object?, Object?>.from(snap.value as Map));
+            if (invitation.status == 'pending' && invitation.inviteeUid == uid) invitations.add(invitation);
+          } on FormatException { }
+        }
+      }
+      invitations.sort((a,b) => b.createdAt.compareTo(a.createdAt));
+      yield invitations;
+    }
+  }
+
+  @override
+  Future<void> respondToInvitation({required String uid, required GroupInvitation invitation, required bool accept}) async {
+    _requireUid(uid);
+    if (invitation.inviteeUid != uid || invitation.status != 'pending') throw StateError('La invitación ya no está pendiente.');
+    final ref = _database.ref('groupChats/${invitation.groupId}/invitations/$uid');
+    final result = await ref.runTransaction((current) {
+      if (current is! Map) return Transaction.abort();
+      final map = Map<Object?, Object?>.from(current);
+      if (map['status'] != 'pending' || map['inviteeUid'] != uid) return Transaction.abort();
+      return Transaction.success({...map, 'status': accept ? 'accepted' : 'rejected', 'updatedAt': _clock()});
+    }, applyLocally: false);
+    if (!result.committed) throw StateError('La invitación cambió; actualiza la lista.');
+    if (accept) {
+      await _database.ref('groupChats/${invitation.groupId}/meta/members/$uid').set(true);
+      await _database.ref('social_test/groupChatsByUser/$uid/${invitation.groupId}').set(true);
+    }
+    await _database.ref('social_test/groupInvitations/$uid/${invitation.groupId}').remove();
+    _requireUid(uid);
+  }
+
+  @override
+  Stream<List<GroupChatMessage>> watchMessages({required String uid, required String groupId}) async* {
+    _requireUid(uid);
+    final member = await _database.ref('groupChats/$groupId/meta/members/$uid').get();
+    if (member.value != true) throw StateError('No perteneces a este grupo.');
+    await for (final event in _database.ref('groupChats/$groupId/messages').onValue) {
+      _requireUid(uid);
+      final messages = <GroupChatMessage>[];
+      for (final child in event.snapshot.children) {
+        if (child.key == null || child.value is! Map) continue;
+        try { messages.add(GroupChatMessage.fromMap(child.key!, Map<Object?, Object?>.from(child.value as Map))); } on FormatException { }
+      }
+      messages.sort((a,b) => a.timestamp.compareTo(b.timestamp));
+      yield messages;
+    }
+  }
+
+  @override
+  Future<void> sendMessage({required String uid, required String groupId, required String text}) async {
+    _requireUid(uid);
+    final member = await _database.ref('groupChats/$groupId/meta/members/$uid').get();
+    if (member.value != true) throw StateError('No perteneces a este grupo.');
+    final ref = _database.ref('groupChats/$groupId/messages').push();
+    if (ref.key == null) throw StateError('Firebase no pudo generar el mensaje.');
+    await ref.set(groupMessagePayload(senderUid: uid, text: text, timestamp: _clock()));
+    _requireUid(uid);
+  }
+
+  @override
+  Stream<Map<String, ChatPresence>> watchPresence({required String uid, required String groupId}) async* {
+    _requireUid(uid);
+    await for (final event in _database.ref('groupChats/$groupId/presence').onValue) {
+      _requireUid(uid);
+      final result = <String, ChatPresence>{};
+      for (final child in event.snapshot.children) {
+        if (child.key == null) continue;
+        try { result[child.key!] = ChatPresence.fromMap(child.value); } on FormatException { }
+      }
+      yield result;
+    }
+  }
+
+  @override
+  Future<void> setOnline({required String uid, required String groupId}) async {
+    _requireUid(uid);
+    final ref = _database.ref('groupChats/$groupId/presence/$uid');
+    await ref.onDisconnect().set({'online': false, 'lastSeen': ServerValue.timestamp});
+    await ref.set({'online': true, 'lastSeen': ServerValue.timestamp});
+    _requireUid(uid);
+  }
+
+  @override
+  Future<void> setOffline({required String uid, required String groupId}) async {
+    if (_auth.currentUser?.uid != uid) return;
+    await _database.ref('groupChats/$groupId/presence/$uid').set({'online': false, 'lastSeen': ServerValue.timestamp});
+  }
+}
