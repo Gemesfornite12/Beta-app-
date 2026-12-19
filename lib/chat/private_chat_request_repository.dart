@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
+import '../social/social_repository.dart';
 import 'private_chat_request.dart';
 
 abstract interface class PrivateChatRequestRepository {
@@ -11,6 +12,11 @@ abstract interface class PrivateChatRequestRepository {
   });
 
   Stream<List<PrivateChatRequest>> watchIncoming(String recipientUid);
+
+  Stream<PrivateChatRequest?> watchRequest({
+    required String targetUid,
+    required String requesterUid,
+  });
 
   Future<void> respond({
     required String recipientUid,
@@ -26,7 +32,11 @@ class FirebasePrivateChatRequestRepository
     FirebaseDatabase? database,
     int Function()? clock,
   })  : _auth = auth ?? FirebaseAuth.instance,
-        _database = database ?? FirebaseDatabase.instance,
+        _database = database ??
+            FirebaseDatabase.instanceFor(
+              app: (auth ?? FirebaseAuth.instance).app,
+              databaseURL: omniRealtimeDatabaseUrl,
+            ),
         _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
 
   final FirebaseAuth _auth;
@@ -96,6 +106,32 @@ class FirebasePrivateChatRequestRepository
       }
       requests.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       yield requests;
+    }
+  }
+
+  @override
+  Stream<PrivateChatRequest?> watchRequest({
+    required String targetUid,
+    required String requesterUid,
+  }) async* {
+    final currentUid = _auth.currentUser?.uid;
+    if (currentUid != targetUid && currentUid != requesterUid) {
+      throw StateError('No eres participante de esta solicitud.');
+    }
+    await for (final event in _database
+        .ref(privateChatRequestPath(targetUid, requesterUid))
+        .onValue) {
+      _requireUid(currentUid!);
+      final value = event.snapshot.value;
+      if (value is! Map) {
+        yield null;
+        continue;
+      }
+      try {
+        yield PrivateChatRequest.fromMap(Map<Object?, Object?>.from(value));
+      } on FormatException {
+        yield null;
+      }
     }
   }
 

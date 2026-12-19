@@ -15,6 +15,8 @@ import 'auth/sign_in_screen.dart';
 import 'chat/chat_call_screen.dart';
 import 'chat/chat_call_service.dart';
 import 'chat/chat_repository.dart';
+import 'chat/private_chat_request_repository.dart';
+import 'chat/private_chat_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
@@ -482,6 +484,8 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             uid: widget.user.uid,
             repository: widget.socialRepository ?? FirebaseSocialRepository(),
             cameraBuilder: (_) => const CameraFilterScreen(),
+            privateChatRequestRepository: FirebasePrivateChatRequestRepository(),
+            privateChatRepository: FirebasePrivateChatRepository(),
           ),
         BetaSection.chat => ChatScreen(
             uid: widget.user.uid,
