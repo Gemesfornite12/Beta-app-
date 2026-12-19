@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, beforeEach, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { get, getDatabase, ref, remove, set, update } from 'firebase/database';
+import { get, ref, remove, set, update } from 'firebase/database';
 
 const rules = await readFile(new URL('../database.rules.json', import.meta.url), 'utf8');
 const env = await initializeTestEnvironment({
@@ -13,7 +13,7 @@ const env = await initializeTestEnvironment({
 beforeEach(async () => {
   await env.clearDatabase();
   await env.withSecurityRulesDisabled(async (context) => {
-    await set(ref(getDatabase(context), 'social_test/profiles/target'), { visibility: 'public' });
+    await set(ref(context.database(), 'social_test/profiles/target'), { visibility: 'public' });
     await set(ref(getDatabase(context), 'social_test/profiles/private-target'), { visibility: 'private' });
   });
 });
@@ -29,7 +29,7 @@ const requestData = (overrides = {}) => ({
   ...overrides
 });
 const requestRef = (uid, target = 'target') =>
-  ref(getDatabase(env.authenticatedContext(uid)), `social_test/chatRequests/${target}/requester`);
+  ref(env.authenticatedContext(uid).database(), `social_test/chatRequests/${target}/requester`);
 
 test('requester can create pending request to a public profile', async () => {
   await assertSucceeds(set(requestRef('requester'), requestData()));
@@ -40,8 +40,8 @@ test('third party cannot read request; requester and recipient can', async () =>
     await set(ref(getDatabase(context), 'social_test/chatRequests/target/requester'), requestData());
   });
   await assertSucceeds(get(requestRef('requester')));
-  await assertSucceeds(get(ref(getDatabase(env.authenticatedContext('target')), 'social_test/chatRequests/target/requester')));
-  await assertFails(get(ref(getDatabase(env.authenticatedContext('outsider')), 'social_test/chatRequests/target/requester')));
+  await assertSucceeds(get(ref(env.authenticatedContext('target').database(), 'social_test/chatRequests/target/requester')));
+  await assertFails(get(ref(env.authenticatedContext('outsider').database(), 'social_test/chatRequests/target/requester')));
 });
 
 test('requester cannot edit or accept own request', async () => {
@@ -72,7 +72,7 @@ test('recipient cannot alter message or creation timestamp', async () => {
 
 test('rejects self requests, private targets, spoofed UIDs and extra fields', async () => {
   await assertFails(set(requestRef('requester', 'private-target'), requestData({ targetUid: 'private-target' })));
-  await assertFails(set(ref(getDatabase(env.authenticatedContext('requester')), 'social_test/chatRequests/requester/requester'), requestData({ targetUid: 'requester' })));
+  await assertFails(set(ref(env.authenticatedContext('requester').database(), 'social_test/chatRequests/requester/requester'), requestData({ targetUid: 'requester' })));
   await assertFails(set(requestRef('requester'), requestData({ requesterUid: 'victim' })));
   await assertFails(set(requestRef('requester'), requestData({ unexpected: true })));
 });
