@@ -317,8 +317,6 @@ social_chat_requests_rules_emulator:
   image: node:20-bookworm
   timeout: 20m
   script:
-    - apt-get update
-    - apt-get install -y --no-install-recommends openjdk-17-jre-headless
     - java -version
     - node --version
     - cd tool/social-chat-rules-emulator
