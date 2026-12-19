@@ -17,7 +17,7 @@ const meta = {
   name: 'Equipo',
   creatorUid: 'owner',
   admins: { owner: true },
-  members: { owner: true, member: true },
+  members: { owner: true },
   createdAt: 1000,
   updatedAt: 1000
 };
@@ -32,6 +32,9 @@ const invite = (uid, overrides = {}) => ({
 });
 const seedGroup = async () => env.withSecurityRulesDisabled(async (ctx) => {
   await set(ref(ctx.database(), groupPath + '/meta'), meta);
+});
+const seedMember = async () => env.withSecurityRulesDisabled(async (ctx) => {
+  await set(ref(ctx.database(), groupPath + '/meta/members/member'), true);
 });
 const groupRef = (uid, path) => ref(db(uid), groupPath + '/' + path);
 
@@ -75,6 +78,7 @@ test('invitee can accept an invitation and add only their own membership', async
 });
 
 test('only current members can read and send group messages', async () => {
+  await seedMember();
   const message = { senderUid: 'member', text: 'Hola grupo', timestamp: 1300 };
   await assertSucceeds(set(groupRef('member', 'messages/m1'), message));
   await assertFails(get(groupRef('outsider', 'messages')));
@@ -87,6 +91,7 @@ test('only current members can read and send group messages', async () => {
 });
 
 test('admin can remove a member and removed member immediately loses message access', async () => {
+  await seedMember();
   await assertSucceeds(remove(groupRef('owner', 'meta/members/member')));
   await assertFails(get(groupRef('member', 'messages')));
   await assertFails(set(groupRef('member', 'messages/after-kick'), {
@@ -96,6 +101,7 @@ test('admin can remove a member and removed member immediately loses message acc
 });
 
 test('ordinary member cannot remove another member or promote itself to admin', async () => {
+  await seedMember();
   await assertFails(remove(groupRef('member', 'meta/members/owner')));
   await assertFails(set(groupRef('member', 'meta/admins/member'), true));
 });
@@ -105,6 +111,7 @@ test('creator cannot be removed from membership', async () => {
 });
 
 test('only current members can read and update their own presence and typing', async () => {
+  await seedMember();
   await assertSucceeds(set(groupRef('member', 'presence/member'), { online: true, lastSeen: 1500 }));
   await assertSucceeds(set(groupRef('member', 'typing/member'), { isTyping: true, updatedAt: 1500 }));
   await assertFails(get(groupRef('outsider', 'presence/member')));
@@ -113,6 +120,7 @@ test('only current members can read and update their own presence and typing', a
 });
 
 test('a member may leave voluntarily but cannot delete group metadata', async () => {
+  await seedMember();
   await assertSucceeds(remove(groupRef('member', 'meta/members/member')));
   await assertFails(remove(groupRef('member', 'meta')));
 });
