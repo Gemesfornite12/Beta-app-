@@ -116,18 +116,30 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  void _scrollToLatest({bool animate = true}) {
-    if (!_messageScrollController.hasClients) return;
-    final position = _messageScrollController.position;
-    if (animate) {
-      _messageScrollController.animateTo(
-        position.maxScrollExtent,
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOut,
-      );
-    } else {
-      _messageScrollController.jumpTo(position.maxScrollExtent);
+  Future<void> _scrollToLatest({bool animate = true}) async {
+    // ListView.builder may refine maxScrollExtent as lazy children are laid out.
+    // Re-read the extent after each frame so the final message is actually reached.
+    for (var attempt = 0; attempt < 6; attempt++) {
+      if (!_messageScrollController.hasClients) return;
+      final position = _messageScrollController.position;
+      final target = position.maxScrollExtent;
+      if (animate) {
+        await _messageScrollController.animateTo(
+          target,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOut,
+        );
+      } else {
+        _messageScrollController.jumpTo(target);
+      }
+      await WidgetsBinding.instance.endOfFrame;
+      if (!_messageScrollController.hasClients) return;
+      if (_isNearLatest) {
+        _updateJumpButton();
+        return;
+      }
     }
+    _updateJumpButton();
   }
 
   void _reload() {
@@ -490,12 +502,6 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _reactToMessage(ChatMessage message) async {
     final repository = widget.repository;
-    if (repository is! FirebaseChatRepository) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Las reacciones no están disponibles en este repositorio.')),
-      );
-      return;
-    }
     final reaction = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
