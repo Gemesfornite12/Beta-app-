@@ -303,6 +303,38 @@
               ".validate": false
             }
           }
+        },
+        "presence": {
+          ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+            ".validate": "newData.hasChildren(['online','lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber()",
+            "online": {
+              ".validate": "newData.isBoolean()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "typing": {
+          ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+            ".validate": "newData.hasChildren(['isTyping','updatedAt']) && newData.child('isTyping').isBoolean() && newData.child('updatedAt').isNumber()",
+            "isTyping": {
+              ".validate": "newData.isBoolean()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
         }
       }
     }
