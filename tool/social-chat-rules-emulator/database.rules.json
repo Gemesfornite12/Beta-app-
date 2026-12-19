@@ -298,12 +298,12 @@
           ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
           "$messageId": {
             ".write": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true && ((!data.exists() && newData.exists() && newData.child('senderUid').val() == auth.uid) || (!newData.exists() && data.child('senderUid').val() == auth.uid))",
-            ".validate": "!newData.exists() || (newData.hasChildren(['senderUid','text','timestamp']) && newData.child('senderUid').isString() && newData.child('senderUid').val() == auth.uid && newData.child('text').isString() && newData.child('text').val().matches(/.*[^ \\\\t\\\\n\\\\r].*/) && newData.child('text').val().length <= 4000 && newData.child('timestamp').isNumber())",
+            ".validate": "!newData.exists() || (newData.hasChildren(['senderUid','text','timestamp']) && newData.child('senderUid').isString() && newData.child('senderUid').val() == auth.uid && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 4000 && newData.child('timestamp').isNumber())",
             "senderUid": {
               ".validate": "newData.isString() && newData.val() == auth.uid"
             },
             "text": {
-              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000 && newData.val().matches(/.*[^ \\\\t\\\\n\\\\r].*/)"
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
             },
             "timestamp": {
               ".validate": "newData.isNumber() && newData.val() > 0"

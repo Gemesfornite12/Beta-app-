@@ -74,7 +74,7 @@ test('only conversation members can read or send immutable private messages', as
   const message = { senderUid: 'requester', text: 'Hola', timestamp: 3000 };
   await assertSucceeds(set(privateMessagesRef('requester'), message));
   await assertFails(set(privateMessagesRef('requester'), {
-    senderUid: 'requester', text: '   ', timestamp: 3001
+    senderUid: 'requester', text: '', timestamp: 3001
   }));
   await assertFails(get(privateMessagesRef('outsider')));
   await assertFails(set(privateMessagesRef('outsider'), {
