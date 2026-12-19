@@ -292,9 +292,14 @@
         "meta": {
           ".read": "auth != null && data.child('members').child(auth.uid).val() == true",
           ".write": "auth != null && !data.exists() && newData.exists() && ((auth.uid == newData.child('participantA').val() || auth.uid == newData.child('participantB').val()) && (root.child('social_test').child('chatRequests').child(newData.child('participantB').val()).child(newData.child('participantA').val()).child('status').val() == 'accepted' || root.child('social_test').child('chatRequests').child(newData.child('participantA').val()).child(newData.child('participantB').val()).child('status').val() == 'accepted'))",
-          ".validate": "newData.hasChildren(['participantA','participantB','members','createdAt','updatedAt']) && newData.child('participantA').isString() && newData.child('participantB').isString() && newData.child('participantA').val() != newData.child('participantB').val() && newData.child('members').child(newData.child('participantA').val()).val() == true && newData.child('members').child(newData.child('participantB').val()).val() == true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber() && newData.child('members').numChildren() == 2",
+          ".validate": "newData.hasChildren(['participantA','participantB','members','createdAt','updatedAt']) && newData.child('participantA').isString() && newData.child('participantB').isString() && newData.child('participantA').val() != newData.child('participantB').val() && newData.child('members').child(newData.child('participantA').val()).val() == true && newData.child('members').child(newData.child('participantB').val()).val() == true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
           "$other": {
             ".validate": false
+          },
+          "members": {
+            "$uid": {
+              ".validate": "newData.val() == true && ($uid == newData.parent().parent().child('participantA').val() || $uid == newData.parent().parent().child('participantB').val())"
+            }
           }
         },
         "messages": {
@@ -355,7 +360,7 @@
         "meta": {
           ".read": "auth != null && data.child('members').child(auth.uid).val() == true",
           ".write": "auth != null && !data.exists() && newData.exists() && newData.child('creatorUid').val() == auth.uid && newData.child('members').child(auth.uid).val() == true && newData.child('admins').child(auth.uid).val() == true",
-          ".validate": "newData.hasChildren(['groupId','name','creatorUid','admins','members','createdAt','updatedAt']) && newData.child('groupId').val() == $groupId && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 80 && newData.child('creatorUid').isString() && newData.child('admins').child(newData.child('creatorUid').val()).val() == true && newData.child('members').child(newData.child('creatorUid').val()).val() == true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber() && (data.exists() || (newData.child('members').numChildren() == 1 && newData.child('admins').numChildren() == 1)) && (data.exists() || (newData.child('members').numChildren() == 1 && newData.child('admins').numChildren() == 1))",
+          ".validate": "newData.hasChildren(['groupId','name','creatorUid','admins','members','createdAt','updatedAt']) && newData.child('groupId').val() == $groupId && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 80 && newData.child('creatorUid').isString() && newData.child('admins').child(newData.child('creatorUid').val()).val() == true && newData.child('members').child(newData.child('creatorUid').val()).val() == true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
           "groupId": {
             ".validate": "newData.isString() && newData.val() == $groupId"
           },
@@ -374,13 +379,13 @@
           "members": {
             "$uid": {
               ".write": "auth != null && ((auth.uid == $uid && !data.exists() && newData.val() == true && root.child('groupChats').child($groupId).child('invitations').child($uid).child('status').val() == 'accepted') || (auth.uid == $uid && data.exists() && !newData.exists() && root.child('groupChats').child($groupId).child('meta').child('admins').child($uid).val() != true && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val()) || (auth.uid != $uid && root.child('groupChats').child($groupId).child('meta').child('admins').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true && !newData.exists() && root.child('groupChats').child($groupId).child('meta').child('admins').child($uid).val() != true && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val()))",
-              ".validate": "newData.val() == true"
+              ".validate": "newData.val() == true && (root.child('groupChats').child($groupId).child('meta').exists() || $uid == newData.parent().parent().child('creatorUid').val())"
             }
           },
           "admins": {
             "$uid": {
               ".write": "auth != null && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && ((auth.uid == $uid && data.exists() && !newData.exists() && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true) || (auth.uid != $uid && root.child('groupChats').child($groupId).child('meta').child('admins').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true && (!newData.exists() || newData.val() == true)))",
-              ".validate": "newData.val() == true"
+              ".validate": "newData.val() == true && (root.child('groupChats').child($groupId).child('meta').exists() || $uid == newData.parent().parent().child('creatorUid').val())"
             }
           },
           "$other": {
