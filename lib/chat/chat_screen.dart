@@ -54,7 +54,6 @@ class _ChatScreenState extends State<ChatScreen> {
   ChatChannel? _selectedChannel;
   ChatChannelFilter _channelFilter = ChatChannelFilter.all;
   String? _privateConversationId;
-  String? _privatePeerUid;
   Stream<PrivateChatPresence>? _peerPresenceStream;
   Stream<PrivateChatTyping>? _peerTypingStream;
   Stream<List<ChatMessage>>? _messages;
@@ -195,7 +194,6 @@ class _ChatScreenState extends State<ChatScreen> {
   void _openChannel(ChatChannel channel) {
     unawaited(_stopPrivateRealtime());
     _privateConversationId = null;
-    _privatePeerUid = null;
     _callPollTimer?.cancel();
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
@@ -639,7 +637,6 @@ class _ChatScreenState extends State<ChatScreen> {
     );
     _callPollTimer?.cancel();
     _privateConversationId = conversationId;
-    _privatePeerUid = peerUid;
     _peerPresenceStream = privateChats.watchPresence(
       currentUid: widget.uid,
       conversationId: conversationId,
@@ -1230,19 +1227,19 @@ class _ChatScreenState extends State<ChatScreen> {
                   onPressed: () {
                     unawaited(_stopPrivateRealtime());
                     setState(() {
-                    _selectedChannel = null;
-                    _privateConversationId = null;
-                    _messages = null;
-                    _channels = widget.repository.loadChannels(widget.uid);
-                    _sendError = null;
-                    _lastRenderedMessageId = null;
-                    _hasRenderedInitialMessages = false;
-                    _showJumpToLatest = false;
-                    _activeCallId = null;
-                    _activeCallMode = null;
-                    _protectIpInCalls = false;
-                    _privacyPreferenceLoading = false;
-                    _callPollTimer?.cancel();
+                      _selectedChannel = null;
+                      _privateConversationId = null;
+                      _messages = null;
+                      _channels = widget.repository.loadChannels(widget.uid);
+                      _sendError = null;
+                      _lastRenderedMessageId = null;
+                      _hasRenderedInitialMessages = false;
+                      _showJumpToLatest = false;
+                      _activeCallId = null;
+                      _activeCallMode = null;
+                      _protectIpInCalls = false;
+                      _privacyPreferenceLoading = false;
+                      _callPollTimer?.cancel();
                     });
                   },
                   icon: const Icon(Icons.arrow_back),
