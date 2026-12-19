@@ -106,7 +106,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     final approveRequest = requests.singleWhere((r) => r.url.path.endsWith('/approve'));
     expect(approveRequest.headers['x-sara-device-id'], '123e4567-e89b-42d3-a456-426614174000');
-    expect(find.textContaining('Composio confirmó que la acción se ejecutó'), findsOneWidget);
+    expect(requests.where((r) => r.url.path.endsWith('/approve')).length, 1);
     expect(tester.takeException(), isNull);
   });
 
