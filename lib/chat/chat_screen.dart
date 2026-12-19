@@ -1074,16 +1074,18 @@ class _ChatScreenState extends State<ChatScreen> {
                       icon: Icons.groups_rounded,
                       label: 'Grupos',
                       selected: false,
-                      onTap: widget.groupChatRepository == null
-                          ? null
-                          : () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => GroupChatScreen(
-                                  uid: widget.uid,
-                                  repository: widget.groupChatRepository!,
-                                ),
-                              ),
+                      onTap: () {
+                        final repository = widget.groupChatRepository;
+                        if (repository == null) return;
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => GroupChatScreen(
+                              uid: widget.uid,
+                              repository: repository,
                             ),
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),
