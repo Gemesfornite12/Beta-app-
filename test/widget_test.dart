@@ -660,7 +660,7 @@ void main() {
     await repository.dispose();
   });
 
-  testWidgets('visible reaction selector writes one Beta-compatible reaction', (tester) async {
+  testWidgets('visible reaction selector writes a reaction scoped to this UID', (tester) async {
     final repository = FakeChatRepository(
       channels: const [ChatChannel(id: 'group-1', name: 'Equipo', isGroup: true)],
       messages: const [ChatMessage(
@@ -682,7 +682,16 @@ void main() {
       uid: 'widget-user', channelId: 'group-1',
       messageId: 'message-react', reaction: '😂',
     )]);
-    expect(find.text('😂'), findsOneWidget);
+    expect(repository.reactionsByMessageAndUid['group-1/message-react'], {'widget-user': '😂'});
+    await repository.setReaction(
+      uid: 'another-member', channelId: 'group-1',
+      messageId: 'message-react', reaction: '😂',
+    );
+    await tester.pumpAndSettle();
+    expect(repository.reactionsByMessageAndUid['group-1/message-react'], {
+      'widget-user': '😂', 'another-member': '😂',
+    });
+    expect(find.text('😂 2'), findsOneWidget);
     await repository.dispose();
   });
 

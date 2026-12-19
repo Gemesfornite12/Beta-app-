@@ -24,6 +24,7 @@ class FakeChatRepository implements ChatRepository {
   final Object? reactionError;
   final List<({String uid, String channelId, String filePath, String mimeType, int durationMs, List<double> waveform})> sentVoiceNotes = [];
   final List<({String uid, String channelId, String messageId, String reaction})> reactionWrites = [];
+  final Map<String, Map<String, String>> reactionsByMessageAndUid = {};
   final _updates = StreamController<void>.broadcast(sync: true);
   final List<String> loadedUids = [];
   final List<String> loadedChannels = [];
@@ -97,13 +98,20 @@ class FakeChatRepository implements ChatRepository {
     if (reactionError != null) throw reactionError!;
     final index = messages.indexWhere((item) => item.id == messageId && item.channelId == channelId);
     if (index < 0) throw StateError('Message not found');
+    final perUser = reactionsByMessageAndUid.putIfAbsent('$channelId/$messageId', () => {});
+    if (reaction.isEmpty) {
+      perUser.remove(uid);
+    } else {
+      perUser[uid] = reaction;
+    }
     final message = messages[index];
     messages[index] = ChatMessage(
       id: message.id, channelId: message.channelId, senderName: message.senderName,
       senderEmail: message.senderEmail, text: message.text, timestamp: message.timestamp,
       mediaType: message.mediaType, mediaUrl: message.mediaUrl,
       mediaThumbnail: message.mediaThumbnail, deliveryStatus: message.deliveryStatus,
-      reactions: reaction,
+      reactions: message.reactions,
+      reactionByUid: Map<String, String>.of(perUser),
       audioDurationMs: message.audioDurationMs,
       audioWaveform: message.audioWaveform,
     );

@@ -127,6 +127,7 @@ class ChatMessage {
     this.mediaThumbnail,
     this.deliveryStatus = 'enviado',
     this.reactions = '',
+    this.reactionByUid = const {},
     this.audioDurationMs = 0,
     this.audioWaveform = const [],
   });
@@ -143,7 +144,19 @@ class ChatMessage {
   final String? mediaThumbnail;
   final String deliveryStatus;
   final String reactions;
+  final Map<String, String> reactionByUid;
   final int audioDurationMs;
+
+  /// Shows independent reactions when present and falls back to Beta's legacy
+  /// single reaction field for older messages.
+  String get reactionSummary {
+    if (reactionByUid.isEmpty) return reactions;
+    final counts = <String, int>{};
+    for (final reaction in reactionByUid.values) {
+      if (reaction.isNotEmpty) counts.update(reaction, (count) => count + 1, ifAbsent: () => 1);
+    }
+    return counts.entries.map((entry) => entry.value == 1 ? entry.key : '${entry.key} ${entry.value}').join('  ');
+  }
   final List<double> audioWaveform;
 
   factory ChatMessage.fromMap(
@@ -171,6 +184,7 @@ class ChatMessage {
             ? 'enviado'
             : _string(map['deliveryStatus']),
         reactions: _string(map['reactions']),
+        reactionByUid: _asReactionMap(map['reactionByUid']),
         audioDurationMs: _integer(map['audioDurationMs']),
         audioWaveform: _asDoubleList(map['audioWaveform']),
       );
@@ -423,9 +437,8 @@ class FirebaseChatRepository implements ChatRepository {
     }
   }
 
-  /// Stores one emoji reaction in Beta's existing single-value field.
-  /// Membership is revalidated before writing; do not encode multiple users'
-  /// reactions in this shared field without a separately reviewed schema.
+  /// Stores one emoji reaction in a UID-scoped child, preserving Beta's
+  /// legacy single-value field for old clients and messages.
   @override
   Future<void> setReaction({
     required String uid,
@@ -440,7 +453,7 @@ class FirebaseChatRepository implements ChatRepository {
     }
     await _realtimeDatabase
         .ref('chats/$channelId/messages/$messageId')
-        .update({'reactions': reaction});
+        .update({'reactionByUid/$uid': reaction.isEmpty ? null : reaction});
   }
 
   @override
@@ -608,6 +621,13 @@ int _integer(Object? value) => value is num ? value.toInt() : 0;
 List<String> _asMemberUids(Object? value) => value is Map ? value.keys.whereType<String>().toList(growable: false) : const [];
 List<Object?> _asMembers(Object? value) => value is List ? value.cast<Object?>() : const [];
 List<double> _asDoubleList(Object? value) => value is List ? value.whereType<num>().map((x) => x.toDouble()).where((x) => x.isFinite && x >= 0 && x <= 1).take(48).toList() : const [];
+Map<String, String> _asReactionMap(Object? value) => value is Map
+    ? Map<String, String>.unmodifiable({
+        for (final entry in value.entries)
+          if (entry.key is String && entry.value is String && (entry.value as String).isNotEmpty)
+            entry.key as String: entry.value as String,
+      })
+    : const {};
 
 Map<Object?, Object?>? _latestMessageMap(Object? value) {
   if (value is! Map) return null;

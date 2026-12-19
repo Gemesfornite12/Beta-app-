@@ -58,6 +58,8 @@ void main() {
       'mediaType': 'video',
       'mediaThumbnail': 'thumb',
       'deliveryStatus': 'entregado',
+      'reactions': '❤️',
+      'reactionByUid': {'uid-a': '😂', 'uid-b': '😂', 'uid-c': '👍'},
     });
 
     expect(message.id, 'beta-message-id');
@@ -66,6 +68,9 @@ void main() {
     expect(message.mediaType, 'video');
     expect(message.mediaThumbnail, 'thumb');
     expect(message.deliveryStatus, 'entregado');
+    expect(message.reactions, '❤️');
+    expect(message.reactionByUid, {'uid-a': '😂', 'uid-b': '😂', 'uid-c': '👍'});
+    expect(message.reactionSummary, '😂 2  👍');
   });
 
   test('social parser preserves existing per-user post and media-path fields', () {

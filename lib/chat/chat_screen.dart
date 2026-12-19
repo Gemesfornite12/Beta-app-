@@ -1050,9 +1050,9 @@ class _MessageTileState extends State<_MessageTile> {
               Text(mediaLabel,
                   style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ],
-            if (message.reactions.isNotEmpty) ...[
+            if (message.reactionSummary.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(message.reactions,
+              Text(message.reactionSummary,
                   key: ValueKey('chat-reactions-${message.id}'),
                   style: const TextStyle(fontSize: 16)),
             ],
