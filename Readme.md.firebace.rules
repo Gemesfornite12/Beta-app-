@@ -286,6 +286,66 @@
         ".read": "auth != null && (auth.uid == data.child('callerUid').val() || auth.uid == data.child('peerUid').val())",
         ".write": "auth != null && ((newData.exists() && newData.child('pushEnvironment').val() == 'test' && (( !data.exists() && auth.uid == newData.child('callerUid').val() && newData.child('peerUid').isString() && newData.child('peerUid').val() != auth.uid) || (data.exists() && data.child('pushEnvironment').val() == 'test' && (auth.uid == data.child('callerUid').val() || auth.uid == data.child('peerUid').val()) && newData.child('callerUid').val() == data.child('callerUid').val() && newData.child('peerUid').val() == data.child('peerUid').val()))) || (!newData.exists() && data.child('pushEnvironment').val() == 'test' && (auth.uid == data.child('callerUid').val() || auth.uid == data.child('peerUid').val())))"
       }
+    },
+    "privateChats": {
+      "$chatId": {
+        "meta": {
+          ".read": "auth != null && data.child('members').child(auth.uid).val() == true",
+          ".write": "auth != null && !data.exists() && newData.exists() && ((auth.uid == newData.child('participantA').val() || auth.uid == newData.child('participantB').val()) && (root.child('social_test').child('chatRequests').child(newData.child('participantB').val()).child(newData.child('participantA').val()).child('status').val() == 'accepted' || root.child('social_test').child('chatRequests').child(newData.child('participantA').val()).child(newData.child('participantB').val()).child('status').val() == 'accepted'))",
+          ".validate": "newData.hasChildren(['participantA','participantB','members','createdAt','updatedAt']) && newData.child('participantA').isString() && newData.child('participantB').isString() && newData.child('participantA').val() != newData.child('participantB').val() && newData.child('members').child(newData.child('participantA').val()).val() == true && newData.child('members').child(newData.child('participantB').val()).val() == true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()"
+        },
+        "messages": {
+          ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+          "$messageId": {
+            ".write": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true && ((!data.exists() && newData.exists() && newData.child('senderUid').val() == auth.uid) || (!newData.exists() && data.child('senderUid').val() == auth.uid))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['senderUid','text','timestamp']) && newData.child('senderUid').isString() && newData.child('senderUid').val() == auth.uid && newData.child('text').isString() && newData.child('text').val().matches(/.*[^ \\\\t\\\\n\\\\r].*/) && newData.child('text').val().length <= 4000 && newData.child('timestamp').isNumber())",
+            "senderUid": {
+              ".validate": "newData.isString() && newData.val() == auth.uid"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000 && newData.val().matches(/.*[^ \\\\t\\\\n\\\\r].*/)"
+            },
+            "timestamp": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "presence": {
+          ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+            ".validate": "newData.hasChildren(['online','lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber()",
+            "online": {
+              ".validate": "newData.isBoolean()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "typing": {
+          ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+            ".validate": "newData.hasChildren(['isTyping','updatedAt']) && newData.child('isTyping').isBoolean() && newData.child('updatedAt').isNumber()",
+            "isTyping": {
+              ".validate": "newData.isBoolean()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
     }
   }
 }
