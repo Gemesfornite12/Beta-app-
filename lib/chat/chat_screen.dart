@@ -1073,8 +1073,17 @@ class _ChatScreenState extends State<ChatScreen> {
                     _ChatTypePill(
                       icon: Icons.groups_rounded,
                       label: 'Grupos',
-                      selected: _channelFilter == ChatChannelFilter.groups,
-                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.groups),
+                      selected: false,
+                      onTap: widget.groupChatRepository == null
+                          ? null
+                          : () => Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) => GroupChatScreen(
+                                  uid: widget.uid,
+                                  repository: widget.groupChatRepository!,
+                                ),
+                              ),
+                            ),
                     ),
                   ],
                 ),

@@ -28,7 +28,7 @@ for (const area of ['presence', 'typing']) {
     await assertSucceeds(set(own, ownValue));
     await assertSucceeds(get(ref(db('member-b'), `${path}/${area}/member-a`)));
     await assertFails(set(ref(db('member-a'), `${path}/${area}/member-b`), ownValue));
-    await assertFails(get(ref('outsider'), `${path}/${area}/member-a`));
+    await assertFails(get(ref(db('outsider'), `${path}/${area}/member-a`)));
     await assertFails(set(ref(db('outsider'), `${path}/${area}/outsider`), ownValue));
   });
 }

@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'group_chat.dart';
+import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
-  const GroupChatScreen({super.key, required this.uid, required this.repository});
+  const GroupChatScreen({super.key, required this.uid, required this.repository, this.socialRepository});
   final String uid;
   final GroupChatRepository repository;
+  final SocialRepository? socialRepository;
   @override
   State<GroupChatScreen> createState() => _GroupChatScreenState();
 }
@@ -18,7 +20,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Stream<Map<String, ChatPresence>>? _presence;
   Stream<Map<String, GroupMemberPermissions>>? _permissions;
   final _name = TextEditingController();
-  final _inviteUid = TextEditingController();
+  final _inviteQuery = TextEditingController();
+  late final SocialRepository _socialRepository = widget.socialRepository ?? FirebaseSocialRepository();
+  Timer? _searchDebounce;
+  List<SocialUser> _searchResults = const [];
+  SocialUser? _selectedInvitee;
+  bool _searchingUsers = false;
   final _message = TextEditingController();
   bool _busy = false;
   String? _error;
@@ -33,7 +40,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   @override
   void dispose() {
     if (_selected != null) unawaited(widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id));
-    _name.dispose(); _inviteUid.dispose(); _message.dispose();
+    _searchDebounce?.cancel(); _name.dispose(); _inviteQuery.dispose(); _message.dispose();
     super.dispose();
   }
 
@@ -49,11 +56,31 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   Future<void> _invite() async {
     final group = _selected;
-    if (_busy || group == null) return;
+    if (_busy || group == null || _selectedInvitee == null) return;
     setState(() { _busy = true; _error = null; });
-    try { await widget.repository.invite(uid: widget.uid, groupId: group.id, inviteeUid: _inviteUid.text); _inviteUid.clear(); }
+    try { await widget.repository.invite(uid: widget.uid, groupId: group.id, inviteeUid: _selectedInvitee!.uid); _inviteQuery.clear(); _selectedInvitee = null; _searchResults = const []; }
     catch (e) { _error = e.toString(); }
     if (mounted) setState(() => _busy = false);
+  }
+
+  void _searchGroupUsers(String query) {
+    _searchDebounce?.cancel();
+    setState(() {
+      _selectedInvitee = null;
+      _searchResults = const [];
+      _searchingUsers = query.trim().isNotEmpty;
+    });
+    if (query.trim().isEmpty) { setState(() => _searchingUsers = false); return; }
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final users = await _socialRepository.searchUsers(widget.uid, query);
+        if (!mounted || _inviteQuery.text.trim() != query.trim()) return;
+        setState(() { _searchResults = users; _searchingUsers = false; });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() { _searchResults = const []; _searchingUsers = false; _error = 'No se pudieron buscar usuarios: $e'; });
+      }
+    });
   }
 
   Future<void> _select(GroupChat group) async {
@@ -178,7 +205,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         if (snap.data!.isEmpty) return const Text('Todavía no perteneces a grupos.');
         return Column(children: snap.data!.map((g) => Card(child: ListTile(
           leading: const CircleAvatar(child: Icon(Icons.groups)),
-          title: Text(g.name), subtitle: Text('${g.memberUids.length} miembros'),
+          title: Text(g.name), subtitle: Text('${g.memberUids.length} ${g.memberUids.length == 1 ? 'miembro' : 'miembros'}'),
           onTap: () => _select(g),
         ))).toList());
       }),
@@ -195,9 +222,24 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       final own = snapshot.data?[widget.uid] ?? const GroupMemberPermissions();
       return Column(children: [
         if (_selected!.creatorUid == widget.uid || own.addUsers)
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
-            Expanded(child: TextField(controller: _inviteUid, decoration: const InputDecoration(labelText: 'UID del usuario a invitar'))),
-            IconButton(onPressed: _busy ? null : _invite, tooltip: 'Invitar', icon: const Icon(Icons.person_add)),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Column(children: [
+            TextField(controller: _inviteQuery, onChanged: _searchGroupUsers,
+              decoration: const InputDecoration(labelText: 'Buscar usuario por nombre o @usuario', prefixIcon: Icon(Icons.search))),
+            if (_searchingUsers) const LinearProgressIndicator(),
+            if (_searchResults.isNotEmpty) SizedBox(height: 160, child: ListView(
+              shrinkWrap: true,
+              children: _searchResults.map((user) => ListTile(
+                dense: true, leading: CircleAvatar(child: Text(user.displayName.isEmpty ? '?' : user.displayName[0].toUpperCase())),
+                title: Text(user.displayName), subtitle: Text('@${user.username}'),
+                onTap: () => setState(() { _selectedInvitee = user; _searchResults = const []; _inviteQuery.text = '${user.displayName} (@${user.username})'; }),
+              )).toList(),
+            )),
+            if (_selectedInvitee != null) Row(children: [
+              Expanded(child: Text('Invitar a ${_selectedInvitee!.displayName} (@${_selectedInvitee!.username})')),
+              IconButton(onPressed: _busy ? null : _invite, tooltip: 'Enviar invitación', icon: const Icon(Icons.person_add)),
+            ]),
+            if (!_searchingUsers && _inviteQuery.text.trim().length >= 2 && _selectedInvitee == null && _searchResults.isEmpty)
+              const Align(alignment: Alignment.centerLeft, child: Text('No se encontraron usuarios públicos.')),
           ])),
         if (_selected!.creatorUid == widget.uid || own.managePermissions)
           Align(alignment: Alignment.centerRight, child: TextButton.icon(
