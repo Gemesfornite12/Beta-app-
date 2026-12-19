@@ -296,7 +296,7 @@
       "usernameClaims": {
         ".read": "auth != null",
         "$handle": {
-          ".write": "auth != null && ((newData.exists() && newData.child('uid').val() == auth.uid && (data.child('uid').val() == auth.uid || (!data.exists() && (!root.child('social_test').child('directory').child($handle).exists() || (root.child('social_test').child('directory').child($handle).child(auth.uid).exists() && root.child('social_test').child('directory').child($handle).numChildren() == 1))))) || (!newData.exists() && data.child('uid').val() == auth.uid))",
+          ".write": "auth != null && ((newData.exists() && newData.child('uid').val() == auth.uid && (data.child('uid').val() == auth.uid || (!data.exists() && (!root.child('social_test').child('directory').child($handle).exists() || root.child('social_test').child('directory').child($handle).child(auth.uid).exists())))) || (!newData.exists() && data.child('uid').val() == auth.uid))",
           ".validate": "!newData.exists() || (newData.hasChildren(['uid','usernameLower']) && newData.child('uid').val() == auth.uid && newData.child('usernameLower').val() == $handle)"
         }
       }
