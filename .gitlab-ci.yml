@@ -310,3 +310,19 @@ android_staging_signed_build:
       when: manual
     - if: '$CI_COMMIT_BRANCH == "fix/sara-chat-e2b-login-routing-staging-20261124"'
       when: manual
+
+
+social_chat_requests_rules_emulator:
+  stage: test
+  image: node:20-bookworm
+  timeout: 20m
+  script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends openjdk-17-jre-headless
+    - java -version
+    - node --version
+    - cd tool/social-chat-rules-emulator
+    - npm install --no-audit --no-fund
+    - npm run test:chat-rules
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "test/social-chat-requests-rtdb-emulator-20261218"'
