@@ -6,6 +6,10 @@ import 'chat_repository.dart';
 
 class GroupMemberPermissions {
   const GroupMemberPermissions({this.addUsers = false, this.removeMembers = false, this.managePermissions = false});
+  @override
+  bool operator ==(Object other) => other is GroupMemberPermissions && other.addUsers == addUsers && other.removeMembers == removeMembers && other.managePermissions == managePermissions;
+  @override
+  int get hashCode => Object.hash(addUsers, removeMembers, managePermissions);
   final bool addUsers;
   final bool removeMembers;
   final bool managePermissions;
