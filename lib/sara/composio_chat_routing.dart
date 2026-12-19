@@ -16,7 +16,7 @@ bool isConnectedProviderReadRequest(String prompt) {
     r'\b(?:busca(?:r)?|consulta(?:r)?|lee(?:r)?|revisa(?:r)?|muestra(?:r)?|encuentra|lista(?:r)?|search|find|read|list|show|look\s+up)\b',
   ).hasMatch(value);
   final asksToWrite = RegExp(
-    r'\b(?:cre(?:a|ar)|actualiz(?:a|ar)|modific(?:a|ar)|elimin(?:a|ar)|borr(?:a|ar)|envia|public(?:a|ar)|sub(?:e|ir)|(?:crea|actualiza|modifica|elimina|borra|envia|publica|sube)(?:me|te|lo|la|los|las|le|les|se)|modificacion(?:es)?|actualizacion(?:es)?|edita(?:r|s|n|mos|ndo|do|e|en)?|escribe|escribir|agrega|agregar|anade|anadir|modify|edit|write|add|delete|remove|update|send|publish|upload|create)\b',
+    r'\b(?:cre(?:a|ar)|actualiz(?:a|ar)|modific(?:a|ar)|elimin(?:a|ar)|borr(?:a|ar)|envia|public(?:a|ar)|sub(?:e|ir)|(?:crea|actualiza|modifica|elimina|borra|envia|publica|sube)(?:me|te|lo|la|los|las|le|les|se)|modificacion(?:es)?|actualizacion(?:es)?|edita(?:r|s|n|mos|ndo|do|e|en)?|escribe|escribir|agrega|agregar|anade|anadir|modify|edit|write|add|modificacion(?:es)?|actualizacion(?:es)?|edita(?:r|s|n|mos|ndo|do|e|en)?|escribe|escribir|agrega|agregar|anade|anadir|modify|edit|write|add|delete|remove|update|send|publish|upload|create)\b',
   ).hasMatch(value);
   return mentionsProvider && asksToRead && !asksToWrite;
 }
