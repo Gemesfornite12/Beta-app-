@@ -94,4 +94,49 @@ void main() {
     expect(post.mediaType, 'image');
     expect(post.mediaItems.single.mimeType, 'image/jpeg');
   });
+
+  test('social directory users parse profile identity without exposing private users', () {
+    final user = SocialUser.fromDirectory('cris', 'uid-4', {
+      'uid': 'uid-4',
+      'username': 'Cris',
+      'usernameLower': 'cris',
+      'displayName': 'Cristopher',
+      'avatarUrl': 'https://example.test/avatar.jpg',
+      'visibility': 'public',
+    });
+
+    expect(user.uid, 'uid-4');
+    expect(user.username, 'Cris');
+    expect(user.displayName, 'Cristopher');
+    expect(user.avatarUrl, 'https://example.test/avatar.jpg');
+    expect(user.visibility, 'public');
+  });
+
+  test('social user search matches username and display name, case-insensitively', () {
+    const users = [
+      SocialUser(
+        uid: 'uid-1',
+        username: 'cris',
+        displayName: 'Cristopher',
+        visibility: 'public',
+      ),
+      SocialUser(
+        uid: 'uid-2',
+        username: 'ana',
+        displayName: 'Ana María',
+        visibility: 'public',
+      ),
+      SocialUser(
+        uid: 'uid-private',
+        username: 'crisprivate',
+        displayName: 'Cris Private',
+        visibility: 'private',
+      ),
+    ];
+
+    expect(filterSocialUsers(users, 'CRIS').map((user) => user.uid), ['uid-1']);
+    expect(filterSocialUsers(users, 'maría').map((user) => user.uid), ['uid-2']);
+    expect(filterSocialUsers(users, '   '), isEmpty);
+    expect(filterSocialUsers(users, 'private'), isEmpty);
+  });
 }

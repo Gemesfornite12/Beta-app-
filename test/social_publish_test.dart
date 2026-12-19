@@ -41,6 +41,38 @@ void main() {
     );
   });
 
+  testWidgets('people search shows public directory users only after search',
+      (tester) async {
+    final repository = FakeSocialRepository(users: const [
+      SocialUser(
+        uid: 'uid-public',
+        username: 'ana',
+        displayName: 'Ana María',
+        visibility: 'public',
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SocialScreen(
+          uid: 'uid-current',
+          repository: repository,
+          cameraBuilder: (_) => const SizedBox.shrink(),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Personas'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('social-people-search')), 'ana');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('social-people-search-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ana María'), findsOneWidget);
+    expect(find.text('@ana'), findsOneWidget);
+    expect(find.text('Chat pendiente'), findsOneWidget);
+  });
+
   testWidgets('publishing requires an explicit tap and Firebase confirmation',
       (tester) async {
     final gate = Completer<void>();
