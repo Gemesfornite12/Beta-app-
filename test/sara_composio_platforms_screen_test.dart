@@ -57,6 +57,46 @@ void main() {
     expect(requests.any((request) => request.url.path == '/v1/integrations/composio/approvals/pending'), isTrue);
   });
 
+  testWidgets('opens the exact pending approval from chat and reports execution only after confirmation', (tester) async {
+    final requests = <http.Request>[];
+    const approvalId = '123e4567-e89b-42d3-a456-426614174000';
+    final client = MockClient((request) async {
+      requests.add(request);
+      if (request.url.path == '/v1/vault/devices') return http.Response(jsonEncode({'registered': true}), 201);
+      if (request.url.path == '/v1/integrations/composio/status') return http.Response(jsonEncode({
+        'connected_accounts': [{'toolkit':'notion','status':'ACTIVE'}],
+        'sessions': [{'toolkit':'notion'}], 'discovered_tools': [],
+      }), 200);
+      if (request.url.path == '/v1/integrations/composio/toolkits') return http.Response(jsonEncode({'items':[]}), 200);
+      if (request.url.path == '/v1/integrations/composio/approvals/pending') return http.Response(jsonEncode({'approvals':[{
+        'approval_id': approvalId, 'toolkit':'notion', 'tool_slug':'NOTION_UPDATE_PAGE',
+        'risk':'write', 'arguments':{'page_id':'page-1','properties':{'title':'Flutter'}},
+      }]}), 200);
+      if (request.url.path == '/v1/integrations/composio/approvals/$approvalId/approve') {
+        return http.Response(jsonEncode({'ok':true,'status':'executed','approval_id':approvalId}), 200);
+      }
+      return http.Response('{}', 404);
+    });
+    await tester.pumpWidget(MaterialApp(home: SaraComposioPlatformsScreen(
+      uid:'user',
+      baseUri:Uri.parse('https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev'),
+      client:client,
+      tokenProvider:() async=>'firebase-test-token',
+      deviceIdProvider:() async=>'123e4567-e89b-42d3-a456-426614174000',
+      initialApprovalId:approvalId,
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('Revisar acción de notion'), findsOneWidget);
+    expect(find.textContaining('page-1'), findsOneWidget);
+    expect(requests.where((r) => r.url.path.endsWith('/approve')).isEmpty, isTrue);
+    await tester.tap(find.text('Aprobar y ejecutar'));
+    await tester.pumpAndSettle();
+    final approveRequest = requests.singleWhere((r) => r.url.path.endsWith('/approve'));
+    expect(approveRequest.headers['x-sara-device-id'], '123e4567-e89b-42d3-a456-426614174000');
+    expect(find.textContaining('Composio confirmó que la acción se ejecutó'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('does not call Composio from a non-Staging Worker', (tester) async {
     var called = false;
     final client = MockClient((request) async {

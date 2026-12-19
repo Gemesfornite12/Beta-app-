@@ -110,6 +110,9 @@ void main() {
       expect(isComposioNaturalActionRequest(
         'Actualiza mi página de Flutter en Notion',
       ), isTrue);
+      expect(isComposioNaturalActionRequest(
+        'Realiza una modificación de mi página Flutter en Notion',
+      ), isTrue);
     });
 
     test('does not reroute reads or unrelated requests', () {
@@ -127,3 +130,16 @@ void main() {
 
 
 }
+
+group('isComposioApprovalConfirmationRequest', () {
+  test('recognizes short approval replies only as a prompt to open review', () {
+    for (final prompt in ['Te autorizo', 'Sí', 'Dale', 'Apruebo', 'I approve']) {
+      expect(isComposioApprovalConfirmationRequest(prompt), isTrue, reason: prompt);
+    }
+  });
+  test('does not interpret content changes as approval replies', () {
+    for (final prompt in ['Agrega un párrafo a Flutter', 'No', 'Explícame Notion']) {
+      expect(isComposioApprovalConfirmationRequest(prompt), isFalse, reason: prompt);
+    }
+  });
+});

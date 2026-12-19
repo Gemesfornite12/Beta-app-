@@ -184,6 +184,7 @@ baseUri: _baseUri,
 client: widget.client,
 tokenProvider: widget.tokenProvider,
 deviceIdProvider: _approvalDeviceId,
+initialApprovalId: id,
 ));
 } catch (error) {
 if (mounted) setState(() => _error = 'No pude abrir la revisión. No se ejecutó la acción. ${error.toString().replaceFirst('Bad state: ', '')}');
@@ -609,6 +610,15 @@ _jumpToBottom();
 Future<void> _send() async {
 final prompt = _composer.text.trim();
 if (prompt.isEmpty || _sending) return;
+if (_pendingComposioApproval != null && isComposioApprovalConfirmationRequest(prompt)) {
+  setState(() {
+    _error = null;
+    _messages.add(_SaraChatMessage(text: prompt, fromSara: false));
+    _composer.clear();
+  });
+  await _openComposioApproval(_pendingComposioApproval!);
+  return;
+}
 final isComposioWrite = isComposioNaturalActionRequest(prompt);
 setState(() {
 _sending = true;

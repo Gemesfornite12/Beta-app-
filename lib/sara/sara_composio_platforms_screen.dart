@@ -18,6 +18,7 @@ class SaraComposioPlatformsScreen extends StatefulWidget {
     this.client,
     this.tokenProvider,
     this.deviceIdProvider,
+    this.initialApprovalId,
     this.initialToolkit,
     this.initialToolSlug,
     this.initialArguments = const {},
@@ -29,6 +30,7 @@ class SaraComposioPlatformsScreen extends StatefulWidget {
   final http.Client? client;
   final Future<String> Function()? tokenProvider;
   final Future<String> Function()? deviceIdProvider;
+  final String? initialApprovalId;
   final String? initialToolkit;
   final String? initialToolSlug;
   final Map<String, dynamic> initialArguments;
@@ -50,6 +52,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
   List<Map<String, dynamic>> _pendingApprovals = [];
   bool _approving = false;
   bool _initialActionOpened = false;
+  bool _initialApprovalOpened = false;
   List<Map<String, dynamic>> _catalog = [];
   String? _nextCursor;
   int? _totalItems;
@@ -141,6 +144,22 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
     }
   }
 
+  Future<void> _openInitialApprovalIfNeeded() async {
+    final approvalId = widget.initialApprovalId;
+    if (_initialApprovalOpened || approvalId == null || approvalId.isEmpty) return;
+    _initialApprovalOpened = true;
+    Map<String, dynamic>? item;
+    for (final approval in _pendingApprovals) {
+      if (approval['approval_id'] == approvalId) { item = approval; break; }
+    }
+    if (!mounted) return;
+    if (item == null) {
+      setState(() => _error = 'No encontré esa aprobación pendiente. Puede haber vencido o ya se decidió; no se ejecutó desde este chat.');
+      return;
+    }
+    await _reviewApproval(item);
+  }
+
   Future<void> _reviewApproval(Map<String, dynamic> item) async {
     final id = item['approval_id'];
     if (id is! String) return;
@@ -201,8 +220,13 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       final approvalBody = decision == 'approve' && destructive
           ? <String, dynamic>{'confirmation': 'CONFIRMO', 'tool_slug': toolSlug, 'target': args}
           : const <String, dynamic>{};
-      await _request('/v1/integrations/composio/approvals/$id/$decision', method: 'POST', body: approvalBody);
-      if (mounted) setState(() => _notice = decision == 'approve' ? 'Aprobación registrada. La ejecución se limita a esta acción exacta.' : 'Acción rechazada; no se ejecutó.');
+      final result = await _request('/v1/integrations/composio/approvals/$id/$decision', method: 'POST', body: approvalBody);
+      if (decision == 'approve' && result['status'] != 'executed') {
+        throw StateError('Composio no confirmó la ejecución. No marques la acción como guardada.');
+      }
+      if (mounted) setState(() => _notice = decision == 'approve'
+          ? 'Composio confirmó que la acción se ejecutó. Verifica el contenido en Notion.'
+          : 'Acción rechazada; no se ejecutó.');
       await _loadPendingApprovals();
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
@@ -278,6 +302,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       await _searchPlatforms();
       await _ensureApprovalDevice();
       await _loadPendingApprovals();
+      await _openInitialApprovalIfNeeded();
       await _openInitialActionIfNeeded();
     } catch (error) {
       if (mounted) setState(() { _error = _message(error); _loading = false; });

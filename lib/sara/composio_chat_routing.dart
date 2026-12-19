@@ -87,3 +87,14 @@ bool isComposioNaturalActionRequest(String prompt) {
   ).hasMatch(value);
   return mentionsProvider && asksToWrite;
 }
+
+
+
+/// A chat reply is only a signal to open the exact pending approval UI.
+/// It never approves or executes the provider action by itself.
+bool isComposioApprovalConfirmationRequest(String prompt) {
+  final value = prompt.toLowerCase().trim();
+  return RegExp(
+    r"^(?:s[ií]|te autorizo|autorizo|lo autorizo|dale|adelante|de acuerdo|aprobado|apruebo|confirmo|ok|okay|yes|i approve|go ahead)[.! ]*$",
+  ).hasMatch(value);
+}
