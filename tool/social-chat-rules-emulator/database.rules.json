@@ -390,7 +390,7 @@
           },
           "members": {
             "$uid": {
-              ".write": "auth != null && ((auth.uid == $uid && !data.exists() && newData.val() == true && root.child('groupChats').child($groupId).child('invitations').child($uid).child('status').val() == 'accepted') || (auth.uid == $uid && data.exists() && !newData.exists() && root.child('groupChats').child($groupId).child('meta').child('admins').child($uid).val() != true && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val()) || (auth.uid != $uid && root.child('groupChats').child($groupId).child('meta').child('admins').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true && !newData.exists() && root.child('groupChats').child($groupId).child('meta').child('admins').child($uid).val() != true && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val()))",
+              ".write": "auth != null && ((auth.uid == $uid && !data.exists() && newData.val() == true && root.child('groupChats').child($groupId).child('invitations').child($uid).child('status').val() == 'accepted') || (auth.uid == $uid && data.exists() && !newData.exists() && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && !root.child('groupChats').child($groupId).child('permissions').child($uid).exists()) || (auth.uid != $uid && !newData.exists() && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('removeMembers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))))",
               ".validate": "newData.val() == true && (root.child('groupChats').child($groupId).child('meta').exists() || $uid == newData.parent().parent().child('creatorUid').val())"
             }
           },
@@ -405,10 +405,10 @@
           }
         },
         "invitations": {
-          ".read": "auth != null && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('meta').child('admins').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))",
+          ".read": "auth != null && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('addUsers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))",
           "$uid": {
-            ".read": "auth != null && (auth.uid == $uid || root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || root.child('groupChats').child($groupId).child('meta').child('admins').child(auth.uid).val() == true)",
-            ".write": "auth != null && ((auth.uid != $uid && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('meta').child('admins').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true)) && !data.exists() && newData.child('status').val() == 'pending' && newData.child('inviterUid').val() == auth.uid && newData.child('inviteeUid').val() == $uid && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() != true) || (auth.uid == $uid && data.child('status').val() == 'pending' && newData.exists() && (newData.child('status').val() == 'accepted' || newData.child('status').val() == 'rejected') && newData.child('groupId').val() == data.child('groupId').val() && newData.child('inviterUid').val() == data.child('inviterUid').val() && newData.child('inviteeUid').val() == data.child('inviteeUid').val() && newData.child('createdAt').val() == data.child('createdAt').val() && newData.child('updatedAt').isNumber()) || (auth.uid != $uid && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('meta').child('admins').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true)) && !newData.exists()))",
+            ".read": "auth != null && (auth.uid == $uid || root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('addUsers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))",
+            ".write": "auth != null && ((auth.uid != $uid && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('addUsers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true)) && ((!data.exists() && newData.exists() && newData.child('status').val() == 'pending' && newData.child('inviterUid').val() == auth.uid && newData.child('inviteeUid').val() == $uid && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() != true) || (!newData.exists() && data.child('inviterUid').val() == auth.uid))) || (auth.uid == $uid && data.child('status').val() == 'pending' && newData.exists() && (newData.child('status').val() == 'accepted' || newData.child('status').val() == 'rejected') && newData.child('groupId').val() == data.child('groupId').val() && newData.child('inviterUid').val() == data.child('inviterUid').val() && newData.child('inviteeUid').val() == data.child('inviteeUid').val() && newData.child('createdAt').val() == data.child('createdAt').val() && newData.child('updatedAt').isNumber()))",
             ".validate": "!newData.exists() || (newData.hasChildren(['groupId','inviterUid','inviteeUid','status','createdAt','updatedAt']) && newData.child('groupId').val() == $groupId && newData.child('inviteeUid').val() == $uid && newData.child('inviterUid').isString() && (newData.child('status').val() == 'pending' || newData.child('status').val() == 'accepted' || newData.child('status').val() == 'rejected') && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber())",
             "groupId": {
               ".validate": "newData.isString() && newData.val() == $groupId"
@@ -478,6 +478,25 @@
             },
             "updatedAt": {
               ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "permissions": {
+          ".read": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('managePermissions').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true)) && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true",
+            ".validate": "newData.hasChildren(['addUsers','removeMembers','managePermissions'])",
+            "addUsers": {
+              ".validate": "newData.isBoolean()"
+            },
+            "removeMembers": {
+              ".validate": "newData.isBoolean()"
+            },
+            "managePermissions": {
+              ".validate": "newData.isBoolean()"
             },
             "$other": {
               ".validate": false

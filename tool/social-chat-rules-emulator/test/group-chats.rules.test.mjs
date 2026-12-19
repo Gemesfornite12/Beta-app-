@@ -33,8 +33,8 @@ const invite = (uid, overrides = {}) => ({
 const seedGroup = async () => env.withSecurityRulesDisabled(async (ctx) => {
   await set(ref(ctx.database(), groupPath + '/meta'), meta);
 });
-const seedMember = async () => env.withSecurityRulesDisabled(async (ctx) => {
-  await set(ref(ctx.database(), groupPath + '/meta/members/member'), true);
+const seedMember = async (uid = 'member') => env.withSecurityRulesDisabled(async (ctx) => {
+  await set(ref(ctx.database(), groupPath + '/meta/members/' + uid), true);
 });
 const groupRef = (uid, path) => ref(db(uid), groupPath + '/' + path);
 
@@ -136,12 +136,78 @@ test('member can register onDisconnect to publish offline status and lastSeen', 
   await assertSucceeds(get(presenceRef));
 });
 
-test('admin must remove own admin role before leaving; stale admin flag grants no privileges', async () => {
+
+test('owner can grant per-user permissions; ordinary members cannot grant or escalate permissions', async () => {
+  await seedMember();
+  const memberPerms = groupRef('owner', 'permissions/member');
+  await assertSucceeds(set(memberPerms, { addUsers: true, removeMembers: false, managePermissions: false }));
+  await assertFails(set(groupRef('member', 'permissions/member'), {
+    addUsers: true, removeMembers: true, managePermissions: true
+  }));
+  await assertFails(set(groupRef('member', 'permissions/owner'), {
+    addUsers: true, removeMembers: true, managePermissions: true
+  }));
+  await assertFails(set(groupRef('owner', 'permissions/member'), {
+    addUsers: true, removeMembers: true, managePermissions: true, isOwner: true
+  }));
+});
+
+test('delegated permissions are independent: addUsers cannot kick or manage permissions', async () => {
+  await seedMember();
+  await seedMember('other');
+  await assertSucceeds(set(groupRef('owner', 'permissions/member'), {
+    addUsers: true, removeMembers: false, managePermissions: false
+  }));
+  await assertSucceeds(set(groupRef('member', 'invitations/new-user'), invite('new-user', { inviterUid: 'member' })));
+  await assertFails(remove(groupRef('member', 'meta/members/other')));
+  await assertFails(set(groupRef('member', 'permissions/other'), {
+    addUsers: false, removeMembers: true, managePermissions: false
+  }));
+});
+
+test('removeMembers permission permits removal but grants neither invitations nor permission changes', async () => {
+  await seedMember();
+  await seedMember('other');
+  await assertSucceeds(set(groupRef('owner', 'permissions/member'), {
+    addUsers: false, removeMembers: true, managePermissions: false
+  }));
+  await assertSucceeds(remove(groupRef('member', 'meta/members/other')));
+  await assertFails(set(groupRef('member', 'invitations/new-user'), invite('new-user', { inviterUid: 'member' })));
+  await assertFails(set(groupRef('member', 'permissions/other'), {
+    addUsers: false, removeMembers: false, managePermissions: true
+  }));
+});
+
+test('managePermissions delegate may edit other members but cannot grant self or alter owner', async () => {
+  await seedMember();
+  await seedMember('other');
+  await assertSucceeds(set(groupRef('owner', 'permissions/member'), {
+    addUsers: false, removeMembers: false, managePermissions: true
+  }));
+  await assertSucceeds(set(groupRef('member', 'permissions/other'), {
+    addUsers: true, removeMembers: false, managePermissions: false
+  }));
+  await assertFails(set(groupRef('member', 'permissions/member'), {
+    addUsers: true, removeMembers: true, managePermissions: true
+  }));
+  await assertFails(set(groupRef('member', 'permissions/owner'), {
+    addUsers: false, removeMembers: false, managePermissions: false
+  }));
+});
+
+test('member with permissions cannot leave until their delegated permissions are revoked', async () => {
+  await seedMember();
+  await assertSucceeds(set(groupRef('owner', 'permissions/member'), {
+    addUsers: true, removeMembers: false, managePermissions: false
+  }));
+  await assertFails(remove(groupRef('member', 'meta/members/member')));
+  await assertSucceeds(remove(groupRef('owner', 'permissions/member')));
+  await assertSucceeds(remove(groupRef('member', 'meta/members/member')));
+});
+
+test('legacy admin flags do not grant group capabilities', async () => {
   await seedMember();
   await assertSucceeds(set(groupRef('owner', 'meta/admins/member'), true));
-  await assertSucceeds(remove(groupRef('member', 'meta/admins/member')));
-  await assertSucceeds(remove(groupRef('member', 'meta/members/member')));
   await assertFails(set(groupRef('member', 'invitations/outsider'), invite('outsider', { inviterUid: 'member' })));
-  await assertFails(get(groupRef('member', 'invitations')));
-  await assertFails(remove(groupRef('member', 'meta')));
+  await assertFails(remove(groupRef('member', 'meta/members/owner')));
 });
