@@ -351,7 +351,7 @@
       "$groupId": {
         "meta": {
           ".read": "auth != null && data.child('members').child(auth.uid).val() == true",
-          ".write": "auth != null && !data.exists() && newData.exists() && newData.child('creatorUid').val() == auth.uid && newData.child('members').child(auth.uid).val() == true && newData.child('admins').child(auth.uid).val() == true && ",
+          ".write": "auth != null && !data.exists() && newData.exists() && newData.child('creatorUid').val() == auth.uid && newData.child('members').child(auth.uid).val() == true && newData.child('admins').child(auth.uid).val() == true",
           ".validate": "newData.hasChildren(['groupId','name','creatorUid','admins','members','createdAt','updatedAt']) && newData.child('groupId').val() == $groupId && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 80 && newData.child('creatorUid').isString() && newData.child('admins').child(newData.child('creatorUid').val()).val() == true && newData.child('members').child(newData.child('creatorUid').val()).val() == true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
           "groupId": {
             ".validate": "newData.isString() && newData.val() == $groupId"
