@@ -68,7 +68,16 @@ class _ChatCallScreenState extends State<ChatCallScreen> {
       final peer = MeteredPeer(
         MeteredPeerOptions(
           rtcPeerConnectionFactory: (configuration) =>
-              createPrivateCallPeerConnection(configuration, protectIp: widget.protectIp),
+              createPrivateCallPeerConnection(
+                configuration,
+                protectIp: widget.protectIp,
+                onMissingTurn: () {
+                  if (mounted) {
+                    setState(() => _error =
+                        'Metered no entregó TURN. Se bloqueó la conexión directa para proteger tu IP. Revisá Auto-inject TURN en la clave de Staging.');
+                  }
+                },
+              ),
           tokenProvider: () async {
             if (useInitialToken) {
               useInitialToken = false;
