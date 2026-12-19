@@ -487,7 +487,7 @@
         "permissions": {
           ".read": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
           "$uid": {
-            ".write": "auth != null && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('managePermissions').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true)) && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true",
+            ".write": "auth != null && $uid != auth.uid && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('managePermissions').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true)) && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true",
             ".validate": "newData.hasChildren(['addUsers','removeMembers','managePermissions'])",
             "addUsers": {
               ".validate": "newData.isBoolean()"
