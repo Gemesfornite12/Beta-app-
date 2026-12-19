@@ -29,7 +29,8 @@ test('member can create and read own group index only', async () => {
 
 test('recipient can read their invitation index, and only a pending invitation can be indexed', async () => {
   const recipient = ref(env.authenticatedContext('invitee').database(), 'social_test/groupInvitations/invitee/g1');
-  await assertSucceeds(set(recipient, true));
+  const inviterIndex = ref(env.authenticatedContext('owner').database(), 'social_test/groupInvitations/invitee/g1');
+  await assertSucceeds(set(inviterIndex, true));
   await assertSucceeds(get(ref(env.authenticatedContext('invitee').database(), 'social_test/groupInvitations/invitee')));
   await assertFails(get(ref(env.authenticatedContext('outsider').database(), 'social_test/groupInvitations/invitee')));
   await assertFails(set(ref(env.authenticatedContext('outsider').database(), 'social_test/groupInvitations/invitee/g1'), true));
@@ -37,6 +38,7 @@ test('recipient can read their invitation index, and only a pending invitation c
 
 test('recipient may remove own invitation index after responding', async () => {
   const recipient = ref(env.authenticatedContext('invitee').database(), 'social_test/groupInvitations/invitee/g1');
-  await assertSucceeds(set(recipient, true));
+  const inviterIndex = ref(env.authenticatedContext('owner').database(), 'social_test/groupInvitations/invitee/g1');
+  await assertSucceeds(set(inviterIndex, true));
   await assertSucceeds(remove(recipient));
 });
