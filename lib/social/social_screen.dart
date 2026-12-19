@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../chat/private_chat_request.dart';
 import '../chat/private_chat_request_repository.dart';
 import 'social_repository.dart';
 
@@ -11,14 +10,12 @@ class SocialScreen extends StatefulWidget {
     required this.repository,
     required this.cameraBuilder,
     this.privateChatRequestRepository,
-    this.privateChatRepository,
   });
 
   final String uid;
   final SocialRepository repository;
   final WidgetBuilder cameraBuilder;
   final PrivateChatRequestRepository? privateChatRequestRepository;
-  final PrivateChatRepository? privateChatRepository;
 
   @override
   State<SocialScreen> createState() => _SocialScreenState();
@@ -213,90 +210,6 @@ class _SocialScreenState extends State<SocialScreen> {
     }
   }
 
-  Future<void> _respondToPrivateChat(
-    PrivateChatRequest request,
-    PrivateChatRequestStatus status,
-  ) async {
-    final requests = widget.privateChatRequestRepository;
-    if (requests == null) return;
-    try {
-      await requests.respond(
-        recipientUid: widget.uid,
-        request: request,
-        status: status,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Solicitud respondida. Abre Chat para continuar la conversación privada.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo responder: $error')),
-        );
-      }
-    }
-  }
-
-  Widget _buildIncomingPrivateRequests() {
-    final requests = widget.privateChatRequestRepository;
-    if (requests == null) return const SizedBox.shrink();
-    return StreamBuilder<List<PrivateChatRequest>>(
-      stream: requests.watchIncoming(widget.uid),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const ListTile(
-            leading: Icon(Icons.lock_outline),
-            title: Text('No se pudieron cargar las solicitudes privadas.'),
-          );
-        }
-        final pending = snapshot.data ?? const <PrivateChatRequest>[];
-        if (pending.isEmpty) return const SizedBox.shrink();
-        return ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 190),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              const ListTile(
-                leading: Icon(Icons.mark_chat_unread_outlined),
-                title: Text('Solicitudes de chat privado'),
-              ),
-              for (final request in pending)
-                ListTile(
-                  title: Text(request.requesterUid),
-                  subtitle: Text(request.message.isEmpty
-                      ? 'Quiere iniciar una conversación privada.'
-                      : request.message),
-                  trailing: Wrap(
-                    spacing: 4,
-                    children: [
-                      IconButton(
-                        tooltip: 'Rechazar',
-                        onPressed: () => _respondToPrivateChat(
-                          request,
-                          PrivateChatRequestStatus.rejected,
-                        ),
-                        icon: const Icon(Icons.close),
-                      ),
-                      IconButton.filledTonal(
-                        tooltip: 'Aceptar',
-                        onPressed: () => _respondToPrivateChat(
-                          request,
-                          PrivateChatRequestStatus.accepted,
-                        ),
-                        icon: const Icon(Icons.check),
-                      ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
   void _searchPeople() {
     final query = _peopleSearchController.text.trim();
     if (query.isEmpty) return;
@@ -338,7 +251,6 @@ class _SocialScreenState extends State<SocialScreen> {
             text: 'La búsqueda muestra únicamente perfiles públicos del directorio. '
                 'Los perfiles privados no se muestran.',
           ),
-          _buildIncomingPrivateRequests(),
           Expanded(
             child: _peopleResults == null
                 ? const Center(child: Text('Escribe un nombre o usuario para buscar.'))

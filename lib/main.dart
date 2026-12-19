@@ -485,7 +485,6 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             repository: widget.socialRepository ?? FirebaseSocialRepository(),
             cameraBuilder: (_) => const CameraFilterScreen(),
             privateChatRequestRepository: FirebasePrivateChatRequestRepository(),
-            privateChatRepository: FirebasePrivateChatRepository(),
           ),
         BetaSection.chat => ChatScreen(
             uid: widget.user.uid,
