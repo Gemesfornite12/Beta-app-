@@ -161,6 +161,12 @@ abstract interface class ChatRepository {
   Future<List<ChatMessage>> loadMessages(String uid, String channelId);
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId);
   Future<void> sendText(String uid, String channelId, String text);
+  Future<void> setReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String reaction,
+  });
   Future<void> sendAttachment({
     required String uid,
     required String channelId,
@@ -371,8 +377,10 @@ class FirebaseChatRepository implements ChatRepository {
     }
   }
 
-  /// Stores one emoji reaction in the existing Beta RTDB message field.
-  /// The authenticated account and UID are checked before every write.
+  /// Stores one emoji reaction in Beta's existing single-value field.
+  /// Membership is revalidated before writing; do not encode multiple users'
+  /// reactions in this shared field without a separately reviewed schema.
+  @override
   Future<void> setReaction({
     required String uid,
     required String channelId,

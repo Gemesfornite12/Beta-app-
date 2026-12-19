@@ -10,6 +10,7 @@ class FakeChatRepository implements ChatRepository {
     this.sendError,
     this.attachmentError,
     this.attachmentGate,
+    this.reactionError,
   })  : channels = channels ?? const [],
         messages = List<ChatMessage>.of(messages ?? const []);
 
@@ -18,6 +19,8 @@ class FakeChatRepository implements ChatRepository {
   final Object? sendError;
   final Object? attachmentError;
   final Future<void>? attachmentGate;
+  final Object? reactionError;
+  final List<({String uid, String channelId, String messageId, String reaction})> reactionWrites = [];
   final _updates = StreamController<void>.broadcast(sync: true);
   final List<String> loadedUids = [];
   final List<String> loadedChannels = [];
@@ -78,6 +81,28 @@ class FakeChatRepository implements ChatRepository {
       text: text,
       timestamp: sentTexts.length,
     ));
+  }
+
+  @override
+  Future<void> setReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String reaction,
+  }) async {
+    reactionWrites.add((uid: uid, channelId: channelId, messageId: messageId, reaction: reaction));
+    if (reactionError != null) throw reactionError!;
+    final index = messages.indexWhere((item) => item.id == messageId && item.channelId == channelId);
+    if (index < 0) throw StateError('Message not found');
+    final message = messages[index];
+    messages[index] = ChatMessage(
+      id: message.id, channelId: message.channelId, senderName: message.senderName,
+      senderEmail: message.senderEmail, text: message.text, timestamp: message.timestamp,
+      mediaType: message.mediaType, mediaUrl: message.mediaUrl,
+      mediaThumbnail: message.mediaThumbnail, deliveryStatus: message.deliveryStatus,
+      reactions: reaction,
+    );
+    _updates.add(null);
   }
 
   @override

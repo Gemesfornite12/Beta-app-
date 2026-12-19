@@ -628,7 +628,7 @@ class _HomePage extends StatelessWidget {
               style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
           const Text(
-            'Chat ya ofrece mensajes en tiempo real en conversaciones existentes, texto, fotos, videos, GIFs, búsqueda dentro de cada chat, llamadas de voz/video y reacciones básicas. Pendiente en Chat: buscar usuarios, enviar solicitudes para iniciar chats privados o grupales, ampliar las reacciones y administrar grupos; también faltan notas de voz, estados de entrega/lectura y presencia. Social ofrece feed, publicaciones de texto, Me gusta y cámara/filtros locales; historias, comentarios y seguimiento siguen pendientes.',
+            'Chat ya ofrece mensajes en tiempo real en conversaciones existentes, texto, fotos, GIFs, reproducción de videos, búsqueda dentro de cada chat, llamadas de voz/video y un selector de reacciones. Pendiente en Chat: buscar usuarios, enviar solicitudes para iniciar chats privados o grupales, ampliar las reacciones y administrar grupos; también faltan notas de voz, estados de entrega/lectura y presencia. Social ofrece feed, publicaciones de texto, Me gusta y cámara/filtros locales; historias, comentarios y seguimiento siguen pendientes.',
             style: TextStyle(color: Colors.white70, height: 1.45),
           ),
           const SizedBox(height: 20),
