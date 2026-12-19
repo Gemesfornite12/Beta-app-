@@ -640,7 +640,7 @@ class _HomePage extends StatelessWidget {
                 title: Text(section.label),
                 subtitle: Text(switch (section) {
                   BetaSection.socialCamera => 'Feed · publicaciones, Me gusta y búsqueda',
-                  BetaSection.chat => 'Chat · texto, medios, GIFs, reacciones y búsqueda',
+                  BetaSection.chat => 'Chat · texto, medios, GIFs, reproducción y reacciones',
                   BetaSection.mapas => 'Mapas · GPS, búsqueda y rutas',
                   BetaSection.sara => 'Sara IA · chat, navegador y análisis',
                   BetaSection.radar => 'Sara Radar · alertas, aprobaciones y actividad',

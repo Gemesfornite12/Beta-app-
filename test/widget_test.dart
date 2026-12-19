@@ -701,7 +701,7 @@ void main() {
 
   testWidgets('home cards identify active Chat and visibly pending Social scope', (tester) async {
     await tester.pumpWidget(authenticatedWidgetApp());
-    expect(find.text('Chat · texto, medios, GIFs, reacciones y búsqueda'), findsOneWidget);
+    expect(find.text('Chat · texto, medios, GIFs, reproducción y reacciones'), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Feed · publicaciones, Me gusta y búsqueda'),
       300,

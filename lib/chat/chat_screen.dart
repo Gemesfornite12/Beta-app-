@@ -120,11 +120,17 @@ class _ChatScreenState extends State<ChatScreen> {
     if (!_messageScrollController.hasClients) return;
     final position = _messageScrollController.position;
     if (animate) {
-      _messageScrollController.animateTo(
+      unawaited(_messageScrollController.animateTo(
         position.maxScrollExtent,
         duration: const Duration(milliseconds: 240),
         curve: Curves.easeOut,
-      );
+      ).whenComplete(() {
+        if (!mounted) return;
+        _updateJumpButton();
+        if (_isNearLatest && _showJumpToLatest) {
+          setState(() => _showJumpToLatest = false);
+        }
+      }));
     } else {
       _messageScrollController.jumpTo(position.maxScrollExtent);
     }
@@ -490,12 +496,6 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _reactToMessage(ChatMessage message) async {
     final repository = widget.repository;
-    if (repository is! FirebaseChatRepository) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Las reacciones no están disponibles en este repositorio.')),
-      );
-      return;
-    }
     final reaction = await showModalBottomSheet<String>(
       context: context,
       builder: (context) => SafeArea(
