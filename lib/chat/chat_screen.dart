@@ -1134,8 +1134,24 @@ class _ChatScreenState extends State<ChatScreen> {
                   icon: const Icon(Icons.arrow_back),
                 ),
                 Expanded(
-                  child: Text(channel.name,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(channel.name, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      if (_privateConversationId != null && _privatePeerUid != null && _privatePresence != null)
+                        StreamBuilder<Map<String, ChatPresence>>(
+                          stream: _privatePresence,
+                          builder: (context, snapshot) {
+                            final online = snapshot.data?[_privatePeerUid!]?.online == true;
+                            return Row(mainAxisSize: MainAxisSize.min, children: [
+                              Icon(Icons.circle, size: 8, color: online ? Colors.greenAccent : Colors.white38),
+                              const SizedBox(width: 5),
+                              Text(online ? 'En línea' : 'Desconectado', style: const TextStyle(fontSize: 11, color: Colors.white70)),
+                            ]);
+                          },
+                        ),
+                    ],
+                  ),
                 ),
                 if (channel.isDirect && _privateConversationId == null)
                   IconButton(
