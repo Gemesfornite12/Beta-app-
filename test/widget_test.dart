@@ -646,7 +646,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-add-reaction-message-react')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Reaccionar 😂'));
+    await tester.tap(find.byKey(const ValueKey('chat-reaction-option-😂')));
     await tester.pumpAndSettle();
     expect(repository.reactionWrites, [(
       uid: 'widget-user', channelId: 'group-1',

@@ -504,6 +504,7 @@ class _ChatScreenState extends State<ChatScreen> {
           children: [
             for (final emoji in const ['👍', '❤️', '😂', '😍', '😮', '😢', '🙏', '😀'])
               IconButton(
+                key: ValueKey('chat-reaction-option-$emoji'),
                 tooltip: 'Reaccionar $emoji',
                 icon: Text(emoji, style: const TextStyle(fontSize: 28)),
                 onPressed: () => Navigator.pop(context, emoji),
