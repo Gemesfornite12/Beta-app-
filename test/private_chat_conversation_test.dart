@@ -80,6 +80,12 @@ void main() {
       expect(message.id, 'message-1');
       expect(message.senderUid, 'user-a');
       expect(message.text, 'Hola');
+      final chatMessage = privateChatMessageToChatMessage(message, 'user-a__user-b');
+      expect(chatMessage.id, 'message-1');
+      expect(chatMessage.channelId, 'user-a__user-b');
+      expect(chatMessage.senderId, 'user-a');
+      expect(chatMessage.text, 'Hola');
+      expect(chatMessage.timestamp, 400);
       expect(
         () => PrivateChatMessage.fromMap('message-2', {
           'senderUid': 'user-a',
