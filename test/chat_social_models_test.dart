@@ -21,6 +21,32 @@ void main() {
     expect(channel.includesEmail('other@example.test'), isFalse);
   });
 
+  test('voice-note membership requires an explicit UID member or creator', () {
+    final memberChannel = ChatChannel.fromData('uid-room', {
+      'name': 'Grupo UID',
+      'creatorUid': 'owner-uid',
+      'membersByUid': {'member-uid': true},
+      'creatorEmail': 'owner@example.test',
+      'members': [
+        {'email': 'legacy@example.test', 'name': 'Legacy member'},
+      ],
+    });
+    final emailOnlyChannel = ChatChannel.fromData('legacy-room', {
+      'name': 'Grupo antiguo',
+      'creatorEmail': 'owner@example.test',
+      'members': [
+        {'email': 'member@example.test', 'name': 'Legacy member'},
+      ],
+    });
+
+    expect(memberChannel.includesUid('member-uid'), isTrue);
+    expect(memberChannel.includesUid('owner-uid'), isTrue);
+    expect(memberChannel.includesUid('unrelated-uid'), isFalse);
+    expect(memberChannel.includesUid(''), isFalse);
+    expect(emailOnlyChannel.includesUid('member@example.test'), isFalse);
+    expect(emailOnlyChannel.includesUid('owner@example.test'), isFalse);
+  });
+
   test('chat message parser accepts RTDB-shaped timestamps and media fields', () {
     final message = ChatMessage.fromMap('m-1', 'room-7', {
       'firestoreId': 'beta-message-id',
