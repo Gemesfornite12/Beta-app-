@@ -129,7 +129,6 @@ void main() {
   });
 
 
-}
 
 group('isComposioApprovalConfirmationRequest', () {
   test('recognizes short approval replies only as a prompt to open review', () {
@@ -143,3 +142,5 @@ group('isComposioApprovalConfirmationRequest', () {
     }
   });
 });
+
+}
