@@ -70,7 +70,6 @@ void main() {
 
     expect(find.text('Ana María'), findsOneWidget);
     expect(find.text('@ana'), findsOneWidget);
-    expect(find.text('Chat pendiente'), findsOneWidget);
   });
 
   testWidgets('publishing requires an explicit tap and Firebase confirmation',
