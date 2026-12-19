@@ -18,6 +18,8 @@ dependencies:
   google_sign_in: 6.2.1
   http: 1.2.2
   crypto: ^3.0.6
+  encrypt: ^5.0.3
+  pointycastle: ^3.9.1
   cryptography: ^2.8.1
   fast_rsa: ^3.6.6
   flutter_secure_storage: ^9.2.4
