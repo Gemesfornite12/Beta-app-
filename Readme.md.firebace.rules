@@ -243,6 +243,37 @@
           ".write": "auth != null && ((newData.exists() && newData.child('ownerUid').val() == auth.uid && root.child('social_test').child('profiles').child(auth.uid).child('visibility').val() == 'public') || (!newData.exists() && data.child('ownerUid').val() == auth.uid))",
           ".validate": "!newData.exists() || (newData.child('ownerUid').val() == auth.uid && newData.child('id').isString() && newData.child('createdAt').isNumber() && newData.child('expiresAt').isNumber())"
         }
+      },
+      "chatRequests": {
+        "$targetUid": {
+          ".read": "auth != null && auth.uid == $targetUid",
+          "$requesterUid": {
+            ".read": "auth != null && (auth.uid == $targetUid || auth.uid == $requesterUid)",
+            ".write": "auth != null && ((!data.exists() && newData.exists() && auth.uid == $requesterUid && $requesterUid != $targetUid && newData.child('requesterUid').val() == $requesterUid && newData.child('targetUid').val() == $targetUid && newData.child('status').val() == 'pending' && root.child('social_test').child('profiles').child($targetUid).child('visibility').val() == 'public') || (data.exists() && newData.exists() && auth.uid == $targetUid && data.child('status').val() == 'pending' && (newData.child('status').val() == 'accepted' || newData.child('status').val() == 'rejected') && newData.child('requesterUid').val() == data.child('requesterUid').val() && newData.child('targetUid').val() == data.child('targetUid').val() && newData.child('createdAt').val() == data.child('createdAt').val() && newData.child('message').val() == data.child('message').val() && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() >= data.child('updatedAt').val()) || (!newData.exists() && (auth.uid == $targetUid || auth.uid == $requesterUid)))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['requesterUid', 'targetUid', 'status', 'createdAt', 'updatedAt']) && newData.child('requesterUid').val() == $requesterUid && newData.child('targetUid').val() == $targetUid && $requesterUid != $targetUid && (newData.child('status').val() == 'pending' || newData.child('status').val() == 'accepted' || newData.child('status').val() == 'rejected') && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber() && (!newData.child('message').exists() || (newData.child('message').isString() && newData.child('message').val().length <= 500)))",
+            "requesterUid": {
+              ".validate": "newData.isString() && newData.val() == $requesterUid"
+            },
+            "targetUid": {
+              ".validate": "newData.isString() && newData.val() == $targetUid"
+            },
+            "status": {
+              ".validate": "newData.isString() && (newData.val() == 'pending' || newData.val() == 'accepted' || newData.val() == 'rejected')"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "message": {
+              ".validate": "newData.isString() && newData.val().length <= 500"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     },
     "calls_test": {
@@ -257,4 +288,4 @@
       }
     }
   }
-              }
+}
