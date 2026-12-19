@@ -690,7 +690,6 @@ class _ChatScreenState extends State<ChatScreen> {
   Future<void> _stopPrivateRealtime() async {
     final previousConversationId = _privateConversationId;
     _privateConversationId = null;
-    _privatePeerUid = null;
     _peerPresenceStream = null;
     _peerTypingStream = null;
     _privateTypingDebounce?.cancel();
