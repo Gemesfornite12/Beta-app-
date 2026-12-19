@@ -570,9 +570,10 @@ class _ChatScreenState extends State<ChatScreen> {
     return Column(
       children: [
         const _ReadOnlyNotice(
-          text: 'Chat · conversaciones directas y grupos en tiempo real. Puedes '
-              'enviar texto, emojis del teclado, fotos, GIFs animados y videos. Notas de voz, llamadas, otras '
-              'reacciones y administración de grupos siguen pendientes.',
+          text: 'Chat · conversaciones directas y grupales existentes en tiempo real. Puedes enviar texto, '
+              'fotos, GIFs y videos, iniciar llamadas de voz/video, buscar mensajes en cada conversación y usar '
+              'reacciones básicas. Pendiente: buscar usuarios, enviar solicitudes para iniciar chats privados o '
+              'grupales, ampliar las reacciones y administrar grupos. Las notas de voz también están pendientes.',
         ),
         Expanded(
           child: FutureBuilder<List<ChatChannel>>(
@@ -737,8 +738,10 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ),
           const _ReadOnlyNotice(
-            text: 'Conversación directa o grupo · texto, fotos, videos, GIFs, reacciones básicas y llamadas de voz/video. '
-                'Notas de voz, estados de entrega/lectura, presencia y administración del chat siguen pendientes.',
+            text: 'Chat directo o grupal · texto, fotos, videos, GIFs, búsqueda dentro de esta conversación, '
+                'reacciones básicas y llamadas de voz/video disponibles. Pendiente: buscar usuarios, solicitar chats '
+                'privados o grupales, ampliar las reacciones y administrar grupos. Notas de voz, estados de entrega/lectura '
+                'y presencia también están pendientes.',
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
