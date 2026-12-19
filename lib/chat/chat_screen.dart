@@ -692,6 +692,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _stopPrivateRealtime() async {
     final previousConversationId = _privateConversationId;
+    _privateConversationId = null;
+    _privatePeerUid = null;
+    _peerPresenceStream = null;
+    _peerTypingStream = null;
     _privateTypingDebounce?.cancel();
     _privateTypingDebounce = null;
     _presenceClockTimer?.cancel();
@@ -713,8 +717,6 @@ class _ChatScreenState extends State<ChatScreen> {
         }
       }
     }
-    _peerPresenceStream = null;
-    _peerTypingStream = null;
   }
 
   void _publishPrivateTyping(bool isTyping) {
