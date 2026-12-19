@@ -1,0 +1,38 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:omnistudio_flutter_prototype/chat/group_chat.dart';
+
+void main() {
+  group('Group chat validation and payloads', () {
+    test('validates group names and rejects empty or oversized values', () {
+      expect(validateGroupName('  Equipo  '), 'Equipo');
+      expect(() => validateGroupName(' '), throwsArgumentError);
+      expect(() => validateGroupName(List.filled(81, 'x').join()), throwsArgumentError);
+    });
+    test('requires another non-empty UID for invitations', () {
+      expect(validateGroupInvitee('user-a', ' user-b '), 'user-b');
+      expect(() => validateGroupInvitee('user-a', 'user-a'), throwsArgumentError);
+      expect(() => validateGroupInvitee('user-a', ' '), throwsArgumentError);
+    });
+    test('creates metadata with creator as member and admin', () {
+      expect(groupMetaPayload(groupId:'g1', name:'Grupo', creatorUid:'a', timestamp:10), {
+        'groupId':'g1','name':'Grupo','creatorUid':'a','admins':{'a':true},
+        'members':{'a':true},'createdAt':10,'updatedAt':10,
+      });
+    });
+    test('builds pending invitation without changing the inviter identity', () {
+      expect(groupInvitationPayload(groupId:'g1', inviterUid:'a', inviteeUid:'b', timestamp:10), {
+        'groupId':'g1','inviterUid':'a','inviteeUid':'b','status':'pending','createdAt':10,'updatedAt':10,
+      });
+    });
+    test('validates and trims group messages', () {
+      expect(groupMessagePayload(senderUid:'a', text:' Hola ', timestamp:20),
+          {'senderUid':'a','text':'Hola','timestamp':20});
+      expect(() => groupMessagePayload(senderUid:'a', text:' ', timestamp:20), throwsArgumentError);
+      expect(() => groupMessagePayload(senderUid:'a', text:List.filled(4001,'x').join(), timestamp:20), throwsArgumentError);
+    });
+    test('parses presence without accepting malformed values', () {
+      expect(ChatPresence.fromMap({'online':true,'lastSeen':123}).online, isTrue);
+      expect(() => ChatPresence.fromMap({'online':'yes','lastSeen':123}), throwsFormatException);
+    });
+  });
+}
