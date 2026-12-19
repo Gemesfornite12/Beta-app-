@@ -10,6 +10,7 @@ import 'chat_call_service.dart';
 import 'chat_video_player.dart';
 import 'chat_voice_note.dart';
 import 'chat_repository.dart';
+import 'chat_channel_filter.dart';
 import 'gif_file_validation.dart';
 import 'private_chat_privacy.dart';
 import 'private_chat_conversation.dart';
@@ -50,6 +51,7 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   late Future<List<ChatChannel>> _channels;
   ChatChannel? _selectedChannel;
+  ChatChannelFilter _channelFilter = ChatChannelFilter.all;
   String? _privateConversationId;
   Stream<List<ChatMessage>>? _messages;
   final _messageController = TextEditingController();
@@ -879,10 +881,31 @@ class _ChatScreenState extends State<ChatScreen> {
                 Wrap(
                   spacing: 7,
                   runSpacing: 7,
-                  children: const [
-                    _ChatTypePill(icon: Icons.person_rounded, label: 'Normal'),
-                    _ChatTypePill(icon: Icons.lock_rounded, label: 'Privado'),
-                    _ChatTypePill(icon: Icons.groups_rounded, label: 'Grupos'),
+                  children: [
+                    _ChatTypePill(
+                      icon: Icons.forum_rounded,
+                      label: 'Todos',
+                      selected: _channelFilter == ChatChannelFilter.all,
+                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.all),
+                    ),
+                    _ChatTypePill(
+                      icon: Icons.person_rounded,
+                      label: 'Normal',
+                      selected: _channelFilter == ChatChannelFilter.normal,
+                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.normal),
+                    ),
+                    _ChatTypePill(
+                      icon: Icons.lock_rounded,
+                      label: 'Privado',
+                      selected: _channelFilter == ChatChannelFilter.private,
+                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.private),
+                    ),
+                    _ChatTypePill(
+                      icon: Icons.groups_rounded,
+                      label: 'Grupos',
+                      selected: _channelFilter == ChatChannelFilter.groups,
+                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.groups),
+                    ),
                   ],
                 ),
               ],
@@ -938,7 +961,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 );
               }
               final query = _channelSearchController.text.trim().toLowerCase();
-              final filteredChannels = channels.where((channel) => query.isEmpty ||
+              final typeFiltered = filterChatChannels(channels, _channelFilter);
+              final filteredChannels = typeFiltered.where((channel) => query.isEmpty ||
                   channel.name.toLowerCase().contains(query) ||
                   channel.description.toLowerCase().contains(query) ||
                   channel.lastMessage.toLowerCase().contains(query)).toList();
@@ -1436,26 +1460,37 @@ class _MessageTileState extends State<_MessageTile> {
 }
 
 class _ChatTypePill extends StatelessWidget {
-  const _ChatTypePill({required this.icon, required this.label});
+  const _ChatTypePill({required this.icon, required this.label, required this.selected, required this.onTap});
 
   final IconData icon;
   final String label;
+  final bool selected;
+  final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: .10),
+  Widget build(BuildContext context) => Material(
+        color: selected ? const Color(0xFF8B7BFF) : Colors.white.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(30),
+        child: InkWell(
+          onTap: onTap,
           borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: Colors.white.withValues(alpha: .10)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 14, color: const Color(0xFFE2D9FF)),
-            const SizedBox(width: 5),
-            Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
-          ],
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(
+                color: selected ? const Color(0xFFD5CEFF) : Colors.white.withValues(alpha: .10),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: Colors.white),
+                const SizedBox(width: 5),
+                Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+              ],
+            ),
+          ),
         ),
       );
 }
