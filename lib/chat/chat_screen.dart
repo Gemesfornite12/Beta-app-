@@ -658,43 +658,127 @@ class _ChatScreenState extends State<ChatScreen> {
         }
         final pending = snapshot.data ?? const <PrivateChatRequest>[];
         if (pending.isEmpty) return const SizedBox.shrink();
-        return Card(
-          margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-          child: Column(
-            children: [
-              const ListTile(
-                leading: Icon(Icons.mark_chat_unread_outlined),
-                title: Text('Solicitudes de chat privado'),
-              ),
-              for (final request in pending)
-                ListTile(
-                  title: Text(request.requesterUid),
-                  subtitle: Text(request.message.isEmpty
-                      ? 'Quiere iniciar una conversación privada.'
-                      : request.message),
-                  trailing: Wrap(
-                    spacing: 2,
-                    children: [
-                      IconButton(
-                        tooltip: 'Rechazar solicitud',
-                        onPressed: () => _respondToPrivateRequest(
-                          request,
-                          PrivateChatRequestStatus.rejected,
-                        ),
-                        icon: const Icon(Icons.close),
-                      ),
-                      IconButton(
-                        tooltip: 'Aceptar y abrir en Chat',
-                        onPressed: () => _respondToPrivateRequest(
-                          request,
-                          PrivateChatRequestStatus.accepted,
-                        ),
-                        icon: const Icon(Icons.check),
-                      ),
-                    ],
-                  ),
-                ),
+        return Container(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF292342), Color(0xFF1D1B2C)],
+            ),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFF8B7BFF).withValues(alpha: .28)),
+            boxShadow: const [
+              BoxShadow(color: Color(0x22000000), blurRadius: 18, offset: Offset(0, 8)),
             ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8B7BFF).withValues(alpha: .18),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(Icons.mark_chat_unread_rounded, color: Color(0xFFC7BEFF)),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Solicitudes privadas',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                          SizedBox(height: 2),
+                          Text('Tú decides quién puede iniciar un chat.',
+                              style: TextStyle(fontSize: 12, color: Colors.white70)),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8B7BFF).withValues(alpha: .2),
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Text('${pending.length}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFD8D1FF))),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                for (var index = 0; index < pending.length; index++) ...[
+                  if (index > 0)
+                    Divider(height: 14, color: Colors.white.withValues(alpha: .09)),
+                  Builder(builder: (context) {
+                    final request = pending[index];
+                    final label = request.requesterUid.trim();
+                    return Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 21,
+                          backgroundColor: const Color(0xFF494064),
+                          child: Text(
+                            label.isEmpty ? '?' : label.substring(0, 1).toUpperCase(),
+                            style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 3),
+                              Text(
+                                request.message.isEmpty
+                                    ? 'Quiere iniciar una conversación privada.'
+                                    : request.message,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Rechazar solicitud',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _respondToPrivateRequest(
+                            request,
+                            PrivateChatRequestStatus.rejected,
+                          ),
+                          icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                        ),
+                        IconButton.filled(
+                          tooltip: 'Aceptar y abrir en Chat',
+                          visualDensity: VisualDensity.compact,
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFF7968E8),
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => _respondToPrivateRequest(
+                            request,
+                            PrivateChatRequestStatus.accepted,
+                          ),
+                          icon: const Icon(Icons.check_rounded),
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ],
+            ),
           ),
         );
       },
@@ -750,22 +834,77 @@ class _ChatScreenState extends State<ChatScreen> {
     if (channel != null) return _buildMessages(channel);
     return Column(
       children: [
-        _buildIncomingPrivateRequests(),
-        const _ReadOnlyNotice(
-          text: 'Chat · conversaciones directas y grupales existentes en tiempo real. Puedes enviar texto, '
-              'fotos, GIFs y videos, iniciar llamadas de voz/video, buscar mensajes en cada conversación y usar '
-              'reacciones básicas y notas de voz. Pendiente: buscar usuarios, enviar solicitudes para iniciar chats '
-              'privados o grupales, ampliar las reacciones y administrar grupos; falta validar notas de voz en dispositivo real.',
-        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF51458C), Color(0xFF28233D), Color(0xFF1D1B2C)],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFFB4A8FF).withValues(alpha: .2)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .13),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.forum_rounded, color: Colors.white, size: 25),
+                    ),
+                    const Spacer(),
+                    const Icon(Icons.bolt_rounded, color: Color(0xFFE2D9FF), size: 18),
+                    const SizedBox(width: 5),
+                    const Text('OMNICHAT',
+                        style: TextStyle(fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w800, color: Color(0xFFE2D9FF))),
+                  ],
+                ),
+                const SizedBox(height: 15),
+                const Text('Tus conversaciones',
+                    style: TextStyle(fontSize: 23, height: 1.1, fontWeight: FontWeight.w800, color: Colors.white)),
+                const SizedBox(height: 6),
+                const Text('Todo conectado en un solo lugar.',
+                    style: TextStyle(fontSize: 13, color: Colors.white70)),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: const [
+                    _ChatTypePill(icon: Icons.person_rounded, label: 'Normal'),
+                    _ChatTypePill(icon: Icons.lock_rounded, label: 'Privado'),
+                    _ChatTypePill(icon: Icons.groups_rounded, label: 'Grupos'),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        _buildIncomingPrivateRequests(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: TextField(
             key: const ValueKey('chat-channel-search'),
             controller: _channelSearchController,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: 'Buscar en tus conversaciones',
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'Buscar conversaciones',
+              filled: true,
+              fillColor: const Color(0xFF242135),
+              contentPadding: const EdgeInsets.symmetric(vertical: 15),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.white.withValues(alpha: .06))),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFF8B7BFF))),
               suffixIcon: _channelSearchController.text.isEmpty
                   ? null
                   : IconButton(
@@ -840,7 +979,14 @@ class _ChatScreenState extends State<ChatScreen> {
                         : '';
                     final previewUrl = item.lastMessagePreviewUrl;
                     return Card(
+                      elevation: 0,
+                      color: const Color(0xFF211F30),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        side: BorderSide(color: Colors.white.withValues(alpha: .045)),
+                      ),
                       child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
                         key: ValueKey('chat-channel-${item.id}'),
                         leading: previewUrl != null
                             ? ClipRRect(
@@ -875,7 +1021,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             ),
                           ],
                         ),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Colors.white54),
                         onTap: () => _openChannel(item),
                       ),
                     );
@@ -1287,6 +1433,31 @@ class _MessageTileState extends State<_MessageTile> {
       ),
     );
   }
+}
+
+class _ChatTypePill extends StatelessWidget {
+  const _ChatTypePill({required this.icon, required this.label});
+
+  final IconData icon;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: .10),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: Colors.white.withValues(alpha: .10)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: const Color(0xFFE2D9FF)),
+            const SizedBox(width: 5),
+            Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+          ],
+        ),
+      );
 }
 
 class _ReadOnlyNotice extends StatelessWidget {
