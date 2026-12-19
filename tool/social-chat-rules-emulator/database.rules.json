@@ -300,6 +300,18 @@
             "$uid": {
               ".validate": "newData.val() == true && ($uid == newData.parent().parent().child('participantA').val() || $uid == newData.parent().parent().child('participantB').val())"
             }
+          },
+          "participantA": {
+            ".validate": "newData.isString()"
+          },
+          "participantB": {
+            ".validate": "newData.isString()"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
           }
         },
         "messages": {
