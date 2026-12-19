@@ -157,7 +157,17 @@ class _ChatScreenState extends State<ChatScreen> {
   void _reload() {
     setState(() {
       if (_selectedChannel case final channel?) {
-        _messages = widget.repository.watchMessages(widget.uid, channel.id);
+        if (_privateConversationId case final conversationId?) {
+          final privateChats = widget.privateChatRepository;
+          _messages = privateChats?.watchMessages(
+            currentUid: widget.uid,
+            conversationId: conversationId,
+          ).map((items) => items
+              .map((item) => privateChatMessageToChatMessage(item, conversationId))
+              .toList(growable: false));
+        } else {
+          _messages = widget.repository.watchMessages(widget.uid, channel.id);
+        }
       } else {
         _channels = widget.repository.loadChannels(widget.uid);
       }
@@ -1141,8 +1151,9 @@ class _MessageTileState extends State<_MessageTile> {
   @override
   Widget build(BuildContext context) {
     final message = widget.message;
-    final isOwn = widget.ownEmail != null &&
-        widget.ownEmail!.trim().toLowerCase() == message.senderEmail.toLowerCase();
+    final isOwn = message.senderId == widget.uid ||
+        (widget.ownEmail != null &&
+            widget.ownEmail!.trim().toLowerCase() == message.senderEmail.toLowerCase());
     final mediaLabel = switch (message.mediaType) {
       'image' || 'video' => '',
       'gif' => 'GIF animado',

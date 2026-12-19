@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../chat/private_chat_request.dart';
 import '../chat/private_chat_request_repository.dart';
 import 'social_repository.dart';
 
@@ -312,13 +313,7 @@ class _SocialScreenState extends State<SocialScreen> {
                                         final request = requestSnapshot.data;
                                         if (request?.status ==
                                             PrivateChatRequestStatus.accepted) {
-                                          return TextButton(
-                                            onPressed: () => _openPrivateChat(
-                                              request!,
-                                              user.displayName,
-                                            ),
-                                            child: const Text('Abrir chat'),
-                                          );
+                                          return const Text('Solicitud aceptada · abre Chat');
                                         }
                                         if (request?.status ==
                                             PrivateChatRequestStatus.pending) {
