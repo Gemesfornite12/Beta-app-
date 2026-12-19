@@ -36,7 +36,7 @@ void main() {
         () => privateChatRequestPendingPayload(
           requesterUid: 'requester-1',
           targetUid: 'target-1',
-          message: 'x' * 501,
+          message: List.filled(501, 'x').join(),
           timestamp: 123456,
         ),
         throwsArgumentError,
