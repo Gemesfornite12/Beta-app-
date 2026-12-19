@@ -45,6 +45,7 @@ class _ChatScreenState extends State<ChatScreen> {
   Stream<List<ChatMessage>>? _messages;
   final _messageController = TextEditingController();
   final _messageSearchController = TextEditingController();
+  final _channelSearchController = TextEditingController();
   bool _sending = false;
   String? _sendError;
   LocalChatAttachment? _pendingAttachment;
@@ -82,6 +83,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _callPollTimer?.cancel();
     _messageController.dispose();
     _messageSearchController.dispose();
+    _channelSearchController.dispose();
     _messageScrollController
       ..removeListener(_updateJumpButton)
       ..dispose();
@@ -600,6 +602,28 @@ class _ChatScreenState extends State<ChatScreen> {
               'reacciones básicas y notas de voz. Pendiente: buscar usuarios, enviar solicitudes para iniciar chats '
               'privados o grupales, ampliar las reacciones y administrar grupos; falta validar notas de voz en dispositivo real.',
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          child: TextField(
+            key: const ValueKey('chat-channel-search'),
+            controller: _channelSearchController,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: 'Buscar en tus conversaciones',
+              suffixIcon: _channelSearchController.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: 'Limpiar búsqueda de conversaciones',
+                      onPressed: () {
+                        _channelSearchController.clear();
+                        setState(() {});
+                      },
+                      icon: const Icon(Icons.close),
+                    ),
+            ),
+          ),
+        ),
         Expanded(
           child: FutureBuilder<List<ChatChannel>>(
             future: _channels,
@@ -619,15 +643,34 @@ class _ChatScreenState extends State<ChatScreen> {
                       'figura como integrante o creador.',
                 );
               }
+              final query = _channelSearchController.text.trim().toLowerCase();
+              final filteredChannels = channels.where((channel) => query.isEmpty ||
+                  channel.name.toLowerCase().contains(query) ||
+                  channel.description.toLowerCase().contains(query) ||
+                  channel.lastMessage.toLowerCase().contains(query)).toList();
+              if (filteredChannels.isEmpty) {
+                return ListView(
+                  key: const ValueKey('chat-channel-search-empty'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const [
+                    SizedBox(height: 80),
+                    _EmptyState(
+                      icon: Icons.search_off,
+                      title: 'No hay conversaciones que coincidan',
+                      detail: 'Prueba con otro nombre, descripción o mensaje reciente.',
+                    ),
+                  ],
+                );
+              }
               return RefreshIndicator(
                 onRefresh: () async => _reload(),
                 child: ListView.separated(
                   key: const ValueKey('chat-channel-list'),
                   padding: const EdgeInsets.all(16),
-                  itemCount: channels.length,
+                  itemCount: filteredChannels.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 8),
                   itemBuilder: (context, index) {
-                    final item = channels[index];
+                    final item = filteredChannels[index];
                     final previewText = item.lastMessage.isNotEmpty
                         ? item.lastMessage
                         : item.description.isNotEmpty

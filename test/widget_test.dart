@@ -283,6 +283,34 @@ void main() {
     await repository.dispose();
   });
 
+  testWidgets('Chat searches only the conversations already loaded', (tester) async {
+    final repository = FakeChatRepository(
+      channels: const [
+        ChatChannel(id: 'channel-project', name: 'Proyecto', description: 'Equipo escolar'),
+        ChatChannel(id: 'channel-family', name: 'Familia', lastMessage: 'Nos vemos luego'),
+      ],
+    );
+    await tester.pumpWidget(authenticatedWidgetApp(chatRepository: repository));
+    await tester.tap(find.text('Chat'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('chat-channel-channel-project')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-channel-channel-family')), findsOneWidget);
+    expect(repository.loadedUids, ['widget-user']);
+
+    await tester.enterText(find.byKey(const ValueKey('chat-channel-search')), 'proy');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-channel-channel-project')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-channel-channel-family')), findsNothing);
+    expect(repository.loadedUids, ['widget-user']);
+
+    await tester.enterText(find.byKey(const ValueKey('chat-channel-search')), 'no-coincide');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-channel-search-empty')), findsOneWidget);
+    expect(repository.loadedUids, ['widget-user']);
+    await repository.dispose();
+  });
+
   testWidgets('Chat shows actual repository write errors without false confirmation',
       (tester) async {
     final repository = FakeChatRepository(
