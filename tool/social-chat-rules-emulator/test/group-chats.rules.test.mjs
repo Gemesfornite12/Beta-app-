@@ -34,9 +34,6 @@ const invite = (uid, overrides = {}) => ({
 const seedGroup = async () => env.withSecurityRulesDisabled(async (ctx) => {
   await set(ref(ctx.database(), groupPath + '/meta'), meta);
 });
-const seedMember = async (uid = 'member') => env.withSecurityRulesDisabled(async (ctx) => {
-  await set(ref(ctx.database(), groupPath + '/meta/members/' + uid), true);
-});
 const groupRef = (uid, path) => ref(db(uid), groupPath + '/' + path);
 const seedMember = async (uid = 'member') => env.withSecurityRulesDisabled(async (ctx) => {
   await set(ref(ctx.database(), groupPath + '/meta/members/' + uid), true);
