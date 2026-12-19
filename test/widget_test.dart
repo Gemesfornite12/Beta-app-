@@ -9,6 +9,7 @@ import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_attachment_picker.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_screen.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_video_player.dart';
 import 'package:omnistudio_flutter_prototype/main.dart';
 import 'package:omnistudio_flutter_prototype/social/social_repository.dart';
 import 'support/fake_auth_gateway.dart';
@@ -78,6 +79,44 @@ class FakeChatAttachmentPicker implements ChatAttachmentPicker {
   @override
   Future<void> deleteTemporaryPreview(LocalChatAttachment attachment) async {
     deletedPreviews.add(attachment);
+  }
+}
+
+class FakeChatVideoController implements ChatVideoController {
+  bool initialized = false;
+  bool playing = false;
+  bool disposed = false;
+  final listeners = <VoidCallback>[];
+
+  @override bool get isInitialized => initialized;
+  @override bool get isPlaying => playing;
+  @override double get aspectRatio => 16 / 9;
+  @override String? get error => null;
+  @override Widget buildVideo() => const ColoredBox(
+        key: ValueKey('fake-chat-video-surface'), color: Colors.black);
+  @override Future<void> initialize() async {
+    initialized = true;
+    for (final listener in List<VoidCallback>.of(listeners)) { listener(); }
+  }
+  @override Future<void> play() async {
+    playing = true;
+    for (final listener in List<VoidCallback>.of(listeners)) { listener(); }
+  }
+  @override Future<void> pause() async {
+    playing = false;
+    for (final listener in List<VoidCallback>.of(listeners)) { listener(); }
+  }
+  @override void addListener(VoidCallback listener) => listeners.add(listener);
+  @override void removeListener(VoidCallback listener) => listeners.remove(listener);
+  @override Future<void> dispose() async { disposed = true; }
+}
+
+class FakeChatVideoControllerFactory implements ChatVideoControllerFactory {
+  FakeChatVideoController? controller;
+  Uri? receivedSource;
+  @override ChatVideoController create(Uri source) {
+    receivedSource = source;
+    return controller = FakeChatVideoController();
   }
 }
 
@@ -188,7 +227,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
     expect(find.text('Hola desde el mock'), findsOneWidget);
-    expect(find.textContaining('reacciones básicas'), findsOneWidget);
+    expect(find.textContaining('reacciones con selector'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-back-to-channels')), findsOneWidget);
     expect(repository.watchedChannels, ['channel-1']);
     expect(repository.sentTexts, isEmpty);
@@ -555,6 +594,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Mensaje nuevo mientras leo arriba'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-jump-to-latest')), findsNothing);
+    await repository.dispose();
+  });
+
+  testWidgets('video attachment plays and pauses through its uploaded URL', (tester) async {
+    const video = ChatMessage(
+      id: 'video-stage2', channelId: 'group-1', senderName: 'Ana',
+      senderEmail: 'ana@example.test', text: 'Clip', timestamp: 10,
+      mediaType: 'video', mediaUrl: 'https://media.example.test/clip.mp4',
+      mediaThumbnail: 'https://media.example.test/frame.jpg',
+    );
+    final repository = FakeChatRepository(
+      channels: const [ChatChannel(id: 'group-1', name: 'Equipo', isGroup: true)],
+      messages: const [video],
+    );
+    final factory = FakeChatVideoControllerFactory();
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ChatScreen(
+      uid: 'widget-user', email: 'test@example.test', repository: repository,
+      videoControllerFactory: factory,
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-channel-group-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Video · reproducción pendiente'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('chat-video-open-video-stage2')));
+    await tester.pumpAndSettle();
+    expect(factory.receivedSource, Uri.parse(video.mediaUrl!));
+    expect(find.byKey(const ValueKey('fake-chat-video-surface')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('chat-video-play-pause')));
+    await tester.pumpAndSettle();
+    expect(factory.controller!.playing, isTrue);
+    await tester.tap(find.byKey(const ValueKey('chat-video-play-pause')));
+    await tester.pumpAndSettle();
+    expect(factory.controller!.playing, isFalse);
+    await repository.dispose();
+  });
+
+  testWidgets('visible reaction selector writes one Beta-compatible reaction', (tester) async {
+    final repository = FakeChatRepository(
+      channels: const [ChatChannel(id: 'group-1', name: 'Equipo', isGroup: true)],
+      messages: const [ChatMessage(
+        id: 'message-react', channelId: 'group-1', senderName: 'Ana',
+        senderEmail: 'ana@example.test', text: 'Hola', timestamp: 10,
+      )],
+    );
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: ChatScreen(
+      uid: 'widget-user', email: 'test@example.test', repository: repository,
+    ))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-channel-group-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-add-reaction-message-react')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Reaccionar 😂'));
+    await tester.pumpAndSettle();
+    expect(repository.reactionWrites, [(
+      uid: 'widget-user', channelId: 'group-1',
+      messageId: 'message-react', reaction: '😂',
+    )]);
+    expect(find.text('😂'), findsOneWidget);
     await repository.dispose();
   });
 

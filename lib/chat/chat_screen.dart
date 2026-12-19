@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'chat_attachment_picker.dart';
 import 'chat_call_screen.dart';
 import 'chat_call_service.dart';
+import 'chat_video_player.dart';
 import 'chat_repository.dart';
 import 'gif_file_validation.dart';
 import 'private_chat_privacy.dart';
@@ -21,6 +22,7 @@ class ChatScreen extends StatefulWidget {
     this.callService,
     this.onCallScreenChanged,
     this.privateChatPrivacyPreferences,
+    this.videoControllerFactory = const PlatformChatVideoControllerFactory(),
   });
 
   final String uid;
@@ -30,6 +32,7 @@ class ChatScreen extends StatefulWidget {
   final ChatCallService? callService;
   final ValueChanged<bool>? onCallScreenChanged;
   final PrivateChatPrivacyPreferences? privateChatPrivacyPreferences;
+  final ChatVideoControllerFactory videoControllerFactory;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -739,7 +742,7 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
           const _ReadOnlyNotice(
             text: 'Chat directo o grupal · texto, fotos, videos, GIFs, búsqueda dentro de esta conversación, '
-                'reacciones básicas y llamadas de voz/video disponibles. Pendiente: buscar usuarios, solicitar chats '
+                'reacciones con selector y llamadas de voz/video disponibles. Pendiente: buscar usuarios, solicitar chats '
                 'privados o grupales, ampliar las reacciones y administrar grupos. Notas de voz, estados de entrega/lectura '
                 'y presencia también están pendientes.',
           ),
@@ -805,7 +808,8 @@ class _ChatScreenState extends State<ChatScreen> {
                               itemBuilder: (context, index) => _MessageTile(
                                 message: visibleMessages[index],
                                 ownEmail: widget.email,
-                                onLongPress: () => _reactToMessage(messages[index]),
+                                videoControllerFactory: widget.videoControllerFactory,
+                                onReact: () => _reactToMessage(visibleMessages[index]),
                               ),
                             ),
                       if (_showJumpToLatest && messages.isNotEmpty)
@@ -934,16 +938,31 @@ class _ChatScreenState extends State<ChatScreen> {
       );
 }
 
-class _MessageTile extends StatelessWidget {
-  const _MessageTile({required this.message, required this.ownEmail, required this.onLongPress});
+class _MessageTile extends StatefulWidget {
+  const _MessageTile({
+    required this.message,
+    required this.ownEmail,
+    required this.onReact,
+    required this.videoControllerFactory,
+  });
+
   final ChatMessage message;
   final String? ownEmail;
-  final VoidCallback onLongPress;
+  final VoidCallback onReact;
+  final ChatVideoControllerFactory videoControllerFactory;
+
+  @override
+  State<_MessageTile> createState() => _MessageTileState();
+}
+
+class _MessageTileState extends State<_MessageTile> {
+  bool _showVideoPlayer = false;
 
   @override
   Widget build(BuildContext context) {
-    final isOwn = ownEmail != null &&
-        ownEmail!.trim().toLowerCase() == message.senderEmail.toLowerCase();
+    final message = widget.message;
+    final isOwn = widget.ownEmail != null &&
+        widget.ownEmail!.trim().toLowerCase() == message.senderEmail.toLowerCase();
     final mediaLabel = switch (message.mediaType) {
       'image' || 'video' => '',
       'gif' => 'GIF animado',
@@ -953,9 +972,7 @@ class _MessageTile extends StatelessWidget {
     };
     return Align(
       alignment: isOwn ? Alignment.centerRight : Alignment.centerLeft,
-      child: GestureDetector(
-        onLongPress: onLongPress,
-        child: Container(
+      child: Container(
         constraints: const BoxConstraints(maxWidth: 340),
         margin: const EdgeInsets.only(bottom: 10),
         padding: const EdgeInsets.all(12),
@@ -976,10 +993,19 @@ class _MessageTile extends StatelessWidget {
                 message.mediaType == 'video' ||
                 message.mediaType == 'gif') ...[
               const SizedBox(height: 8),
-              _mediaPreview(),
-              if (message.mediaType == 'video') ...[
+              if (message.mediaType == 'video' && _showVideoPlayer &&
+                  message.mediaUrl != null && message.mediaUrl!.isNotEmpty)
+                ChatVideoPlayer(
+                  key: ValueKey('chat-video-player-${message.id}'),
+                  source: Uri.parse(message.mediaUrl!),
+                  thumbnailUrl: message.mediaThumbnail,
+                  controllerFactory: widget.videoControllerFactory,
+                )
+              else
+                _mediaPreview(message),
+              if (message.mediaType == 'video' && !_showVideoPlayer) ...[
                 const SizedBox(height: 4),
-                const Text('Video · reproducción pendiente',
+                const Text('Toca la miniatura para reproducir el video',
                     style: TextStyle(color: Colors.white70, fontSize: 12)),
               ],
             ],
@@ -990,16 +1016,26 @@ class _MessageTile extends StatelessWidget {
             ],
             if (message.reactions.isNotEmpty) ...[
               const SizedBox(height: 6),
-              Text(message.reactions, style: const TextStyle(fontSize: 12)),
+              Text(message.reactions,
+                  key: ValueKey('chat-reactions-${message.id}'),
+                  style: const TextStyle(fontSize: 16)),
             ],
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: ValueKey('chat-add-reaction-${message.id}'),
+                onPressed: widget.onReact,
+                icon: const Icon(Icons.add_reaction_outlined, size: 18),
+                label: const Text('Reaccionar'),
+              ),
+            ),
           ],
-        ),
         ),
       ),
     );
   }
 
-  Widget _mediaPreview() {
+  Widget _mediaPreview(ChatMessage message) {
     final url = message.mediaType == 'video'
         ? message.mediaThumbnail
         : message.mediaUrl;
@@ -1011,7 +1047,7 @@ class _MessageTile extends StatelessWidget {
         style: const TextStyle(color: Colors.white70, fontSize: 12),
       );
     }
-    return ClipRRect(
+    final preview = ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: SizedBox(
         width: 300,
@@ -1039,6 +1075,20 @@ class _MessageTile extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+    if (message.mediaType != 'video' ||
+        message.mediaUrl == null ||
+        message.mediaUrl!.isEmpty) {
+      return preview;
+    }
+    return Semantics(
+      button: true,
+      label: 'Reproducir video',
+      child: GestureDetector(
+        key: ValueKey('chat-video-open-${message.id}'),
+        onTap: () => setState(() => _showVideoPlayer = true),
+        child: preview,
       ),
     );
   }
