@@ -1,6 +1,8 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
+import 'chat_repository.dart';
+
 import '../social/social_repository.dart';
 import 'private_chat_conversation.dart';
 import 'private_chat_request.dart';
@@ -104,9 +106,6 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       }
     }
     _requireUid(currentUid);
-    if (!result.committed) {
-      throw StateError('No se pudo verificar la conversación privada.');
-    }
     await _requireMembership(currentUid, id);
     return id;
   }
