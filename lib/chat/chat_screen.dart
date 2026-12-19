@@ -10,8 +10,13 @@ import 'chat_call_service.dart';
 import 'chat_video_player.dart';
 import 'chat_voice_note.dart';
 import 'chat_repository.dart';
+import 'chat_channel_filter.dart';
 import 'gif_file_validation.dart';
 import 'private_chat_privacy.dart';
+import 'private_chat_conversation.dart';
+import 'private_chat_repository.dart';
+import 'private_chat_request.dart';
+import 'private_chat_request_repository.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -23,6 +28,8 @@ class ChatScreen extends StatefulWidget {
     this.callService,
     this.onCallScreenChanged,
     this.privateChatPrivacyPreferences,
+    this.privateChatRepository,
+    this.privateChatRequestRepository,
     this.videoControllerFactory = const PlatformChatVideoControllerFactory(),
   });
 
@@ -33,6 +40,8 @@ class ChatScreen extends StatefulWidget {
   final ChatCallService? callService;
   final ValueChanged<bool>? onCallScreenChanged;
   final PrivateChatPrivacyPreferences? privateChatPrivacyPreferences;
+  final PrivateChatRepository? privateChatRepository;
+  final PrivateChatRequestRepository? privateChatRequestRepository;
   final ChatVideoControllerFactory videoControllerFactory;
 
   @override
@@ -42,6 +51,8 @@ class ChatScreen extends StatefulWidget {
 class _ChatScreenState extends State<ChatScreen> {
   late Future<List<ChatChannel>> _channels;
   ChatChannel? _selectedChannel;
+  ChatChannelFilter _channelFilter = ChatChannelFilter.all;
+  String? _privateConversationId;
   Stream<List<ChatMessage>>? _messages;
   final _messageController = TextEditingController();
   final _messageSearchController = TextEditingController();
@@ -148,7 +159,17 @@ class _ChatScreenState extends State<ChatScreen> {
   void _reload() {
     setState(() {
       if (_selectedChannel case final channel?) {
-        _messages = widget.repository.watchMessages(widget.uid, channel.id);
+        if (_privateConversationId case final conversationId?) {
+          final privateChats = widget.privateChatRepository;
+          _messages = privateChats?.watchMessages(
+            currentUid: widget.uid,
+            conversationId: conversationId,
+          ).map((items) => items
+              .map((item) => privateChatMessageToChatMessage(item, conversationId))
+              .toList(growable: false));
+        } else {
+          _messages = widget.repository.watchMessages(widget.uid, channel.id);
+        }
       } else {
         _channels = widget.repository.loadChannels(widget.uid);
       }
@@ -161,6 +182,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _openChannel(ChatChannel channel) {
+    _privateConversationId = null;
     _callPollTimer?.cancel();
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
@@ -457,6 +479,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendAttachment() async {
     final channel = _selectedChannel;
+    if (_privateConversationId != null) return;
     final attachment = _pendingAttachment;
     if (channel == null || attachment == null || _sending) return;
     setState(() {
@@ -544,7 +567,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _sendVoiceNote(ChatVoiceRecording recording) async {
     final channel = _selectedChannel;
-    if (channel == null || _sending) return;
+    if (channel == null || _sending || _privateConversationId != null) return;
     setState(() { _sending = true; _sendError = null; _autoScrollAfterSend = true; });
     try {
       await widget.repository.sendVoiceNote(uid: widget.uid, channelId: channel.id, filePath: recording.filePath, mimeType: recording.mimeType, durationMs: recording.durationMs, waveform: recording.waveform);
@@ -555,6 +578,213 @@ class _ChatScreenState extends State<ChatScreen> {
       if (mounted) setState(() { _sendError = error.toString(); _autoScrollAfterSend = false; });
       rethrow;
     } finally { if (mounted) setState(() => _sending = false); }
+  }
+
+  Future<void> _respondToPrivateRequest(
+    PrivateChatRequest request,
+    PrivateChatRequestStatus status,
+  ) async {
+    final requests = widget.privateChatRequestRepository;
+    final privateChats = widget.privateChatRepository;
+    if (requests == null || privateChats == null) return;
+    try {
+      await requests.respond(
+        recipientUid: widget.uid,
+        request: request,
+        status: status,
+      );
+      if (status == PrivateChatRequestStatus.accepted) {
+        final conversationId = await privateChats.ensureConversation(
+          currentUid: widget.uid,
+          request: request,
+        );
+        if (!mounted) return;
+        _openPrivateConversation(conversationId, request.requesterUid);
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Solicitud privada rechazada.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo responder la solicitud: $error')),
+        );
+      }
+    }
+  }
+
+  void _openPrivateConversation(String conversationId, String peerUid) {
+    final privateChats = widget.privateChatRepository;
+    if (privateChats == null) return;
+    final channel = ChatChannel(
+      id: conversationId,
+      name: 'Chat privado · $peerUid',
+      isDirect: true,
+      memberUids: [widget.uid, peerUid],
+    );
+    _callPollTimer?.cancel();
+    _privateConversationId = conversationId;
+    _lastRenderedMessageId = null;
+    _hasRenderedInitialMessages = false;
+    _autoScrollAfterSend = false;
+    _messageSearchController.clear();
+    setState(() {
+      _selectedChannel = channel;
+      _messages = privateChats.watchMessages(
+        currentUid: widget.uid,
+        conversationId: conversationId,
+      ).map((items) => items
+          .map((item) => privateChatMessageToChatMessage(item, conversationId))
+          .toList(growable: false));
+      _sendError = null;
+      _showJumpToLatest = false;
+      _activeCallId = null;
+      _activeCallMode = null;
+      _protectIpInCalls = false;
+      _privacyPreferenceLoading = false;
+    });
+  }
+
+  Widget _buildIncomingPrivateRequests() {
+    final requests = widget.privateChatRequestRepository;
+    if (requests == null) return const SizedBox.shrink();
+    return StreamBuilder<List<PrivateChatRequest>>(
+      stream: requests.watchIncoming(widget.uid),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const ListTile(
+            leading: Icon(Icons.lock_outline),
+            title: Text('No se pudieron cargar las solicitudes privadas.'),
+          );
+        }
+        final pending = snapshot.data ?? const <PrivateChatRequest>[];
+        if (pending.isEmpty) return const SizedBox.shrink();
+        return Container(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF292342), Color(0xFF1D1B2C)],
+            ),
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: const Color(0xFF8B7BFF).withValues(alpha: .28)),
+            boxShadow: const [
+              BoxShadow(color: Color(0x22000000), blurRadius: 18, offset: Offset(0, 8)),
+            ],
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8B7BFF).withValues(alpha: .18),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(Icons.mark_chat_unread_rounded, color: Color(0xFFC7BEFF)),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Solicitudes privadas',
+                              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                          SizedBox(height: 2),
+                          Text('Tú decides quién puede iniciar un chat.',
+                              style: TextStyle(fontSize: 12, color: Colors.white70)),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF8B7BFF).withValues(alpha: .2),
+                        borderRadius: BorderRadius.circular(30),
+                      ),
+                      child: Text('${pending.length}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: Color(0xFFD8D1FF))),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                for (var index = 0; index < pending.length; index++) ...[
+                  if (index > 0)
+                    Divider(height: 14, color: Colors.white.withValues(alpha: .09)),
+                  Builder(builder: (context) {
+                    final request = pending[index];
+                    final label = request.requesterUid.trim();
+                    return Row(
+                      children: [
+                        CircleAvatar(
+                          radius: 21,
+                          backgroundColor: const Color(0xFF494064),
+                          child: Text(
+                            label.isEmpty ? '?' : label.substring(0, 1).toUpperCase(),
+                            style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white),
+                          ),
+                        ),
+                        const SizedBox(width: 11),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w700)),
+                              const SizedBox(height: 3),
+                              Text(
+                                request.message.isEmpty
+                                    ? 'Quiere iniciar una conversación privada.'
+                                    : request.message,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, color: Colors.white70),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          tooltip: 'Rechazar solicitud',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _respondToPrivateRequest(
+                            request,
+                            PrivateChatRequestStatus.rejected,
+                          ),
+                          icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                        ),
+                        IconButton.filled(
+                          tooltip: 'Aceptar y abrir en Chat',
+                          visualDensity: VisualDensity.compact,
+                          style: IconButton.styleFrom(
+                            backgroundColor: const Color(0xFF7968E8),
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: () => _respondToPrivateRequest(
+                            request,
+                            PrivateChatRequestStatus.accepted,
+                          ),
+                          icon: const Icon(Icons.check_rounded),
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _sendMessage() async {
@@ -572,7 +802,17 @@ class _ChatScreenState extends State<ChatScreen> {
       _autoScrollAfterSend = true;
     });
     try {
-      await widget.repository.sendText(widget.uid, channel.id, text);
+      if (_privateConversationId case final conversationId?) {
+        final privateChats = widget.privateChatRepository;
+        if (privateChats == null) throw StateError('Chat privado no disponible.');
+        await privateChats.sendText(
+          currentUid: widget.uid,
+          conversationId: conversationId,
+          text: text,
+        );
+      } else {
+        await widget.repository.sendText(widget.uid, channel.id, text);
+      }
       if (!mounted) return;
       _messageController.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
@@ -596,21 +836,98 @@ class _ChatScreenState extends State<ChatScreen> {
     if (channel != null) return _buildMessages(channel);
     return Column(
       children: [
-        const _ReadOnlyNotice(
-          text: 'Chat · conversaciones directas y grupales existentes en tiempo real. Puedes enviar texto, '
-              'fotos, GIFs y videos, iniciar llamadas de voz/video, buscar mensajes en cada conversación y usar '
-              'reacciones básicas y notas de voz. Pendiente: buscar usuarios, enviar solicitudes para iniciar chats '
-              'privados o grupales, ampliar las reacciones y administrar grupos; falta validar notas de voz en dispositivo real.',
-        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF51458C), Color(0xFF28233D), Color(0xFF1D1B2C)],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: const Color(0xFFB4A8FF).withValues(alpha: .2)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: .13),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: const Icon(Icons.forum_rounded, color: Colors.white, size: 25),
+                    ),
+                    const Spacer(),
+                    const Icon(Icons.bolt_rounded, color: Color(0xFFE2D9FF), size: 18),
+                    const SizedBox(width: 5),
+                    const Text('OMNICHAT',
+                        style: TextStyle(fontSize: 11, letterSpacing: 1.5, fontWeight: FontWeight.w800, color: Color(0xFFE2D9FF))),
+                  ],
+                ),
+                const SizedBox(height: 15),
+                const Text('Tus conversaciones',
+                    style: TextStyle(fontSize: 23, height: 1.1, fontWeight: FontWeight.w800, color: Colors.white)),
+                const SizedBox(height: 6),
+                const Text('Todo conectado en un solo lugar.',
+                    style: TextStyle(fontSize: 13, color: Colors.white70)),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 7,
+                  runSpacing: 7,
+                  children: [
+                    _ChatTypePill(
+                      icon: Icons.forum_rounded,
+                      label: 'Todos',
+                      selected: _channelFilter == ChatChannelFilter.all,
+                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.all),
+                    ),
+                    _ChatTypePill(
+                      icon: Icons.person_rounded,
+                      label: 'Normal',
+                      selected: _channelFilter == ChatChannelFilter.normal,
+                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.normal),
+                    ),
+                    _ChatTypePill(
+                      icon: Icons.lock_rounded,
+                      label: 'Privado',
+                      selected: _channelFilter == ChatChannelFilter.private,
+                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.private),
+                    ),
+                    _ChatTypePill(
+                      icon: Icons.groups_rounded,
+                      label: 'Grupos',
+                      selected: _channelFilter == ChatChannelFilter.groups,
+                      onTap: () => setState(() => _channelFilter = ChatChannelFilter.groups),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        _buildIncomingPrivateRequests(),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
           child: TextField(
             key: const ValueKey('chat-channel-search'),
             controller: _channelSearchController,
             onChanged: (_) => setState(() {}),
             decoration: InputDecoration(
-              prefixIcon: const Icon(Icons.search),
-              hintText: 'Buscar en tus conversaciones',
+              prefixIcon: const Icon(Icons.search_rounded),
+              hintText: 'Buscar conversaciones',
+              filled: true,
+              fillColor: const Color(0xFF242135),
+              contentPadding: const EdgeInsets.symmetric(vertical: 15),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide(color: Colors.white.withValues(alpha: .06))),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: const BorderSide(color: Color(0xFF8B7BFF))),
               suffixIcon: _channelSearchController.text.isEmpty
                   ? null
                   : IconButton(
@@ -644,7 +961,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 );
               }
               final query = _channelSearchController.text.trim().toLowerCase();
-              final filteredChannels = channels.where((channel) => query.isEmpty ||
+              final typeFiltered = filterChatChannels(channels, _channelFilter);
+              final filteredChannels = typeFiltered.where((channel) => query.isEmpty ||
                   channel.name.toLowerCase().contains(query) ||
                   channel.description.toLowerCase().contains(query) ||
                   channel.lastMessage.toLowerCase().contains(query)).toList();
@@ -685,7 +1003,14 @@ class _ChatScreenState extends State<ChatScreen> {
                         : '';
                     final previewUrl = item.lastMessagePreviewUrl;
                     return Card(
+                      elevation: 0,
+                      color: const Color(0xFF211F30),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                        side: BorderSide(color: Colors.white.withValues(alpha: .045)),
+                      ),
                       child: ListTile(
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
                         key: ValueKey('chat-channel-${item.id}'),
                         leading: previewUrl != null
                             ? ClipRRect(
@@ -720,7 +1045,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             ),
                           ],
                         ),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15, color: Colors.white54),
                         onTap: () => _openChannel(item),
                       ),
                     );
@@ -745,6 +1070,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   tooltip: 'Volver a conversaciones',
                   onPressed: () => setState(() {
                     _selectedChannel = null;
+                    _privateConversationId = null;
                     _messages = null;
                     _channels = widget.repository.loadChannels(widget.uid);
                     _sendError = null;
@@ -763,7 +1089,7 @@ class _ChatScreenState extends State<ChatScreen> {
                   child: Text(channel.name,
                       style: const TextStyle(fontWeight: FontWeight.w700)),
                 ),
-                if (channel.isDirect)
+                if (channel.isDirect && _privateConversationId == null)
                   IconButton(
                     key: const ValueKey('private-chat-privacy-button'),
                     tooltip: _protectIpInCalls
@@ -775,7 +1101,7 @@ class _ChatScreenState extends State<ChatScreen> {
                       color: _protectIpInCalls ? Colors.lightGreenAccent : null,
                     ),
                   ),
-                if (channel.isDirect || channel.isGroup) ...[
+                if (_privateConversationId == null && (channel.isDirect || channel.isGroup)) ...[
                   if (_activeCallId != null)
                     IconButton(
                       key: const ValueKey('chat-join-active-call'),
@@ -805,10 +1131,10 @@ class _ChatScreenState extends State<ChatScreen> {
               ],
             ),
           ),
-          const _ReadOnlyNotice(
-            text: 'Chat directo o grupal · texto, fotos, videos, GIFs, búsqueda dentro de esta conversación, '
-                'reacciones con selector, notas de voz y llamadas de voz/video disponibles. Pendiente: validar notas de voz en dispositivo real, buscar usuarios, solicitar chats '
-                'privados o grupales, ampliar las reacciones y administrar grupos; faltan estados de entrega/lectura y presencia.',
+          _ReadOnlyNotice(
+            text: _privateConversationId == null
+                ? 'Chat normal o grupal · texto, fotos, videos, GIFs, reacciones, notas de voz y llamadas.'
+                : 'Chat privado seguro · mensajes de texto. Archivos, notas de voz, reacciones y llamadas se mantienen deshabilitados hasta conectarlos al canal privado protegido.',
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 8),
@@ -953,13 +1279,15 @@ class _ChatScreenState extends State<ChatScreen> {
             padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                IconButton(key: const ValueKey('chat-attach-button'), tooltip: 'Adjuntar foto, video o GIF', onPressed: _sending ? null : _selectAttachment, icon: const Icon(Icons.attach_file)),
+                if (_privateConversationId == null)
+                  IconButton(key: const ValueKey('chat-attach-button'), tooltip: 'Adjuntar foto, video o GIF', onPressed: _sending ? null : _selectAttachment, icon: const Icon(Icons.attach_file)),
                 Expanded(child: TextField(key: const ValueKey('chat-message-input'), controller: _messageController, minLines: 1, maxLines: 5, textInputAction: TextInputAction.newline, contentInsertionConfiguration: ContentInsertionConfiguration(allowedMimeTypes: const ['image/gif'], onContentInserted: _handleKeyboardContent), onChanged: (_) => setState(() { if (_sendError != null) _sendError = null; }), decoration: const InputDecoration(hintText: 'Escribe un mensaje o leyenda', border: OutlineInputBorder(), isDense: true))),
                 const SizedBox(width: 8),
                 if (_messageController.text.trim().isNotEmpty || _pendingAttachment != null)
                   IconButton.filled(key: const ValueKey('chat-send-button'), tooltip: _pendingAttachment == null ? 'Enviar mensaje' : 'Subir y enviar archivo', onPressed: _sending ? null : _sendMessage, icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send)),
               ]),
-              Align(alignment: Alignment.centerRight, child: ChatVoiceNoteComposer(key: ValueKey('chat-voice-composer-${channel.id}'), enabled: channel.includesUid(widget.uid) && _messageController.text.trim().isEmpty && _pendingAttachment == null, busy: _sending, onSend: _sendVoiceNote)),
+              if (_privateConversationId == null)
+                Align(alignment: Alignment.centerRight, child: ChatVoiceNoteComposer(key: ValueKey('chat-voice-composer-${channel.id}'), enabled: channel.includesUid(widget.uid) && _messageController.text.trim().isEmpty && _pendingAttachment == null, busy: _sending, onSend: _sendVoiceNote)),
             ]),
           )),
         ],
@@ -993,8 +1321,9 @@ class _MessageTileState extends State<_MessageTile> {
   @override
   Widget build(BuildContext context) {
     final message = widget.message;
-    final isOwn = widget.ownEmail != null &&
-        widget.ownEmail!.trim().toLowerCase() == message.senderEmail.toLowerCase();
+    final isOwn = message.senderId == widget.uid ||
+        (widget.ownEmail != null &&
+            widget.ownEmail!.trim().toLowerCase() == message.senderEmail.toLowerCase());
     final mediaLabel = switch (message.mediaType) {
       'image' || 'video' => '',
       'gif' => 'GIF animado',
@@ -1128,6 +1457,42 @@ class _MessageTileState extends State<_MessageTile> {
       ),
     );
   }
+}
+
+class _ChatTypePill extends StatelessWidget {
+  const _ChatTypePill({required this.icon, required this.label, required this.selected, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: selected ? const Color(0xFF8B7BFF) : Colors.white.withValues(alpha: .10),
+        borderRadius: BorderRadius.circular(30),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(30),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(
+                color: selected ? const Color(0xFFD5CEFF) : Colors.white.withValues(alpha: .10),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 14, color: Colors.white),
+                const SizedBox(width: 5),
+                Text(label, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white)),
+              ],
+            ),
+          ),
+        ),
+      );
 }
 
 class _ReadOnlyNotice extends StatelessWidget {

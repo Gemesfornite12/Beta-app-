@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../chat/private_chat_request.dart';
+import '../chat/private_chat_request_repository.dart';
 import 'social_repository.dart';
 
 class SocialScreen extends StatefulWidget {
@@ -8,11 +10,13 @@ class SocialScreen extends StatefulWidget {
     required this.uid,
     required this.repository,
     required this.cameraBuilder,
+    this.privateChatRequestRepository,
   });
 
   final String uid;
   final SocialRepository repository;
   final WidgetBuilder cameraBuilder;
+  final PrivateChatRequestRepository? privateChatRequestRepository;
 
   @override
   State<SocialScreen> createState() => _SocialScreenState();
@@ -188,6 +192,25 @@ class _SocialScreenState extends State<SocialScreen> {
         ],
       );
 
+  Future<void> _sendPrivateChatRequest(SocialUser user) async {
+    final requests = widget.privateChatRequestRepository;
+    if (requests == null) return;
+    try {
+      await requests.sendRequest(requesterUid: widget.uid, targetUid: user.uid);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Solicitud de chat enviada.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo enviar la solicitud: $error')),
+        );
+      }
+    }
+  }
+
   void _searchPeople() {
     final query = _peopleSearchController.text.trim();
     if (query.isEmpty) return;
@@ -263,10 +286,49 @@ class _SocialScreenState extends State<SocialScreen> {
                             ),
                             title: Text(user.displayName),
                             subtitle: Text('@${user.username}'),
-                            trailing: const Tooltip(
-                              message: 'La solicitud de chat privado aún no tiene una ruta autorizada en Firebase.',
-                              child: Chip(label: Text('Chat pendiente')),
-                            ),
+                            trailing: widget.privateChatRequestRepository == null
+                                ? const Chip(label: Text('Chat no disponible'))
+                                : SizedBox(
+                                    width: 132,
+                                    child: StreamBuilder<PrivateChatRequest?>(
+                                      stream: widget.privateChatRequestRepository!
+                                          .watchRequest(
+                                        targetUid: user.uid,
+                                        requesterUid: widget.uid,
+                                      ),
+                                      builder: (context, requestSnapshot) {
+                                        if (requestSnapshot.hasError) {
+                                          return const Chip(label: Text('No disponible'));
+                                        }
+                                        if (requestSnapshot.connectionState ==
+                                                ConnectionState.waiting &&
+                                            !requestSnapshot.hasData) {
+                                          return const SizedBox(
+                                            width: 20,
+                                            height: 20,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          );
+                                        }
+                                        final request = requestSnapshot.data;
+                                        if (request?.status ==
+                                            PrivateChatRequestStatus.accepted) {
+                                          return const Text('Solicitud aceptada · abre Chat');
+                                        }
+                                        if (request?.status ==
+                                            PrivateChatRequestStatus.pending) {
+                                          return const Chip(label: Text('Pendiente'));
+                                        }
+                                        if (request?.status ==
+                                            PrivateChatRequestStatus.rejected) {
+                                          return const Chip(label: Text('Rechazada'));
+                                        }
+                                        return FilledButton.tonal(
+                                          onPressed: () => _sendPrivateChatRequest(user),
+                                          child: const Text('Solicitar'),
+                                        );
+                                      },
+                                    ),
+                                  ),
                           );
                         },
                       );
