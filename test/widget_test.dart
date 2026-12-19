@@ -219,10 +219,11 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Equipo'), findsOneWidget);
-    expect(find.textContaining('conversaciones directas y grupales existentes en tiempo real'), findsOneWidget);
-    expect(find.textContaining('llamadas de voz/video'), findsWidgets);
-    expect(find.textContaining('buscar usuarios, enviar solicitudes'), findsOneWidget);
-    expect(find.textContaining('llamadas, otras reacciones y administración de grupos siguen pendientes'), findsNothing);
+    expect(find.text('Tus conversaciones'), findsOneWidget);
+    expect(find.text('Normal'), findsOneWidget);
+    expect(find.text('Privado'), findsOneWidget);
+    expect(find.text('Grupos'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-channel-search')), findsOneWidget);
     expect(repository.loadedUids, ['widget-user']);
 
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
