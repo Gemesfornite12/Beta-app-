@@ -19,6 +19,12 @@ void main() {
         'members':{'a':true},'createdAt':10,'updatedAt':10,
       });
     });
+    test('stores independent delegated group permissions', () {
+      const permissions = GroupMemberPermissions(addUsers: true, removeMembers: false, managePermissions: true);
+      expect(permissions.toMap(), {'addUsers': true, 'removeMembers': false, 'managePermissions': true});
+      expect(GroupMemberPermissions.fromValue({'addUsers': true, 'removeMembers': true}),
+          const GroupMemberPermissions(addUsers: true, removeMembers: true));
+    });
     test('builds pending invitation without changing the inviter identity', () {
       expect(groupInvitationPayload(groupId:'g1', inviterUid:'a', inviteeUid:'b', timestamp:10), {
         'groupId':'g1','inviterUid':'a','inviteeUid':'b','status':'pending','createdAt':10,'updatedAt':10,

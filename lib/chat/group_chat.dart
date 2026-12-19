@@ -3,6 +3,29 @@ import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
 
+
+class GroupMemberPermissions {
+  const GroupMemberPermissions({this.addUsers = false, this.removeMembers = false, this.managePermissions = false});
+  final bool addUsers;
+  final bool removeMembers;
+  final bool managePermissions;
+
+  factory GroupMemberPermissions.fromValue(Object? value) {
+    if (value is! Map) return const GroupMemberPermissions();
+    return GroupMemberPermissions(
+      addUsers: value['addUsers'] == true,
+      removeMembers: value['removeMembers'] == true,
+      managePermissions: value['managePermissions'] == true,
+    );
+  }
+
+  Map<String, bool> toMap() => {
+    'addUsers': addUsers,
+    'removeMembers': removeMembers,
+    'managePermissions': managePermissions,
+  };
+}
+
 class GroupChat {
   const GroupChat({required this.id, required this.name, required this.creatorUid, required this.memberUids, required this.createdAt});
   final String id;
@@ -112,6 +135,9 @@ abstract interface class GroupChatRepository {
   Stream<List<GroupChatMessage>> watchMessages({required String uid, required String groupId});
   Future<void> sendMessage({required String uid, required String groupId, required String text});
   Stream<Map<String, ChatPresence>> watchPresence({required String uid, required String groupId});
+  Stream<Map<String, GroupMemberPermissions>> watchPermissions({required String uid, required String groupId});
+  Future<void> setMemberPermissions({required String uid, required String groupId, required String memberUid, required GroupMemberPermissions permissions});
+  Future<void> removeMember({required String uid, required String groupId, required String memberUid});
   Future<void> setOnline({required String uid, required String groupId});
   Future<void> setOffline({required String uid, required String groupId});
 }
@@ -251,6 +277,40 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       }
       yield result;
     }
+  }
+
+  @override
+  Stream<Map<String, GroupMemberPermissions>> watchPermissions({required String uid, required String groupId}) async* {
+    _requireUid(uid);
+    await for (final event in _database.ref('groupChats/$groupId/permissions').onValue) {
+      _requireUid(uid);
+      final result = <String, GroupMemberPermissions>{};
+      for (final child in event.snapshot.children) {
+        if (child.key == null) continue;
+        result[child.key!] = GroupMemberPermissions.fromValue(child.value);
+      }
+      yield result;
+    }
+  }
+
+  @override
+  Future<void> setMemberPermissions({required String uid, required String groupId, required String memberUid, required GroupMemberPermissions permissions}) async {
+    _requireUid(uid);
+    if (memberUid.trim().isEmpty || memberUid == uid) throw ArgumentError('No puedes editar tus propios permisos desde aquí.');
+    await _database.ref('groupChats/$groupId/permissions/$memberUid').set(permissions.toMap());
+    _requireUid(uid);
+  }
+
+  @override
+  Future<void> removeMember({required String uid, required String groupId, required String memberUid}) async {
+    _requireUid(uid);
+    if (memberUid.trim().isEmpty || memberUid == uid) throw ArgumentError('No puedes quitarte desde este control.');
+    await _database.ref().update({
+      'groupChats/$groupId/meta/members/$memberUid': null,
+      'groupChats/$groupId/permissions/$memberUid': null,
+      'social_test/groupChatsByUser/$memberUid/$groupId': null,
+    });
+    _requireUid(uid);
   }
 
   @override

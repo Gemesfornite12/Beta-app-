@@ -16,6 +16,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   GroupChat? _selected;
   Stream<List<GroupChatMessage>>? _messages;
   Stream<Map<String, ChatPresence>>? _presence;
+  Stream<Map<String, GroupMemberPermissions>>? _permissions;
   final _name = TextEditingController();
   final _inviteUid = TextEditingController();
   final _message = TextEditingController();
@@ -61,10 +62,78 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       _selected = group;
       _messages = widget.repository.watchMessages(uid: widget.uid, groupId: group.id);
       _presence = widget.repository.watchPresence(uid: widget.uid, groupId: group.id);
+      _permissions = widget.repository.watchPermissions(uid: widget.uid, groupId: group.id);
       _error = null;
     });
     try { await widget.repository.setOnline(uid: widget.uid, groupId: group.id); }
     catch (e) { if (mounted) setState(() => _error = e.toString()); }
+  }
+
+  Future<void> _openMemberPermissions() async {
+    final group = _selected;
+    if (group == null) return;
+    final members = group.memberUids.where((id) => id != group.creatorUid && id != widget.uid).toList();
+    if (members.isEmpty) {
+      setState(() => _error = 'Aún no hay otros miembros a quienes asignar permisos.');
+      return;
+    }
+    await showModalBottomSheet<void>(context: context, builder: (sheetContext) => SafeArea(child: ListView(
+      shrinkWrap: true,
+      children: members.map((memberUid) => ListTile(
+        leading: const Icon(Icons.person), title: Text(memberUid),
+        onTap: () { Navigator.pop(sheetContext); _showMemberActions(memberUid); },
+      )).toList(),
+    )));
+  }
+
+  Future<void> _showMemberActions(String memberUid) async {
+    final group = _selected;
+    if (group == null) return;
+    var ownPermissions = const GroupMemberPermissions();
+    var current = const GroupMemberPermissions();
+    try {
+      final permissionMap = await widget.repository.watchPermissions(uid: widget.uid, groupId: group.id).first;
+      ownPermissions = permissionMap[widget.uid] ?? const GroupMemberPermissions();
+      current = permissionMap[memberUid] ?? const GroupMemberPermissions();
+    } catch (_) {}
+    final canManage = group.creatorUid == widget.uid || ownPermissions.managePermissions;
+    final canRemove = group.creatorUid == widget.uid || ownPermissions.removeMembers;
+    if (!canManage && !canRemove) return;
+    var addUsers = current.addUsers;
+    var removeMembers = current.removeMembers;
+    var managePermissions = current.managePermissions;
+    if (!mounted) return;
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true, builder: (sheetContext) => StatefulBuilder(
+      builder: (context, setSheetState) => SafeArea(child: Padding(
+        padding: const EdgeInsets.all(20), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('Permisos de $memberUid', style: Theme.of(context).textTheme.titleLarge),
+          if (canManage) ...[
+            SwitchListTile(value: addUsers, title: const Text('Invitar usuarios'), onChanged: (v) => setSheetState(() => addUsers = v)),
+            SwitchListTile(value: removeMembers, title: const Text('Quitar miembros'), onChanged: (v) => setSheetState(() => removeMembers = v)),
+            SwitchListTile(value: managePermissions, title: const Text('Administrar permisos'), onChanged: (v) => setSheetState(() => managePermissions = v)),
+            Align(alignment: Alignment.centerRight, child: FilledButton(
+              onPressed: () async {
+                Navigator.of(sheetContext).pop();
+                try {
+                  await widget.repository.setMemberPermissions(uid: widget.uid, groupId: group.id, memberUid: memberUid,
+                    permissions: GroupMemberPermissions(addUsers: addUsers, removeMembers: removeMembers, managePermissions: managePermissions));
+                } catch (e) { if (mounted) setState(() => _error = e.toString()); }
+              }, child: const Text('Guardar'),
+            )),
+          ],
+          if (canRemove && memberUid != group.creatorUid)
+            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+              icon: const Icon(Icons.person_remove), label: const Text('Quitar del grupo'),
+              onPressed: () async {
+                Navigator.of(sheetContext).pop();
+                try {
+                  await widget.repository.removeMember(uid: widget.uid, groupId: group.id, memberUid: memberUid);
+                } catch (e) { if (mounted) setState(() => _error = e.toString()); }
+              },
+            )),
+        ]),
+      )),
+    ));
   }
 
   Future<void> _send() async {
@@ -122,15 +191,29 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       await widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id);
       setState(() => _selected = null);
     }, icon: const Icon(Icons.arrow_back), label: const Text('Todos los grupos'))),
-    Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
-      Expanded(child: TextField(controller: _inviteUid, decoration: const InputDecoration(labelText: 'UID del usuario a invitar'))),
-      IconButton(onPressed: _busy ? null : _invite, tooltip: 'Invitar', icon: const Icon(Icons.person_add)),
-    ])),
+    StreamBuilder<Map<String, GroupMemberPermissions>>(stream: _permissions, builder: (context, snapshot) {
+      final own = snapshot.data?[widget.uid] ?? const GroupMemberPermissions();
+      return Column(children: [
+        if (_selected!.creatorUid == widget.uid || own.addUsers)
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Row(children: [
+            Expanded(child: TextField(controller: _inviteUid, decoration: const InputDecoration(labelText: 'UID del usuario a invitar'))),
+            IconButton(onPressed: _busy ? null : _invite, tooltip: 'Invitar', icon: const Icon(Icons.person_add)),
+          ])),
+        if (_selected!.creatorUid == widget.uid || own.managePermissions)
+          Align(alignment: Alignment.centerRight, child: TextButton.icon(
+            onPressed: _openMemberPermissions, icon: const Icon(Icons.manage_accounts), label: const Text('Permisos de miembros'),
+          )),
+      ]);
+    }),
     StreamBuilder<Map<String, ChatPresence>>(stream: _presence, builder: (context, snap) {
       final p = snap.data ?? const <String, ChatPresence>{};
       return Padding(padding: const EdgeInsets.all(8), child: Wrap(spacing: 8, children: _selected!.memberUids.map((uid) {
         final online = p[uid]?.online == true;
-        return Chip(avatar: Icon(Icons.circle, size: 10, color: online ? Colors.green : Colors.grey), label: Text(uid == widget.uid ? 'Tú' : uid));
+        return ActionChip(
+          avatar: Icon(Icons.circle, size: 10, color: online ? Colors.green : Colors.grey),
+          label: Text(uid == widget.uid ? 'Tú' : uid),
+          onPressed: uid == widget.uid ? null : () => _showMemberActions(uid),
+        );
       }).toList()));
     }),
     Expanded(child: StreamBuilder<List<GroupChatMessage>>(stream: _messages, builder: (context, snap) {
