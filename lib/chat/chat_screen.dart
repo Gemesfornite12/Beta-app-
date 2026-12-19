@@ -820,7 +820,10 @@ class _ChatScreenState extends State<ChatScreen> {
                           child: FloatingActionButton.small(
                             key: const ValueKey('chat-jump-to-latest'),
                             tooltip: 'Ir al mensaje más reciente',
-                            onPressed: () => _scrollToLatest(),
+                            onPressed: () {
+                              _scrollToLatest();
+                              setState(() => _showJumpToLatest = false);
+                            },
                             child: const Icon(Icons.keyboard_double_arrow_down),
                           ),
                         ),
