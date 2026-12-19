@@ -9,6 +9,7 @@ import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_attachment_picker.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_screen.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_message_schema.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_video_player.dart';
 import 'package:omnistudio_flutter_prototype/main.dart';
 import 'package:omnistudio_flutter_prototype/social/social_repository.dart';
@@ -654,6 +655,25 @@ void main() {
     )]);
     expect(find.text('😂'), findsOneWidget);
     await repository.dispose();
+  });
+
+  test('voice-note serializer requires sender UID and valid waveform', () {
+    final message = betaChatVoiceNoteMessage(
+      messageId: 'voice-1', channelId: 'channel-1', senderId: 'uid-1',
+      senderName: 'Cris', senderEmail: 'cris@example.test', timestamp: 10,
+      mediaUrl: 'https://media.example.test/voice.ogg', durationMs: 5120,
+      waveform: const [0.1, 0.4, 0.8],
+    );
+    final parsed = ChatMessage.fromMap('key', 'channel-1', message);
+    expect(parsed.mediaType, 'audio');
+    expect(parsed.audioDurationMs, 5120);
+    expect(parsed.audioWaveform, [0.1, 0.4, 0.8]);
+    expect(() => betaChatVoiceNoteMessage(
+      messageId: 'voice-1', channelId: 'channel-1', senderId: '',
+      senderName: 'Cris', senderEmail: 'cris@example.test', timestamp: 10,
+      mediaUrl: 'https://media.example.test/voice.ogg', durationMs: 5120,
+      waveform: const [0.1],
+    ), throwsArgumentError);
   });
 
   testWidgets('Social shows the mock feed and labels unavailable private media',

@@ -10,6 +10,7 @@ class FakeChatRepository implements ChatRepository {
     this.sendError,
     this.attachmentError,
     this.attachmentGate,
+    this.voiceNoteError,
     this.reactionError,
   })  : channels = channels ?? const [],
         messages = List<ChatMessage>.of(messages ?? const []);
@@ -19,7 +20,9 @@ class FakeChatRepository implements ChatRepository {
   final Object? sendError;
   final Object? attachmentError;
   final Future<void>? attachmentGate;
+  final Object? voiceNoteError;
   final Object? reactionError;
+  final List<({String uid, String channelId, String filePath, String mimeType, int durationMs, List<double> waveform})> sentVoiceNotes = [];
   final List<({String uid, String channelId, String messageId, String reaction})> reactionWrites = [];
   final _updates = StreamController<void>.broadcast(sync: true);
   final List<String> loadedUids = [];
@@ -101,8 +104,17 @@ class FakeChatRepository implements ChatRepository {
       mediaType: message.mediaType, mediaUrl: message.mediaUrl,
       mediaThumbnail: message.mediaThumbnail, deliveryStatus: message.deliveryStatus,
       reactions: reaction,
+      audioDurationMs: message.audioDurationMs,
+      audioWaveform: message.audioWaveform,
     );
     _updates.add(null);
+  }
+
+  @override
+  Future<void> sendVoiceNote({required String uid, required String channelId, required String filePath, required String mimeType, required int durationMs, required List<double> waveform}) async {
+    sentVoiceNotes.add((uid: uid, channelId: channelId, filePath: filePath, mimeType: mimeType, durationMs: durationMs, waveform: List<double>.of(waveform)));
+    await attachmentGate;
+    if (voiceNoteError != null) throw voiceNoteError!;
   }
 
   @override

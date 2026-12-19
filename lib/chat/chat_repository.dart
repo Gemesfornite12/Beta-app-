@@ -23,8 +23,12 @@ class ChatChannel {
     this.lastMessageMediaThumbnail,
     String creatorEmail = '',
     List<Object?> members = const [],
+    List<String> memberUids = const [],
+    String creatorUid = '',
   })  : _membershipCreatorEmail = creatorEmail,
-        _membershipMembers = members;
+        _membershipMembers = members,
+        _memberUids = memberUids,
+        _creatorUid = creatorUid;
 
   final String id;
   final String name;
@@ -44,6 +48,7 @@ class ChatChannel {
           : null;
   final String _membershipCreatorEmail;
   final List<Object?> _membershipMembers;
+  final List<String> _memberUids;
 
   List<String> get memberEmails {
     final emails = <String>{
@@ -58,6 +63,10 @@ class ChatChannel {
 
   factory ChatChannel.fromMap(String key, Map<Object?, Object?> map) =>
       ChatChannel.fromData(key, map);
+
+  bool includesUid(String uid) => uid.isNotEmpty && (_memberUids.contains(uid) || _creatorUid == uid);
+
+  final String _creatorUid;
 
   bool includesEmail(String email) {
     final normalizedEmail = email.trim().toLowerCase();
@@ -98,6 +107,8 @@ class ChatChannel {
       lastMessageMediaThumbnail: _nullableString(latest?['mediaThumbnail']),
       creatorEmail: _string(map['creatorEmail']),
       members: _asMembers(map['members']),
+      creatorUid: _string(map['creatorUid']),
+      memberUids: _asMemberUids(map['membersByUid']),
     );
   }
 }
@@ -108,6 +119,7 @@ class ChatMessage {
     required this.channelId,
     required this.senderName,
     required this.senderEmail,
+    this.senderId = '',
     required this.text,
     required this.timestamp,
     this.mediaType = '',
@@ -115,12 +127,15 @@ class ChatMessage {
     this.mediaThumbnail,
     this.deliveryStatus = 'enviado',
     this.reactions = '',
+    this.audioDurationMs = 0,
+    this.audioWaveform = const [],
   });
 
   final String id;
   final String channelId;
   final String senderName;
   final String senderEmail;
+  final String senderId;
   final String text;
   final int timestamp;
   final String mediaType;
@@ -128,6 +143,8 @@ class ChatMessage {
   final String? mediaThumbnail;
   final String deliveryStatus;
   final String reactions;
+  final int audioDurationMs;
+  final List<double> audioWaveform;
 
   factory ChatMessage.fromMap(
     String key,
@@ -144,6 +161,7 @@ class ChatMessage {
             ? 'Usuario'
             : _string(map['senderName']),
         senderEmail: _string(map['senderEmail']),
+        senderId: _string(map['senderId']),
         text: _string(map['text']),
         timestamp: _integer(map['timestamp']),
         mediaType: _string(map['mediaType']),
@@ -153,6 +171,8 @@ class ChatMessage {
             ? 'enviado'
             : _string(map['deliveryStatus']),
         reactions: _string(map['reactions']),
+        audioDurationMs: _integer(map['audioDurationMs']),
+        audioWaveform: _asDoubleList(map['audioWaveform']),
       );
 }
 
@@ -161,6 +181,7 @@ abstract interface class ChatRepository {
   Future<List<ChatMessage>> loadMessages(String uid, String channelId);
   Stream<List<ChatMessage>> watchMessages(String uid, String channelId);
   Future<void> sendText(String uid, String channelId, String text);
+  Future<void> sendVoiceNote({required String uid, required String channelId, required String filePath, required String mimeType, required int durationMs, required List<double> waveform});
   Future<void> setReaction({
     required String uid,
     required String channelId,
@@ -445,6 +466,29 @@ class FirebaseChatRepository implements ChatRepository {
   }
 
   @override
+  Future<void> sendVoiceNote({required String uid, required String channelId, required String filePath, required String mimeType, required int durationMs, required List<double> waveform}) async {
+    await _requireChannelMembership(uid, channelId);
+    final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
+    if (!const {'audio/ogg', 'audio/opus', 'audio/mp4'}.contains(normalizedMime)) throw const FormatException('Formato de nota de voz no admitido.');
+    if (durationMs <= 0 || waveform.length > 48 || waveform.any((x) => !x.isFinite || x < 0 || x > 1)) throw const FormatException('Duración o forma de onda no válida.');
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
+    if (email.isEmpty) throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    final extension = normalizedMime == 'audio/mp4' ? 'm4a' : 'ogg';
+    final uploaded = await _mediaUploadGateway.upload(uid: uid, filePath: filePath, fileName: 'voice-note.$extension', mimeType: normalizedMime, mediaType: 'audio');
+    final currentUser = _requireUserForUid(uid);
+    if ((currentUser.email?.trim() ?? '').toLowerCase() != email.toLowerCase()) throw StateError('La cuenta cambió durante la subida. Vuelve a abrir Chat.');
+    final senderName = currentUser.displayName?.trim().isNotEmpty == true ? currentUser.displayName!.trim() : email.split('@').first;
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final messageRef = _realtimeDatabase.ref('chats/$channelId/messages').push();
+    final messageId = messageRef.key;
+    if (messageId == null) throw StateError('Firebase no pudo generar el identificador del mensaje.');
+    final payload = betaChatVoiceNoteMessage(messageId: messageId, channelId: channelId, senderId: currentUser.uid, senderName: senderName, senderEmail: email, timestamp: timestamp, mediaUrl: uploaded.publicUrl, durationMs: durationMs, waveform: waveform);
+    await messageRef.set(payload);
+    await _updateChannelPreview(uid: uid, channelId: channelId, text: payload['text'] as String, timestamp: timestamp, senderName: senderName);
+  }
+
+  @override
   Future<void> sendAttachment({
     required String uid,
     required String channelId,
@@ -533,8 +577,9 @@ class FirebaseChatRepository implements ChatRepository {
 String _string(Object? value) => value is String ? value : '';
 String? _nullableString(Object? value) => value is String ? value : null;
 int _integer(Object? value) => value is num ? value.toInt() : 0;
-List<Object?> _asMembers(Object? value) =>
-    value is List ? value.cast<Object?>() : const [];
+List<String> _asMemberUids(Object? value) => value is Map ? value.keys.whereType<String>().toList(growable: false) : const [];
+List<Object?> _asMembers(Object? value) => value is List ? value.cast<Object?>() : const [];
+List<double> _asDoubleList(Object? value) => value is List ? value.whereType<num>().map((x) => x.toDouble()).where((x) => x.isFinite && x >= 0 && x <= 1).take(48).toList() : const [];
 
 Map<Object?, Object?>? _latestMessageMap(Object? value) {
   if (value is! Map) return null;

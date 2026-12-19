@@ -36,6 +36,7 @@ dependencies:
   path_provider: ^2.1.4
   file_picker: ^8.1.2
   just_audio: ^0.9.42
+  record: 6.0.0
   flutter_webrtc: ^1.7.0
   metered_realtime: ^0.2.2
   dio: ^5.7.0
@@ -51,6 +52,7 @@ dev_dependencies:
 
 dependency_overrides:
   geolocator_android: 4.6.1
+  record_android: 1.2.4
 
 flutter:
   uses-material-design: true
