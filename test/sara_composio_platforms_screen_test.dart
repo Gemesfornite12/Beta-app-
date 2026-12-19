@@ -62,16 +62,24 @@ void main() {
     const approvalId = '123e4567-e89b-42d3-a456-426614174000';
     final client = MockClient((request) async {
       requests.add(request);
-      if (request.url.path == '/v1/vault/devices') return http.Response(jsonEncode({'registered': true}), 201);
-      if (request.url.path == '/v1/integrations/composio/status') return http.Response(jsonEncode({
-        'connected_accounts': [{'toolkit':'notion','status':'ACTIVE'}],
-        'sessions': [{'toolkit':'notion'}], 'discovered_tools': [],
-      }), 200);
-      if (request.url.path == '/v1/integrations/composio/toolkits') return http.Response(jsonEncode({'items':[]}), 200);
-      if (request.url.path == '/v1/integrations/composio/approvals/pending') return http.Response(jsonEncode({'approvals':[{
+      if (request.url.path == '/v1/vault/devices') {
+        return http.Response(jsonEncode({'registered': true}), 201);
+      }
+      if (request.url.path == '/v1/integrations/composio/status') {
+        return http.Response(jsonEncode({
+          'connected_accounts': [{'toolkit':'notion','status':'ACTIVE'}],
+          'sessions': [{'toolkit':'notion'}], 'discovered_tools': [],
+        }), 200);
+      }
+      if (request.url.path == '/v1/integrations/composio/toolkits') {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+      if (request.url.path == '/v1/integrations/composio/approvals/pending') {
+        return http.Response(jsonEncode({'approvals': [{
         'approval_id': approvalId, 'toolkit':'notion', 'tool_slug':'NOTION_UPDATE_PAGE',
         'risk':'write', 'arguments':{'page_id':'page-1','properties':{'title':'Flutter'}},
-      }]}), 200);
+        }]}), 200);
+      }
       if (request.url.path == '/v1/integrations/composio/approvals/$approvalId/approve') {
         return http.Response(jsonEncode({'ok':true,'status':'executed','approval_id':approvalId}), 200);
       }
@@ -188,16 +196,20 @@ void main() {
   final requests = <http.Request>[];
   final client = MockClient((request) async {
     requests.add(request);
-    if (request.url.path == '/v1/vault/devices') return http.Response(jsonEncode({'registered': true}), 201);
-    if (request.url.path == '/v1/integrations/composio/status') return http.Response(jsonEncode({
+    if (request.url.path == '/v1/vault/devices') {
+        return http.Response(jsonEncode({'registered': true}), 201);
+      }
+    if (request.url.path == '/v1/integrations/composio/status') { return http.Response(jsonEncode({
       'connected_accounts':[{'toolkit':'youtube','status':'ACTIVE'}], 'sessions':[{'toolkit':'youtube'}], 'discovered_tools':[],
-    }), 200);
-    if (request.url.path == '/v1/integrations/composio/toolkits') return http.Response(jsonEncode({'items':[]}), 200);
-    if (request.url.path == '/v1/integrations/composio/approvals/pending') return http.Response(jsonEncode({'approvals':[]}), 200);
-    if (request.url.path == '/v1/integrations/composio/youtube/tools') return http.Response(jsonEncode({'items':[
+    }), 200); }
+    if (request.url.path == '/v1/integrations/composio/toolkits') {
+        return http.Response(jsonEncode({'items': []}), 200);
+      }
+    if (request.url.path == '/v1/integrations/composio/approvals/pending') { return http.Response(jsonEncode({'approvals':[]}), 200); }
+    if (request.url.path == '/v1/integrations/composio/youtube/tools') { return http.Response(jsonEncode({'items': [
       {'toolkit':'youtube','slug':'YOUTUBE_POST_COMMENT','name':'Post Comment',
        'input_parameters':{'video_id':{'type':'string','required':true},'text':{'type':'string','required':true}}},
-    ]}), 200);
+    ]}), 200); }
     return http.Response('{}',404);
   });
   await tester.pumpWidget(MaterialApp(home:SaraComposioPlatformsScreen(

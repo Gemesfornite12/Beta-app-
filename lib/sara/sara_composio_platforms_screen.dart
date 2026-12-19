@@ -200,6 +200,7 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       ),
     );
     if (decision != 'approve' && decision != 'reject') return;
+    if (!mounted) return;
     if (decision == 'approve') {
       if (destructive && toolSlug.isEmpty) {
         setState(() => _error = 'No se puede aprobar: falta el identificador exacto de la herramienta.');
@@ -224,9 +225,11 @@ class _SaraComposioPlatformsScreenState extends State<SaraComposioPlatformsScree
       if (decision == 'approve' && result['status'] != 'executed') {
         throw StateError('Composio no confirmó la ejecución. No marques la acción como guardada.');
       }
-      if (mounted) setState(() => _notice = decision == 'approve'
-          ? 'Composio confirmó que la acción se ejecutó. Verifica el contenido en Notion.'
-          : 'Acción rechazada; no se ejecutó.');
+      if (mounted) {
+        setState(() => _notice = decision == 'approve'
+            ? 'Composio confirmó que la acción se ejecutó. Verifica el contenido en Notion.'
+            : 'Acción rechazada; no se ejecutó.');
+      }
       await _loadPendingApprovals();
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
