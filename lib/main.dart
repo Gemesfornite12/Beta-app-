@@ -18,7 +18,6 @@ import 'chat/chat_repository.dart';
 import 'chat/private_chat_request_repository.dart';
 import 'chat/private_chat_repository.dart';
 import 'chat/group_chat.dart';
-import 'chat/private_chat_presence_repository.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
@@ -489,9 +488,6 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   GroupChatRepository? _groupChatsIfFirebaseReady() =>
       Firebase.apps.isEmpty ? null : FirebaseGroupChatRepository();
 
-  PrivateChatPresenceRepository? _privateChatPresenceIfFirebaseReady() =>
-      Firebase.apps.isEmpty ? null : FirebasePrivateChatPresenceRepository();
-
   Widget _sectionBody() => switch (_section) {
         BetaSection.inicio => _HomePage(onOpenSection: _selectSection),
         BetaSection.socialCamera => SocialScreen(
@@ -508,7 +504,6 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             privateChatRepository: _privateChatsIfFirebaseReady(),
             privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
             groupChatRepository: _groupChatsIfFirebaseReady(),
-            privateChatPresenceRepository: _privateChatPresenceIfFirebaseReady(),
             onCallScreenChanged: (open) => _callScreenOpen = open,
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),

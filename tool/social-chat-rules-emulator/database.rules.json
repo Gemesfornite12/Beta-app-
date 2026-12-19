@@ -168,7 +168,7 @@
             ],
             "$commentId": {
               ".write": "auth != null && !data.exists() && newData.exists() && newData.child('authorUid').val() == auth.uid && root.child('social_test').child('postsByUser').child($ownerUid).child($postId).exists() && (auth.uid == $ownerUid || root.child('social_test').child('profiles').child($ownerUid).child('visibility').val() == 'public' || root.child('social_test').child('followers').child($ownerUid).child(auth.uid).child('status').val() == 'accepted')",
-              ".validate": "!newData.exists() || (newData.hasChildren(['authorUid', 'authorUsername', 'authorDisplayName', 'text', 'createdAt']) && newData.child('authorUid').isString() && newData.child('authorUid').val() == auth.uid && newData.child('authorUsername').isString() && newData.child('authorDisplayName').isString() && newData.child('text').isString() && newData.child('text').val().matches(/.*\\S.*/) && newData.child('text').val().length <= 1000 && newData.child('createdAt').isNumber())",
+              ".validate": "!newData.exists() || (newData.hasChildren(['authorUid', 'authorUsername', 'authorDisplayName', 'text', 'createdAt']) && newData.child('authorUid').isString() && newData.child('authorUid').val() == auth.uid && newData.child('authorUsername').isString() && newData.child('authorDisplayName').isString() && newData.child('text').isString() && newData.child('text').val().matches(/.*[^[:space:]].*/) && newData.child('text').val().length <= 1000 && newData.child('createdAt').isNumber())",
               "authorUid": {
                 ".validate": true
               },
@@ -274,24 +274,6 @@
             }
           }
         }
-      },
-      "groupChatsByUser": {
-        "$uid": {
-          ".read": "auth != null && auth.uid == $uid",
-          "$groupId": {
-            ".write": "auth != null && auth.uid == $uid && newData.val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true",
-            ".validate": "newData.val() == true"
-          }
-        }
-      },
-      "groupInvitations": {
-        "$uid": {
-          ".read": "auth != null && auth.uid == $uid",
-          "$groupId": {
-            ".write": "auth != null && ((auth.uid != $uid && root.child('groupChats').child($groupId).child('invitations').child($uid).child('inviterUid').val() == auth.uid && newData.val() == true && root.child('groupChats').child($groupId).child('invitations').child($uid).child('inviteeUid').val() == $uid && root.child('groupChats').child($groupId).child('invitations').child($uid).child('status').val() == 'pending') || (auth.uid == $uid && !newData.exists()))",
-            ".validate": "newData.val() == true"
-          }
-        }
       }
     },
     "calls_test": {
@@ -303,6 +285,224 @@
       "$callId": {
         ".read": "auth != null && (auth.uid == data.child('callerUid').val() || auth.uid == data.child('peerUid').val())",
         ".write": "auth != null && ((newData.exists() && newData.child('pushEnvironment').val() == 'test' && (( !data.exists() && auth.uid == newData.child('callerUid').val() && newData.child('peerUid').isString() && newData.child('peerUid').val() != auth.uid) || (data.exists() && data.child('pushEnvironment').val() == 'test' && (auth.uid == data.child('callerUid').val() || auth.uid == data.child('peerUid').val()) && newData.child('callerUid').val() == data.child('callerUid').val() && newData.child('peerUid').val() == data.child('peerUid').val()))) || (!newData.exists() && data.child('pushEnvironment').val() == 'test' && (auth.uid == data.child('callerUid').val() || auth.uid == data.child('peerUid').val())))"
+      }
+    },
+    "privateChats": {
+      "$chatId": {
+        "meta": {
+          ".read": "auth != null && data.child('members').child(auth.uid).val() == true",
+          ".write": "auth != null && !data.exists() && newData.exists() && ((auth.uid == newData.child('participantA').val() || auth.uid == newData.child('participantB').val()) && (root.child('social_test').child('chatRequests').child(newData.child('participantB').val()).child(newData.child('participantA').val()).child('status').val() == 'accepted' || root.child('social_test').child('chatRequests').child(newData.child('participantA').val()).child(newData.child('participantB').val()).child('status').val() == 'accepted'))",
+          ".validate": "newData.hasChildren(['participantA','participantB','members','createdAt','updatedAt']) && newData.child('participantA').isString() && newData.child('participantB').isString() && newData.child('participantA').val() != newData.child('participantB').val() && newData.child('members').child(newData.child('participantA').val()).val() == true && newData.child('members').child(newData.child('participantB').val()).val() == true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
+          "$other": {
+            ".validate": false
+          },
+          "members": {
+            "$uid": {
+              ".validate": "newData.val() == true && ($uid == newData.parent().parent().child('participantA').val() || $uid == newData.parent().parent().child('participantB').val())"
+            }
+          },
+          "participantA": {
+            ".validate": "newData.isString()"
+          },
+          "participantB": {
+            ".validate": "newData.isString()"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          }
+        },
+        "messages": {
+          ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+          "$messageId": {
+            ".write": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true && ((!data.exists() && newData.exists() && newData.child('senderUid').val() == auth.uid) || (!newData.exists() && data.child('senderUid').val() == auth.uid))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['senderUid','text','timestamp']) && newData.child('senderUid').isString() && newData.child('senderUid').val() == auth.uid && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 4000 && newData.child('timestamp').isNumber())",
+            "senderUid": {
+              ".validate": "newData.isString() && newData.val() == auth.uid"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
+            },
+            "timestamp": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "presence": {
+          ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+            ".validate": "newData.hasChildren(['online','lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber()",
+            "online": {
+              ".validate": "newData.isBoolean()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "typing": {
+          ".read": "auth != null && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true",
+            ".validate": "newData.hasChildren(['isTyping','updatedAt']) && newData.child('isTyping').isBoolean() && newData.child('updatedAt').isNumber()",
+            "isTyping": {
+              ".validate": "newData.isBoolean()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
+      }
+    },
+    "groupChats": {
+      "$groupId": {
+        "meta": {
+          ".read": "auth != null && data.child('members').child(auth.uid).val() == true",
+          ".write": "auth != null && !data.exists() && newData.exists() && newData.child('creatorUid').val() == auth.uid && newData.child('members').child(auth.uid).val() == true && newData.child('admins').child(auth.uid).val() == true",
+          ".validate": "newData.hasChildren(['groupId','name','creatorUid','admins','members','createdAt','updatedAt']) && newData.child('groupId').val() == $groupId && newData.child('name').isString() && newData.child('name').val().length > 0 && newData.child('name').val().length <= 80 && newData.child('creatorUid').isString() && newData.child('admins').child(newData.child('creatorUid').val()).val() == true && newData.child('members').child(newData.child('creatorUid').val()).val() == true && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber()",
+          "groupId": {
+            ".validate": "newData.isString() && newData.val() == $groupId"
+          },
+          "name": {
+            ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 80"
+          },
+          "creatorUid": {
+            ".validate": "newData.isString()"
+          },
+          "createdAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "updatedAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "members": {
+            "$uid": {
+              ".write": "auth != null && ((auth.uid == $uid && !data.exists() && newData.val() == true && root.child('groupChats').child($groupId).child('invitations').child($uid).child('status').val() == 'accepted') || (auth.uid == $uid && data.exists() && !newData.exists() && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && !root.child('groupChats').child($groupId).child('permissions').child($uid).exists()) || (auth.uid != $uid && !newData.exists() && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('removeMembers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))))",
+              ".validate": "newData.val() == true && (root.child('groupChats').child($groupId).child('meta').exists() || $uid == newData.parent().parent().child('creatorUid').val())"
+            }
+          },
+          "admins": {
+            "$uid": {
+              ".write": "auth != null && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && ((auth.uid == $uid && data.exists() && !newData.exists() && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true) || (auth.uid != $uid && root.child('groupChats').child($groupId).child('meta').child('admins').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true && (!newData.exists() || newData.val() == true)))",
+              ".validate": "newData.val() == true && (root.child('groupChats').child($groupId).child('meta').exists() || $uid == newData.parent().parent().child('creatorUid').val())"
+            }
+          },
+          "$other": {
+            ".validate": false
+          }
+        },
+        "invitations": {
+          ".read": "auth != null && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('addUsers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))",
+          "$uid": {
+            ".read": "auth != null && (auth.uid == $uid || root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('addUsers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))",
+            ".write": "auth != null && ((auth.uid != $uid && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('addUsers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true)) && ((!data.exists() && newData.exists() && newData.child('status').val() == 'pending' && newData.child('inviterUid').val() == auth.uid && newData.child('inviteeUid').val() == $uid && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() != true) || (!newData.exists() && data.child('inviterUid').val() == auth.uid))) || (auth.uid == $uid && data.child('status').val() == 'pending' && newData.exists() && (newData.child('status').val() == 'accepted' || newData.child('status').val() == 'rejected') && newData.child('groupId').val() == data.child('groupId').val() && newData.child('inviterUid').val() == data.child('inviterUid').val() && newData.child('inviteeUid').val() == data.child('inviteeUid').val() && newData.child('createdAt').val() == data.child('createdAt').val() && newData.child('updatedAt').isNumber()))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['groupId','inviterUid','inviteeUid','status','createdAt','updatedAt']) && newData.child('groupId').val() == $groupId && newData.child('inviteeUid').val() == $uid && newData.child('inviterUid').isString() && (newData.child('status').val() == 'pending' || newData.child('status').val() == 'accepted' || newData.child('status').val() == 'rejected') && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber())",
+            "groupId": {
+              ".validate": "newData.isString() && newData.val() == $groupId"
+            },
+            "inviterUid": {
+              ".validate": "newData.isString()"
+            },
+            "inviteeUid": {
+              ".validate": "newData.isString() && newData.val() == $uid"
+            },
+            "status": {
+              ".validate": "newData.isString() && (newData.val() == 'pending' || newData.val() == 'accepted' || newData.val() == 'rejected')"
+            },
+            "createdAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "messages": {
+          ".read": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
+          "$messageId": {
+            ".write": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true && ((!data.exists() && newData.exists() && newData.child('senderUid').val() == auth.uid) || (!newData.exists() && data.child('senderUid').val() == auth.uid))",
+            ".validate": "!newData.exists() || (newData.hasChildren(['senderUid','text','timestamp']) && newData.child('senderUid').val() == auth.uid && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 4000 && newData.child('timestamp').isNumber())",
+            "senderUid": {
+              ".validate": "newData.isString() && newData.val() == auth.uid"
+            },
+            "text": {
+              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
+            },
+            "timestamp": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "presence": {
+          ".read": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
+            ".validate": "newData.hasChildren(['online','lastSeen']) && newData.child('online').isBoolean() && newData.child('lastSeen').isNumber()",
+            "online": {
+              ".validate": "newData.isBoolean()"
+            },
+            "lastSeen": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "typing": {
+          ".read": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && auth.uid == $uid && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
+            ".validate": "newData.hasChildren(['isTyping','updatedAt']) && newData.child('isTyping').isBoolean() && newData.child('updatedAt').isNumber()",
+            "isTyping": {
+              ".validate": "newData.isBoolean()"
+            },
+            "updatedAt": {
+              ".validate": "newData.isNumber()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        },
+        "permissions": {
+          ".read": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
+          "$uid": {
+            ".write": "auth != null && $uid != auth.uid && $uid != root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() && ((!newData.exists() && root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true && (root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('removeMembers').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))) || (root.child('groupChats').child($groupId).child('meta').child('members').child($uid).val() == true && ( root.child('groupChats').child($groupId).child('meta').child('creatorUid').val() == auth.uid || (root.child('groupChats').child($groupId).child('permissions').child(auth.uid).child('managePermissions').val() == true && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true))))",
+            ".validate": "newData.hasChildren(['addUsers','removeMembers','managePermissions'])",
+            "addUsers": {
+              ".validate": "newData.isBoolean()"
+            },
+            "removeMembers": {
+              ".validate": "newData.isBoolean()"
+            },
+            "managePermissions": {
+              ".validate": "newData.isBoolean()"
+            },
+            "$other": {
+              ".validate": false
+            }
+          }
+        }
       }
     }
   }

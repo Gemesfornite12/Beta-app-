@@ -31,6 +31,109 @@ const requestData = (overrides = {}) => ({
 const requestRef = (uid, target = 'target') =>
   ref(env.authenticatedContext(uid).database(), `social_test/chatRequests/${target}/requester`);
 
+const acceptedMeta = {
+  participantA: 'requester',
+  participantB: 'target',
+  members: { requester: true, target: true },
+  createdAt: 2000,
+  updatedAt: 2000
+};
+const privateMetaRef = (uid, chatId = 'requester__target') =>
+  ref(env.authenticatedContext(uid).database(), `privateChats/${chatId}/meta`);
+const privateMessagesRef = (uid) =>
+  ref(env.authenticatedContext(uid).database(), 'privateChats/requester__target/messages/message-1');
+const privatePresenceRef = (uid, owner = uid) =>
+  ref(env.authenticatedContext(uid).database(), `privateChats/requester__target/presence/${owner}`);
+const privateTypingRef = (uid, owner = uid) =>
+  ref(env.authenticatedContext(uid).database(), `privateChats/requester__target/typing/${owner}`);
+
+async function seedAcceptedConversation() {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await set(ref(context.database(), 'social_test/chatRequests/target/requester'),
+      requestData({ status: 'accepted', updatedAt: 2000 }));
+    await set(ref(context.database(), 'privateChats/requester__target/meta'), acceptedMeta);
+  });
+}
+
+test('private conversation metadata can only be created after an accepted request', async () => {
+  await env.withSecurityRulesDisabled(async (context) => {
+    await set(ref(context.database(), 'social_test/chatRequests/target/requester'),
+      requestData({ status: 'accepted', updatedAt: 2000 }));
+  });
+  await assertSucceeds(set(privateMetaRef('target'), acceptedMeta));
+  await assertFails(get(privateMetaRef('outsider')));
+  await assertSucceeds(get(privateMetaRef('requester')));
+  await assertFails(set(privateMetaRef('requester', 'chat-with-outsider'), {
+    ...acceptedMeta,
+    members: { requester: true, target: true, outsider: true }
+  }));
+});
+
+test('pending requests cannot create a private conversation', async () => {
+  await assertFails(set(privateMetaRef('requester'), acceptedMeta));
+});
+
+test('only conversation members can read or send immutable private messages', async () => {
+  await seedAcceptedConversation();
+  const message = { senderUid: 'requester', text: 'Hola', timestamp: 3000 };
+  await assertSucceeds(set(privateMessagesRef('requester'), message));
+  await assertFails(set(privateMessagesRef('requester'), {
+    senderUid: 'requester', text: '', timestamp: 3001
+  }));
+  await assertFails(get(privateMessagesRef('outsider')));
+  await assertFails(set(privateMessagesRef('outsider'), {
+    senderUid: 'outsider', text: 'Intrusión', timestamp: 3001
+  }));
+  await assertFails(set(privateMessagesRef('target'), {
+    senderUid: 'requester', text: 'Suplantación', timestamp: 3002
+  }));
+});
+
+test('only conversation participants can read presence and last-seen data', async () => {
+  await seedAcceptedConversation();
+  await assertSucceeds(set(privatePresenceRef('requester'), {
+    online: true, lastSeen: 3000
+  }));
+  await assertSucceeds(get(privatePresenceRef('target', 'requester')));
+  await assertFails(get(privatePresenceRef('outsider', 'requester')));
+});
+
+test('a participant can update only their own presence record', async () => {
+  await seedAcceptedConversation();
+  await assertSucceeds(set(privatePresenceRef('requester'), {
+    online: false, lastSeen: 4000
+  }));
+  await assertFails(set(privatePresenceRef('requester', 'target'), {
+    online: false, lastSeen: 4000
+  }));
+});
+
+test('only conversation participants can read typing indicators', async () => {
+  await seedAcceptedConversation();
+  await assertSucceeds(set(privateTypingRef('requester'), {
+    isTyping: true, updatedAt: 3000
+  }));
+  await assertSucceeds(get(privateTypingRef('target', 'requester')));
+  await assertFails(get(privateTypingRef('outsider', 'requester')));
+});
+
+test('a participant cannot publish typing state for the other participant', async () => {
+  await seedAcceptedConversation();
+  await assertFails(set(privateTypingRef('requester', 'target'), {
+    isTyping: true, updatedAt: 3000
+  }));
+});
+
+test('outsiders cannot write presence or typing even with a known conversation ID', async () => {
+  await seedAcceptedConversation();
+  await assertFails(set(privatePresenceRef('outsider'), {
+    online: true, lastSeen: 3000
+  }));
+  await assertFails(set(privateTypingRef('outsider'), {
+    isTyping: true, updatedAt: 3000
+  }));
+});
+
 test('requester can create pending request to a public profile', async () => {
   await assertSucceeds(set(requestRef('requester'), requestData()));
 });

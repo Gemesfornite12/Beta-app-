@@ -66,6 +66,8 @@ flutter_quality:
         flutter test test/chat_call_service_test.dart
       elif [ "$CI_COMMIT_BRANCH" = "feat/private-chat-requests-staging-20261219" ]; then
         flutter test test/private_chat_request_test.dart test/private_chat_conversation_test.dart
+      elif [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ]; then
+        flutter test test/private_chat_presence_test.dart test/private_chat_conversation_test.dart
       else
         flutter test
       fi
@@ -327,3 +329,4 @@ social_chat_requests_rules_emulator:
     - npm run test:chat-rules
   rules:
     - if: '$CI_COMMIT_BRANCH == "test/social-chat-requests-rtdb-emulator-20261218"'
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'

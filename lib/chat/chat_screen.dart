@@ -15,11 +15,11 @@ import 'gif_file_validation.dart';
 import 'private_chat_privacy.dart';
 import 'private_chat_conversation.dart';
 import 'private_chat_repository.dart';
+import 'private_chat_presence.dart';
 import 'private_chat_request.dart';
 import 'private_chat_request_repository.dart';
 import 'group_chat.dart';
 import 'group_chat_screen.dart';
-import 'private_chat_presence_repository.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -34,7 +34,6 @@ class ChatScreen extends StatefulWidget {
     this.privateChatRepository,
     this.privateChatRequestRepository,
     this.groupChatRepository,
-    this.privateChatPresenceRepository,
     this.videoControllerFactory = const PlatformChatVideoControllerFactory(),
   });
 
@@ -48,7 +47,6 @@ class ChatScreen extends StatefulWidget {
   final PrivateChatRepository? privateChatRepository;
   final PrivateChatRequestRepository? privateChatRequestRepository;
   final GroupChatRepository? groupChatRepository;
-  final PrivateChatPresenceRepository? privateChatPresenceRepository;
   final ChatVideoControllerFactory videoControllerFactory;
 
   @override
@@ -60,7 +58,13 @@ class _ChatScreenState extends State<ChatScreen> {
   ChatChannel? _selectedChannel;
   ChatChannelFilter _channelFilter = ChatChannelFilter.all;
   String? _privateConversationId;
+  Stream<PrivateChatPresence>? _peerPresenceStream;
+  Stream<PrivateChatTyping>? _peerTypingStream;
   Stream<List<ChatMessage>>? _messages;
+  StreamSubscription<bool>? _privateConnectionSubscription;
+  Timer? _privateTypingDebounce;
+  Timer? _presenceClockTimer;
+  bool _localTypingPublished = false;
   final _messageController = TextEditingController();
   final _messageSearchController = TextEditingController();
   final _channelSearchController = TextEditingController();
@@ -80,8 +84,6 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _protectIpInCalls = false;
   bool _privacyPreferenceLoading = false;
   late final PrivateChatPrivacyPreferences _privacyPreferences;
-  Stream<Map<String, ChatPresence>>? _privatePresence;
-  String? _privatePeerUid;
 
   @override
   void initState() {
@@ -96,15 +98,14 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
-    final activePrivateId = _privateConversationId;
-    if (activePrivateId != null) {
-      unawaited(widget.privateChatPresenceRepository?.setOffline(uid: widget.uid, conversationId: activePrivateId) ?? Future<void>.value());
-    }
     final pending = _pendingAttachment;
     if (pending != null && !_sending) {
       unawaited(_attachmentPicker.deleteTemporaryPreview(pending));
     }
     _callPollTimer?.cancel();
+    _privateTypingDebounce?.cancel();
+    _presenceClockTimer?.cancel();
+    unawaited(_stopPrivateRealtime());
     _messageController.dispose();
     _messageSearchController.dispose();
     _channelSearchController.dispose();
@@ -195,11 +196,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _openChannel(ChatChannel channel) {
-    final previousPrivateId = _privateConversationId;
-    if (previousPrivateId != null) unawaited(widget.privateChatPresenceRepository?.setOffline(uid: widget.uid, conversationId: previousPrivateId) ?? Future<void>.value());
+    unawaited(_stopPrivateRealtime());
     _privateConversationId = null;
-    _privatePeerUid = null;
-    _privatePresence = null;
     _callPollTimer?.cancel();
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
@@ -634,6 +632,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void _openPrivateConversation(String conversationId, String peerUid) {
     final privateChats = widget.privateChatRepository;
     if (privateChats == null) return;
+    unawaited(_stopPrivateRealtime());
     final channel = ChatChannel(
       id: conversationId,
       name: 'Chat privado · $peerUid',
@@ -641,18 +640,17 @@ class _ChatScreenState extends State<ChatScreen> {
       memberUids: [widget.uid, peerUid],
     );
     _callPollTimer?.cancel();
-    final previousPrivateId = _privateConversationId;
-    if (previousPrivateId != null && previousPrivateId != conversationId) {
-      unawaited(widget.privateChatPresenceRepository?.setOffline(uid: widget.uid, conversationId: previousPrivateId) ?? Future<void>.value());
-    }
     _privateConversationId = conversationId;
-    _privatePeerUid = peerUid;
-    _privatePresence = widget.privateChatPresenceRepository?.watchPresence(uid: widget.uid, conversationId: conversationId);
-    if (widget.privateChatPresenceRepository != null) {
-      unawaited(widget.privateChatPresenceRepository!.setOnline(uid: widget.uid, conversationId: conversationId).catchError((Object error) {
-        if (mounted) setState(() => _sendError = 'No se pudo actualizar la presencia: $error');
-      }));
-    }
+    _peerPresenceStream = privateChats.watchPresence(
+      currentUid: widget.uid,
+      conversationId: conversationId,
+      peerUid: peerUid,
+    );
+    _peerTypingStream = privateChats.watchTyping(
+      currentUid: widget.uid,
+      conversationId: conversationId,
+      peerUid: peerUid,
+    );
     _lastRenderedMessageId = null;
     _hasRenderedInitialMessages = false;
     _autoScrollAfterSend = false;
@@ -672,6 +670,136 @@ class _ChatScreenState extends State<ChatScreen> {
       _protectIpInCalls = false;
       _privacyPreferenceLoading = false;
     });
+    _presenceClockTimer?.cancel();
+    _presenceClockTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _privateConversationId == conversationId) setState(() {});
+    });
+    _privateConnectionSubscription = privateChats.watchConnection().listen((connected) {
+      if (!mounted || _privateConversationId != conversationId) return;
+      if (connected) {
+        unawaited(privateChats.markOnline(
+          currentUid: widget.uid,
+          conversationId: conversationId,
+        ).catchError((Object _) {}));
+      } else {
+        unawaited(privateChats.setTyping(
+          currentUid: widget.uid,
+          conversationId: conversationId,
+          isTyping: false,
+        ).catchError((Object _) {}));
+      }
+    });
+  }
+
+  Future<void> _stopPrivateRealtime() async {
+    final previousConversationId = _privateConversationId;
+    _privateConversationId = null;
+    _peerPresenceStream = null;
+    _peerTypingStream = null;
+    _privateTypingDebounce?.cancel();
+    _privateTypingDebounce = null;
+    _presenceClockTimer?.cancel();
+    _presenceClockTimer = null;
+    _localTypingPublished = false;
+    final subscription = _privateConnectionSubscription;
+    _privateConnectionSubscription = null;
+    await subscription?.cancel();
+    if (previousConversationId != null) {
+      final privateChats = widget.privateChatRepository;
+      if (privateChats != null) {
+        try {
+          await privateChats.markOffline(
+            currentUid: widget.uid,
+            conversationId: previousConversationId,
+          );
+        } catch (_) {
+          // onDisconnect remains registered and is the fallback on network loss.
+        }
+      }
+    }
+  }
+
+  void _publishPrivateTyping(bool isTyping) {
+    final conversationId = _privateConversationId;
+    final privateChats = widget.privateChatRepository;
+    if (conversationId == null || privateChats == null ||
+        _localTypingPublished == isTyping) return;
+    _localTypingPublished = isTyping;
+    unawaited(privateChats.setTyping(
+      currentUid: widget.uid,
+      conversationId: conversationId,
+      isTyping: isTyping,
+    ).catchError((Object _) {}));
+  }
+
+  void _handlePrivateTypingInput(String value) {
+    if (_privateConversationId == null) return;
+    _privateTypingDebounce?.cancel();
+    final hasText = value.trim().isNotEmpty;
+    if (hasText) {
+      _publishPrivateTyping(true);
+      final conversationId = _privateConversationId;
+      _privateTypingDebounce = Timer(const Duration(seconds: 3), () {
+        if (mounted && _privateConversationId == conversationId) {
+          _publishPrivateTyping(false);
+        }
+      });
+    } else {
+      _publishPrivateTyping(false);
+    }
+  }
+
+  Widget _buildPrivatePresence() {
+    final stream = _peerPresenceStream;
+    if (stream == null) return const SizedBox.shrink();
+    return StreamBuilder<PrivateChatPresence>(
+      stream: stream,
+      builder: (context, snapshot) {
+        final presence = snapshot.data;
+        if (snapshot.hasError || presence == null) {
+          return const Text('Estado no disponible',
+              style: TextStyle(fontSize: 11, color: Colors.white54));
+        }
+        if (presence.isOnline) {
+          return const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.circle, size: 8, color: Colors.lightGreenAccent),
+              SizedBox(width: 5),
+              Text('En línea', style: TextStyle(fontSize: 11, color: Colors.lightGreenAccent)),
+            ],
+          );
+        }
+        final lastSeen = presence.lastSeen;
+        final detail = lastSeen == null
+            ? 'Desconectado'
+            : 'Desconectado · ${formatPrivateLastSeen(lastSeen, DateTime.now())}';
+        return Text(detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: Colors.white60));
+      },
+    );
+  }
+
+  Widget _buildPrivateTypingIndicator() {
+    final stream = _peerTypingStream;
+    if (stream == null) return const SizedBox.shrink();
+    return StreamBuilder<PrivateChatTyping>(
+      stream: stream,
+      builder: (context, snapshot) {
+        if (snapshot.data?.isTyping != true) return const SizedBox.shrink();
+        return const Padding(
+          padding: EdgeInsets.fromLTRB(18, 4, 18, 6),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Está escribiendo…',
+                key: ValueKey('private-chat-typing-indicator'),
+                style: TextStyle(fontSize: 12, color: Colors.white70)),
+          ),
+        );
+      },
+    );
   }
 
   Widget _buildIncomingPrivateRequests() {
@@ -1110,15 +1238,11 @@ class _ChatScreenState extends State<ChatScreen> {
                 IconButton(
                   key: const ValueKey('chat-back-to-channels'),
                   tooltip: 'Volver a conversaciones',
-                  onPressed: () => setState(() {
-                    final previousPrivateId = _privateConversationId;
-                    if (previousPrivateId != null) {
-                      unawaited(widget.privateChatPresenceRepository?.setOffline(uid: widget.uid, conversationId: previousPrivateId) ?? Future<void>.value());
-                    }
+                  onPressed: () {
+                    unawaited(_stopPrivateRealtime());
+                    setState(() {
                     _selectedChannel = null;
                     _privateConversationId = null;
-                    _privatePeerUid = null;
-                    _privatePresence = null;
                     _messages = null;
                     _channels = widget.repository.loadChannels(widget.uid);
                     _sendError = null;
@@ -1130,7 +1254,8 @@ class _ChatScreenState extends State<ChatScreen> {
                     _protectIpInCalls = false;
                     _privacyPreferenceLoading = false;
                     _callPollTimer?.cancel();
-                  }),
+                    });
+                  },
                   icon: const Icon(Icons.arrow_back),
                 ),
                 Expanded(
@@ -1138,18 +1263,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(channel.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-                      if (_privateConversationId != null && _privatePeerUid != null && _privatePresence != null)
-                        StreamBuilder<Map<String, ChatPresence>>(
-                          stream: _privatePresence,
-                          builder: (context, snapshot) {
-                            final online = snapshot.data?[_privatePeerUid!]?.online == true;
-                            return Row(mainAxisSize: MainAxisSize.min, children: [
-                              Icon(Icons.circle, size: 8, color: online ? Colors.greenAccent : Colors.white38),
-                              const SizedBox(width: 5),
-                              Text(online ? 'En línea' : 'Desconectado', style: const TextStyle(fontSize: 11, color: Colors.white70)),
-                            ]);
-                          },
-                        ),
+                      if (_privateConversationId != null) _buildPrivatePresence(),
                     ],
                   ),
                 ),
@@ -1285,6 +1399,7 @@ class _ChatScreenState extends State<ChatScreen> {
               },
             ),
           ),
+          if (_privateConversationId != null) _buildPrivateTypingIndicator(),
           if (_sendError != null)
             Container(
               key: const ValueKey('chat-send-error'),
@@ -1345,7 +1460,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
                 if (_privateConversationId == null)
                   IconButton(key: const ValueKey('chat-attach-button'), tooltip: 'Adjuntar foto, video o GIF', onPressed: _sending ? null : _selectAttachment, icon: const Icon(Icons.attach_file)),
-                Expanded(child: TextField(key: const ValueKey('chat-message-input'), controller: _messageController, minLines: 1, maxLines: 5, textInputAction: TextInputAction.newline, contentInsertionConfiguration: ContentInsertionConfiguration(allowedMimeTypes: const ['image/gif'], onContentInserted: _handleKeyboardContent), onChanged: (_) => setState(() { if (_sendError != null) _sendError = null; }), decoration: const InputDecoration(hintText: 'Escribe un mensaje o leyenda', border: OutlineInputBorder(), isDense: true))),
+                Expanded(child: TextField(key: const ValueKey('chat-message-input'), controller: _messageController, minLines: 1, maxLines: 5, textInputAction: TextInputAction.newline, contentInsertionConfiguration: ContentInsertionConfiguration(allowedMimeTypes: const ['image/gif'], onContentInserted: _handleKeyboardContent), onChanged: (value) { if (_privateConversationId != null) _handlePrivateTypingInput(value); setState(() { if (_sendError != null) _sendError = null; }); }, decoration: const InputDecoration(hintText: 'Escribe un mensaje o leyenda', border: OutlineInputBorder(), isDense: true))),
                 const SizedBox(width: 8),
                 if (_messageController.text.trim().isNotEmpty || _pendingAttachment != null)
                   IconButton.filled(key: const ValueKey('chat-send-button'), tooltip: _pendingAttachment == null ? 'Enviar mensaje' : 'Subir y enviar archivo', onPressed: _sending ? null : _sendMessage, icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send)),
