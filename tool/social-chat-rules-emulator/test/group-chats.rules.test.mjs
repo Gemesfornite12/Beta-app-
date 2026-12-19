@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, beforeEach, test } from 'node:test';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { get, ref, set, update, remove } from 'firebase/database';
+import { get, ref, set, update, remove, onDisconnect } from 'firebase/database';
 
 const rules = await readFile(new URL('../database.rules.json', import.meta.url), 'utf8');
 const env = await initializeTestEnvironment({
@@ -117,6 +117,15 @@ test('only current members can read and update their own presence and typing', a
   await assertFails(get(groupRef('outsider', 'presence/member')));
   await assertFails(set(groupRef('member', 'typing/owner'), { isTyping: true, updatedAt: 1500 }));
   await assertFails(set(groupRef('outsider', 'presence/outsider'), { online: true, lastSeen: 1500 }));
+});
+
+test('member can register onDisconnect to publish offline status and lastSeen', async () => {
+  await seedMember();
+  const presenceRef = groupRef('member', 'presence/member');
+  await assertSucceeds(set(presenceRef, { online: true, lastSeen: 1500 }));
+  await assertSucceeds(onDisconnect(presenceRef).set({ online: false, lastSeen: 1600 }));
+  await assertSucceeds(set(presenceRef, { online: false, lastSeen: 1600 }));
+  await assertSucceeds(get(presenceRef));
 });
 
 test('a member may leave voluntarily but cannot delete group metadata', async () => {
