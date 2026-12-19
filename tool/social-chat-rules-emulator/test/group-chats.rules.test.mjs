@@ -58,6 +58,14 @@ test('creator can create a group with itself as sole initial member and admin', 
     admins: { owner: true }, members: { owner: true, attacker: true },
     createdAt: 1000, updatedAt: 1000
   }));
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await remove(ref(ctx.database(), groupPath));
+  });
+  await assertFails(set(groupRef('owner', 'meta'), {
+    groupId: 'group-1', name: 'Admin fantasma', creatorUid: 'owner',
+    admins: { owner: true, attacker: true }, members: { owner: true },
+    createdAt: 1000, updatedAt: 1000
+  }));
 });
 
 test('only a group admin can invite another user and the invitee can read their invitation', async () => {
@@ -128,8 +136,12 @@ test('member can register onDisconnect to publish offline status and lastSeen', 
   await assertSucceeds(get(presenceRef));
 });
 
-test('a member may leave voluntarily but cannot delete group metadata', async () => {
+test('admin must remove own admin role before leaving; stale admin flag grants no privileges', async () => {
   await seedMember();
+  await assertSucceeds(set(groupRef('owner', 'meta/admins/member'), true));
+  await assertSucceeds(remove(groupRef('member', 'meta/admins/member')));
   await assertSucceeds(remove(groupRef('member', 'meta/members/member')));
+  await assertFails(set(groupRef('member', 'invitations/outsider'), invite('outsider', { inviterUid: 'member' })));
+  await assertFails(get(groupRef('member', 'invitations')));
   await assertFails(remove(groupRef('member', 'meta')));
 });

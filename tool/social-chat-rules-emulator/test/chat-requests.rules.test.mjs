@@ -38,8 +38,8 @@ const acceptedMeta = {
   createdAt: 2000,
   updatedAt: 2000
 };
-const privateMetaRef = (uid) =>
-  ref(env.authenticatedContext(uid).database(), 'privateChats/requester__target/meta');
+const privateMetaRef = (uid, chatId = 'requester__target') =>
+  ref(env.authenticatedContext(uid).database(), `privateChats/${chatId}/meta`);
 const privateMessagesRef = (uid) =>
   ref(env.authenticatedContext(uid).database(), 'privateChats/requester__target/messages/message-1');
 const privatePresenceRef = (uid, owner = uid) =>
@@ -63,6 +63,10 @@ test('private conversation metadata can only be created after an accepted reques
   await assertSucceeds(set(privateMetaRef('target'), acceptedMeta));
   await assertFails(get(privateMetaRef('outsider')));
   await assertSucceeds(get(privateMetaRef('requester')));
+  await assertFails(set(privateMetaRef('requester', 'chat-with-outsider'), {
+    ...acceptedMeta,
+    members: { requester: true, target: true, outsider: true }
+  }));
 });
 
 test('pending requests cannot create a private conversation', async () => {
