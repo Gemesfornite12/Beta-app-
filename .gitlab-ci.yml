@@ -324,3 +324,4 @@ social_chat_requests_rules_emulator:
     - npm run test:chat-rules
   rules:
     - if: '$CI_COMMIT_BRANCH == "test/social-chat-requests-rtdb-emulator-20261218"'
+    - if: '$CI_COMMIT_BRANCH == "feat/group-chat-security-emulator-20261219"'
