@@ -83,20 +83,26 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       request: request,
       timestamp: _clock(),
     );
-    final result = await metaRef.runTransaction((current) {
-      if (current == null) return Transaction.success(payload);
-      if (current is! Map) return Transaction.abort();
-      final data = Map<Object?, Object?>.from(current);
+    try {
+      // A direct create avoids requiring broad read access to a not-yet-created
+      // metadata node. Emulator/production rules authorize this only when the
+      // matching request is already accepted.
+      await metaRef.set(payload);
+    } catch (_) {
+      // Re-opening an existing conversation is allowed only to its members.
+      final existing = await metaRef.get();
+      final value = existing.value;
+      if (value is! Map) rethrow;
+      final data = Map<Object?, Object?>.from(value);
       final members = data['members'];
       if (members is! Map ||
           members[request.requesterUid] != true ||
           members[request.targetUid] != true ||
           data['participantA'] != payload['participantA'] ||
           data['participantB'] != payload['participantB']) {
-        return Transaction.abort();
+        throw StateError('No se pudo verificar la conversación privada.');
       }
-      return Transaction.success(current);
-    }, applyLocally: false);
+    }
     _requireUid(currentUid);
     if (!result.committed) {
       throw StateError('No se pudo verificar la conversación privada.');
