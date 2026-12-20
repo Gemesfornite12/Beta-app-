@@ -75,8 +75,7 @@ class StreamChatBridge {
         Filter.in_('members', [uid]),
       ]),
       channelStateSort: [SortOption<ChannelState>.desc('last_message_at')],
-      limit: 100,
-    );
+    ).first;
     return channels.map((channel) {
       final state = channel.state;
       final lastMessage = state?.lastMessage;
@@ -124,8 +123,7 @@ class StreamChatBridge {
         Filter.in_('members', [uid]),
       ]),
       channelStateSort: [SortOption<ChannelState>.desc('last_message_at')],
-      limit: 10,
-    );
+    ).first;
     Channel? channel;
     for (final candidate in channels) {
       if (candidate.id == channelId) {
@@ -153,9 +151,9 @@ class StreamChatBridge {
           return <String, Object?>{
             'id': message.id,
             'channelId': channelId,
-            'senderName': message.user.name,
+            'senderName': message.user?.name ?? 'Usuario',
             'senderEmail': '',
-            'senderId': message.user.id,
+            'senderId': message.user?.id ?? '',
             'text': message.text,
             'timestamp': message.createdAt.millisecondsSinceEpoch,
             'mediaType': mediaType,
@@ -197,9 +195,9 @@ class StreamChatBridge {
           return <String, Object?>{
             'id': message.id,
             'channelId': channelId,
-            'senderName': message.user.name ?? 'Usuario',
+            'senderName': message.user?.name ?? 'Usuario',
             'senderEmail': '',
-            'senderId': message.user.id,
+            'senderId': message.user?.id ?? '',
             'text': message.text,
             'timestamp': message.createdAt.millisecondsSinceEpoch,
             'mediaType': mediaType,
@@ -310,8 +308,7 @@ class StreamChatBridge {
         Filter.in_('members', [uid]),
       ]),
       channelStateSort: [SortOption<ChannelState>.desc('last_message_at')],
-      limit: 10,
-    );
+    ).first;
     for (final channel in channels) {
       if (channel.id == channelId) {
         await channel.watch();
