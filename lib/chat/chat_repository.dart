@@ -683,7 +683,12 @@ class FirebaseChatRepository implements ChatRepository {
       caption: '',
       timestamp: timestamp,
     );
-    final channel = await _requireUidChannelMembership(uid, channelId);
+    ChatChannel? channel;
+    try {
+      channel = await _requireUidChannelMembership(uid, channelId);
+    } catch (_) {
+      // Stream validates membership independently if RTDB is unavailable.
+    }
     final uploaded = await _mediaUploadGateway.upload(
       uid: uid,
       filePath: queued.localFilePath!,
@@ -691,7 +696,6 @@ class FirebaseChatRepository implements ChatRepository {
       mimeType: normalizedMime,
       mediaType: 'audio',
     );
-    await _requireUidChannelMembership(uid, channelId);
     final currentUser = _requireUserForUid(uid);
     final currentEmail = currentUser.email?.trim() ?? '';
     if (currentEmail.isEmpty ||
@@ -718,8 +722,8 @@ class FirebaseChatRepository implements ChatRepository {
         uid: uid,
         displayName: senderName,
         channelId: channelId,
-        channelName: channel.name,
-        memberUids: channel.memberUids,
+        channelName: channel?.name ?? '',
+        memberUids: channel?.memberUids ?? const [],
         messageId: queued.id,
         caption: payload['text'] as String,
         mediaType: 'audio',
@@ -738,16 +742,32 @@ class FirebaseChatRepository implements ChatRepository {
         destination: 'stream',
       );
     }
-    await _realtimeDatabase
-        .ref('chats/$channelId/messages')
-        .child(queued.id)
-        .set(payload);
-    await _outboxStore.markSynced(
-      uid: uid,
-      id: queued.id,
-      destination: 'firebase',
-    );
-    await _updateChannelPreview(
+    var firebaseDelivered = false;
+    try {
+      await _realtimeDatabase
+          .ref('chats/$channelId/messages')
+          .child(queued.id)
+          .set(payload);
+      await _outboxStore.markSynced(
+        uid: uid,
+        id: queued.id,
+        destination: 'firebase',
+      );
+      firebaseDelivered = true;
+      await _updateChannelPreview(
+        uid: uid,
+        channelId: channelId,
+        text: payload['text'] as String,
+        timestamp: timestamp,
+        senderName: senderName,
+      );
+    } catch (_) {
+      if (!streamDelivered) rethrow;
+    }
+    if (!streamDelivered && !firebaseDelivered) {
+      throw StateError('La nota de voz quedó pendiente en el almacenamiento local.');
+    }
+
       uid: uid,
       channelId: channelId,
       text: payload['text'] as String,
@@ -797,7 +817,12 @@ class FirebaseChatRepository implements ChatRepository {
       caption: caption,
       timestamp: timestamp,
     );
-    final channel = await _requireChannelMembership(uid, channelId);
+    ChatChannel? channel;
+    try {
+      channel = await _requireChannelMembership(uid, channelId);
+    } catch (_) {
+      // Stream validates membership independently if RTDB is unavailable.
+    }
     final uploaded = await _mediaUploadGateway.upload(
       uid: uid,
       filePath: queued.localFilePath!,
@@ -845,8 +870,8 @@ class FirebaseChatRepository implements ChatRepository {
         uid: uid,
         displayName: senderName,
         channelId: channelId,
-        channelName: channel.name,
-        memberUids: channel.memberUids,
+        channelName: channel?.name ?? '',
+        memberUids: channel?.memberUids ?? const [],
         messageId: queued.id,
         caption: message['text'] as String,
         mediaType: mediaType,
@@ -866,16 +891,32 @@ class FirebaseChatRepository implements ChatRepository {
         destination: 'stream',
       );
     }
-    await _realtimeDatabase
-        .ref('chats/$channelId/messages')
-        .child(queued.id)
-        .set(message);
-    await _outboxStore.markSynced(
-      uid: uid,
-      id: queued.id,
-      destination: 'firebase',
-    );
-    await _updateChannelPreview(
+    var firebaseDelivered = false;
+    try {
+      await _realtimeDatabase
+          .ref('chats/$channelId/messages')
+          .child(queued.id)
+          .set(message);
+      await _outboxStore.markSynced(
+        uid: uid,
+        id: queued.id,
+        destination: 'firebase',
+      );
+      firebaseDelivered = true;
+      await _updateChannelPreview(
+        uid: uid,
+        channelId: channelId,
+        text: message['text'] as String,
+        timestamp: timestamp,
+        senderName: senderName,
+      );
+    } catch (_) {
+      if (!streamDelivered) rethrow;
+    }
+    if (!streamDelivered && !firebaseDelivered) {
+      throw StateError('El archivo quedó pendiente en el almacenamiento local.');
+    }
+
       uid: uid,
       channelId: channelId,
       text: message['text'] as String,
