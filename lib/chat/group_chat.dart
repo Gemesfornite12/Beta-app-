@@ -357,6 +357,7 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
     final queued = await _outboxStore.enqueueText(
       uid: uid,
       channelId: groupId,
+      channelType: 'group',
       text: normalized,
       timestamp: timestamp,
     );
