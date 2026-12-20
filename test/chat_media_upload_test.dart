@@ -238,4 +238,26 @@ void main() {
       );
     }
   });
+  test('serializes a document attachment with original filename and URL', () {
+    final document = betaChatAttachmentMessage(
+      messageId: 'msg-document',
+      channelId: 'room-files',
+      senderName: 'Cris',
+      senderEmail: 'cris@example.test',
+      caption: 'Informe anual',
+      timestamp: 999,
+      mediaType: 'document',
+      mediaUrl: 'https://cdn.example.test/report.pdf',
+      mediaThumbnail: '',
+      fileName: 'report.pdf',
+    );
+    expect(document['mediaType'], 'document');
+    expect(document['mediaUrl'], 'https://cdn.example.test/report.pdf');
+    expect(document['fileName'], 'report.pdf');
+    expect(document['text'], 'Informe anual');
+    final parsed = ChatMessage.fromMap('msg-document', 'room-files', document);
+    expect(parsed.mediaFileName, 'report.pdf');
+    expect(parsed.mediaType, 'document');
+  });
+
 }
