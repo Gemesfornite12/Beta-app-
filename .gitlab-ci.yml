@@ -167,6 +167,8 @@ android_staging_debug_build:
   stage: build
   resource_group: sara-staging-android
   image: ghcr.io/cirruslabs/flutter:3.44.9
+  tags:
+    - saas-linux-medium-amd64
   needs:
     - job: flutter_quality
       artifacts: false
