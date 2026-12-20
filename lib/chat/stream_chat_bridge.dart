@@ -64,6 +64,53 @@ class StreamChatBridge {
     return client;
   }
 
+  Future<List<Map<String, Object?>>> loadChannels({
+    required String uid,
+    required String displayName,
+  }) async {
+    final client = await connect(uid: uid, displayName: displayName);
+    final channels = await client.queryChannels(
+      filter: Filter.and([
+        Filter.equal('type', 'messaging'),
+        Filter.in_('members', [uid]),
+      ]),
+      channelStateSort: [SortOption<ChannelState>.desc('last_message_at')],
+      limit: 100,
+    );
+    return channels.map((channel) {
+      final state = channel.state;
+      final lastMessage = state?.lastMessage;
+      final attachment = lastMessage == null || lastMessage.attachments.isEmpty
+          ? null
+          : lastMessage.attachments.first;
+      final extra = attachment?.extraData ?? const <String, Object?>{};
+      final originalType = extra['original_media_type'];
+      final mediaType = originalType is String
+          ? originalType
+          : (attachment?.type ?? '');
+      final members = state?.members
+              .map((member) => member.userId ?? member.user?.id ?? '')
+              .where((memberUid) => memberUid.isNotEmpty)
+              .toSet() ??
+          <String>{uid};
+      final creatorUid = channel.createdBy?.id ?? '';
+      return <String, Object?>{
+        'id': channel.id ?? '',
+        'name': channel.name ?? 'Conversación',
+        'isDirect': channel.isOneToOne,
+        'isGroup': channel.isGroup,
+        'creatorUid': creatorUid,
+        'membersByUid': {for (final memberUid in members) memberUid: true},
+        'lastMessageText': lastMessage?.text ?? '',
+        'lastMessageTimestamp':
+            lastMessage?.createdAt.millisecondsSinceEpoch ?? 0,
+        'lastMessageMediaType': mediaType,
+        'lastMessageMediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
+        'lastMessageMediaThumbnail': attachment?.thumbUrl,
+      };
+    }).where((channel) => (channel['id'] as String).isNotEmpty).toList();
+  }
+
   Future<Stream<List<Map<String, Object?>>>> watchExistingMessages({
     required String uid,
     required String displayName,
