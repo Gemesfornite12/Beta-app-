@@ -177,10 +177,11 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
         'Tipo de documento no admitido. Usa PDF, Office, TXT, CSV, JSON o ZIP.',
       );
     }
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty || bytes.length > 50 * 1024 * 1024) {
+    final fileSize = await file.length();
+    if (fileSize <= 0 || fileSize > 50 * 1024 * 1024) {
       throw const FormatException('El documento debe pesar entre 1 byte y 50 MiB.');
     }
+    final bytes = await file.readAsBytes();
     final temporaryDirectory = Directory(
       '${Directory.systemTemp.path}/omni_chat_document_${DateTime.now().microsecondsSinceEpoch}',
     );
