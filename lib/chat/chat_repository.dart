@@ -437,7 +437,6 @@ class FirebaseChatRepository implements ChatRepository {
     String uid,
     String channelId,
   ) async* {
-    final channel = await _requireChannelMembership(uid, channelId);
     final user = _requireUserForUid(uid);
     List<ChatMessage> firebaseMessages = const [];
     List<ChatMessage> streamMessages = const [];
@@ -481,14 +480,12 @@ class FirebaseChatRepository implements ChatRepository {
 
     StreamSubscription<List<Map<String, Object?>>>? streamSubscription;
     try {
-      final stream = await _streamChatBridge.watchMessages(
+      final stream = await _streamChatBridge.watchExistingMessages(
         uid: uid,
         displayName: user.displayName?.trim().isNotEmpty == true
             ? user.displayName!.trim()
             : (user.email?.split('@').first ?? uid),
         channelId: channelId,
-        channelName: channel.name,
-        memberUids: channel.memberUids,
       );
       streamSubscription = stream.listen(
         (items) {
