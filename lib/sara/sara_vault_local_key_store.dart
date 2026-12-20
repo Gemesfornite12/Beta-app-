@@ -10,7 +10,9 @@ class SaraVaultLocalKeyStore {
       : _storage = storage ?? const FlutterSecureStorage(
           aOptions: AndroidOptions(
             encryptedSharedPreferences: true,
-            resetOnError: true,
+            migrateOnAlgorithmChange: true,
+            migrateWithBackup: true,
+            resetOnError: false,
           ),
           iOptions: IOSOptions(
             accessibility: KeychainAccessibility.unlocked_this_device,
