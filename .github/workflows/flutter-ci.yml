@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  FLUTTER_VERSION: 3.29.3
+  FLUTTER_VERSION: '3.44.9'
 
 jobs:
   build-and-test:
