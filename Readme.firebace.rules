@@ -355,6 +355,30 @@
             },
             "$other": {
               ".validate": false
+            },
+            "senderName": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "senderEmail": {
+              ".validate": "newData.isString() && newData.val().length <= 254"
+            },
+            "mediaType": {
+              ".validate": "newData.isString() && (newData.val() == '' || newData.val() == 'image' || newData.val() == 'video' || newData.val() == 'gif')"
+            },
+            "mediaUrl": {
+              ".validate": "newData.isString() && newData.val().length <= 2048"
+            },
+            "mediaThumbnail": {
+              ".validate": "newData.isString() && newData.val().length <= 2048"
+            },
+            "reactions": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "deliveryStatus": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "sentTimestamp": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
             }
           }
         },
@@ -474,6 +498,30 @@
             },
             "$other": {
               ".validate": false
+            },
+            "senderName": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "senderEmail": {
+              ".validate": "newData.isString() && newData.val().length <= 254"
+            },
+            "mediaType": {
+              ".validate": "newData.isString() && (newData.val() == '' || newData.val() == 'image' || newData.val() == 'video' || newData.val() == 'gif')"
+            },
+            "mediaUrl": {
+              ".validate": "newData.isString() && newData.val().length <= 2048"
+            },
+            "mediaThumbnail": {
+              ".validate": "newData.isString() && newData.val().length <= 2048"
+            },
+            "reactions": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "deliveryStatus": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "sentTimestamp": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
             }
           }
         },
