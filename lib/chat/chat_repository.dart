@@ -696,6 +696,11 @@ class FirebaseChatRepository implements ChatRepository {
       mimeType: normalizedMime,
       mediaType: 'audio',
     );
+    await _outboxStore.saveUploadedMedia(
+      uid: uid,
+      id: queued.id,
+      mediaUrl: uploaded.publicUrl,
+    );
     final currentUser = _requireUserForUid(uid);
     final currentEmail = currentUser.email?.trim() ?? '';
     if (currentEmail.isEmpty ||
@@ -823,6 +828,13 @@ class FirebaseChatRepository implements ChatRepository {
       mimeType: mimeType,
       mediaType: mediaType,
     );
+    var storedThumbnailUrl = mediaType == 'image' ? uploaded.publicUrl : null;
+    await _outboxStore.saveUploadedMedia(
+      uid: uid,
+      id: queued.id,
+      mediaUrl: uploaded.publicUrl,
+      thumbnailUrl: storedThumbnailUrl,
+    );
     var mediaThumbnail = mediaType == 'image' ? uploaded.publicUrl : null;
     if (mediaType == 'video') {
       final uploadedThumbnail = await _mediaUploadGateway.upload(
@@ -833,6 +845,13 @@ class FirebaseChatRepository implements ChatRepository {
         mediaType: 'image',
       );
       mediaThumbnail = uploadedThumbnail.publicUrl;
+      storedThumbnailUrl = uploadedThumbnail.publicUrl;
+      await _outboxStore.saveUploadedMedia(
+        uid: uid,
+        id: queued.id,
+        mediaUrl: uploaded.publicUrl,
+        thumbnailUrl: storedThumbnailUrl,
+      );
     }
 
     final currentUser = _requireUserForUid(uid);
