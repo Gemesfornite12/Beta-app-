@@ -4,7 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_outbox.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_outbox_sync.dart';
 
-Future<File> _makeFile(Directory root) async {\n  final file = File('${root.path}/photo.jpg');\n  await file.writeAsBytes([1, 2, 3]);\n  return file;\n}\n\nvoid main() {
+Future<File> _makeFile(Directory root) async {
+  final file = File('${root.path}/photo.jpg');
+  await file.writeAsBytes([1, 2, 3]);
+  return file;
+}
+
+void main() {
   late Directory root;
   late ChatOutboxStore store;
 
