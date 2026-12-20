@@ -224,9 +224,9 @@ abstract interface class ChatRepository {
   });
 }
 
-/// RTDB is the primary chat store, matching Beta's
-/// `chats/{channelId}/messages/{messageId}` schema. Firestore remains a
-/// read-only compatibility fallback; new messages are written only to RTDB.
+/// Stream is the primary send destination when a channel has verified UID
+/// membership. RTDB keeps the Beta-compatible backup at
+/// `chats/{channelId}/messages/{messageId}`; Firestore remains read-only.
 class FirebaseChatRepository implements ChatRepository {
   FirebaseChatRepository({
     FirebaseAuth? auth,
