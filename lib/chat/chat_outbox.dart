@@ -4,6 +4,8 @@ import 'dart:math';
 
 import 'package:path_provider/path_provider.dart';
 
+const maxChatOutboxAttachmentBytes = 50 * 1024 * 1024;
+
 /// A locally durable chat item. The same ID must be reused by every remote
 /// destination so retries can be reconciled without creating a new message.
 class ChatOutboxEntry {
@@ -200,8 +202,12 @@ class ChatOutboxStore {
     }
 
     final source = File(filePath);
-    if (!await source.exists() || await source.length() == 0) {
-      throw ArgumentError('El archivo original no existe o está vacío.');
+    if (!await source.exists()) {
+      throw ArgumentError('El archivo original no existe.');
+    }
+    final sourceBytes = await source.length();
+    if (sourceBytes <= 0 || sourceBytes > maxChatOutboxAttachmentBytes) {
+      throw FormatException('El archivo debe tener entre 1 byte y 50 MiB.');
     }
 
     final id = _newId();
