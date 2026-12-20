@@ -297,6 +297,30 @@ class StreamChatBridge {
     }
   }
 
+  Future<Channel> _existingChannel({
+    required String uid,
+    required String displayName,
+    required String channelId,
+  }) async {
+    final client = await connect(uid: uid, displayName: displayName);
+    final channels = await client.queryChannels(
+      filter: Filter.and([
+        Filter.equal('type', 'messaging'),
+        Filter.equal('id', channelId),
+        Filter.in_('members', [uid]),
+      ]),
+      channelStateSort: [SortOption<ChannelState>.desc('last_message_at')],
+      limit: 10,
+    );
+    for (final channel in channels) {
+      if (channel.id == channelId) {
+        await channel.watch();
+        return channel;
+      }
+    }
+    throw StateError('Stream no reconoce la membresía de esta conversación.');
+  }
+
   Future<Channel> _channel({
     required String uid,
     required String displayName,
@@ -312,8 +336,10 @@ class StreamChatBridge {
       ...memberUids.map((member) => member.trim()).where((member) => member.isNotEmpty),
     };
     if (members.length < 2) {
-      throw StateError(
-        'No se puede crear el canal Stream sin los UID verificados de todos sus participantes.',
+      return _existingChannel(
+        uid: uid,
+        displayName: displayName,
+        channelId: channelId,
       );
     }
     final client = await connect(uid: uid, displayName: displayName);
