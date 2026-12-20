@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
+import 'chat_outbox.dart';
 
 import 'private_chat_conversation.dart';
 import 'private_chat_presence.dart';
@@ -40,17 +41,20 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     FirebaseAuth? auth,
     FirebaseDatabase? database,
     int Function()? clock,
+    ChatOutboxStore? outboxStore,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _database = database ??
             FirebaseDatabase.instanceFor(
               app: (auth ?? FirebaseAuth.instance).app,
               databaseURL: omniRealtimeDatabaseUrl,
             ),
-        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
+        _outboxStore = outboxStore ?? ChatOutboxStore();
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
   final int Function() _clock;
+  final ChatOutboxStore _outboxStore;
 
   void _requireUid(String uid) {
     final current = _auth.currentUser;
@@ -152,19 +156,32 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     required String text,
   }) async {
     await _requireMembership(currentUid, conversationId);
+    final normalized = text.trim();
+    if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
+    final timestamp = _clock();
+    final queued = await _outboxStore.enqueueText(
+      uid: currentUid,
+      channelId: conversationId,
+      text: normalized,
+      timestamp: timestamp,
+    );
     final payload = privateChatMessagePayload(
       senderUid: currentUid,
-      text: text,
-      timestamp: _clock(),
+      text: normalized,
+      timestamp: timestamp,
     );
-    final messageRef =
-        _database.ref('privateChats/$conversationId/messages').push();
-    if (messageRef.key == null) {
-      throw StateError('Firebase no pudo generar el identificador del mensaje.');
-    }
+    final messageRef = _database
+        .ref('privateChats/$conversationId/messages')
+        .child(queued.id);
     await messageRef.set(payload);
+    await _outboxStore.markSynced(
+      uid: currentUid,
+      id: queued.id,
+      destination: 'firebase',
+    );
     _requireUid(currentUid);
   }
+
   @override
   Stream<PrivateChatPresence> watchPresence({
     required String currentUid,
