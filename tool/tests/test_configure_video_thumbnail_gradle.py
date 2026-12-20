@@ -14,7 +14,7 @@ class ConfigureVideoThumbnailGradleTests(unittest.TestCase):
 
     def test_replaces_jcenter_with_maven_central(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), "repositories {\\n    jcenter()\\n}\\n")
+            cache = self.make_cache(Path(tmp), "repositories {\n    jcenter()\n}\n")
             changed = configure_video_thumbnail(cache)
             gradle = next((cache / "hosted" / "pub.dev").glob("video_thumbnail-*/android/build.gradle"))
             self.assertEqual(changed, gradle)
@@ -23,7 +23,7 @@ class ConfigureVideoThumbnailGradleTests(unittest.TestCase):
 
     def test_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), "repositories {\\n    mavenCentral()\\n}\\n")
+            cache = self.make_cache(Path(tmp), "repositories {\n    mavenCentral()\n}\n")
             self.assertIsNone(configure_video_thumbnail(cache))
 
     def test_fails_when_expected_package_is_missing(self):
@@ -33,7 +33,7 @@ class ConfigureVideoThumbnailGradleTests(unittest.TestCase):
 
     def test_fails_on_unrecognized_repository_configuration(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), "repositories {\\n    jcenter() // legacy\\n}\\n")
+            cache = self.make_cache(Path(tmp), "repositories {\n    jcenter() // legacy\n}\n")
             with self.assertRaisesRegex(RuntimeError, "Unexpected video_thumbnail repository"):
                 configure_video_thumbnail(cache)
 

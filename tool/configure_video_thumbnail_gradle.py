@@ -22,12 +22,12 @@ def configure_video_thumbnail(pub_cache: Path) -> Path | None:
         )
 
     source = gradle_file.read_text(encoding="utf-8")
-    jcenter_line = re.compile(r"(?m)^([ \\t]*)jcenter\\(\\)[ \\t]*$")
-    updated, count = jcenter_line.subn(r"\\1mavenCentral()", source)
+    jcenter_line = re.compile(r"(?m)^([ \t]*)jcenter\(\)[ \t]*$")
+    updated, count = jcenter_line.subn(r"\1mavenCentral()", source)
     if count:
         gradle_file.write_text(updated, encoding="utf-8")
         return gradle_file
-    if re.search(r"(?m)^[ \\t]*mavenCentral\\(\\)[ \\t]*$", source):
+    if re.search(r"(?m)^[ \t]*mavenCentral\(\)[ \t]*$", source):
         return None
     raise RuntimeError(
         f"Unexpected video_thumbnail repository configuration in {gradle_file}"
