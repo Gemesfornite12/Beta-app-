@@ -317,10 +317,10 @@ if ANDROID_CONFIG.exists():
         )
         settings_text = add_to_gradle_plugin_block(settings_text, google_services_plugin)
 
-        # Match Flutter 3.50's supported Android toolchain while retaining Flutter's legacy Kotlin/DSL compatibility flags.
+        # Pin AGP and Gradle to a toolchain supported by current Flutter plugins; AGP 9 breaks android_file_picker.
         settings_text = re.sub(
             r"(com[.]android[.]application['\"]?\)?[ ]+version[ ]+['\"])[^'\"]+",
-            lambda match: match.group(1) + "9.3.1",
+            lambda match: match.group(1) + "8.13.1",
             settings_text,
         )
         settings_text = re.sub(
@@ -346,12 +346,12 @@ if ANDROID_CONFIG.exists():
         wrapper_text = wrapper.read_text(encoding="utf-8")
         wrapper_text, wrapper_count = re.subn(
             r"^(distributionUrl=.*gradle-)[0-9.]+(-(all|bin)[.]zip)$",
-            lambda match: match.group(1) + "9.5.0" + match.group(2),
+            lambda match: match.group(1) + "8.13" + match.group(2),
             wrapper_text,
             flags=re.MULTILINE,
         )
         if wrapper_count != 1:
-            raise RuntimeError("Could not set the Android Gradle wrapper to 9.5.0")
+            raise RuntimeError("Could not set the Android Gradle wrapper to 8.13")
         wrapper.write_text(wrapper_text, encoding="utf-8")
 
     app_gradle = Path(".ci_scaffold/android/app/build.gradle")
