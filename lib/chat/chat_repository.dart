@@ -5,6 +5,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'chat_media_upload.dart';
 import 'chat_message_schema.dart';
 import 'chat_outbox.dart';
+import 'stream_chat_bridge.dart';
 
 const omniRealtimeDatabaseUrl =
     'https://omnistudio-caaf5-default-rtdb.firebaseio.com';
@@ -233,6 +234,7 @@ class FirebaseChatRepository implements ChatRepository {
     FirebaseFirestore? firestore,
     ChatMediaUploadGateway? mediaUploadGateway,
     ChatOutboxStore? outboxStore,
+    StreamChatBridge? streamChatBridge,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _realtimeDatabase = realtimeDatabase ??
             FirebaseDatabase.instanceFor(
@@ -242,13 +244,15 @@ class FirebaseChatRepository implements ChatRepository {
         _firestore = firestore ?? FirebaseFirestore.instance,
         _mediaUploadGateway = mediaUploadGateway ??
             FirebaseChatMediaUploadGateway(auth: auth ?? FirebaseAuth.instance),
-        _outboxStore = outboxStore ?? ChatOutboxStore();
+        _outboxStore = outboxStore ?? ChatOutboxStore(),
+        _streamChatBridge = streamChatBridge ?? StreamChatBridge.instance;
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _realtimeDatabase;
   final FirebaseFirestore _firestore;
   final ChatMediaUploadGateway _mediaUploadGateway;
   final ChatOutboxStore _outboxStore;
+  final StreamChatBridge _streamChatBridge;
 
   User _requireUserForUid(String uid) {
     final user = _auth.currentUser;
@@ -261,7 +265,7 @@ class FirebaseChatRepository implements ChatRepository {
   /// Voice notes are restricted to channels with explicit UID membership.
   /// Legacy email-only channels remain available for older text/media flows,
   /// but must never authorize recording or replay of audio.
-  Future<void> _requireUidChannelMembership(String uid, String channelId) async {
+  Future<ChatChannel> _requireUidChannelMembership(String uid, String channelId) async {
     _requireUserForUid(uid);
     DataSnapshot snapshot;
     try {
@@ -281,12 +285,13 @@ class FirebaseChatRepository implements ChatRepository {
     if (!channel.includesUid(uid)) {
       throw StateError('La nota de voz requiere membresía verificada por UID.');
     }
+    return channel;
   }
 
   /// Rechecks channel membership before reading or writing messages. The feed
   /// filter is not treated as an authorization boundary; Firebase rules remain
   /// authoritative and this check provides an additional client-side guard.
-  Future<void> _requireChannelMembership(String uid, String channelId) async {
+  Future<ChatChannel> _requireChannelMembership(String uid, String channelId) async {
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
     ChatChannel? channel;
@@ -321,6 +326,7 @@ class FirebaseChatRepository implements ChatRepository {
     if (channel == null || (!channel.includesEmail(email) && !channel.includesUid(uid))) {
       throw StateError('No tienes acceso a esta conversación.');
     }
+    return channel;
   }
 
   Future<void> _updateChannelPreview({
@@ -472,7 +478,7 @@ class FirebaseChatRepository implements ChatRepository {
     if (messageText.isEmpty) {
       throw ArgumentError('Escribe un mensaje antes de enviarlo.');
     }
-    await _requireChannelMembership(uid, channelId);
+    final channel = await _requireChannelMembership(uid, channelId);
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
     if (email.isEmpty) {
@@ -495,6 +501,29 @@ class FirebaseChatRepository implements ChatRepository {
         .ref('chats/$channelId/messages')
         .child(queued.id);
 
+    var streamDelivered = false;
+    try {
+      await _streamChatBridge.sendText(
+        uid: uid,
+        displayName: senderName,
+        channelId: channelId,
+        channelName: channel.name,
+        memberUids: channel.memberUids,
+        messageId: queued.id,
+        text: messageText,
+      );
+      streamDelivered = true;
+    } catch (_) {
+      // Keep the local item and attempt Firebase even if Stream is unavailable
+      // or this legacy channel still lacks complete UID membership.
+    }
+    if (streamDelivered) {
+      await _outboxStore.markSynced(
+        uid: uid,
+        id: queued.id,
+        destination: 'stream',
+      );
+    }
     await messageRef.set({
       'firestoreId': queued.id,
       'channelId': channelId,
@@ -525,7 +554,6 @@ class FirebaseChatRepository implements ChatRepository {
   }
 
   @override
-  @override
   Future<void> sendVoiceNote({
     required String uid,
     required String channelId,
@@ -534,7 +562,7 @@ class FirebaseChatRepository implements ChatRepository {
     required int durationMs,
     required List<double> waveform,
   }) async {
-    await _requireUidChannelMembership(uid, channelId);
+    final channel = await _requireUidChannelMembership(uid, channelId);
     final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
     if (!const {'audio/ogg', 'audio/opus', 'audio/mp4'}.contains(normalizedMime)) {
       throw const FormatException('Formato de nota de voz no admitido.');
@@ -590,6 +618,32 @@ class FirebaseChatRepository implements ChatRepository {
       durationMs: durationMs,
       waveform: waveform,
     );
+    var streamDelivered = false;
+    try {
+      await _streamChatBridge.sendAttachment(
+        uid: uid,
+        displayName: senderName,
+        channelId: channelId,
+        channelName: channel.name,
+        memberUids: channel.memberUids,
+        messageId: queued.id,
+        caption: payload['text'] as String,
+        mediaType: 'audio',
+        mediaUrl: uploaded.publicUrl,
+        mimeType: normalizedMime,
+        fileName: 'voice-note.$extension',
+      );
+      streamDelivered = true;
+    } catch (_) {
+      // Keep the local recording and continue with Firebase backup.
+    }
+    if (streamDelivered) {
+      await _outboxStore.markSynced(
+        uid: uid,
+        id: queued.id,
+        destination: 'stream',
+      );
+    }
     await _realtimeDatabase
         .ref('chats/$channelId/messages')
         .child(queued.id)
@@ -691,6 +745,33 @@ class FirebaseChatRepository implements ChatRepository {
       mediaThumbnail: mediaThumbnail ?? '',
       fileName: mediaType == 'document' ? fileName : null,
     );
+    var streamDelivered = false;
+    try {
+      await _streamChatBridge.sendAttachment(
+        uid: uid,
+        displayName: senderName,
+        channelId: channelId,
+        channelName: channel.name,
+        memberUids: channel.memberUids,
+        messageId: queued.id,
+        caption: message['text'] as String,
+        mediaType: mediaType,
+        mediaUrl: uploaded.publicUrl,
+        mimeType: mimeType,
+        thumbnailUrl: mediaThumbnail,
+        fileName: mediaType == 'document' ? fileName : null,
+      );
+      streamDelivered = true;
+    } catch (_) {
+      // Keep the original locally and continue with Firebase backup.
+    }
+    if (streamDelivered) {
+      await _outboxStore.markSynced(
+        uid: uid,
+        id: queued.id,
+        destination: 'stream',
+      );
+    }
     await _realtimeDatabase
         .ref('chats/$channelId/messages')
         .child(queued.id)
