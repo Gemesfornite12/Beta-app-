@@ -399,6 +399,24 @@ android_runner_disk_diagnostic:
       if [ -d /data/development/flutter-3.50.3 ]; then
         du -xhd1 /data/development/flutter-3.50.3 2>&1 | sort -h | tail -30
       fi
+      echo "--- Installed NDK versions and sizes ---"
+      if [ -d /data/development/android-sdk/ndk ]; then
+        find /data/development/android-sdk/ndk -mindepth 1 -maxdepth 1 -type d -print
+        du -xhd1 /data/development/android-sdk/ndk 2>&1 | sort -h | tail -30
+        for ndk_dir in /data/development/android-sdk/ndk/*; do
+          [ -d "$ndk_dir" ] || continue
+          echo "NDK: $ndk_dir"
+          if [ -f "$ndk_dir/source.properties" ]; then
+            grep -E '^(Pkg.Desc|Pkg.Revision)=' "$ndk_dir/source.properties" || true
+          else
+            echo "source.properties missing"
+          fi
+        done
+      else
+        echo "NDK directory not found"
+      fi
+      echo "--- Flutter version usage in this CI configuration ---"
+      grep -nE 'flutter:[0-9]|flutter-[0-9].*/bin|NDK_VERSION|ndkVersion' .gitlab-ci.yml tool/configure_android_ndk.py android/README.md 2>/dev/null || true
       echo "--- Runner identity and optional privileged read-only scan ---"
       id
       if command -v sudo >/dev/null 2>&1; then
