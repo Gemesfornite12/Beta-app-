@@ -5,6 +5,7 @@ import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
 import 'chat_outbox.dart';
+import 'stream_chat_bridge.dart';
 
 import 'private_chat_conversation.dart';
 import 'private_chat_presence.dart';
@@ -42,6 +43,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     FirebaseDatabase? database,
     int Function()? clock,
     ChatOutboxStore? outboxStore,
+    StreamChatBridge? streamChatBridge,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _database = database ??
             FirebaseDatabase.instanceFor(
@@ -49,12 +51,14 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
               databaseURL: omniRealtimeDatabaseUrl,
             ),
         _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
-        _outboxStore = outboxStore ?? ChatOutboxStore();
+        _outboxStore = outboxStore ?? ChatOutboxStore(),
+        _streamChatBridge = streamChatBridge ?? StreamChatBridge.instance;
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
   final int Function() _clock;
   final ChatOutboxStore _outboxStore;
+  final StreamChatBridge _streamChatBridge;
 
   void _requireUid(String uid) {
     final current = _auth.currentUser;
@@ -63,7 +67,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     }
   }
 
-  Future<void> _requireMembership(String uid, String conversationId) async {
+  Future<List<String>> _requireMembership(String uid, String conversationId) async {
     _requireUid(uid);
     final snapshot =
         await _database.ref('privateChats/$conversationId/meta').get();
@@ -76,6 +80,10 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     if (members is! Map || members[uid] != true) {
       throw StateError('No eres participante de esta conversación privada.');
     }
+    return members.entries
+        .where((entry) => entry.value == true && entry.key is String)
+        .map((entry) => entry.key as String)
+        .toList(growable: false);
   }
 
   @override
@@ -155,7 +163,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     required String conversationId,
     required String text,
   }) async {
-    await _requireMembership(currentUid, conversationId);
+    final memberUids = await _requireMembership(currentUid, conversationId);
     final normalized = text.trim();
     if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
     final timestamp = _clock();
@@ -170,6 +178,32 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       text: normalized,
       timestamp: timestamp,
     );
+    final user = _auth.currentUser!;
+    final displayName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : (user.email?.split('@').first ?? currentUid);
+    var streamDelivered = false;
+    try {
+      await _streamChatBridge.sendText(
+        uid: currentUid,
+        displayName: displayName,
+        channelId: conversationId,
+        channelName: 'Conversación privada',
+        memberUids: memberUids,
+        messageId: queued.id,
+        text: normalized,
+      );
+      streamDelivered = true;
+    } catch (_) {
+      // Keep the local message and still write the Firebase backup.
+    }
+    if (streamDelivered) {
+      await _outboxStore.markSynced(
+        uid: currentUid,
+        id: queued.id,
+        destination: 'stream',
+      );
+    }
     final messageRef = _database
         .ref('privateChats/$conversationId/messages')
         .child(queued.id);
