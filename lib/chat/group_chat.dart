@@ -3,6 +3,7 @@ import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
 import 'chat_outbox.dart';
+import 'stream_chat_bridge.dart';
 
 
 class GroupMemberPermissions {
@@ -148,15 +149,17 @@ abstract interface class GroupChatRepository {
 }
 
 class FirebaseGroupChatRepository implements GroupChatRepository {
-  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock, ChatOutboxStore? outboxStore})
+  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock, ChatOutboxStore? outboxStore, StreamChatBridge? streamChatBridge})
       : _auth = auth ?? FirebaseAuth.instance,
         _database = database ?? FirebaseDatabase.instanceFor(app: (auth ?? FirebaseAuth.instance).app, databaseURL: omniRealtimeDatabaseUrl),
         _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
-        _outboxStore = outboxStore ?? ChatOutboxStore();
+        _outboxStore = outboxStore ?? ChatOutboxStore(),
+        _streamChatBridge = streamChatBridge ?? StreamChatBridge.instance;
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
   final int Function() _clock;
   final ChatOutboxStore _outboxStore;
+  final StreamChatBridge _streamChatBridge;
 
   void _requireUid(String uid) {
     if (uid.trim().isEmpty || _auth.currentUser?.uid != uid) throw StateError('La sesión cambió; vuelve a abrir el chat.');
@@ -268,8 +271,14 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
     required String text,
   }) async {
     _requireUid(uid);
-    final member = await _database.ref('groupChats/$groupId/meta/members/$uid').get();
-    if (member.value != true) throw StateError('No perteneces a este grupo.');
+    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
+    final membersValue = membersSnapshot.value;
+    if (membersValue is! Map) throw StateError('No se pudo verificar la membresía del grupo.');
+    final memberUids = membersValue.entries
+        .where((entry) => entry.value == true && entry.key is String)
+        .map((entry) => entry.key as String)
+        .toList(growable: false);
+    if (!memberUids.contains(uid)) throw StateError('No perteneces a este grupo.');
     final normalized = text.trim();
     if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
     final timestamp = _clock();
@@ -279,6 +288,35 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       text: normalized,
       timestamp: timestamp,
     );
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid) {
+      throw StateError('La sesión cambió; vuelve a abrir el grupo.');
+    }
+    final displayName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : (user.email?.split('@').first ?? uid);
+    var streamDelivered = false;
+    try {
+      await _streamChatBridge.sendText(
+        uid: uid,
+        displayName: displayName,
+        channelId: groupId,
+        channelName: 'Grupo',
+        memberUids: memberUids,
+        messageId: queued.id,
+        text: normalized,
+      );
+      streamDelivered = true;
+    } catch (_) {
+      // Keep the local item and attempt the Firebase backup.
+    }
+    if (streamDelivered) {
+      await _outboxStore.markSynced(
+        uid: uid,
+        id: queued.id,
+        destination: 'stream',
+      );
+    }
     final ref = _database
         .ref('groupChats/$groupId/messages')
         .child(queued.id);
