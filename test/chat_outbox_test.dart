@@ -102,6 +102,28 @@ void main() {
     expect(await File(entry.localFilePath!).readAsBytes(), bytes);
   });
 
+
+  test('preserves voice-note audio bytes and MIME metadata', () async {
+    final source = File('${root.path}/voice-note.ogg');
+    final bytes = [79, 103, 103, 83, 0, 2, 4, 6];
+    await source.writeAsBytes(bytes);
+
+    final entry = await store.enqueueAttachment(
+      uid: 'uid-audio',
+      channelId: 'room-audio',
+      filePath: source.path,
+      fileName: 'voice-note.ogg',
+      mimeType: 'audio/ogg',
+      mediaType: 'audio',
+      caption: '',
+      timestamp: 350,
+    );
+
+    expect(entry.mediaType, 'audio');
+    expect(entry.mimeType, 'audio/ogg');
+    expect(await File(entry.localFilePath!).readAsBytes(), bytes);
+  });
+
   test('rejects empty or unsupported attachment metadata', () async {
     final source = File('${root.path}/bad.bin');
     await source.writeAsBytes([1]);
