@@ -188,6 +188,16 @@ android_staging_debug_build:
     - rm -rf android/.gradle
     - mkdir -p "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
     - ln -s "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID" android/.gradle
+    - |
+      ndk_dir="/data/development/android-sdk/ndk/28.2.13676358"
+      if [ -d "$ndk_dir" ] && [ ! -f "$ndk_dir/source.properties" ]; then
+        echo "Incomplete NDK 28.2.13676358 detected; removing only this damaged version so Gradle can reinstall it."
+        rm -rf -- "$ndk_dir"
+      elif [ -f "$ndk_dir/source.properties" ]; then
+        echo "NDK 28.2.13676358 is complete; leaving it unchanged."
+      else
+        echo "NDK 28.2.13676358 is not installed; Gradle will install it if required."
+      fi
     - flutter build apk --debug --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "Sara-Staging-Android-Debug-$CI_COMMIT_SHORT_SHA"
@@ -274,6 +284,16 @@ android_staging_signed_build:
     - rm -rf android/.gradle
     - mkdir -p "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
     - ln -s "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID" android/.gradle
+    - |
+      ndk_dir="/data/development/android-sdk/ndk/28.2.13676358"
+      if [ -d "$ndk_dir" ] && [ ! -f "$ndk_dir/source.properties" ]; then
+        echo "Incomplete NDK 28.2.13676358 detected; removing only this damaged version so Gradle can reinstall it."
+        rm -rf -- "$ndk_dir"
+      elif [ -f "$ndk_dir/source.properties" ]; then
+        echo "NDK 28.2.13676358 is complete; leaving it unchanged."
+      else
+        echo "NDK 28.2.13676358 is not installed; Gradle will install it if required."
+      fi
     - |
       ci_resource_snapshot() {
         printf "\n=== Runner resources: %s ===\n" "$1"
