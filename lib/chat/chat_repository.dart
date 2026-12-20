@@ -575,7 +575,12 @@ class FirebaseChatRepository implements ChatRepository {
       text: messageText,
       timestamp: timestamp,
     );
-    final channel = await _requireChannelMembership(uid, channelId);
+    ChatChannel? channel;
+    try {
+      channel = await _requireChannelMembership(uid, channelId);
+    } catch (_) {
+      // Stream verifies existing channel membership when RTDB is unavailable.
+    }
     final senderName = user.displayName?.trim().isNotEmpty == true
         ? user.displayName!.trim()
         : email.split('@').first;
@@ -589,8 +594,8 @@ class FirebaseChatRepository implements ChatRepository {
         uid: uid,
         displayName: senderName,
         channelId: channelId,
-        channelName: channel.name,
-        memberUids: channel.memberUids,
+        channelName: channel?.name ?? '',
+        memberUids: channel?.memberUids ?? const [],
         messageId: queued.id,
         text: messageText,
       );
@@ -606,33 +611,40 @@ class FirebaseChatRepository implements ChatRepository {
         destination: 'stream',
       );
     }
-    await messageRef.set({
-      'firestoreId': queued.id,
-      'channelId': channelId,
-      'senderId': uid,
-      'senderName': senderName,
-      'senderEmail': email,
-      'text': messageText,
-      'timestamp': timestamp,
-      'mediaType': '',
-      'reactions': '',
-      'deliveryStatus': 'enviado',
-      'sentTimestamp': timestamp,
-    });
-    // The Firebase acknowledgement is recorded independently. The item
-    // remains pending until Stream also acknowledges this exact ID.
-    await _outboxStore.markSynced(
-      uid: uid,
-      id: queued.id,
-      destination: 'firebase',
-    );
-    await _updateChannelPreview(
-      uid: uid,
-      channelId: channelId,
-      text: messageText,
-      timestamp: timestamp,
-      senderName: senderName,
-    );
+    var firebaseDelivered = false;
+    try {
+      await messageRef.set({
+        'firestoreId': queued.id,
+        'channelId': channelId,
+        'senderId': uid,
+        'senderName': senderName,
+        'senderEmail': email,
+        'text': messageText,
+        'timestamp': timestamp,
+        'mediaType': '',
+        'reactions': '',
+        'deliveryStatus': 'enviado',
+        'sentTimestamp': timestamp,
+      });
+      await _outboxStore.markSynced(
+        uid: uid,
+        id: queued.id,
+        destination: 'firebase',
+      );
+      firebaseDelivered = true;
+      await _updateChannelPreview(
+        uid: uid,
+        channelId: channelId,
+        text: messageText,
+        timestamp: timestamp,
+        senderName: senderName,
+      );
+    } catch (_) {
+      if (!streamDelivered) rethrow;
+    }
+    if (!streamDelivered && !firebaseDelivered) {
+      throw StateError('El mensaje quedó pendiente en el almacenamiento local.');
+    }
   }
 
   @override
