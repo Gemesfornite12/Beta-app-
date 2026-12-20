@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mapbox;
@@ -14,6 +15,7 @@ import 'auth/auth_gateway.dart';
 import 'auth/sign_in_screen.dart';
 import 'chat/chat_repository.dart';
 import 'chat/chat_screen.dart';
+import 'chat/stream_chat_session.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'sara/sara_chat_screen.dart';
@@ -360,6 +362,13 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             uid: widget.user.uid,
             email: widget.user.email,
             repository: widget.chatRepository ?? FirebaseChatRepository(),
+            streamChatSessionService: StreamChatSessionService(
+              tokenProvider: () async {
+                final firebaseUser = FirebaseAuth.instance.currentUser;
+                if (firebaseUser == null || firebaseUser.uid != widget.user.uid) return '';
+                return await firebaseUser.getIdToken() ?? '';
+              },
+            ),
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
         BetaSection.notificaciones => NotificationCenterScreen(uid: widget.user.uid),

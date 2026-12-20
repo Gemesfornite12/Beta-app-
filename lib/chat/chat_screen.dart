@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'stream_chat_session.dart';
+
 import 'chat_attachment_picker.dart';
 import 'chat_repository.dart';
 import 'gif_file_validation.dart';
@@ -14,12 +16,14 @@ class ChatScreen extends StatefulWidget {
     required this.email,
     required this.repository,
     this.attachmentPicker,
+    this.streamChatSessionService,
   });
 
   final String uid;
   final String? email;
   final ChatRepository repository;
   final ChatAttachmentPicker? attachmentPicker;
+  final StreamChatSessionService? streamChatSessionService;
 
   @override
   State<ChatScreen> createState() => _ChatScreenState();
@@ -40,6 +44,7 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _hasRenderedInitialMessages = false;
   bool _autoScrollAfterSend = false;
   bool _showJumpToLatest = false;
+  String _streamSessionStatus = 'Preparando identidad de Stream…';
 
   @override
   void initState() {
@@ -47,6 +52,18 @@ class _ChatScreenState extends State<ChatScreen> {
     _attachmentPicker = widget.attachmentPicker ?? DeviceChatAttachmentPicker();
     _channels = widget.repository.loadChannels(widget.uid);
     _messageScrollController.addListener(_updateJumpButton);
+    if (widget.streamChatSessionService != null) {
+      unawaited(_prepareStreamChatSession());
+    }
+  }
+
+  Future<void> _prepareStreamChatSession() async {
+    try {
+      await widget.streamChatSessionService!.createSession(expectedUserId: widget.uid);
+      if (mounted) setState(() => _streamSessionStatus = 'Identidad Stream verificada; el chat actual sigue usando Firebase.');
+    } catch (_) {
+      if (mounted) setState(() => _streamSessionStatus = 'Stream no disponible; el chat de Firebase sigue funcionando.');
+    }
   }
 
   @override
@@ -381,6 +398,11 @@ class _ChatScreenState extends State<ChatScreen> {
     if (channel != null) return _buildMessages(channel);
     return Column(
       children: [
+        if (widget.streamChatSessionService != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(_streamSessionStatus, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+          ),
         const _ReadOnlyNotice(
           text: 'Chat · conversaciones directas y grupos en tiempo real. Puedes '
               'enviar texto, emojis del teclado, fotos, GIFs animados y videos. Notas de voz, llamadas, otras '
