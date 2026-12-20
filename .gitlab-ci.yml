@@ -399,6 +399,20 @@ android_runner_disk_diagnostic:
       if [ -d /data/development/flutter-3.50.3 ]; then
         du -xhd1 /data/development/flutter-3.50.3 2>&1 | sort -h | tail -30
       fi
+      echo "--- Flutter 3.50.3 usage safety check (read-only) ---"
+      flutter_path="/data/development/flutter-3.50.3"
+      if [ -d "$flutter_path" ]; then
+        stat -c 'owner=%U group=%G mode=%a path=%n' "$flutter_path" 2>&1 || true
+        ps -eo pid,args | grep -F "$flutter_path" | grep -v grep || true
+        echo "Matching process count:"
+        ps -eo args | grep -F "$flutter_path" | grep -v grep | wc -l
+        echo "Symlinks targeting this Flutter installation:"
+        find /data -xdev -type l -lname "$flutter_path*" -print 2>&1 | head -100
+        echo "References in visible runner configuration and project files:"
+        grep -RIlF --exclude-dir=.git --exclude-dir=.gradle --exclude-dir=.pub-cache "$flutter_path" /data/config /data/home /data/state /data/development /home/gitlab-runner 2>/dev/null | head -100 || true
+      else
+        echo "Flutter 3.50.3 directory not found"
+      fi
       echo "--- Installed NDK versions and sizes ---"
       if [ -d /data/development/android-sdk/ndk ]; then
         find /data/development/android-sdk/ndk -mindepth 1 -maxdepth 1 -type d -print
