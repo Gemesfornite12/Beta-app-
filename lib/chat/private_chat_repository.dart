@@ -136,7 +136,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     required String currentUid,
     required String conversationId,
   }) async* {
-    final memberUids = await _requireMembership(currentUid, conversationId);
+    _requireUid(currentUid);
     final user = _auth.currentUser;
     if (user == null || user.uid != currentUid) {
       throw StateError('La sesión Firebase cambió.');
@@ -188,14 +188,12 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
 
     StreamSubscription<List<Map<String, Object?>>>? streamSubscription;
     try {
-      final stream = await _streamChatBridge.watchMessages(
+      final stream = await _streamChatBridge.watchExistingMessages(
         uid: currentUid,
         displayName: user.displayName?.trim().isNotEmpty == true
             ? user.displayName!.trim()
             : (user.email?.split('@').first ?? currentUid),
         channelId: conversationId,
-        channelName: 'Conversación privada',
-        memberUids: memberUids,
       );
       streamSubscription = stream.listen(
         (items) {
