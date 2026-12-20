@@ -153,7 +153,7 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
     if (safeName.isEmpty) {
       throw const FormatException('El archivo no tiene un nombre válido.');
     }
-    final mimeType = (file.mimeType ?? lookupMimeType(safeName) ?? '')
+    final mimeType = (lookupMimeType(safeName) ?? '')
         .split(';')
         .first
         .trim()
