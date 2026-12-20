@@ -390,6 +390,14 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   }
 
   @override
+  void didUpdateWidget(covariant OmniStudioShell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.user.uid != widget.user.uid) {
+      _chatOutboxSyncService?.start(widget.user.uid);
+    }
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_pollCallInvitations());
