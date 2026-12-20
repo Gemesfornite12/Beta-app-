@@ -126,6 +126,7 @@ class ChatMessage {
     this.mediaType = '',
     this.mediaUrl,
     this.mediaThumbnail,
+    this.mediaFileName,
     this.deliveryStatus = 'enviado',
     this.reactions = '',
     this.reactionByUid = const {},
@@ -143,6 +144,7 @@ class ChatMessage {
   final String mediaType;
   final String? mediaUrl;
   final String? mediaThumbnail;
+  final String? mediaFileName;
   final String deliveryStatus;
   final String reactions;
   final Map<String, String> reactionByUid;
@@ -181,6 +183,7 @@ class ChatMessage {
         mediaType: _string(map['mediaType']),
         mediaUrl: _nullableString(map['mediaUrl']),
         mediaThumbnail: _nullableString(map['mediaThumbnail']),
+        mediaFileName: _nullableString(map['fileName']),
         deliveryStatus: _string(map['deliveryStatus']).isEmpty
             ? 'enviado'
             : _string(map['deliveryStatus']),
