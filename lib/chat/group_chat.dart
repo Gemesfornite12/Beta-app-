@@ -255,16 +255,6 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
     required String groupId,
   }) async* {
     _requireUid(uid);
-    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
-    final membersValue = membersSnapshot.value;
-    if (membersValue is! Map) {
-      throw StateError('No se pudo verificar la membresía del grupo.');
-    }
-    final memberUids = membersValue.entries
-        .where((entry) => entry.value == true && entry.key is String)
-        .map((entry) => entry.key as String)
-        .toList(growable: false);
-    if (!memberUids.contains(uid)) throw StateError('No perteneces a este grupo.');
     final user = _auth.currentUser;
     if (user == null || user.uid != uid) {
       throw StateError('La sesión Firebase cambió.');
@@ -317,14 +307,12 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
 
     StreamSubscription<List<Map<String, Object?>>>? streamSubscription;
     try {
-      final stream = await _streamChatBridge.watchMessages(
+      final stream = await _streamChatBridge.watchExistingMessages(
         uid: uid,
         displayName: user.displayName?.trim().isNotEmpty == true
             ? user.displayName!.trim()
             : (user.email?.split('@').first ?? uid),
         channelId: groupId,
-        channelName: 'Grupo',
-        memberUids: memberUids,
       );
       streamSubscription = stream.listen(
         (items) {
