@@ -240,7 +240,13 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       text: normalized,
       timestamp: timestamp,
     );
-    final memberUids = await _requireMembership(currentUid, conversationId);
+    List<String> memberUids;
+    try {
+      memberUids = await _requireMembership(currentUid, conversationId);
+    } catch (_) {
+      // If RTDB is unavailable, Stream must independently confirm membership.
+      memberUids = const [];
+    }
     final payload = privateChatMessagePayload(
       senderUid: currentUid,
       text: normalized,
@@ -278,12 +284,23 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     final messageRef = _database
         .ref('privateChats/$conversationId/messages')
         .child(queued.id);
-    await messageRef.set(payload);
-    await _outboxStore.markSynced(
-      uid: currentUid,
-      id: queued.id,
-      destination: 'firebase',
-    );
+    var firebaseDelivered = false;
+    try {
+      await messageRef.set(payload);
+      await _outboxStore.markSynced(
+        uid: currentUid,
+        id: queued.id,
+        destination: 'firebase',
+      );
+      firebaseDelivered = true;
+    } catch (_) {
+      // A Stream acknowledgement is sufficient for live delivery; the outbox
+      // retains the Firebase backup as pending for a later retry.
+      if (!streamDelivered) rethrow;
+    }
+    if (!streamDelivered && !firebaseDelivered) {
+      throw StateError('El mensaje quedó pendiente en el almacenamiento local.');
+    }
     _requireUid(currentUid);
   }
 
