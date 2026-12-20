@@ -408,6 +408,16 @@ android_runner_disk_diagnostic:
         ps -eo args | grep -F "$flutter_path" | grep -v grep | wc -l
         echo "Symlinks targeting this Flutter installation:"
         find /data -xdev -type l -lname "$flutter_path*" -print 2>&1 | head -100
+        echo "Exact references in readable runner startup files:"
+        for config_file in /home/gitlab-runner/.profile /home/gitlab-runner/.bashrc /home/gitlab-runner/.gitconfig; do
+          if [ -r "$config_file" ]; then
+            grep -nF "$flutter_path" "$config_file" || true
+          fi
+        done
+        echo "Exact references in current project CI file:"
+        grep -nF "$flutter_path" .gitlab-ci.yml || true
+        echo "Readable Flutter directory metadata:"
+        ls -ld "$flutter_path" "$flutter_path/bin/flutter" 2>&1 || true
         echo "References in visible runner configuration and project files:"
         grep -RIlF --exclude-dir=.git --exclude-dir=.gradle --exclude-dir=.pub-cache "$flutter_path" /data/config /data/home /data/state /data/development /home/gitlab-runner 2>/dev/null | head -100 || true
       else
