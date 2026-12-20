@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
+import 'chat_outbox.dart';
 
 
 class GroupMemberPermissions {
@@ -147,13 +148,15 @@ abstract interface class GroupChatRepository {
 }
 
 class FirebaseGroupChatRepository implements GroupChatRepository {
-  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock})
+  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock, ChatOutboxStore? outboxStore})
       : _auth = auth ?? FirebaseAuth.instance,
         _database = database ?? FirebaseDatabase.instanceFor(app: (auth ?? FirebaseAuth.instance).app, databaseURL: omniRealtimeDatabaseUrl),
-        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
+        _outboxStore = outboxStore ?? ChatOutboxStore();
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
   final int Function() _clock;
+  final ChatOutboxStore _outboxStore;
 
   void _requireUid(String uid) {
     if (uid.trim().isEmpty || _auth.currentUser?.uid != uid) throw StateError('La sesión cambió; vuelve a abrir el chat.');
@@ -259,13 +262,36 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
   }
 
   @override
-  Future<void> sendMessage({required String uid, required String groupId, required String text}) async {
+  Future<void> sendMessage({
+    required String uid,
+    required String groupId,
+    required String text,
+  }) async {
     _requireUid(uid);
     final member = await _database.ref('groupChats/$groupId/meta/members/$uid').get();
     if (member.value != true) throw StateError('No perteneces a este grupo.');
-    final ref = _database.ref('groupChats/$groupId/messages').push();
-    if (ref.key == null) throw StateError('Firebase no pudo generar el mensaje.');
-    await ref.set(groupMessagePayload(senderUid: uid, text: text, timestamp: _clock()));
+    final normalized = text.trim();
+    if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
+    final timestamp = _clock();
+    final queued = await _outboxStore.enqueueText(
+      uid: uid,
+      channelId: groupId,
+      text: normalized,
+      timestamp: timestamp,
+    );
+    final ref = _database
+        .ref('groupChats/$groupId/messages')
+        .child(queued.id);
+    await ref.set(groupMessagePayload(
+      senderUid: uid,
+      text: normalized,
+      timestamp: timestamp,
+    ));
+    await _outboxStore.markSynced(
+      uid: uid,
+      id: queued.id,
+      destination: 'firebase',
+    );
     _requireUid(uid);
   }
 
