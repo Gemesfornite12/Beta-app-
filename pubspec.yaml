@@ -44,8 +44,6 @@ dependencies:
   share_plus: ^12.0.2
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
-  stream_chat_flutter: ^10.3.0
-  stream_chat_persistence: ^10.3.0
 
 dev_dependencies:
   flutter_test:
