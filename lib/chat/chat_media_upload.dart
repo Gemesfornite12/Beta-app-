@@ -137,16 +137,26 @@ class FirebaseChatMediaUploadGateway implements ChatMediaUploadGateway {
     if (user == null || user.uid != uid) {
       throw StateError('La sesión de Firebase cambió. Vuelve a abrir Chat.');
     }
-    if (!const {'image', 'video', 'audio', 'gif'}.contains(mediaType)) {
+    if (!const {'image', 'video', 'audio', 'gif', 'document'}.contains(mediaType)) {
       throw ArgumentError.value(mediaType, 'mediaType', 'Tipo de archivo de chat no admitido.');
     }
     final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
     final imageLike = mediaType == 'image' || mediaType == 'gif';
     const supportedAudio = {'audio/ogg', 'audio/opus', 'audio/mp4'};
+    const supportedDocuments = {
+      'application/pdf', 'application/msword', 'application/rtf',
+      'application/json', 'application/zip', 'application/vnd.ms-excel',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'text/plain', 'text/csv',
+    };
     if ((imageLike && !normalizedMime.startsWith('image/')) ||
         (mediaType == 'video' && !normalizedMime.startsWith('video/')) ||
         (mediaType == 'audio' && !supportedAudio.contains(normalizedMime)) ||
-        (mediaType == 'gif' && normalizedMime != 'image/gif')) {
+        (mediaType == 'gif' && normalizedMime != 'image/gif') ||
+        (mediaType == 'document' && !supportedDocuments.contains(normalizedMime))) {
       throw FormatException('El archivo seleccionado no es un $mediaType válido.');
     }
 

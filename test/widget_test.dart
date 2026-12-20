@@ -78,6 +78,9 @@ class FakeChatAttachmentPicker implements ChatAttachmentPicker {
   Future<LocalChatAttachment?> pickVideo() async => video;
 
   @override
+  Future<LocalChatAttachment?> pickFile() async => null;
+
+  @override
   Future<void> deleteTemporaryPreview(LocalChatAttachment attachment) async {
     deletedPreviews.add(attachment);
   }
