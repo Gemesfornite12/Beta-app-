@@ -64,6 +64,50 @@ class StreamChatBridge {
     return client;
   }
 
+  Future<Stream<List<Map<String, Object?>>>> watchMessages({
+    required String uid,
+    required String displayName,
+    required String channelId,
+    required String channelName,
+    required List<String> memberUids,
+  }) async {
+    final channel = await _channel(
+      uid: uid,
+      displayName: displayName,
+      channelId: channelId,
+      channelName: channelName,
+      memberUids: memberUids,
+    );
+    final state = channel.state;
+    if (state == null) {
+      throw StateError('Stream no devolvió el estado de la conversación.');
+    }
+    return state.messagesStream.map((messages) => messages.map((message) {
+          final attachment = message.attachments.isEmpty
+              ? null
+              : message.attachments.first;
+          final extra = attachment?.extraData ?? const <String, Object?>{};
+          final originalType = extra['original_media_type'];
+          final mediaType = originalType is String
+              ? originalType
+              : (attachment?.type ?? '');
+          return <String, Object?>{
+            'id': message.id,
+            'channelId': channelId,
+            'senderName': message.user.name ?? 'Usuario',
+            'senderEmail': '',
+            'senderId': message.user.id,
+            'text': message.text,
+            'timestamp': message.createdAt.millisecondsSinceEpoch,
+            'mediaType': mediaType,
+            'mediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
+            'mediaThumbnail': attachment?.thumbUrl,
+            'fileName': attachment?.title,
+            'deliveryStatus': 'enviado',
+          };
+        }).toList(growable: false));
+  }
+
   Future<void> sendText({
     required String uid,
     required String displayName,
