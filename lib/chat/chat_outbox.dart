@@ -181,14 +181,15 @@ class ChatOutboxStore {
     if (uid.trim().isEmpty || channelId.trim().isEmpty) {
       throw ArgumentError('El usuario y el canal son obligatorios.');
     }
-    if (!const {'image', 'video', 'gif', 'file'}.contains(mediaType)) {
+    if (!const {'image', 'video', 'gif', 'audio', 'file'}.contains(mediaType)) {
       throw ArgumentError.value(mediaType, 'mediaType', 'Tipo de archivo no admitido.');
     }
     final normalizedMime = mimeType.trim().toLowerCase();
     if (normalizedMime.isEmpty ||
         (mediaType == 'image' && !normalizedMime.startsWith('image/')) ||
         (mediaType == 'video' && !normalizedMime.startsWith('video/')) ||
-        (mediaType == 'gif' && normalizedMime != 'image/gif')) {
+        (mediaType == 'gif' && normalizedMime != 'image/gif') ||
+        (mediaType == 'audio' && !const {'audio/ogg', 'audio/opus', 'audio/mp4'}.contains(normalizedMime))) {
       throw ArgumentError('El MIME no corresponde al tipo de adjunto.');
     }
     if (fileName.trim().isEmpty) {
