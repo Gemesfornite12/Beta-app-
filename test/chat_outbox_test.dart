@@ -92,12 +92,12 @@ void main() {
       filePath: source.path,
       fileName: 'report.pdf',
       mimeType: 'application/pdf',
-      mediaType: 'file',
+      mediaType: 'document',
       caption: 'Informe',
       timestamp: 400,
     );
 
-    expect(entry.mediaType, 'file');
+    expect(entry.mediaType, 'document');
     expect(entry.mimeType, 'application/pdf');
     expect(await File(entry.localFilePath!).readAsBytes(), bytes);
   });
