@@ -391,6 +391,21 @@ android_runner_disk_diagnostic:
       else
         echo "/data/development not found"
       fi
+      echo "--- Android SDK subdirectory sizes ---"
+      if [ -d /data/development/android-sdk ]; then
+        du -xhd1 /data/development/android-sdk 2>&1 | sort -h | tail -30
+      fi
+      echo "--- Flutter installation subdirectory sizes ---"
+      if [ -d /data/development/flutter-3.50.3 ]; then
+        du -xhd1 /data/development/flutter-3.50.3 2>&1 | sort -h | tail -30
+      fi
+      echo "--- Runner identity and optional privileged read-only scan ---"
+      id
+      if command -v sudo >/dev/null 2>&1; then
+        sudo -n du -xhd1 /data 2>&1 | sort -h | tail -30
+      else
+        echo "sudo is unavailable"
+      fi
       echo "--- Mount information ---"
       findmnt -T /data 2>&1 || true
       echo "=== Diagnosis complete: no files were changed or deleted ==="
