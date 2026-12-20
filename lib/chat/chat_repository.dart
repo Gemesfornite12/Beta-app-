@@ -22,8 +22,10 @@ class ChatChannel {
     this.lastMessageMediaUrl,
     this.lastMessageMediaThumbnail,
     String creatorEmail = '',
+    String creatorUid = '',
     List<Object?> members = const [],
   })  : _membershipCreatorEmail = creatorEmail,
+        _membershipCreatorUid = creatorUid,
         _membershipMembers = members;
 
   final String id;
@@ -43,6 +45,7 @@ class ChatChannel {
           ? lastMessageMediaUrl
           : null;
   final String _membershipCreatorEmail;
+  final String _membershipCreatorUid;
   final List<Object?> _membershipMembers;
 
   factory ChatChannel.fromMap(String key, Map<Object?, Object?> map) =>
@@ -59,6 +62,20 @@ class ChatChannel {
           return false;
         }) ||
         _membershipCreatorEmail.trim().toLowerCase() == normalizedEmail;
+  }
+
+  /// Matches the authenticated Firebase UID against progressively enriched
+  /// channel membership while retaining email-only legacy members.
+  bool includesUid(String uid) {
+    final normalizedUid = uid.trim();
+    if (normalizedUid.isEmpty) return false;
+    return _membershipCreatorUid.trim() == normalizedUid ||
+        _membershipMembers.any((member) {
+          if (member is Map) {
+            return _string(member['uid']).trim() == normalizedUid;
+          }
+          return false;
+        });
   }
 
   static ChatChannel fromData(String key, Map<Object?, Object?> map) {
@@ -86,6 +103,7 @@ class ChatChannel {
       lastMessageMediaUrl: _nullableString(latest?['mediaUrl']),
       lastMessageMediaThumbnail: _nullableString(latest?['mediaThumbnail']),
       creatorEmail: _string(map['creatorEmail']),
+      creatorUid: _string(map['creatorUid']),
       members: _asMembers(map['members']),
     );
   }
