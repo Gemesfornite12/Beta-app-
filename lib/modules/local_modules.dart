@@ -23,9 +23,11 @@ String _safeName(String value) {
 
 Future<void> _shareLocalFile(BuildContext context, File file, String subject) async {
   try {
-    await Share.shareXFiles(
-      [XFile(file.path)],
-      subject: subject,
+    await SharePlus.instance.share(
+      ShareParams(
+        files: [XFile(file.path)],
+        subject: subject,
+      ),
     );
   } catch (_) {
     if (context.mounted) {
