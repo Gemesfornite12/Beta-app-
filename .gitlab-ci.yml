@@ -32,7 +32,7 @@ stages:
 
 flutter_quality:
   stage: test
-  image: ghcr.io/cirruslabs/flutter:3.44.9
+  image: ghcr.io/cirruslabs/flutter:3.44.0
   cache:
     key:
       files:
@@ -42,7 +42,7 @@ flutter_quality:
   variables:
     PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
   script:
-    - export PATH="/data/development/flutter-3.44.9/bin:$PATH"
+    - export PATH="/sdks/flutter/bin:$PATH"
     - flutter --version
     - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
     - python3 tool/prepare_platforms.py
@@ -167,7 +167,7 @@ android_release_build:
 android_staging_debug_build:
   stage: build
   resource_group: sara-staging-android
-  image: ghcr.io/cirruslabs/flutter:3.44.9
+  image: ghcr.io/cirruslabs/flutter:3.44.0
   needs:
     - job: flutter_quality
       artifacts: false
@@ -175,7 +175,7 @@ android_staging_debug_build:
     PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
   timeout: 60m
   script:
-    - export PATH="/data/development/flutter-3.44.9/bin:$PATH"
+    - export PATH="/sdks/flutter/bin:$PATH"
     - flutter --version
     - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
     - python3 tool/prepare_platforms.py
@@ -264,7 +264,7 @@ android_staging_debug_build:
 android_staging_signed_build:
   stage: build
   resource_group: sara-staging-android
-  image: ghcr.io/cirruslabs/flutter:3.44.9
+  image: ghcr.io/cirruslabs/flutter:3.44.0
   needs:
     - job: flutter_quality
       artifacts: false
@@ -272,7 +272,7 @@ android_staging_signed_build:
     PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
   timeout: 60m
   script:
-    - export PATH="/data/development/flutter-3.44.9/bin:$PATH"
+    - export PATH="/sdks/flutter/bin:$PATH"
     - flutter --version
     - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
     - python3 tool/prepare_platforms.py
