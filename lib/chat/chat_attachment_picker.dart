@@ -147,9 +147,8 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
 
   @override
   Future<LocalChatAttachment?> pickFile() async {
-    final selected = await FilePicker.pickFiles(type: FileType.any);
-    if (selected == null || selected.files.isEmpty) return null;
-    final file = selected.files.single;
+    final file = await FilePicker.pickFile(type: FileType.any);
+    if (file == null) return null;
     final safeName = file.name.split(RegExp(r'[/\\\\]')).last.trim();
     if (safeName.isEmpty) {
       throw const FormatException('El archivo no tiene un nombre válido.');
