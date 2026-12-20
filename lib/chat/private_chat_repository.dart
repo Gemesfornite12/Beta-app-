@@ -163,7 +163,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     required String conversationId,
     required String text,
   }) async {
-    final memberUids = await _requireMembership(currentUid, conversationId);
+    _requireUid(currentUid);
     final normalized = text.trim();
     if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
     final timestamp = _clock();
@@ -173,6 +173,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       text: normalized,
       timestamp: timestamp,
     );
+    final memberUids = await _requireMembership(currentUid, conversationId);
     final payload = privateChatMessagePayload(
       senderUid: currentUid,
       text: normalized,
