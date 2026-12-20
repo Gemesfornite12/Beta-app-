@@ -343,8 +343,27 @@ class OmniStudioShell extends StatefulWidget {
 }
 
 class _OmniStudioShellState extends State<OmniStudioShell> {
+  late final StreamChatSessionService _streamChatSessionService;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   BetaSection _section = BetaSection.inicio;
+
+  @override
+  void initState() {
+    super.initState();
+    _streamChatSessionService = StreamChatSessionService(
+      tokenProvider: () async {
+        final firebaseUser = FirebaseAuth.instance.currentUser;
+        if (firebaseUser == null || firebaseUser.uid != widget.user.uid) return '';
+        return await firebaseUser.getIdToken() ?? '';
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    _streamChatSessionService.close();
+    super.dispose();
+  }
 
   void _selectSection(BetaSection section) {
     setState(() => _section = section);
@@ -362,13 +381,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> {
             uid: widget.user.uid,
             email: widget.user.email,
             repository: widget.chatRepository ?? FirebaseChatRepository(),
-            streamChatSessionService: StreamChatSessionService(
-              tokenProvider: () async {
-                final firebaseUser = FirebaseAuth.instance.currentUser;
-                if (firebaseUser == null || firebaseUser.uid != widget.user.uid) return '';
-                return await firebaseUser.getIdToken() ?? '';
-              },
-            ),
+            streamChatSessionService: _streamChatSessionService,
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
         BetaSection.notificaciones => NotificationCenterScreen(uid: widget.user.uid),
