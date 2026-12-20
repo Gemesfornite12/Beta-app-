@@ -677,14 +677,14 @@ class FirebaseChatRepository implements ChatRepository {
       throw ArgumentError.value(
         mediaType,
         'mediaType',
-        'Solo se admiten imágenes, videos y GIFs.',
+        'Solo se admiten imágenes, videos, GIFs y documentos.',
       );
     }
     if (mediaType == 'video' &&
         (thumbnailPath == null || thumbnailPath.isEmpty)) {
       throw StateError('No se pudo preparar una miniatura real del video.');
     }
-    await _requireChannelMembership(uid, channelId);
+    final channel = await _requireChannelMembership(uid, channelId);
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
     if (email.isEmpty) {
