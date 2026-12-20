@@ -31,6 +31,7 @@ abstract interface class ChatAttachmentPicker {
   Future<LocalChatAttachment?> pickImage();
   Future<LocalChatAttachment?> pickGif();
   Future<LocalChatAttachment?> pickVideo();
+  Future<LocalChatAttachment?> pickFile();
   Future<void> deleteTemporaryPreview(LocalChatAttachment attachment);
 }
 
@@ -141,6 +142,67 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
       mimeType: mimeType,
       mediaType: 'video',
       thumbnailPath: generatedPath,
+    );
+  }
+
+  @override
+  Future<LocalChatAttachment?> pickFile() async {
+    final selected = await FilePicker.pickFiles(type: FileType.any);
+    if (selected == null || selected.files.isEmpty) return null;
+    final file = selected.files.single;
+    final safeName = file.name.split(RegExp(r'[/\\\\]')).last.trim();
+    if (safeName.isEmpty) {
+      throw const FormatException('El archivo no tiene un nombre válido.');
+    }
+    final mimeType = (file.mimeType ?? lookupMimeType(safeName) ?? '')
+        .split(';')
+        .first
+        .trim()
+        .toLowerCase();
+    const supportedDocuments = {
+      'application/pdf',
+      'application/msword',
+      'application/rtf',
+      'application/json',
+      'application/zip',
+      'application/vnd.ms-excel',
+      'application/vnd.ms-powerpoint',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'text/plain',
+      'text/csv',
+    };
+    if (!supportedDocuments.contains(mimeType)) {
+      throw const FormatException(
+        'Tipo de documento no admitido. Usa PDF, Office, TXT, CSV, JSON o ZIP.',
+      );
+    }
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty || bytes.length > 50 * 1024 * 1024) {
+      throw const FormatException('El documento debe pesar entre 1 byte y 50 MiB.');
+    }
+    final temporaryDirectory = Directory(
+      '${Directory.systemTemp.path}/omni_chat_document_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await temporaryDirectory.create(recursive: true);
+    final localFile = File(
+      '${temporaryDirectory.path}${Platform.pathSeparator}$safeName',
+    );
+    try {
+      await localFile.writeAsBytes(bytes, flush: true);
+    } catch (_) {
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
+      }
+      rethrow;
+    }
+    return LocalChatAttachment(
+      filePath: localFile.path,
+      fileName: safeName,
+      mimeType: mimeType,
+      mediaType: 'document',
+      temporaryDirectoryPath: temporaryDirectory.path,
     );
   }
 
