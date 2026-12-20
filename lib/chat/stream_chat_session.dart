@@ -25,7 +25,7 @@ class StreamChatSessionService {
     Future<String> Function(String uid)? tokenProvider,
     Uri? baseUri,
     http.Client? client,
-  })  : _auth = auth ?? FirebaseAuth.instance,
+  })  : _auth = auth,
         _tokenProvider = tokenProvider,
         _baseUri = baseUri ?? Uri.parse(_configuredBaseUrl),
         _client = client ?? http.Client(),
@@ -39,7 +39,7 @@ class StreamChatSessionService {
   static const String _stagingHost =
       'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev';
 
-  final FirebaseAuth _auth;
+  final FirebaseAuth? _auth;
   final Future<String> Function(String uid)? _tokenProvider;
   final Uri _baseUri;
   final http.Client _client;
@@ -116,7 +116,7 @@ class StreamChatSessionService {
   Future<String> _firebaseToken(String uid) async {
     final provider = _tokenProvider;
     if (provider != null) return provider(uid);
-    final user = _auth.currentUser;
+    final user = (_auth ?? FirebaseAuth.instance).currentUser;
     if (user == null || user.uid != uid) {
       throw StateError('La sesión Firebase cambió; vuelve a iniciar sesión.');
     }
