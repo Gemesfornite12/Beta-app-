@@ -11,11 +11,14 @@ Map<String, Object?> betaChatAttachmentMessage({
   required String mediaType,
   required String mediaUrl,
   required String mediaThumbnail,
+  String? fileName,
 }) {
-  if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif') {
+  if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif' && mediaType != 'document') {
     throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes, videos y GIFs.');
   }
-  if (mediaUrl.isEmpty || (mediaType != 'gif' && mediaThumbnail.isEmpty)) {
+  if (mediaUrl.isEmpty ||
+      (mediaType == 'video' && mediaThumbnail.isEmpty) ||
+      (mediaType == 'document' && (fileName == null || fileName.trim().isEmpty))) {
     throw ArgumentError('El archivo y su vista previa deben estar cargados antes del envío.');
   }
   return {
@@ -29,12 +32,14 @@ Map<String, Object?> betaChatAttachmentMessage({
             'image' => '📷 Foto adjunta',
             'video' => '🎥 Video adjunto',
             'gif' => '🎭 GIF adjunto',
+            'document' => '📎 Documento adjunto',
             _ => 'Archivo adjunto',
           },
     'timestamp': timestamp,
     'mediaType': mediaType,
     'mediaUrl': mediaUrl,
     'mediaThumbnail': mediaThumbnail,
+    if (fileName != null && fileName.trim().isNotEmpty) 'fileName': fileName.trim(),
     'reactions': '',
     'deliveryStatus': 'enviado',
     'sentTimestamp': timestamp,

@@ -238,4 +238,39 @@ void main() {
       );
     }
   });
+  test('serializes a document attachment with original filename and URL', () {
+    final document = betaChatAttachmentMessage(
+      messageId: 'msg-document',
+      channelId: 'room-files',
+      senderName: 'Cris',
+      senderEmail: 'cris@example.test',
+      caption: 'Informe anual',
+      timestamp: 999,
+      mediaType: 'document',
+      mediaUrl: 'https://cdn.example.test/report.pdf',
+      mediaThumbnail: '',
+      fileName: 'report.pdf',
+    );
+    expect(document['mediaType'], 'document');
+    expect(document['mediaUrl'], 'https://cdn.example.test/report.pdf');
+    expect(document['fileName'], 'report.pdf');
+    expect(document['text'], 'Informe anual');
+    final parsed = ChatMessage.fromMap('msg-document', 'room-files', document);
+    expect(parsed.mediaFileName, 'report.pdf');
+    expect(parsed.mediaType, 'document');
+  });
+
+  test('accepts a signed PDF document grant from the existing chat-media bucket', () {
+    const pdfPath =
+        'users/$uid/media/550e8400-e29b-41d4-a716-446655440000/550e8400-e29b-41d4-a716-446655440001.pdf';
+    final permission = parseChatMediaUploadPermission(
+      response: response(path: pdfPath, mimeType: 'application/pdf'),
+      ownerUid: uid,
+      expectedMimeType: 'application/pdf',
+      projectUrl: project,
+    );
+    expect(permission.storagePath, pdfPath);
+    expect(permission.mimeType, 'application/pdf');
+  });
+
 }

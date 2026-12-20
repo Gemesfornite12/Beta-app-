@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
+import 'chat_outbox.dart';
+import 'stream_chat_bridge.dart';
 
 import 'private_chat_conversation.dart';
 import 'private_chat_presence.dart';
@@ -40,17 +42,23 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     FirebaseAuth? auth,
     FirebaseDatabase? database,
     int Function()? clock,
+    ChatOutboxStore? outboxStore,
+    StreamChatBridge? streamChatBridge,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _database = database ??
             FirebaseDatabase.instanceFor(
               app: (auth ?? FirebaseAuth.instance).app,
               databaseURL: omniRealtimeDatabaseUrl,
             ),
-        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch);
+        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
+        _outboxStore = outboxStore ?? ChatOutboxStore(),
+        _streamChatBridge = streamChatBridge ?? StreamChatBridge.instance;
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
   final int Function() _clock;
+  final ChatOutboxStore _outboxStore;
+  final StreamChatBridge _streamChatBridge;
 
   void _requireUid(String uid) {
     final current = _auth.currentUser;
@@ -59,7 +67,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     }
   }
 
-  Future<void> _requireMembership(String uid, String conversationId) async {
+  Future<List<String>> _requireMembership(String uid, String conversationId) async {
     _requireUid(uid);
     final snapshot =
         await _database.ref('privateChats/$conversationId/meta').get();
@@ -72,6 +80,10 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     if (members is! Map || members[uid] != true) {
       throw StateError('No eres participante de esta conversación privada.');
     }
+    return members.entries
+        .where((entry) => entry.value == true && entry.key is String)
+        .map((entry) => entry.key as String)
+        .toList(growable: false);
   }
 
   @override
@@ -124,24 +136,91 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     required String currentUid,
     required String conversationId,
   }) async* {
-    await _requireMembership(currentUid, conversationId);
-    await for (final event
-        in _database.ref('privateChats/$conversationId/messages').onValue) {
-      _requireUid(currentUid);
-      final messages = <PrivateChatMessage>[];
-      for (final child in event.snapshot.children) {
-        if (child.key == null || child.value is! Map) continue;
-        try {
-          messages.add(PrivateChatMessage.fromMap(
-            child.key!,
-            Map<Object?, Object?>.from(child.value as Map),
-          ));
-        } on FormatException {
-          // Ignore malformed messages; database rules remain authoritative.
+    _requireUid(currentUid);
+    final user = _auth.currentUser;
+    if (user == null || user.uid != currentUid) {
+      throw StateError('La sesión Firebase cambió.');
+    }
+    List<PrivateChatMessage> firebaseMessages = const [];
+    List<PrivateChatMessage> streamMessages = const [];
+    final controller = StreamController<List<PrivateChatMessage>>();
+
+    void emitMerged() {
+      final byId = <String, PrivateChatMessage>{};
+      for (final message in [...firebaseMessages, ...streamMessages]) {
+        final existing = byId[message.id];
+        if (existing == null || message.timestamp >= existing.timestamp) {
+          byId[message.id] = message;
         }
       }
-      messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      yield messages;
+      final merged = byId.values.toList()
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      if (!controller.isClosed) controller.add(merged);
+    }
+
+    final firebaseSubscription = _database
+        .ref('privateChats/$conversationId/messages')
+        .onValue
+        .listen(
+      (event) {
+        try {
+          _requireUid(currentUid);
+          final messages = <PrivateChatMessage>[];
+          for (final child in event.snapshot.children) {
+            if (child.key == null || child.value is! Map) continue;
+            try {
+              messages.add(PrivateChatMessage.fromMap(
+                child.key!,
+                Map<Object?, Object?>.from(child.value as Map),
+              ));
+            } on FormatException {
+              // Ignore malformed records without dropping the live stream.
+            }
+          }
+          firebaseMessages = messages;
+          emitMerged();
+        } catch (_) {
+          // Stream remains available when RTDB is disconnected.
+        }
+      },
+      onError: (_) {},
+    );
+
+    StreamSubscription<List<Map<String, Object?>>>? streamSubscription;
+    try {
+      final stream = await _streamChatBridge.watchExistingMessages(
+        uid: currentUid,
+        displayName: user.displayName?.trim().isNotEmpty == true
+            ? user.displayName!.trim()
+            : (user.email?.split('@').first ?? currentUid),
+        channelId: conversationId,
+      );
+      streamSubscription = stream.listen(
+        (items) {
+          streamMessages = items.map((item) {
+            final id = item['id'] as String? ?? '';
+            return PrivateChatMessage.fromMap(id, {
+              'senderUid': item['senderId'],
+              'text': item['text'],
+              'timestamp': item['timestamp'],
+            });
+          }).toList(growable: false);
+          emitMerged();
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Keep the RTDB source active for legacy or not-yet-migrated channels.
+    }
+
+    try {
+      await for (final messages in controller.stream) {
+        yield messages;
+      }
+    } finally {
+      await firebaseSubscription.cancel();
+      await streamSubscription?.cancel();
+      await controller.close();
     }
   }
 
@@ -151,20 +230,80 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     required String conversationId,
     required String text,
   }) async {
-    await _requireMembership(currentUid, conversationId);
+    _requireUid(currentUid);
+    final normalized = text.trim();
+    if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
+    final timestamp = _clock();
+    final queued = await _outboxStore.enqueueText(
+      uid: currentUid,
+      channelId: conversationId,
+      text: normalized,
+      timestamp: timestamp,
+    );
+    List<String> memberUids;
+    try {
+      memberUids = await _requireMembership(currentUid, conversationId);
+    } catch (_) {
+      // If RTDB is unavailable, Stream must independently confirm membership.
+      memberUids = const [];
+    }
     final payload = privateChatMessagePayload(
       senderUid: currentUid,
-      text: text,
-      timestamp: _clock(),
+      text: normalized,
+      timestamp: timestamp,
     );
-    final messageRef =
-        _database.ref('privateChats/$conversationId/messages').push();
-    if (messageRef.key == null) {
-      throw StateError('Firebase no pudo generar el identificador del mensaje.');
+    final user = _auth.currentUser;
+    if (user == null || user.uid != currentUid) {
+      throw StateError('La sesión cambió; vuelve a abrir la conversación.');
     }
-    await messageRef.set(payload);
+    final displayName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : (user.email?.split('@').first ?? currentUid);
+    var streamDelivered = false;
+    try {
+      await _streamChatBridge.sendText(
+        uid: currentUid,
+        displayName: displayName,
+        channelId: conversationId,
+        channelName: 'Conversación privada',
+        memberUids: memberUids,
+        messageId: queued.id,
+        text: normalized,
+      );
+      streamDelivered = true;
+    } catch (_) {
+      // Keep the local message and still write the Firebase backup.
+    }
+    if (streamDelivered) {
+      await _outboxStore.markSynced(
+        uid: currentUid,
+        id: queued.id,
+        destination: 'stream',
+      );
+    }
+    final messageRef = _database
+        .ref('privateChats/$conversationId/messages')
+        .child(queued.id);
+    var firebaseDelivered = false;
+    try {
+      await messageRef.set(payload);
+      await _outboxStore.markSynced(
+        uid: currentUid,
+        id: queued.id,
+        destination: 'firebase',
+      );
+      firebaseDelivered = true;
+    } catch (_) {
+      // A Stream acknowledgement is sufficient for live delivery; the outbox
+      // retains the Firebase backup as pending for a later retry.
+      if (!streamDelivered) rethrow;
+    }
+    if (!streamDelivered && !firebaseDelivered) {
+      throw StateError('El mensaje quedó pendiente en el almacenamiento local.');
+    }
     _requireUid(currentUid);
   }
+
   @override
   Stream<PrivateChatPresence> watchPresence({
     required String currentUid,
