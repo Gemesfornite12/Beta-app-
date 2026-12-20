@@ -260,4 +260,17 @@ void main() {
     expect(parsed.mediaType, 'document');
   });
 
+  test('accepts a signed PDF document grant from the existing chat-media bucket', () {
+    const pdfPath =
+        'users/$uid/media/550e8400-e29b-41d4-a716-446655440000/550e8400-e29b-41d4-a716-446655440001.pdf';
+    final permission = parseChatMediaUploadPermission(
+      response: response(path: pdfPath, mimeType: 'application/pdf'),
+      ownerUid: uid,
+      expectedMimeType: 'application/pdf',
+      projectUrl: project,
+    );
+    expect(permission.storagePath, pdfPath);
+    expect(permission.mimeType, 'application/pdf');
+  });
+
 }
