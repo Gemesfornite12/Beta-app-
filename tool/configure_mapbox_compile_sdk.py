@@ -1,4 +1,4 @@
-"""Raise outdated Android library compileSdk declarations in Flutter plugins."""
+"""Raise outdated Android compileSdk declarations in Flutter plugin modules."""
 from pathlib import Path
 import os
 import re
@@ -7,7 +7,7 @@ COMPILE_SDK = 36
 
 
 def configure_plugin_compile_sdks(pub_cache: Path) -> list[Path]:
-    """Update package Android Gradle files from API 33 to 36, idempotently."""
+    """Update Flutter plugin Android Gradle files to API 36, idempotently."""
     candidates = sorted(
         path
         for pattern in ("*/android/build.gradle", "*/android/build.gradle.kts")
@@ -17,30 +17,31 @@ def configure_plugin_compile_sdks(pub_cache: Path) -> list[Path]:
         raise FileNotFoundError("Could not find Flutter plugin Android Gradle files in PUB_CACHE")
 
     changed: list[Path] = []
-    outdated = re.compile(r"(?m)^(\s*)compileSdk(Version)?(\s*=\s*|\s+)33\s*$")
-    current = re.compile(rf"(?m)^\s*compileSdk(?:Version)?(?:\s*=\s*|\s+){COMPILE_SDK}\s*$")
+    declaration = re.compile(r"(?m)^(\s*)compileSdk(Version)?(\s*=\s*|\s+)([^\n#]+?)\s*$")
     for gradle_file in candidates:
         source = gradle_file.read_text(encoding="utf-8")
-        updated, count = outdated.subn(
-            lambda match: f"{match.group(1)}compileSdk{match.group(2) or ''}{match.group(3)}{COMPILE_SDK}",
-            source,
-        )
-        if count:
+        matches = list(declaration.finditer(source))
+        outdated_spans: list[tuple[int, int, str]] = []
+        for match in matches:
+            value = match.group(4).strip()
+            if value == str(COMPILE_SDK):
+                continue
+            if value.isdigit() and int(value) > COMPILE_SDK:
+                continue
+            if value.isdigit() and int(value) < COMPILE_SDK:
+                replacement = str(COMPILE_SDK)
+            elif value in {"flutterCompileSdkVersion", "flutter.compileSdkVersion"}:
+                replacement = str(COMPILE_SDK)
+            else:
+                raise RuntimeError(f"Unexpected compileSdk declaration in {gradle_file}: {value}")
+            outdated_spans.append((match.start(4), match.end(4), replacement))
+
+        if outdated_spans:
+            updated = source
+            for start, end, replacement in reversed(outdated_spans):
+                updated = updated[:start] + replacement + updated[end:]
             gradle_file.write_text(updated, encoding="utf-8")
             changed.append(gradle_file)
-        elif not current.search(source):
-            # Ignore plugins already using a newer SDK, but fail if an actual
-            # compileSdk declaration is too old or has an unexpected shape.
-            declarations = re.findall(r"(?m)^\s*compileSdk(?:Version)?\b.*$", source)
-            if declarations:
-                values = []
-                for declaration in declarations:
-                    match = re.search(r"(\d+)\s*$", declaration)
-                    if match:
-                        values.append(int(match.group(1)))
-                if values and min(values) >= COMPILE_SDK:
-                    continue
-                raise RuntimeError(f"Unexpected or outdated compileSdk declaration in {gradle_file}: {declarations}")
     return changed
 
 
