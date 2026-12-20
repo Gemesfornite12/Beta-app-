@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
@@ -248,19 +250,108 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
   }
 
   @override
-  Stream<List<GroupChatMessage>> watchMessages({required String uid, required String groupId}) async* {
+  Stream<List<GroupChatMessage>> watchMessages({
+    required String uid,
+    required String groupId,
+  }) async* {
     _requireUid(uid);
-    final member = await _database.ref('groupChats/$groupId/meta/members/$uid').get();
-    if (member.value != true) throw StateError('No perteneces a este grupo.');
-    await for (final event in _database.ref('groupChats/$groupId/messages').onValue) {
-      _requireUid(uid);
-      final messages = <GroupChatMessage>[];
-      for (final child in event.snapshot.children) {
-        if (child.key == null || child.value is! Map) continue;
-        try { messages.add(GroupChatMessage.fromMap(child.key!, Map<Object?, Object?>.from(child.value as Map))); } on FormatException { }
+    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
+    final membersValue = membersSnapshot.value;
+    if (membersValue is! Map) {
+      throw StateError('No se pudo verificar la membresía del grupo.');
+    }
+    final memberUids = membersValue.entries
+        .where((entry) => entry.value == true && entry.key is String)
+        .map((entry) => entry.key as String)
+        .toList(growable: false);
+    if (!memberUids.contains(uid)) throw StateError('No perteneces a este grupo.');
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid) {
+      throw StateError('La sesión Firebase cambió.');
+    }
+
+    List<GroupChatMessage> firebaseMessages = const [];
+    List<GroupChatMessage> streamMessages = const [];
+    final controller = StreamController<List<GroupChatMessage>>();
+
+    void emitMerged() {
+      final byId = <String, GroupChatMessage>{};
+      for (final message in [...firebaseMessages, ...streamMessages]) {
+        final existing = byId[message.id];
+        if (existing == null || message.timestamp >= existing.timestamp) {
+          byId[message.id] = message;
+        }
       }
-      messages.sort((a,b) => a.timestamp.compareTo(b.timestamp));
-      yield messages;
+      final merged = byId.values.toList()
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      if (!controller.isClosed) controller.add(merged);
+    }
+
+    final firebaseSubscription = _database
+        .ref('groupChats/$groupId/messages')
+        .onValue
+        .listen(
+      (event) {
+        try {
+          _requireUid(uid);
+          final messages = <GroupChatMessage>[];
+          for (final child in event.snapshot.children) {
+            if (child.key == null || child.value is! Map) continue;
+            try {
+              messages.add(GroupChatMessage.fromMap(
+                child.key!,
+                Map<Object?, Object?>.from(child.value as Map),
+              ));
+            } on FormatException {
+              // Ignore malformed records without dropping the live stream.
+            }
+          }
+          firebaseMessages = messages;
+          emitMerged();
+        } catch (_) {
+          // Stream remains available when RTDB is disconnected.
+        }
+      },
+      onError: (_) {},
+    );
+
+    StreamSubscription<List<Map<String, Object?>>>? streamSubscription;
+    try {
+      final stream = await _streamChatBridge.watchMessages(
+        uid: uid,
+        displayName: user.displayName?.trim().isNotEmpty == true
+            ? user.displayName!.trim()
+            : (user.email?.split('@').first ?? uid),
+        channelId: groupId,
+        channelName: 'Grupo',
+        memberUids: memberUids,
+      );
+      streamSubscription = stream.listen(
+        (items) {
+          streamMessages = items.map((item) => GroupChatMessage.fromMap(
+            item['id'] as String? ?? '',
+            {
+              'senderUid': item['senderId'],
+              'text': item['text'],
+              'timestamp': item['timestamp'],
+            },
+          )).toList(growable: false);
+          emitMerged();
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Keep the RTDB source active if Stream is unavailable.
+    }
+
+    try {
+      await for (final messages in controller.stream) {
+        yield messages;
+      }
+    } finally {
+      await firebaseSubscription.cancel();
+      await streamSubscription?.cancel();
+      await controller.close();
     }
   }
 
