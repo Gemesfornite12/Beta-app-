@@ -32,7 +32,7 @@ stages:
 
 flutter_quality:
   stage: test
-  image: ghcr.io/cirruslabs/flutter:3.29.3
+  image: ghcr.io/cirruslabs/flutter:3.44.9
   cache:
     key:
       files:
