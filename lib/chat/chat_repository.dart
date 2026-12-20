@@ -349,7 +349,8 @@ class FirebaseChatRepository implements ChatRepository {
 
   @override
   Future<List<ChatChannel>> loadChannels(String uid) async {
-    final email = _requireUserForUid(uid).email?.trim() ?? '';
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
     final byId = <String, ChatChannel>{};
     try {
       final snapshot = await _realtimeDatabase.ref('chats').get();
@@ -384,6 +385,23 @@ class FirebaseChatRepository implements ChatRepository {
       } catch (_) {
         if (byId.isEmpty) rethrow;
       }
+    }
+    try {
+      final streamChannels = await _streamChatBridge.loadChannels(
+        uid: uid,
+        displayName: user.displayName?.trim().isNotEmpty == true
+            ? user.displayName!.trim()
+            : (email.split('@').first.isNotEmpty ? email.split('@').first : uid),
+      );
+      for (final item in streamChannels) {
+        final channel = ChatChannel.fromData(
+          _string(item['id']),
+          Map<Object?, Object?>.from(item),
+        );
+        if (channel.includesUid(uid)) byId[channel.id] = channel;
+      }
+    } catch (_) {
+      // RTDB/Firestore results remain usable if Stream is temporarily unavailable.
     }
     final channels = byId.values.toList()
       ..sort((a, b) => b.lastMessageTimestamp.compareTo(a.lastMessageTimestamp));
