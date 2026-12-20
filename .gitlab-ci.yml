@@ -167,8 +167,6 @@ android_staging_debug_build:
   stage: build
   resource_group: sara-staging-android
   image: ghcr.io/cirruslabs/flutter:3.44.9
-  tags:
-    - saas-linux-medium-amd64
   needs:
     - job: flutter_quality
       artifacts: false
@@ -205,7 +203,28 @@ android_staging_debug_build:
       else
         echo "NDK 28.2.13676358 is not installed; Gradle will install it if required."
       fi
-    - flutter build apk --debug --target-platform android-arm64 --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+    - |
+      build_root="/opt/instabox-builds/$CI_JOB_ID"
+      if [ -e "$build_root" ]; then
+        echo "Refusing to overwrite existing temporary build directory: $build_root"
+        exit 1
+      fi
+      mkdir -p /opt/instabox-builds
+      rm -rf build
+      mkdir -p "$build_root"
+      ln -s "$build_root" build
+      cleanup_external_build_dir() {
+        if [ -L build ] && [ "$(readlink build)" = "$build_root" ]; then
+          rm build
+          mkdir -p build/app/outputs/flutter-apk
+          if [ -f "$build_root/app/outputs/flutter-apk/app-debug.apk" ]; then
+            cp "$build_root/app/outputs/flutter-apk/app-debug.apk" build/app/outputs/flutter-apk/app-debug.apk
+          fi
+        fi
+        rm -rf -- "$build_root"
+      }
+      trap cleanup_external_build_dir EXIT
+      flutter build apk --debug --target-platform android-arm64 --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
   artifacts:
     name: "Sara-Staging-Android-Debug-$CI_COMMIT_SHORT_SHA"
     when: on_success
