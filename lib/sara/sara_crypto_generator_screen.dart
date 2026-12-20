@@ -131,7 +131,7 @@ class _SaraCryptoGeneratorScreenState extends State<SaraCryptoGeneratorScreen> {
         }
         final extension = expected[i].split('.').last;
         try {
-          final saved = await FilePicker.platform.saveFile(
+          final saved = await FilePicker.saveFile(
             dialogTitle: 'Guardar ${expected[i]}',
             fileName: expected[i],
             type: FileType.custom,

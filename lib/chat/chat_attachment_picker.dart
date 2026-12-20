@@ -67,37 +67,42 @@ class DeviceChatAttachmentPicker implements ChatAttachmentPicker {
   /// and uploading the original bytes. The extension alone is not trusted.
   @override
   Future<LocalChatAttachment?> pickGif() async {
-    final result = await FilePicker.platform.pickFiles(
+    final selected = await FilePicker.pickFiles(
       type: FileType.custom,
       allowedExtensions: const ['gif'],
       allowMultiple: false,
-      withData: false,
     );
-    final file = result?.files.single;
-    final path = file?.path;
-    if (file == null || path == null || path.isEmpty) return null;
+    if (selected.isEmpty) return null;
+    final file = selected.single;
     if (!file.name.toLowerCase().endsWith('.gif')) {
       throw const FormatException('Selecciona un archivo GIF.');
     }
-    final localFile = File(path);
-    if (!await localFile.exists() || await localFile.length() < 6) {
+    final bytes = await file.readAsBytes();
+    if (bytes.length < 6) {
       throw const FormatException('El archivo GIF está vacío o incompleto.');
     }
-    final handle = await localFile.open(mode: FileMode.read);
-    late final List<int> header;
-    try {
-      header = await handle.read(6);
-    } finally {
-      await handle.close();
-    }
-    if (!hasValidGifSignature(header)) {
+    if (!hasValidGifSignature(bytes.take(6).toList())) {
       throw const FormatException('El archivo no contiene una cabecera GIF válida.');
     }
+    final temporaryDirectory = Directory(
+      '${Directory.systemTemp.path}/omni_chat_gif_${DateTime.now().microsecondsSinceEpoch}',
+    );
+    await temporaryDirectory.create(recursive: true);
+    final localFile = File('${temporaryDirectory.path}/${file.name}');
+    try {
+      await localFile.writeAsBytes(bytes, flush: true);
+    } catch (_) {
+      if (await temporaryDirectory.exists()) {
+        await temporaryDirectory.delete(recursive: true);
+      }
+      rethrow;
+    }
     return LocalChatAttachment(
-      filePath: path,
+      filePath: localFile.path,
       fileName: file.name,
       mimeType: 'image/gif',
       mediaType: 'gif',
+      temporaryDirectoryPath: temporaryDirectory.path,
     );
   }
 

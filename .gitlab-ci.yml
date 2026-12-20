@@ -67,7 +67,7 @@ flutter_quality:
       elif [ "$CI_COMMIT_BRANCH" = "feat/private-chat-requests-staging-20261219" ]; then
         flutter test test/private_chat_request_test.dart test/private_chat_conversation_test.dart
       elif [ "$CI_COMMIT_BRANCH" = "feat/sara-api-provider-request-ui-staging-20261120" ]; then
-        flutter test test/private_chat_presence_test.dart test/private_chat_conversation_test.dart
+        flutter test test/private_chat_presence_test.dart test/private_chat_conversation_test.dart test/gif_file_validation_test.dart
       else
         flutter test
       fi
@@ -165,7 +165,7 @@ android_release_build:
 android_staging_debug_build:
   stage: build
   resource_group: sara-staging-android
-  image: ghcr.io/cirruslabs/flutter:3.29.3
+  image: ghcr.io/cirruslabs/flutter:3.44.9
   needs:
     - job: flutter_quality
       artifacts: false
@@ -228,7 +228,7 @@ android_staging_debug_build:
 android_staging_signed_build:
   stage: build
   resource_group: sara-staging-android
-  image: ghcr.io/cirruslabs/flutter:3.29.3
+  image: ghcr.io/cirruslabs/flutter:3.44.9
   needs:
     - job: flutter_quality
       artifacts: false

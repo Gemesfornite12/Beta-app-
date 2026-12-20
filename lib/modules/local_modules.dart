@@ -68,18 +68,17 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
     } catch (_) { if (mounted) setState(() => _loading = false); }
   }
   Future<void> _importFiles() async {
-    final result = await FilePicker.platform.pickFiles(
+    final selected = await FilePicker.pickFiles(
       allowMultiple: true,
-      withData: true,
       type: FileType.any,
     );
-    if (result == null) return;
+    if (selected.isEmpty) return;
     try {
       final dir = await _moduleDir('documents');
       var skipped = false;
-      for (final item in result.files) {
-        final bytes = item.bytes;
-        if (bytes == null || bytes.isEmpty) { skipped = true; continue; }
+      for (final item in selected) {
+        final bytes = await item.readAsBytes();
+        if (bytes.isEmpty) { skipped = true; continue; }
         final target = await _uniqueFile(dir, item.name);
         await target.writeAsBytes(bytes, flush: true);
       }
@@ -167,7 +166,7 @@ class _LocalDocumentsScreenState extends State<LocalDocumentsScreen> {
   Future<void> _exportDocument(File file) async {
     try {
       final bytes = await file.readAsBytes();
-      final savedPath = await FilePicker.platform.saveFile(
+      final savedPath = await FilePicker.saveFile(
         fileName: file.uri.pathSegments.last,
         bytes: bytes,
       );
@@ -294,18 +293,19 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   }
   @override void dispose() { _search.dispose(); _player?.dispose(); super.dispose(); }
   Future<void> _addTracks() async {
-    final result = await FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: true);
-    if (result == null) return;
+    final selected = await FilePicker.pickFiles(type: FileType.audio, allowMultiple: true);
+    if (selected.isEmpty) return;
     setState(() => _busy = true);
     try {
       final dir = await _moduleDir('music');
-      for (final item in result.files) {
-        final path = item.path;
-        if (path == null) continue;
-        final source = File(path);
-        if (!await source.exists()) continue;
-        final target = File('${dir.path}/${DateTime.now().microsecondsSinceEpoch}_${_safeName(item.name)}');
-        await source.copy(target.path);
+      for (final item in selected) {
+        final bytes = await item.readAsBytes();
+        if (bytes.isEmpty) continue;
+        final target = await _uniqueFile(
+          dir,
+          '${DateTime.now().microsecondsSinceEpoch}_${_safeName(item.name)}',
+        );
+        await target.writeAsBytes(bytes, flush: true);
         _tracks.add(target);
       }
       await _loadTracks();
@@ -398,7 +398,7 @@ class _LocalMusicScreenState extends State<LocalMusicScreen> {
   Future<void> _exportTrack(File file) async {
     try {
       final bytes = await file.readAsBytes();
-      final savedPath = await FilePicker.platform.saveFile(
+      final savedPath = await FilePicker.saveFile(
         fileName: file.uri.pathSegments.last,
         bytes: bytes,
       );
@@ -606,7 +606,7 @@ class _LocalDownloadsScreenState extends State<LocalDownloadsScreen> {
   Future<void> _exportDownload(File file) async {
     try {
       final bytes = await file.readAsBytes();
-      final savedPath = await FilePicker.platform.saveFile(
+      final savedPath = await FilePicker.saveFile(
         fileName: file.uri.pathSegments.last,
         bytes: bytes,
       );
