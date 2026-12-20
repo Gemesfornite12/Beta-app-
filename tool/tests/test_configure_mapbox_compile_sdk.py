@@ -2,40 +2,48 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from configure_mapbox_compile_sdk import COMPILE_SDK, configure_mapbox_compile_sdk
+from configure_mapbox_compile_sdk import COMPILE_SDK, configure_plugin_compile_sdks
 
 
-class ConfigureMapboxCompileSdkTests(unittest.TestCase):
-    def make_cache(self, root: Path, content: str) -> Path:
-        gradle = root / "hosted" / "pub.dev" / "mapbox_maps_flutter-2.4.1" / "android" / "build.gradle"
-        gradle.parent.mkdir(parents=True)
-        gradle.write_text(content, encoding="utf-8")
+class ConfigurePluginCompileSdkTests(unittest.TestCase):
+    def make_cache(self, root: Path, files: dict[str, str]) -> Path:
+        for relative, content in files.items():
+            path = root / "hosted" / "pub.dev" / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
         return root
 
-    def test_replaces_mapbox_android_33_with_36(self):
+    def test_updates_mapbox_and_video_thumbnail_to_api_36(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), "android {\n    compileSdk 33\n}\n")
-            changed = configure_mapbox_compile_sdk(cache)
-            actual = next((cache / "hosted" / "pub.dev").glob("mapbox_maps_flutter-*/android/build.gradle")).read_text()
-            self.assertEqual(len(changed), 1)
-            self.assertIn(f"compileSdk {COMPILE_SDK}", actual)
-            self.assertNotIn("compileSdk 33", actual)
+            cache = self.make_cache(Path(tmp), {
+                "mapbox_maps_flutter-2.4.1/android/build.gradle": "android {\n    compileSdk 33\n}\n",
+                "video_thumbnail-0.5.6/android/build.gradle": "android {\n    compileSdkVersion 33\n}\n",
+            })
+            changed = configure_plugin_compile_sdks(cache)
+            self.assertEqual(len(changed), 2)
+            mapbox = (cache / "hosted/pub.dev/mapbox_maps_flutter-2.4.1/android/build.gradle").read_text()
+            video = (cache / "hosted/pub.dev/video_thumbnail-0.5.6/android/build.gradle").read_text()
+            self.assertIn("compileSdk 36", mapbox)
+            self.assertIn("compileSdkVersion 36", video)
 
     def test_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), f"android {{\n    compileSdk {COMPILE_SDK}\n}}\n")
-            self.assertEqual(configure_mapbox_compile_sdk(cache), [])
+            cache = self.make_cache(Path(tmp), {
+                "mapbox_maps_flutter-2.4.1/android/build.gradle": f"android {{\n    compileSdk {COMPILE_SDK}\n}}\n",
+            })
+            self.assertEqual(configure_plugin_compile_sdks(cache), [])
 
-    def test_fails_when_mapbox_is_missing(self):
+    def test_fails_when_no_plugin_gradle_is_found(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaisesRegex(FileNotFoundError, "mapbox_maps_flutter"):
-                configure_mapbox_compile_sdk(Path(tmp))
+            with self.assertRaisesRegex(FileNotFoundError, "Flutter plugin"):
+                configure_plugin_compile_sdks(Path(tmp))
 
-    def test_fails_on_unrecognized_compile_sdk(self):
+    def test_ignores_plugins_already_using_a_newer_sdk(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), "android {\n    compileSdk 34\n}\n")
-            with self.assertRaisesRegex(RuntimeError, "Unexpected Mapbox compileSdk"):
-                configure_mapbox_compile_sdk(cache)
+            cache = self.make_cache(Path(tmp), {
+                "some_plugin-1.0.0/android/build.gradle": "android {\n    compileSdk 37\n}\n",
+            })
+            self.assertEqual(configure_plugin_compile_sdks(cache), [])
 
 
 if __name__ == "__main__":

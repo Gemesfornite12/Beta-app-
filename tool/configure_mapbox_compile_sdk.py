@@ -1,4 +1,4 @@
-"""Raise Mapbox's Android library compileSdk for current AndroidX dependencies."""
+"""Raise outdated Android library compileSdk declarations in Flutter plugins."""
 from pathlib import Path
 import os
 import re
@@ -6,25 +6,45 @@ import re
 COMPILE_SDK = 36
 
 
-def configure_mapbox_compile_sdk(pub_cache: Path) -> list[Path]:
-    candidates = sorted((pub_cache / "hosted" / "pub.dev").glob("mapbox_maps_flutter-*/android/build.gradle"))
+def configure_plugin_compile_sdks(pub_cache: Path) -> list[Path]:
+    """Update package Android Gradle files from API 33 to 36, idempotently."""
+    candidates = sorted(
+        path
+        for pattern in ("*/android/build.gradle", "*/android/build.gradle.kts")
+        for path in (pub_cache / "hosted" / "pub.dev").glob(pattern)
+    )
     if not candidates:
-        raise FileNotFoundError("Could not find mapbox_maps_flutter Android Gradle file in PUB_CACHE")
+        raise FileNotFoundError("Could not find Flutter plugin Android Gradle files in PUB_CACHE")
 
     changed: list[Path] = []
-    exact = re.compile(r"(?m)^(\s*)compileSdk(?:Version)?\s+33\s*$")
-    already_configured = re.compile(rf"(?m)^\s*compileSdk(?:Version)?\s+{COMPILE_SDK}\s*$")
+    outdated = re.compile(r"(?m)^(\s*)compileSdk(Version)?(\s*=\s*|\s+)33\s*$")
+    current = re.compile(rf"(?m)^\s*compileSdk(?:Version)?(?:\s*=\s*|\s+){COMPILE_SDK}\s*$")
     for gradle_file in candidates:
         source = gradle_file.read_text(encoding="utf-8")
-        updated, count = exact.subn(rf"\g<1>compileSdk {COMPILE_SDK}", source)
+        updated, count = outdated.subn(
+            lambda match: f"{match.group(1)}compileSdk{match.group(2) or ''}{match.group(3)}{COMPILE_SDK}",
+            source,
+        )
         if count:
             gradle_file.write_text(updated, encoding="utf-8")
             changed.append(gradle_file)
-        elif not already_configured.search(source):
-            raise RuntimeError(f"Unexpected Mapbox compileSdk declaration in {gradle_file}")
+        elif not current.search(source):
+            # Ignore plugins already using a newer SDK, but fail if an actual
+            # compileSdk declaration is too old or has an unexpected shape.
+            declarations = re.findall(r"(?m)^\s*compileSdk(?:Version)?\b.*$", source)
+            if declarations:
+                values = []
+                for declaration in declarations:
+                    match = re.search(r"(\d+)\s*$", declaration)
+                    if match:
+                        values.append(int(match.group(1)))
+                if values and min(values) >= COMPILE_SDK:
+                    continue
+                raise RuntimeError(f"Unexpected or outdated compileSdk declaration in {gradle_file}: {declarations}")
     return changed
 
 
 if __name__ == "__main__":
-    updated = configure_mapbox_compile_sdk(Path(os.environ.get("PUB_CACHE", ".pub-cache")))
-    print(f"Mapbox compileSdk configured to {COMPILE_SDK} ({len(updated)} file(s) updated).")
+    updated = configure_plugin_compile_sdks(Path(os.environ.get("PUB_CACHE", ".pub-cache")))
+    names = ", ".join(path.parent.parent.name for path in updated) or "none"
+    print(f"Flutter plugin compileSdk configured to {COMPILE_SDK} ({len(updated)} file(s): {names}).")
