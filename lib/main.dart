@@ -15,6 +15,8 @@ import 'auth/sign_in_screen.dart';
 import 'chat/chat_call_screen.dart';
 import 'chat/chat_call_service.dart';
 import 'chat/chat_repository.dart';
+import 'chat/chat_outbox.dart';
+import 'chat/chat_outbox_sync.dart';
 import 'chat/private_chat_request_repository.dart';
 import 'chat/private_chat_repository.dart';
 import 'chat/group_chat.dart';
@@ -355,6 +357,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   BetaSection _section = BetaSection.inicio;
   late final ChatCallService _callService;
+  ChatOutboxSyncService? _chatOutboxSyncService;
   Timer? _callInviteTimer;
   final Set<String> _seenCallInviteIds = <String>{};
   bool _callInviteDialogOpen = false;
@@ -365,6 +368,17 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _callService = widget.callService ?? ChatCallService.forCurrentUser();
+    if (Firebase.apps.isNotEmpty) {
+      final store = ChatOutboxStore();
+      final delivery = FirebaseStreamChatOutboxDelivery(store: store);
+      final runner = ChatOutboxSyncRunner(
+        store: store,
+        deliverToStream: delivery.deliverToStream,
+        deliverToFirebase: delivery.deliverToFirebase,
+      );
+      _chatOutboxSyncService = ChatOutboxSyncService(runner: runner)
+        ..start(widget.user.uid);
+    }
     if (widget.user.email?.trim().isNotEmpty == true) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_pollCallInvitations());
@@ -470,6 +484,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   @override
   void dispose() {
     _callInviteTimer?.cancel();
+    _chatOutboxSyncService?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
