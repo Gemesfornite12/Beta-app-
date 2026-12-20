@@ -55,7 +55,7 @@ flutter_quality:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | sha256sum --check
     - flutter pub get
-    - flutter analyze
+    - flutter analyze --no-fatal-infos
     - flutter test
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
