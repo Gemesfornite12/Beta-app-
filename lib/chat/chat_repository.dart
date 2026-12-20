@@ -478,7 +478,6 @@ class FirebaseChatRepository implements ChatRepository {
     if (messageText.isEmpty) {
       throw ArgumentError('Escribe un mensaje antes de enviarlo.');
     }
-    final channel = await _requireChannelMembership(uid, channelId);
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
     if (email.isEmpty) {
@@ -494,6 +493,7 @@ class FirebaseChatRepository implements ChatRepository {
       text: messageText,
       timestamp: timestamp,
     );
+    final channel = await _requireChannelMembership(uid, channelId);
     final senderName = user.displayName?.trim().isNotEmpty == true
         ? user.displayName!.trim()
         : email.split('@').first;
@@ -562,7 +562,6 @@ class FirebaseChatRepository implements ChatRepository {
     required int durationMs,
     required List<double> waveform,
   }) async {
-    final channel = await _requireUidChannelMembership(uid, channelId);
     final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
     if (!const {'audio/ogg', 'audio/opus', 'audio/mp4'}.contains(normalizedMime)) {
       throw const FormatException('Formato de nota de voz no admitido.');
@@ -590,6 +589,7 @@ class FirebaseChatRepository implements ChatRepository {
       caption: '',
       timestamp: timestamp,
     );
+    final channel = await _requireUidChannelMembership(uid, channelId);
     final uploaded = await _mediaUploadGateway.upload(
       uid: uid,
       filePath: queued.localFilePath!,
@@ -684,7 +684,6 @@ class FirebaseChatRepository implements ChatRepository {
         (thumbnailPath == null || thumbnailPath.isEmpty)) {
       throw StateError('No se pudo preparar una miniatura real del video.');
     }
-    final channel = await _requireChannelMembership(uid, channelId);
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
     if (email.isEmpty) {
@@ -704,6 +703,7 @@ class FirebaseChatRepository implements ChatRepository {
       caption: caption,
       timestamp: timestamp,
     );
+    final channel = await _requireChannelMembership(uid, channelId);
     final uploaded = await _mediaUploadGateway.upload(
       uid: uid,
       filePath: queued.localFilePath!,
