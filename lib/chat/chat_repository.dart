@@ -616,7 +616,7 @@ class FirebaseChatRepository implements ChatRepository {
     required String? thumbnailPath,
     required String caption,
   }) async {
-    if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif') {
+    if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif' && mediaType != 'document') {
       throw ArgumentError.value(
         mediaType,
         'mediaType',
@@ -686,6 +686,7 @@ class FirebaseChatRepository implements ChatRepository {
       mediaType: mediaType,
       mediaUrl: uploaded.publicUrl,
       mediaThumbnail: mediaThumbnail ?? '',
+      fileName: mediaType == 'document' ? fileName : null,
     );
     await _realtimeDatabase
         .ref('chats/$channelId/messages')
