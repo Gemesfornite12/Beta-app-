@@ -4,6 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_outbox.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_outbox_sync.dart';
 
+Future<File> _makeFile(Directory root) async {
+  final file = File('${root.path}/photo.jpg');
+  await file.writeAsBytes([1, 2, 3]);
+  return file;
+}
+
 void main() {
   late Directory root;
   late ChatOutboxStore store;
@@ -15,6 +21,30 @@ void main() {
 
   tearDown(() async {
     if (await root.exists()) await root.delete(recursive: true);
+  });
+
+  test('persists channel scope and uploaded media URLs for safe replay', () async {
+    final entry = await store.enqueueAttachment(
+      uid: 'uid-scope',
+      channelId: 'private-room',
+      channelType: 'private',
+      filePath: (await _makeFile(root)).path,
+      fileName: 'photo.jpg',
+      mimeType: 'image/jpeg',
+      mediaType: 'image',
+      caption: 'Hola',
+      timestamp: 40,
+    );
+    await store.saveUploadedMedia(
+      uid: entry.uid,
+      id: entry.id,
+      mediaUrl: 'https://media.example/photo.jpg',
+      thumbnailUrl: 'https://media.example/thumb.jpg',
+    );
+    final restored = await store.get(uid: entry.uid, id: entry.id);
+    expect(restored?.channelType, 'private');
+    expect(restored?.uploadedMediaUrl, 'https://media.example/photo.jpg');
+    expect(restored?.uploadedThumbnailUrl, 'https://media.example/thumb.jpg');
   });
 
   test('retries only the destination that has not acknowledged the stable ID', () async {

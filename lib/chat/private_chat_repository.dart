@@ -237,6 +237,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     final queued = await _outboxStore.enqueueText(
       uid: currentUid,
       channelId: conversationId,
+      channelType: 'private',
       text: normalized,
       timestamp: timestamp,
     );

@@ -13,6 +13,7 @@ class ChatOutboxEntry {
     required this.id,
     required this.uid,
     required this.channelId,
+    this.channelType = 'channel',
     required this.kind,
     required this.timestamp,
     required this.streamSynced,
@@ -24,11 +25,14 @@ class ChatOutboxEntry {
     this.caption = '',
     this.localFilePath,
     this.localThumbnailPath,
+    this.uploadedMediaUrl,
+    this.uploadedThumbnailUrl,
   });
 
   final String id;
   final String uid;
   final String channelId;
+  final String channelType;
   final String kind;
   final int timestamp;
   final bool streamSynced;
@@ -40,17 +44,22 @@ class ChatOutboxEntry {
   final String caption;
   final String? localFilePath;
   final String? localThumbnailPath;
+  final String? uploadedMediaUrl;
+  final String? uploadedThumbnailUrl;
 
   bool get fullySynced => streamSynced && firebaseSynced;
 
   ChatOutboxEntry copyWith({
     bool? streamSynced,
     bool? firebaseSynced,
+    String? uploadedMediaUrl,
+    String? uploadedThumbnailUrl,
   }) =>
       ChatOutboxEntry(
         id: id,
         uid: uid,
         channelId: channelId,
+        channelType: channelType,
         kind: kind,
         timestamp: timestamp,
         streamSynced: streamSynced ?? this.streamSynced,
@@ -62,12 +71,15 @@ class ChatOutboxEntry {
         caption: caption,
         localFilePath: localFilePath,
         localThumbnailPath: localThumbnailPath,
+        uploadedMediaUrl: uploadedMediaUrl ?? this.uploadedMediaUrl,
+        uploadedThumbnailUrl: uploadedThumbnailUrl ?? this.uploadedThumbnailUrl,
       );
 
   Map<String, Object?> toJson() => {
         'id': id,
         'uid': uid,
         'channelId': channelId,
+        'channelType': channelType,
         'kind': kind,
         'timestamp': timestamp,
         'streamSynced': streamSynced,
@@ -79,6 +91,8 @@ class ChatOutboxEntry {
         'caption': caption,
         'localFilePath': localFilePath,
         'localThumbnailPath': localThumbnailPath,
+        'uploadedMediaUrl': uploadedMediaUrl,
+        'uploadedThumbnailUrl': uploadedThumbnailUrl,
       };
 
   factory ChatOutboxEntry.fromJson(Map<String, Object?> json) =>
@@ -86,6 +100,7 @@ class ChatOutboxEntry {
         id: json['id'] as String,
         uid: json['uid'] as String,
         channelId: json['channelId'] as String,
+        channelType: json['channelType'] as String? ?? 'channel',
         kind: json['kind'] as String,
         timestamp: json['timestamp'] as int,
         streamSynced: json['streamSynced'] == true,
@@ -97,6 +112,8 @@ class ChatOutboxEntry {
         caption: json['caption'] as String? ?? '',
         localFilePath: json['localFilePath'] as String?,
         localThumbnailPath: json['localThumbnailPath'] as String?,
+        uploadedMediaUrl: json['uploadedMediaUrl'] as String?,
+        uploadedThumbnailUrl: json['uploadedThumbnailUrl'] as String?,
       );
 }
 
@@ -148,6 +165,7 @@ class ChatOutboxStore {
   Future<ChatOutboxEntry> enqueueText({
     required String uid,
     required String channelId,
+    String channelType = 'channel',
     required String text,
     int? timestamp,
   }) async {
@@ -159,6 +177,7 @@ class ChatOutboxStore {
       id: _newId(),
       uid: uid,
       channelId: channelId,
+      channelType: channelType,
       kind: 'text',
       text: normalized,
       timestamp: timestamp ?? DateTime.now().millisecondsSinceEpoch,
@@ -172,6 +191,7 @@ class ChatOutboxStore {
   Future<ChatOutboxEntry> enqueueAttachment({
     required String uid,
     required String channelId,
+    String channelType = 'channel',
     required String filePath,
     required String fileName,
     required String mimeType,
@@ -239,6 +259,7 @@ class ChatOutboxStore {
         id: id,
         uid: uid,
         channelId: channelId,
+        channelType: channelType,
         kind: 'attachment',
         timestamp: timestamp ?? DateTime.now().millisecondsSinceEpoch,
         streamSynced: false,
@@ -259,6 +280,23 @@ class ChatOutboxStore {
       }
       rethrow;
     }
+  }
+
+  Future<void> saveUploadedMedia({
+    required String uid,
+    required String id,
+    required String mediaUrl,
+    String? thumbnailUrl,
+  }) async {
+    if (mediaUrl.trim().isEmpty) {
+      throw ArgumentError.value(mediaUrl, 'mediaUrl');
+    }
+    final entry = await get(uid: uid, id: id);
+    if (entry == null) throw StateError('El mensaje pendiente ya no existe.');
+    await _save(entry.copyWith(
+      uploadedMediaUrl: mediaUrl,
+      uploadedThumbnailUrl: thumbnailUrl,
+    ));
   }
 
   Future<void> markSynced({

@@ -260,7 +260,7 @@ void main() {
     expect(repository.sentTexts, [
       (uid: 'widget-user', channelId: 'channel-1', text: 'Mi mensaje'),
     ]);
-    expect(find.text('Mensaje enviado y confirmado por Firebase'), findsOneWidget);
+    expect(find.text('Mensaje guardado localmente; se intentó sincronizar con Stream y Firebase'), findsOneWidget);
     expect(find.text('Mi mensaje'), findsOneWidget);
     await repository.dispose();
   });
@@ -397,7 +397,7 @@ void main() {
     gate.complete();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Archivo enviado y confirmado por Firebase'), findsOneWidget);
+    expect(find.text('Archivo guardado localmente; se intentó sincronizar con Stream y Firebase'), findsOneWidget);
     expect(find.byKey(const ValueKey('chat-attachment-preview')), findsNothing);
     expect(picker.deletedPreviews, hasLength(1));
     await repository.dispose();

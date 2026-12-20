@@ -383,7 +383,7 @@ class FirebaseChatRepository implements ChatRepository {
           }
         }
       } catch (_) {
-        if (byId.isEmpty) rethrow;
+        // Continue to Stream; it is the primary channel source during RTDB outages.
       }
     }
     try {
@@ -437,17 +437,39 @@ class FirebaseChatRepository implements ChatRepository {
 
   @override
   Future<List<ChatMessage>> loadMessages(String uid, String channelId) async {
-    await _requireChannelMembership(uid, channelId);
     try {
+      await _requireChannelMembership(uid, channelId);
       final snapshot = await _realtimeDatabase
           .ref('chats/$channelId/messages')
           .get();
       final messages = _messagesFromSnapshot(snapshot, channelId);
       if (messages.isNotEmpty) return messages;
     } catch (_) {
-      // Try the legacy Firestore collection when RTDB is unavailable.
+      // Fall through to legacy history and then Stream.
     }
-    return _loadLegacyMessages(channelId);
+    try {
+      final legacyMessages = await _loadLegacyMessages(channelId);
+      if (legacyMessages.isNotEmpty) return legacyMessages;
+    } catch (_) {
+      // Stream is the independent history source when Firebase is unavailable.
+    }
+    final user = _requireUserForUid(uid);
+    final stream = await _streamChatBridge.watchExistingMessages(
+      uid: uid,
+      displayName: user.displayName?.trim().isNotEmpty == true
+          ? user.displayName!.trim()
+          : (user.email?.split('@').first ?? uid),
+      channelId: channelId,
+    );
+    final items = await stream.first;
+    return items
+        .map((item) => ChatMessage.fromMap(
+              _string(item['id']),
+              channelId,
+              Map<Object?, Object?>.from(item),
+            ))
+        .toList(growable: false)
+      ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
   }
 
   @override
@@ -696,6 +718,11 @@ class FirebaseChatRepository implements ChatRepository {
       mimeType: normalizedMime,
       mediaType: 'audio',
     );
+    await _outboxStore.saveUploadedMedia(
+      uid: uid,
+      id: queued.id,
+      mediaUrl: uploaded.publicUrl,
+    );
     final currentUser = _requireUserForUid(uid);
     final currentEmail = currentUser.email?.trim() ?? '';
     if (currentEmail.isEmpty ||
@@ -823,6 +850,13 @@ class FirebaseChatRepository implements ChatRepository {
       mimeType: mimeType,
       mediaType: mediaType,
     );
+    var storedThumbnailUrl = mediaType == 'image' ? uploaded.publicUrl : null;
+    await _outboxStore.saveUploadedMedia(
+      uid: uid,
+      id: queued.id,
+      mediaUrl: uploaded.publicUrl,
+      thumbnailUrl: storedThumbnailUrl,
+    );
     var mediaThumbnail = mediaType == 'image' ? uploaded.publicUrl : null;
     if (mediaType == 'video') {
       final uploadedThumbnail = await _mediaUploadGateway.upload(
@@ -833,6 +867,13 @@ class FirebaseChatRepository implements ChatRepository {
         mediaType: 'image',
       );
       mediaThumbnail = uploadedThumbnail.publicUrl;
+      storedThumbnailUrl = uploadedThumbnail.publicUrl;
+      await _outboxStore.saveUploadedMedia(
+        uid: uid,
+        id: queued.id,
+        mediaUrl: uploaded.publicUrl,
+        thumbnailUrl: storedThumbnailUrl,
+      );
     }
 
     final currentUser = _requireUserForUid(uid);
