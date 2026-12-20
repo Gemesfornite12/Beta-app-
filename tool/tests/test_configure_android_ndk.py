@@ -14,7 +14,7 @@ class ConfigureJniNdkTests(unittest.TestCase):
 
     def test_replaces_flutter_default_with_project_ndk(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), "android {\\n    ndkVersion = flutter.ndkVersion\\n}\\n")
+            cache = self.make_cache(Path(tmp), "android {\n    ndkVersion = flutter.ndkVersion\n}\n")
             changed = configure_jni_ndk(cache)
             actual = next((cache / "hosted" / "pub.dev").glob("jni-*/android/build.gradle")).read_text()
             self.assertEqual(len(changed), 1)
@@ -23,7 +23,7 @@ class ConfigureJniNdkTests(unittest.TestCase):
 
     def test_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), f'android {{\\n    ndkVersion = "{NDK_VERSION}"\\n}}\\n')
+            cache = self.make_cache(Path(tmp), f'android {{\n    ndkVersion = "{NDK_VERSION}"\n}}\n')
             self.assertEqual(configure_jni_ndk(cache), [])
 
     def test_fails_when_jni_is_missing(self):
@@ -33,7 +33,7 @@ class ConfigureJniNdkTests(unittest.TestCase):
 
     def test_fails_on_unrecognized_ndk_declaration(self):
         with tempfile.TemporaryDirectory() as tmp:
-            cache = self.make_cache(Path(tmp), 'android {\\n    ndkVersion = "28.2.13676358"\\n}\\n')
+            cache = self.make_cache(Path(tmp), 'android {\n    ndkVersion = "28.2.13676358"\n}\n')
             with self.assertRaisesRegex(RuntimeError, "Unexpected package:jni"):
                 configure_jni_ndk(cache)
 

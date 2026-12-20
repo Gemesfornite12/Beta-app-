@@ -13,10 +13,10 @@ def configure_jni_ndk(pub_cache: Path) -> list[Path]:
         raise FileNotFoundError("Could not find package:jni Android Gradle file in PUB_CACHE")
 
     changed: list[Path] = []
-    pattern = re.compile(r"(?m)^(\\s*)ndkVersion\\s*=\\s*flutter\\.ndkVersion\\s*$")
+    pattern = re.compile(r"(?m)^(\s*)ndkVersion\s*=\s*flutter\.ndkVersion\s*$")
     for gradle_file in candidates:
         source = gradle_file.read_text(encoding="utf-8")
-        updated, count = pattern.subn(rf'\\1ndkVersion = "{NDK_VERSION}"', source)
+        updated, count = pattern.subn(rf'\1ndkVersion = "{NDK_VERSION}"', source)
         if count:
             gradle_file.write_text(updated, encoding="utf-8")
             changed.append(gradle_file)
