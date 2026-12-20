@@ -54,3 +54,6 @@ dev_dependencies:
 
 dependency_overrides:
   geolocator_android: 4.6.1
+
+flutter:
+  uses-material-design: true
