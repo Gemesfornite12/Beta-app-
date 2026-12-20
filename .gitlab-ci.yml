@@ -286,6 +286,15 @@ android_staging_signed_build:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - python3 tool/configure_mapbox_compile_sdk.py
+    - |
+      # Keep the release Gradle build within the runner's 8 GiB RAM budget.
+      cat >> android/gradle.properties <<'GRADLE_EOF'
+      org.gradle.jvmargs=-Xmx3G -XX:MaxMetaspaceSize=768m -XX:ReservedCodeCacheSize=256m -Dfile.encoding=UTF-8
+      org.gradle.workers.max=2
+      org.gradle.parallel=false
+      kotlin.compiler.execution.strategy=in-process
+      GRADLE_EOF
+      cat android/gradle.properties
     - python3 tool/configure_android_ndk.py
     - python3 tool/configure_video_thumbnail_gradle.py
     - source tool/configure_android_staging_signing.sh
