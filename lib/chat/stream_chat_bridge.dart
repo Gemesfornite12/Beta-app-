@@ -31,7 +31,7 @@ class StreamChatBridge {
 
     final initialSession =
         await _sessionService.createSession(expectedUserId: uid);
-    var unusedInitialSession = initialSession;
+    StreamChatSession? unusedInitialSession = initialSession;
     final client = StreamChatClient(
       initialSession.apiKey,
       logLevel: Level.OFF,
