@@ -43,6 +43,9 @@ dependencies:
   shared_preferences: ^2.3.2
   share_plus: ^12.0.2
   mediapipe_face_tracker:
+stream_chat_persistence: ^10.8.0
+    stream_chat_flutter: ^10.8.0
+      stream_chat_persistence: ^10.8.0
     path: packages/mediapipe_face_tracker
 
 dev_dependencies:
