@@ -368,7 +368,8 @@ class FirebaseChatRepository implements ChatRepository {
             doc.id,
             Map<Object?, Object?>.from(doc.data()),
           );
-          if (channel.name.isNotEmpty && channel.includesEmail(email)) {
+          if (channel.name.isNotEmpty &&
+              (channel.includesEmail(email) || channel.includesUid(uid))) {
             byId[channel.id] = channel;
           }
         }
