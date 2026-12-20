@@ -767,13 +767,6 @@ class FirebaseChatRepository implements ChatRepository {
     if (!streamDelivered && !firebaseDelivered) {
       throw StateError('La nota de voz quedó pendiente en el almacenamiento local.');
     }
-
-      uid: uid,
-      channelId: channelId,
-      text: payload['text'] as String,
-      timestamp: timestamp,
-      senderName: senderName,
-    );
   }
 
   @override
@@ -916,13 +909,6 @@ class FirebaseChatRepository implements ChatRepository {
     if (!streamDelivered && !firebaseDelivered) {
       throw StateError('El archivo quedó pendiente en el almacenamiento local.');
     }
-
-      uid: uid,
-      channelId: channelId,
-      text: message['text'] as String,
-      timestamp: timestamp,
-      senderName: senderName,
-    );
   }
 
 }
