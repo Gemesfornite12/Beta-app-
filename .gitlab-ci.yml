@@ -42,6 +42,7 @@ flutter_quality:
   variables:
     PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
   script:
+    - export PATH="/data/development/flutter-3.44.9/bin:$PATH"
     - flutter --version
     - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
     - python3 tool/prepare_platforms.py
