@@ -218,9 +218,6 @@ class FirebaseChatRepository implements ChatRepository {
   Future<void> _requireChannelMembership(String uid, String channelId) async {
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
-    if (email.isEmpty) {
-      throw StateError('La cuenta autenticada no tiene un correo disponible.');
-    }
 
     ChatChannel? channel;
     try {
@@ -251,7 +248,8 @@ class FirebaseChatRepository implements ChatRepository {
     }
 
     _requireUserForUid(uid);
-    if (channel == null || !channel.includesEmail(email)) {
+    if (channel == null ||
+        (!channel.includesEmail(email) && !channel.includesUid(uid))) {
       throw StateError('No tienes acceso a esta conversación.');
     }
   }
@@ -274,7 +272,8 @@ class FirebaseChatRepository implements ChatRepository {
 
   @override
   Future<List<ChatChannel>> loadChannels(String uid) async {
-    final email = _requireUserForUid(uid).email?.trim() ?? '';
+    final user = _requireUserForUid(uid);
+    final email = user.email?.trim() ?? '';
     final byId = <String, ChatChannel>{};
     try {
       final snapshot = await _realtimeDatabase.ref('chats').get();
@@ -285,7 +284,8 @@ class FirebaseChatRepository implements ChatRepository {
           child.key!,
           Map<Object?, Object?>.from(value),
         );
-        if (channel.name.isNotEmpty && channel.includesEmail(email)) {
+        if (channel.name.isNotEmpty &&
+            (channel.includesEmail(email) || channel.includesUid(uid))) {
           byId[channel.id] = channel;
         }
       }
@@ -300,7 +300,8 @@ class FirebaseChatRepository implements ChatRepository {
             doc.id,
             Map<Object?, Object?>.from(doc.data()),
           );
-          if (channel.name.isNotEmpty && channel.includesEmail(email)) {
+          if (channel.name.isNotEmpty &&
+              (channel.includesEmail(email) || channel.includesUid(uid))) {
             byId[channel.id] = channel;
           }
         }
