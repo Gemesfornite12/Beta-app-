@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'chat_attachment_picker.dart';
 import 'chat_call_screen.dart';
@@ -401,6 +402,13 @@ class _ChatScreenState extends State<ChatScreen> {
             title: const Text('Elegir video'),
             onTap: () => Navigator.pop(context, 'video'),
           ),
+          ListTile(
+            key: const ValueKey('pick-chat-document'),
+            leading: const Icon(Icons.attach_file),
+            title: const Text('Elegir documento o archivo'),
+            subtitle: const Text('PDF, Office, TXT, CSV, JSON o ZIP · hasta 50 MiB'),
+            onTap: () => Navigator.pop(context, 'document'),
+          ),
         ]),
       ),
     );
@@ -409,6 +417,7 @@ class _ChatScreenState extends State<ChatScreen> {
       final selected = switch (mediaType) {
         'image' => await _attachmentPicker.pickImage(),
         'gif' => await _attachmentPicker.pickGif(),
+        'document' => await _attachmentPicker.pickFile(),
         _ => await _attachmentPicker.pickVideo(),
       };
       if (selected == null) return;
@@ -1433,18 +1442,25 @@ class _ChatScreenState extends State<ChatScreen> {
               child: Row(children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8),
-                  child: Image.file(
-                    File(attachment.previewPath),
-                    key: const ValueKey('chat-attachment-preview-image'),
-                    width: 88,
-                    height: 68,
-                    fit: BoxFit.cover,
-                    errorBuilder: (context, error, stackTrace) => const SizedBox(
-                      width: 88,
-                      height: 68,
-                      child: Center(child: Text('Vista previa no disponible')),
-                    ),
-                  ),
+                  child: attachment.mediaType == 'document'
+                      ? Container(
+                          width: 88,
+                          height: 68,
+                          color: Colors.white12,
+                          child: const Icon(Icons.description_outlined, size: 34),
+                        )
+                      : Image.file(
+                          File(attachment.previewPath),
+                          key: const ValueKey('chat-attachment-preview-image'),
+                          width: 88,
+                          height: 68,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => const SizedBox(
+                            width: 88,
+                            height: 68,
+                            child: Center(child: Text('Vista previa no disponible')),
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
@@ -1453,7 +1469,9 @@ class _ChatScreenState extends State<ChatScreen> {
                         ? 'Video · miniatura real lista para revisar'
                         : attachment.mediaType == 'gif'
                             ? 'GIF animado listo para revisar'
-                            : 'Foto lista para revisar',
+                            : attachment.mediaType == 'document'
+                                ? attachment.fileName
+                                : 'Foto lista para revisar',
                     key: const ValueKey('chat-attachment-preview-label'),
                   ),
                 ),
@@ -1517,6 +1535,7 @@ class _MessageTileState extends State<_MessageTile> {
     final mediaLabel = switch (message.mediaType) {
       'image' || 'video' => '',
       'gif' => 'GIF animado',
+      'document' => 'Documento adjunto',
       'call_voice' => 'Llamada de voz · reproducción pendiente',
       'call_video' => 'Videollamada · reproducción pendiente',
       _ => '',
@@ -1559,6 +1578,22 @@ class _MessageTileState extends State<_MessageTile> {
                 const Text('Toca la miniatura para reproducir el video',
                     style: TextStyle(color: Colors.white70, fontSize: 12)),
               ],
+            ],
+            if (message.mediaType == 'document' &&
+                message.mediaUrl != null &&
+                message.mediaUrl!.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                key: ValueKey('chat-document-open-${message.id}'),
+                onPressed: () {
+                  final uri = Uri.tryParse(message.mediaUrl!);
+                  if (uri != null && uri.scheme == 'https') {
+                    launchUrl(uri, mode: LaunchMode.externalApplication);
+                  }
+                },
+                icon: const Icon(Icons.download_outlined),
+                label: Text(message.mediaFileName ?? 'Abrir documento'),
+              ),
             ],
             if (widget.channel.includesUid(widget.uid) && message.mediaType == 'audio' && message.mediaUrl != null && message.mediaUrl!.isNotEmpty) ...[
               const SizedBox(height: 8),
