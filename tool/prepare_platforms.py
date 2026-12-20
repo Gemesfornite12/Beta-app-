@@ -259,10 +259,10 @@ for gradle_path in (
     if min_count != 1:
         raise RuntimeError("Could not set API 24 in generated Android Gradle file")
 
-    # Firebase/MediaPipe plugins require Android NDK 26.1.10909125.
+    # NDK 28.2 is installed in CI and backward-compatible with Flutter plugins requesting NDK 27.
     gradle_lines = text.splitlines()
     ndk_line = next((i for i, line in enumerate(gradle_lines) if line.strip().startswith("ndkVersion")), None)
-    ndk_value = 'ndkVersion = "26.1.10909125"' if gradle_path.suffix == ".kts" else 'ndkVersion "26.1.10909125"'
+    ndk_value = 'ndkVersion = "28.2.13676358"' if gradle_path.suffix == ".kts" else 'ndkVersion "28.2.13676358"'
     if ndk_line is None:
         android_line = next((i for i, line in enumerate(gradle_lines) if line.strip() == "android {"), None)
         if android_line is None:
@@ -272,6 +272,14 @@ for gradle_path in (
         indent = gradle_lines[ndk_line][:len(gradle_lines[ndk_line]) - len(gradle_lines[ndk_line].lstrip())]
         gradle_lines[ndk_line] = indent + ndk_value
     text = chr(10).join(gradle_lines) + chr(10)
+
+    # The Staging CI jobs produce ARM64 APKs; restrict native ABI packaging to avoid staging unused x86 libraries.
+    if gradle_path.suffix == ".kts":
+        abi_block = '    defaultConfig {\n        ndk { abiFilters += "arm64-v8a" }\n    }\n'
+    else:
+        abi_block = '    defaultConfig {\n        ndk { abiFilters "arm64-v8a" }\n    }\n'
+    if "abiFilters" not in text:
+        text = text.replace("android {", "android {\n" + abi_block, 1)
 
     # flutter_local_notifications requires core library desugaring and its dependency.
     if gradle_path.suffix == ".kts":
