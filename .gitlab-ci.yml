@@ -187,6 +187,7 @@ android_staging_debug_build:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - python3 tool/configure_android_ndk.py
+    - python3 tool/configure_video_thumbnail_gradle.py
     - rm -rf android/.gradle
     - mkdir -p "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID"
     - ln -s "$CI_PROJECT_DIR/.ci-gradle-project-cache-$CI_JOB_ID" android/.gradle
@@ -261,6 +262,7 @@ android_staging_signed_build:
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
     - python3 tool/configure_android_ndk.py
+    - python3 tool/configure_video_thumbnail_gradle.py
     - source tool/configure_android_staging_signing.sh
     - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
     - |
