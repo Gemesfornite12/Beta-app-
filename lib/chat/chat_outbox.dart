@@ -181,7 +181,7 @@ class ChatOutboxStore {
     if (uid.trim().isEmpty || channelId.trim().isEmpty) {
       throw ArgumentError('El usuario y el canal son obligatorios.');
     }
-    if (!const {'image', 'video', 'gif', 'audio', 'file'}.contains(mediaType)) {
+    if (!const {'image', 'video', 'gif', 'audio', 'document'}.contains(mediaType)) {
       throw ArgumentError.value(mediaType, 'mediaType', 'Tipo de archivo no admitido.');
     }
     final normalizedMime = mimeType.trim().toLowerCase();
