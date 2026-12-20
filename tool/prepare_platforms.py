@@ -320,12 +320,12 @@ if ANDROID_CONFIG.exists():
         # Pin AGP and Gradle to a toolchain supported by current Flutter plugins; AGP 9 breaks android_file_picker.
         settings_text = re.sub(
             r"(com[.]android[.]application['\"]?\)?[ ]+version[ ]+['\"])[^'\"]+",
-            lambda match: match.group(1) + "8.13.1",
+            lambda match: match.group(1) + "8.13.0",
             settings_text,
         )
         settings_text = re.sub(
             r"(org[.]jetbrains[.]kotlin[.]android['\"]?\)?[ ]+version[ ]+['\"])[^'\"]+",
-            lambda match: match.group(1) + "2.4.20",
+            lambda match: match.group(1) + "2.3.20",
             settings_text,
         )
         settings.write_text(settings_text, encoding="utf-8")
