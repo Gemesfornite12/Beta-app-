@@ -136,24 +136,93 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     required String currentUid,
     required String conversationId,
   }) async* {
-    await _requireMembership(currentUid, conversationId);
-    await for (final event
-        in _database.ref('privateChats/$conversationId/messages').onValue) {
-      _requireUid(currentUid);
-      final messages = <PrivateChatMessage>[];
-      for (final child in event.snapshot.children) {
-        if (child.key == null || child.value is! Map) continue;
-        try {
-          messages.add(PrivateChatMessage.fromMap(
-            child.key!,
-            Map<Object?, Object?>.from(child.value as Map),
-          ));
-        } on FormatException {
-          // Ignore malformed messages; database rules remain authoritative.
+    final memberUids = await _requireMembership(currentUid, conversationId);
+    final user = _auth.currentUser;
+    if (user == null || user.uid != currentUid) {
+      throw StateError('La sesión Firebase cambió.');
+    }
+    List<PrivateChatMessage> firebaseMessages = const [];
+    List<PrivateChatMessage> streamMessages = const [];
+    final controller = StreamController<List<PrivateChatMessage>>();
+
+    void emitMerged() {
+      final byId = <String, PrivateChatMessage>{};
+      for (final message in [...firebaseMessages, ...streamMessages]) {
+        final existing = byId[message.id];
+        if (existing == null || message.timestamp >= existing.timestamp) {
+          byId[message.id] = message;
         }
       }
-      messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
-      yield messages;
+      final merged = byId.values.toList()
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      if (!controller.isClosed) controller.add(merged);
+    }
+
+    final firebaseSubscription = _database
+        .ref('privateChats/$conversationId/messages')
+        .onValue
+        .listen(
+      (event) {
+        try {
+          _requireUid(currentUid);
+          final messages = <PrivateChatMessage>[];
+          for (final child in event.snapshot.children) {
+            if (child.key == null || child.value is! Map) continue;
+            try {
+              messages.add(PrivateChatMessage.fromMap(
+                child.key!,
+                Map<Object?, Object?>.from(child.value as Map),
+              ));
+            } on FormatException {
+              // Ignore malformed records without dropping the live stream.
+            }
+          }
+          firebaseMessages = messages;
+          emitMerged();
+        } catch (_) {
+          // Stream remains available when RTDB is disconnected.
+        }
+      },
+      onError: (_) {},
+    );
+
+    StreamSubscription<List<Map<String, Object?>>>? streamSubscription;
+    try {
+      final stream = await _streamChatBridge.watchMessages(
+        uid: currentUid,
+        displayName: user.displayName?.trim().isNotEmpty == true
+            ? user.displayName!.trim()
+            : (user.email?.split('@').first ?? currentUid),
+        channelId: conversationId,
+        channelName: 'Conversación privada',
+        memberUids: memberUids,
+      );
+      streamSubscription = stream.listen(
+        (items) {
+          streamMessages = items.map((item) {
+            final id = item['id'] as String? ?? '';
+            return PrivateChatMessage.fromMap(id, {
+              'senderUid': item['senderId'],
+              'text': item['text'],
+              'timestamp': item['timestamp'],
+            });
+          }).toList(growable: false);
+          emitMerged();
+        },
+        onError: (_) {},
+      );
+    } catch (_) {
+      // Keep the RTDB source active for legacy or not-yet-migrated channels.
+    }
+
+    try {
+      await for (final messages in controller.stream) {
+        yield messages;
+      }
+    } finally {
+      await firebaseSubscription.cancel();
+      await streamSubscription?.cancel();
+      await controller.close();
     }
   }
 
