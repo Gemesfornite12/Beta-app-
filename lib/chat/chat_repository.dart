@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
@@ -431,25 +433,90 @@ class FirebaseChatRepository implements ChatRepository {
   }
 
   @override
-  Stream<List<ChatMessage>> watchMessages(String uid, String channelId) async* {
-    await _requireChannelMembership(uid, channelId);
-    try {
-      await for (final event
-          in _realtimeDatabase.ref('chats/$channelId/messages').onValue) {
-        _requireUserForUid(uid);
-        final messages = _messagesFromSnapshot(event.snapshot, channelId);
-        if (messages.isNotEmpty) {
-          yield messages;
-        } else {
-          // Keep legacy Firestore data readable, without listening/writing there.
-          final legacy = await _loadLegacyMessages(channelId);
-          yield legacy;
+  Stream<List<ChatMessage>> watchMessages(
+    String uid,
+    String channelId,
+  ) async* {
+    final channel = await _requireChannelMembership(uid, channelId);
+    final user = _requireUserForUid(uid);
+    List<ChatMessage> firebaseMessages = const [];
+    List<ChatMessage> streamMessages = const [];
+    final controller = StreamController<List<ChatMessage>>();
+
+    void emitMerged() {
+      final byId = <String, ChatMessage>{};
+      for (final message in [...firebaseMessages, ...streamMessages]) {
+        final existing = byId[message.id];
+        if (existing == null || message.timestamp >= existing.timestamp) {
+          byId[message.id] = message;
         }
       }
+      final merged = byId.values.toList()
+        ..sort((a, b) => a.timestamp.compareTo(b.timestamp));
+      if (!controller.isClosed) controller.add(merged);
+    }
+
+    final firebaseSubscription = _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .onValue
+        .listen(
+      (event) {
+        try {
+          _requireUserForUid(uid);
+          firebaseMessages = _messagesFromSnapshot(event.snapshot, channelId);
+          emitMerged();
+        } catch (_) {
+          // Stream remains an independent live source during RTDB outages.
+        }
+      },
+      onError: (_) async {
+        try {
+          firebaseMessages = await loadMessages(uid, channelId);
+          emitMerged();
+        } catch (_) {
+          // Preserve the last good snapshot and continue listening to Stream.
+        }
+      },
+    );
+
+    StreamSubscription<List<Map<String, Object?>>>? streamSubscription;
+    try {
+      final stream = await _streamChatBridge.watchMessages(
+        uid: uid,
+        displayName: user.displayName?.trim().isNotEmpty == true
+            ? user.displayName!.trim()
+            : (user.email?.split('@').first ?? uid),
+        channelId: channelId,
+        channelName: channel.name,
+        memberUids: channel.memberUids,
+      );
+      streamSubscription = stream.listen(
+        (items) {
+          streamMessages = items
+              .map((item) => ChatMessage.fromMap(
+                    _string(item['id']),
+                    channelId,
+                    Map<Object?, Object?>.from(item),
+                  ))
+              .toList(growable: false);
+          emitMerged();
+        },
+        onError: (_) {
+          // Firebase remains the independent live source if Stream is offline.
+        },
+      );
     } catch (_) {
-      // If the RTDB stream cannot be established, retain the previous read path.
-      _requireUserForUid(uid);
-      yield await loadMessages(uid, channelId);
+      // Firebase remains readable for legacy channels or temporary Stream errors.
+    }
+
+    try {
+      await for (final messages in controller.stream) {
+        yield messages;
+      }
+    } finally {
+      await firebaseSubscription.cancel();
+      await streamSubscription?.cancel();
+      await controller.close();
     }
   }
 
