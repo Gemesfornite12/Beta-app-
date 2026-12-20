@@ -360,14 +360,22 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       text: normalized,
       timestamp: timestamp,
     );
-    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
-    final membersValue = membersSnapshot.value;
-    if (membersValue is! Map) throw StateError('No se pudo verificar la membresía del grupo.');
-    final memberUids = membersValue.entries
-        .where((entry) => entry.value == true && entry.key is String)
-        .map((entry) => entry.key as String)
-        .toList(growable: false);
-    if (!memberUids.contains(uid)) throw StateError('No perteneces a este grupo.');
+    List<String> memberUids;
+    try {
+      final membersSnapshot =
+          await _database.ref('groupChats/$groupId/meta/members').get();
+      final membersValue = membersSnapshot.value;
+      if (membersValue is! Map || membersValue[uid] != true) {
+        throw StateError('No perteneces a este grupo.');
+      }
+      memberUids = membersValue.entries
+          .where((entry) => entry.value == true && entry.key is String)
+          .map((entry) => entry.key as String)
+          .toList(growable: false);
+    } catch (_) {
+      // Stream must independently confirm membership if RTDB is unavailable.
+      memberUids = const [];
+    }
     final user = _auth.currentUser;
     if (user == null || user.uid != uid) {
       throw StateError('La sesión cambió; vuelve a abrir el grupo.');
@@ -400,16 +408,25 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
     final ref = _database
         .ref('groupChats/$groupId/messages')
         .child(queued.id);
-    await ref.set(groupMessagePayload(
-      senderUid: uid,
-      text: normalized,
-      timestamp: timestamp,
-    ));
-    await _outboxStore.markSynced(
-      uid: uid,
-      id: queued.id,
-      destination: 'firebase',
-    );
+    var firebaseDelivered = false;
+    try {
+      await ref.set(groupMessagePayload(
+        senderUid: uid,
+        text: normalized,
+        timestamp: timestamp,
+      ));
+      await _outboxStore.markSynced(
+        uid: uid,
+        id: queued.id,
+        destination: 'firebase',
+      );
+      firebaseDelivered = true;
+    } catch (_) {
+      if (!streamDelivered) rethrow;
+    }
+    if (!streamDelivered && !firebaseDelivered) {
+      throw StateError('El mensaje quedó pendiente en el almacenamiento local.');
+    }
     _requireUid(uid);
   }
 
