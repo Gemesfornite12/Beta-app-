@@ -271,14 +271,7 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
     required String text,
   }) async {
     _requireUid(uid);
-    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
-    final membersValue = membersSnapshot.value;
-    if (membersValue is! Map) throw StateError('No se pudo verificar la membresía del grupo.');
-    final memberUids = membersValue.entries
-        .where((entry) => entry.value == true && entry.key is String)
-        .map((entry) => entry.key as String)
-        .toList(growable: false);
-    if (!memberUids.contains(uid)) throw StateError('No perteneces a este grupo.');
+
     final normalized = text.trim();
     if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
     final timestamp = _clock();
@@ -288,6 +281,14 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       text: normalized,
       timestamp: timestamp,
     );
+    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
+    final membersValue = membersSnapshot.value;
+    if (membersValue is! Map) throw StateError('No se pudo verificar la membresía del grupo.');
+    final memberUids = membersValue.entries
+        .where((entry) => entry.value == true && entry.key is String)
+        .map((entry) => entry.key as String)
+        .toList(growable: false);
+    if (!memberUids.contains(uid)) throw StateError('No perteneces a este grupo.');
     final user = _auth.currentUser;
     if (user == null || user.uid != uid) {
       throw StateError('La sesión cambió; vuelve a abrir el grupo.');
