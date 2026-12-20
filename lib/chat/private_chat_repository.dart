@@ -178,7 +178,10 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       text: normalized,
       timestamp: timestamp,
     );
-    final user = _auth.currentUser!;
+    final user = _auth.currentUser;
+    if (user == null || user.uid != currentUid) {
+      throw StateError('La sesión cambió; vuelve a abrir la conversación.');
+    }
     final displayName = user.displayName?.trim().isNotEmpty == true
         ? user.displayName!.trim()
         : (user.email?.split('@').first ?? currentUid);
