@@ -21,6 +21,29 @@ void main() {
     expect(channel.includesEmail('other@example.test'), isFalse);
   });
 
+  test('chat channel resolves Firebase UIDs while preserving legacy email members', () {
+    final channel = ChatChannel.fromData('room-uid-1', {
+      'name': 'Grupo mixto',
+      'creatorEmail': 'owner@example.test',
+      'creatorUid': 'firebase-owner-uid',
+      'members': [
+        {
+          'email': 'cris@example.test',
+          'uid': 'firebase-cris-uid',
+          'name': 'Cris',
+          'role': 'member',
+        },
+        {'email': 'legacy@example.test', 'name': 'Legacy', 'role': 'member'},
+      ],
+    });
+
+    expect(channel.includesUid('firebase-owner-uid'), isTrue);
+    expect(channel.includesUid('firebase-cris-uid'), isTrue);
+    expect(channel.includesUid('unknown-uid'), isFalse);
+    expect(channel.includesEmail('cris@example.test'), isTrue);
+    expect(channel.includesEmail('legacy@example.test'), isTrue);
+  });
+
   test('chat message parser accepts RTDB-shaped timestamps and media fields', () {
     final message = ChatMessage.fromMap('m-1', 'room-7', {
       'firestoreId': 'beta-message-id',
