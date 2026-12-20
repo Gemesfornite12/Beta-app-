@@ -4,6 +4,7 @@ import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_media_upload.dart';
 import 'chat_message_schema.dart';
+import 'chat_outbox.dart';
 
 const omniRealtimeDatabaseUrl =
     'https://omnistudio-caaf5-default-rtdb.firebaseio.com';
@@ -223,6 +224,7 @@ class FirebaseChatRepository implements ChatRepository {
     FirebaseDatabase? realtimeDatabase,
     FirebaseFirestore? firestore,
     ChatMediaUploadGateway? mediaUploadGateway,
+    ChatOutboxStore? outboxStore,
   })  : _auth = auth ?? FirebaseAuth.instance,
         _realtimeDatabase = realtimeDatabase ??
             FirebaseDatabase.instanceFor(
@@ -231,12 +233,14 @@ class FirebaseChatRepository implements ChatRepository {
             ),
         _firestore = firestore ?? FirebaseFirestore.instance,
         _mediaUploadGateway = mediaUploadGateway ??
-            FirebaseChatMediaUploadGateway(auth: auth ?? FirebaseAuth.instance);
+            FirebaseChatMediaUploadGateway(auth: auth ?? FirebaseAuth.instance),
+        _outboxStore = outboxStore ?? ChatOutboxStore();
 
   final FirebaseAuth _auth;
   final FirebaseDatabase _realtimeDatabase;
   final FirebaseFirestore _firestore;
   final ChatMediaUploadGateway _mediaUploadGateway;
+  final ChatOutboxStore _outboxStore;
 
   User _requireUserForUid(String uid) {
     final user = _auth.currentUser;
@@ -468,23 +472,27 @@ class FirebaseChatRepository implements ChatRepository {
     if (email.isEmpty) {
       throw StateError('La cuenta autenticada no tiene un correo disponible.');
     }
+
+    // Persist locally before any remote request. The ID is reused as the RTDB
+    // key and later by Stream, so a retry updates the same logical message.
     final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final messageRef = _realtimeDatabase
-        .ref('chats/$channelId/messages')
-        .push();
-    final messageId = messageRef.key;
-    if (messageId == null) {
-      throw StateError('Firebase no pudo generar el identificador del mensaje.');
-    }
+    final queued = await _outboxStore.enqueueText(
+      uid: uid,
+      channelId: channelId,
+      text: messageText,
+      timestamp: timestamp,
+    );
     final senderName = user.displayName?.trim().isNotEmpty == true
         ? user.displayName!.trim()
         : email.split('@').first;
+    final messageRef = _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .child(queued.id);
 
-    // Beta's FirestoreChatService stores these fields at this exact RTDB path.
-    // Awaiting set() is the confirmation boundary; no optimistic sent state.
     await messageRef.set({
-      'firestoreId': messageId,
+      'firestoreId': queued.id,
       'channelId': channelId,
+      'senderId': uid,
       'senderName': senderName,
       'senderEmail': email,
       'text': messageText,
@@ -494,6 +502,13 @@ class FirebaseChatRepository implements ChatRepository {
       'deliveryStatus': 'enviado',
       'sentTimestamp': timestamp,
     });
+    // The Firebase acknowledgement is recorded independently. The item
+    // remains pending until Stream also acknowledges this exact ID.
+    await _outboxStore.markSynced(
+      uid: uid,
+      id: queued.id,
+      destination: 'firebase',
+    );
     await _updateChannelPreview(
       uid: uid,
       channelId: channelId,
@@ -505,28 +520,86 @@ class FirebaseChatRepository implements ChatRepository {
 
   @override
   @override
-  Future<void> sendVoiceNote({required String uid, required String channelId, required String filePath, required String mimeType, required int durationMs, required List<double> waveform}) async {
+  Future<void> sendVoiceNote({
+    required String uid,
+    required String channelId,
+    required String filePath,
+    required String mimeType,
+    required int durationMs,
+    required List<double> waveform,
+  }) async {
     await _requireUidChannelMembership(uid, channelId);
     final normalizedMime = mimeType.split(';').first.trim().toLowerCase();
-    if (!const {'audio/ogg', 'audio/opus', 'audio/mp4'}.contains(normalizedMime)) throw const FormatException('Formato de nota de voz no admitido.');
-    if (durationMs <= 0 || waveform.length > 48 || waveform.any((x) => !x.isFinite || x < 0 || x > 1)) throw const FormatException('Duración o forma de onda no válida.');
+    if (!const {'audio/ogg', 'audio/opus', 'audio/mp4'}.contains(normalizedMime)) {
+      throw const FormatException('Formato de nota de voz no admitido.');
+    }
+    if (durationMs <= 0 ||
+        waveform.length > 48 ||
+        waveform.any((x) => !x.isFinite || x < 0 || x > 1)) {
+      throw const FormatException('Duración o forma de onda no válida.');
+    }
     final user = _requireUserForUid(uid);
     final email = user.email?.trim() ?? '';
-    if (email.isEmpty) throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    if (email.isEmpty) {
+      throw StateError('La cuenta autenticada no tiene un correo disponible.');
+    }
+
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
     final extension = normalizedMime == 'audio/mp4' ? 'm4a' : 'ogg';
-    final uploaded = await _mediaUploadGateway.upload(uid: uid, filePath: filePath, fileName: 'voice-note.$extension', mimeType: normalizedMime, mediaType: 'audio');
+    final queued = await _outboxStore.enqueueAttachment(
+      uid: uid,
+      channelId: channelId,
+      filePath: filePath,
+      fileName: 'voice-note.$extension',
+      mimeType: normalizedMime,
+      mediaType: 'audio',
+      caption: '',
+      timestamp: timestamp,
+    );
+    final uploaded = await _mediaUploadGateway.upload(
+      uid: uid,
+      filePath: queued.localFilePath!,
+      fileName: queued.fileName,
+      mimeType: normalizedMime,
+      mediaType: 'audio',
+    );
     await _requireUidChannelMembership(uid, channelId);
     final currentUser = _requireUserForUid(uid);
     final currentEmail = currentUser.email?.trim() ?? '';
-    if (currentEmail.isEmpty || currentEmail.toLowerCase() != email.toLowerCase()) throw StateError('La cuenta cambió durante la subida. Vuelve a abrir Chat.');
-    final senderName = currentUser.displayName?.trim().isNotEmpty == true ? currentUser.displayName!.trim() : email.split('@').first;
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    final messageRef = _realtimeDatabase.ref('chats/$channelId/messages').push();
-    final messageId = messageRef.key;
-    if (messageId == null) throw StateError('Firebase no pudo generar el identificador del mensaje.');
-    final payload = betaChatVoiceNoteMessage(messageId: messageId, channelId: channelId, senderId: currentUser.uid, senderName: senderName, senderEmail: email, timestamp: timestamp, mediaUrl: uploaded.publicUrl, durationMs: durationMs, waveform: waveform);
-    await messageRef.set(payload);
-    await _updateChannelPreview(uid: uid, channelId: channelId, text: payload['text'] as String, timestamp: timestamp, senderName: senderName);
+    if (currentEmail.isEmpty ||
+        currentEmail.toLowerCase() != email.toLowerCase()) {
+      throw StateError('La cuenta cambió durante la subida. Vuelve a abrir Chat.');
+    }
+    final senderName = currentUser.displayName?.trim().isNotEmpty == true
+        ? currentUser.displayName!.trim()
+        : email.split('@').first;
+    final payload = betaChatVoiceNoteMessage(
+      messageId: queued.id,
+      channelId: channelId,
+      senderId: currentUser.uid,
+      senderName: senderName,
+      senderEmail: email,
+      timestamp: timestamp,
+      mediaUrl: uploaded.publicUrl,
+      durationMs: durationMs,
+      waveform: waveform,
+    );
+    await _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .child(queued.id)
+        .set(payload);
+    await _outboxStore.markSynced(
+      uid: uid,
+      id: queued.id,
+      destination: 'firebase',
+    );
+    await _updateChannelPreview(
+      uid: uid,
+      channelId: channelId,
+      text: payload['text'] as String,
+      timestamp: timestamp,
+      senderName: senderName,
+    );
   }
 
   @override
@@ -541,9 +614,14 @@ class FirebaseChatRepository implements ChatRepository {
     required String caption,
   }) async {
     if (mediaType != 'image' && mediaType != 'video' && mediaType != 'gif') {
-      throw ArgumentError.value(mediaType, 'mediaType', 'Solo se admiten imágenes, videos y GIFs.');
+      throw ArgumentError.value(
+        mediaType,
+        'mediaType',
+        'Solo se admiten imágenes, videos y GIFs.',
+      );
     }
-    if (mediaType == 'video' && (thumbnailPath == null || thumbnailPath.isEmpty)) {
+    if (mediaType == 'video' &&
+        (thumbnailPath == null || thumbnailPath.isEmpty)) {
       throw StateError('No se pudo preparar una miniatura real del video.');
     }
     await _requireChannelMembership(uid, channelId);
@@ -553,9 +631,22 @@ class FirebaseChatRepository implements ChatRepository {
       throw StateError('La cuenta autenticada no tiene un correo disponible.');
     }
 
+    // Keep a durable copy of the original and preview before starting uploads.
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final queued = await _outboxStore.enqueueAttachment(
+      uid: uid,
+      channelId: channelId,
+      filePath: filePath,
+      fileName: fileName,
+      mimeType: mimeType,
+      mediaType: mediaType,
+      thumbnailPath: thumbnailPath,
+      caption: caption,
+      timestamp: timestamp,
+    );
     final uploaded = await _mediaUploadGateway.upload(
       uid: uid,
-      filePath: filePath,
+      filePath: queued.localFilePath!,
       fileName: fileName,
       mimeType: mimeType,
       mediaType: mediaType,
@@ -564,7 +655,7 @@ class FirebaseChatRepository implements ChatRepository {
     if (mediaType == 'video') {
       final uploadedThumbnail = await _mediaUploadGateway.upload(
         uid: uid,
-        filePath: thumbnailPath!,
+        filePath: queued.localThumbnailPath!,
         fileName: 'video-preview.jpg',
         mimeType: 'image/jpeg',
         mediaType: 'image',
@@ -572,39 +663,36 @@ class FirebaseChatRepository implements ChatRepository {
       mediaThumbnail = uploadedThumbnail.publicUrl;
     }
 
-    // Do not target a different account if sign-out/account switching occurred during upload.
     final currentUser = _requireUserForUid(uid);
     final currentEmail = currentUser.email?.trim() ?? '';
-    if (currentEmail.isEmpty || currentEmail.toLowerCase() != email.toLowerCase()) {
+    if (currentEmail.isEmpty ||
+        currentEmail.toLowerCase() != email.toLowerCase()) {
       throw StateError('La cuenta cambió durante la subida. Vuelve a abrir Chat.');
     }
 
-    final captionText = caption.trim();
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
     final senderName = currentUser.displayName?.trim().isNotEmpty == true
         ? currentUser.displayName!.trim()
         : email.split('@').first;
-    final messageRef = _realtimeDatabase
-        .ref('chats/$channelId/messages')
-        .push();
-    final messageId = messageRef.key;
-    if (messageId == null) {
-      throw StateError('Firebase no pudo generar el identificador del mensaje.');
-    }
-
     final message = betaChatAttachmentMessage(
-      messageId: messageId,
+      messageId: queued.id,
       channelId: channelId,
       senderName: senderName,
       senderEmail: email,
-      caption: captionText,
+      caption: caption.trim(),
       timestamp: timestamp,
       mediaType: mediaType,
       mediaUrl: uploaded.publicUrl,
       mediaThumbnail: mediaThumbnail ?? '',
     );
-    // RTDB is the primary write. Upload completion alone is not success; await set().
-    await messageRef.set(message);
+    await _realtimeDatabase
+        .ref('chats/$channelId/messages')
+        .child(queued.id)
+        .set(message);
+    await _outboxStore.markSynced(
+      uid: uid,
+      id: queued.id,
+      destination: 'firebase',
+    );
     await _updateChannelPreview(
       uid: uid,
       channelId: channelId,
@@ -613,6 +701,7 @@ class FirebaseChatRepository implements ChatRepository {
       senderName: senderName,
     );
   }
+
 }
 
 String _string(Object? value) => value is String ? value : '';
