@@ -4,7 +4,7 @@ publish_to: 'none'
 version: 0.1.0+1
 
 environment:
-  sdk: '>=3.5.0 <4.0.0'
+  sdk: '>=3.12.0 <4.0.0'
 
 dependencies:
   flutter:
@@ -23,27 +23,30 @@ dependencies:
   cryptography: ^2.8.1
   fast_rsa: ^3.6.6
   flutter_secure_storage: ^9.2.4
-  url_launcher: 6.3.1
+  url_launcher: ^6.3.2
   mapbox_maps_flutter: 2.4.1
   geolocator: ^13.0.2
   geolocator_android: 4.6.1
   geolocator_apple: 2.4.3
   flutter_local_notifications: 19.0.0
-  image_picker: 1.1.2
+  image_picker: ^1.2.2
   mime: 1.0.6
   video_thumbnail: ^0.5.6
-  video_player: ^2.9.2
-  path_provider: ^2.1.4
-  file_picker: ^8.1.2
-  just_audio: ^0.9.42
-  record: 6.0.0
-  flutter_webrtc: ^1.7.0
+  video_player: ^2.11.1
+  path_provider: ^2.1.5
+  file_picker: ^12.0.0
+  just_audio: ^0.10.5
+  record: ^6.2.0
+  flutter_webrtc: ^1.6.3
   metered_realtime: ^0.2.2
-  dio: ^5.7.0
+  dio: ^5.11.0
   shared_preferences: ^2.3.2
-  share_plus: ^10.1.2
+  share_plus: ^12.0.2
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
+  stream_chat_flutter: ^10.3.0
+  stream_chat_persistence: ^10.3.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -51,6 +54,3 @@ dev_dependencies:
 
 dependency_overrides:
   geolocator_android: 4.6.1
-  record_android: 1.2.4
-flutter:
-  uses-material-design: true
