@@ -357,3 +357,44 @@ social_chat_requests_rules_emulator:
   rules:
     - if: '$CI_COMMIT_BRANCH == "test/social-chat-requests-rtdb-emulator-20261218"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+
+ 
+# Read-only disk diagnosis for the staging Android runner. No cleanup or build.
+android_runner_disk_diagnostic:
+  stage: test
+  resource_group: sara-staging-android
+  image: ghcr.io/cirruslabs/flutter:3.44.9
+  timeout: 15m
+  script:
+    - |
+      set +e
+      echo "=== Read-only runner disk diagnosis ==="
+      date -u +"UTC %Y-%m-%dT%H:%M:%SZ"
+      echo "--- Filesystem and inode usage ---"
+      df -hT /data "$CI_PROJECT_DIR" /tmp 2>&1
+      df -i /data "$CI_PROJECT_DIR" /tmp 2>&1
+      echo "--- Top-level /data directory sizes (same filesystem only) ---"
+      if [ -d /data ]; then
+        du -xhd1 /data 2>&1 | sort -h | tail -30
+      else
+        echo "/data is not mounted in this job"
+      fi
+      echo "--- Gradle cache breakdown ---"
+      if [ -d /data/gitlab-runner-gradle-cache ]; then
+        du -xhd1 /data/gitlab-runner-gradle-cache 2>&1 | sort -h | tail -30
+      else
+        echo "/data/gitlab-runner-gradle-cache not found"
+      fi
+      echo "--- Development directory breakdown ---"
+      if [ -d /data/development ]; then
+        du -xhd1 /data/development 2>&1 | sort -h | tail -30
+      else
+        echo "/data/development not found"
+      fi
+      echo "--- Mount information ---"
+      findmnt -T /data 2>&1 || true
+      echo "=== Diagnosis complete: no files were changed or deleted ==="
+      exit 0
+  allow_failure: true
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "diagnose/android-runner-disk-staging-20261220"'
