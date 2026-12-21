@@ -35,6 +35,7 @@ Map<String, Object> privateChatMessagePayload({
   required String senderUid,
   required String text,
   required int timestamp,
+  String? parentId,
 }) {
   final normalizedUid = senderUid.trim();
   final normalizedText = text.trim();
@@ -47,10 +48,15 @@ Map<String, Object> privateChatMessagePayload({
   if (timestamp <= 0) {
     throw ArgumentError.value(timestamp, 'timestamp', 'Debe ser positivo.');
   }
+  final normalizedParentId = parentId?.trim();
+  if (normalizedParentId != null && (normalizedParentId.isEmpty || normalizedParentId.length > 64)) {
+    throw ArgumentError.value(parentId, 'parentId', 'Referencia de hilo no válida.');
+  }
   return {
     'senderUid': normalizedUid,
     'text': normalizedText,
     'timestamp': timestamp,
+    if (normalizedParentId != null) 'parentId': normalizedParentId,
   };
 }
 
@@ -60,17 +66,20 @@ class PrivateChatMessage {
     required this.senderUid,
     required this.text,
     required this.timestamp,
+    this.parentId,
   });
 
   final String id;
   final String senderUid;
   final String text;
   final int timestamp;
+  final String? parentId;
 
   factory PrivateChatMessage.fromMap(String id, Map<Object?, Object?> map) {
     final senderUid = map['senderUid'];
     final text = map['text'];
     final timestamp = map['timestamp'];
+    final parentId = map['parentId'];
     if (id.trim().isEmpty ||
         senderUid is! String ||
         senderUid.trim().isEmpty ||
@@ -78,7 +87,8 @@ class PrivateChatMessage {
         text.trim().isEmpty ||
         text.length > 4000 ||
         timestamp is! num ||
-        timestamp <= 0) {
+        timestamp <= 0 ||
+        (parentId != null && (parentId is! String || parentId.trim().isEmpty || parentId.length > 64 || parentId == id))) {
       throw const FormatException('Mensaje privado no válido.');
     }
     return PrivateChatMessage(
@@ -86,6 +96,7 @@ class PrivateChatMessage {
       senderUid: senderUid,
       text: text,
       timestamp: timestamp.toInt(),
+      parentId: parentId as String?,
     );
   }
 }
@@ -104,3 +115,4 @@ ChatMessage privateChatMessageToChatMessage(
       text: message.text,
       timestamp: message.timestamp,
     );
+

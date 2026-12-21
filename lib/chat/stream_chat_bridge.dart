@@ -156,6 +156,7 @@ class StreamChatBridge {
             'senderId': message.user?.id ?? '',
             'text': message.text,
             'timestamp': message.createdAt.millisecondsSinceEpoch,
+            'parentId': message.parentId,
             'mediaType': mediaType,
             'mediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
             'mediaThumbnail': attachment?.thumbUrl,
@@ -217,6 +218,7 @@ class StreamChatBridge {
     required List<String> memberUids,
     required String messageId,
     required String text,
+    String? parentId,
   }) async {
     final channel = await _channel(
       uid: uid,
@@ -229,6 +231,8 @@ class StreamChatBridge {
       Message(
         id: messageId,
         text: text,
+        parentId: parentId,
+        showInChannel: parentId != null,
         extraData: {'firebase_message_id': messageId},
       ),
     );
@@ -361,3 +365,4 @@ class StreamChatBridge {
     }
   }
 }
+

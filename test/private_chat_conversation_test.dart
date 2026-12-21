@@ -71,6 +71,14 @@ void main() {
       );
     });
 
+    test('persists and validates thread parent references', () {
+      expect(privateChatMessagePayload(senderUid: 'user-a', text: 'Respuesta', timestamp: 500, parentId: 'parent-1'), {'senderUid': 'user-a', 'text': 'Respuesta', 'timestamp': 500, 'parentId': 'parent-1'});
+      final reply = PrivateChatMessage.fromMap('reply-1', {'senderUid': 'user-a', 'text': 'Respuesta', 'timestamp': 500, 'parentId': 'parent-1'});
+      expect(reply.parentId, 'parent-1');
+      expect(() => privateChatMessagePayload(senderUid: 'user-a', text: 'x', timestamp: 500, parentId: ' '), throwsArgumentError);
+      expect(() => PrivateChatMessage.fromMap('reply-1', {'senderUid': 'user-a', 'text': 'x', 'timestamp': 500, 'parentId': 'reply-1'}), throwsFormatException);
+    });
+
     test('parses only well-formed private messages', () {
       final message = PrivateChatMessage.fromMap('message-1', {
         'senderUid': 'user-a',
@@ -97,3 +105,4 @@ void main() {
     });
   });
 }
+

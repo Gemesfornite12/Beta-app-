@@ -20,6 +20,7 @@ class ChatOutboxEntry {
     required this.streamSynced,
     required this.firebaseSynced,
     this.text = '',
+    this.parentId,
     this.fileName = '',
     this.mimeType = '',
     this.mediaType = '',
@@ -39,6 +40,7 @@ class ChatOutboxEntry {
   final bool streamSynced;
   final bool firebaseSynced;
   final String text;
+  final String? parentId;
   final String fileName;
   final String mimeType;
   final String mediaType;
@@ -66,6 +68,7 @@ class ChatOutboxEntry {
         streamSynced: streamSynced ?? this.streamSynced,
         firebaseSynced: firebaseSynced ?? this.firebaseSynced,
         text: text,
+        parentId: parentId,
         fileName: fileName,
         mimeType: mimeType,
         mediaType: mediaType,
@@ -86,6 +89,7 @@ class ChatOutboxEntry {
         'streamSynced': streamSynced,
         'firebaseSynced': firebaseSynced,
         'text': text,
+        'parentId': parentId,
         'fileName': fileName,
         'mimeType': mimeType,
         'mediaType': mediaType,
@@ -107,6 +111,7 @@ class ChatOutboxEntry {
         streamSynced: json['streamSynced'] == true,
         firebaseSynced: json['firebaseSynced'] == true,
         text: json['text'] as String? ?? '',
+        parentId: json['parentId'] as String?,
         fileName: json['fileName'] as String? ?? '',
         mimeType: json['mimeType'] as String? ?? '',
         mediaType: json['mediaType'] as String? ?? '',
@@ -193,6 +198,7 @@ class ChatOutboxStore {
     required String channelId,
     String channelType = 'channel',
     required String text,
+    String? parentId,
     int? timestamp,
   }) async {
     final normalized = text.trim();
@@ -206,6 +212,7 @@ class ChatOutboxStore {
       channelType: channelType,
       kind: 'text',
       text: normalized,
+      parentId: parentId?.trim(),
       timestamp: timestamp ?? DateTime.now().millisecondsSinceEpoch,
       streamSynced: false,
       firebaseSynced: false,
@@ -375,3 +382,4 @@ class ChatOutboxStore {
     return entries;
   }
 }
+

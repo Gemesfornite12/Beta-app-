@@ -86,6 +86,10 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     }
   }
 
+  Future<void> _openThread(PrivateChatMessage parent) async {
+    await showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, builder: (context) => _PrivateThreadSheet(uid: widget.uid, conversationId: widget.conversationId, repository: widget.repository, parent: parent, timeLabel: _timeLabel));
+  }
+
   String _dayLabel(DateTime value, DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
     final day = DateTime(value.year, value.month, value.day);
@@ -203,9 +207,9 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
                   final query = _searchController.text.trim().toLowerCase();
-                  final messages = (snapshot.data ?? const <PrivateChatMessage>[])
-                      .where((message) => query.isEmpty || message.text.toLowerCase().contains(query))
-                      .toList(growable: false);
+                  final allMessages = snapshot.data ?? const <PrivateChatMessage>[];
+                  final messages = allMessages.where((message) => message.parentId == null)
+                      .where((message) => query.isEmpty || message.text.toLowerCase().contains(query)).toList(growable: false);
                   if (messages.isEmpty) {
                     return Center(
                       child: Padding(
@@ -352,6 +356,10 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                               ),
                             ),
                           ),
+                          Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                            child: TextButton.icon(key: ValueKey('private-thread-${message.id}'), onPressed: () => _openThread(message),
+                              icon: const Icon(Icons.forum_outlined, size: 16),
+                              label: Text('Responder · ${allMessages.where((reply) => reply.parentId == message.id).length}'))),
                         ],
                       );
                     },
@@ -427,5 +435,46 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
         ),
       ),
     );
+  }
+}
+
+
+
+class _PrivateThreadSheet extends StatefulWidget {
+  const _PrivateThreadSheet({required this.uid, required this.conversationId, required this.repository, required this.parent, required this.timeLabel});
+  final String uid; final String conversationId; final PrivateChatRepository repository; final PrivateChatMessage parent;
+  final String Function(int) timeLabel;
+  @override State<_PrivateThreadSheet> createState() => _PrivateThreadSheetState();
+}
+class _PrivateThreadSheetState extends State<_PrivateThreadSheet> {
+  late final Stream<List<PrivateChatMessage>> _messages;
+  @override void initState() { super.initState(); _messages = widget.repository.watchMessages(currentUid: widget.uid, conversationId: widget.conversationId); }
+  final TextEditingController _replyController = TextEditingController(); bool _sending = false; String? _error;
+  @override void dispose() { _replyController.dispose(); super.dispose(); }
+  Future<void> _sendReply() async {
+    final text = _replyController.text.trim(); if (text.isEmpty || _sending) return;
+    setState(() { _sending = true; _error = null; });
+    try { await widget.repository.sendText(currentUid: widget.uid, conversationId: widget.conversationId, text: text, parentId: widget.parent.id); if (mounted) { _replyController.clear(); setState(() => _sending = false); } }
+    catch (error) { if (mounted) setState(() { _sending = false; _error = error.toString(); }); }
+  }
+  @override Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom), child: SizedBox(height: MediaQuery.sizeOf(context).height * .76, child: Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(18, 14, 10, 12), child: Row(children: [const Icon(Icons.forum_outlined), const SizedBox(width: 10), const Expanded(child: Text('Hilo de respuestas', style: TextStyle(fontWeight: FontWeight.w700))), IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close))])),
+      Container(width: double.infinity, margin: const EdgeInsets.symmetric(horizontal: 14), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(14)), child: Text(widget.parent.text)),
+      const Divider(height: 20),
+      Expanded(child: StreamBuilder<List<PrivateChatMessage>>(stream: _messages, builder: (context, snapshot) {
+        if (snapshot.hasError) return const Center(child: Text('No se pudieron cargar las respuestas.'));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final replies = snapshot.data!.where((m) => m.parentId == widget.parent.id).toList();
+        if (replies.isEmpty) return const Center(child: Text('Aún no hay respuestas.'));
+        return ListView.builder(padding: const EdgeInsets.symmetric(horizontal: 14), itemCount: replies.length, itemBuilder: (context, index) {
+          final reply = replies[index]; final mine = reply.senderUid == widget.uid;
+          return Align(alignment: mine ? Alignment.centerRight : Alignment.centerLeft, child: Container(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .78), margin: const EdgeInsets.symmetric(vertical: 4), padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: mine ? colors.primaryContainer : colors.surfaceContainerHighest, borderRadius: BorderRadius.circular(16)), child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [Align(alignment: Alignment.centerLeft, child: Text(reply.text)), const SizedBox(height: 4), Text(widget.timeLabel(reply.timestamp), style: Theme.of(context).textTheme.labelSmall)])));
+        });
+      })),
+      if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text('No se pudo enviar: $_error')),
+      SafeArea(top: false, child: Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 10), child: Row(children: [Expanded(child: TextField(controller: _replyController, minLines: 1, maxLines: 4, maxLength: 4000, decoration: const InputDecoration(hintText: 'Responder en el hilo…', counterText: ''), onChanged: (_) => setState(() {}), onSubmitted: (_) => _sendReply())), IconButton.filled(tooltip: 'Enviar respuesta', onPressed: _sending || _replyController.text.trim().isEmpty ? null : _sendReply, icon: _sending ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.arrow_upward_rounded))]))),
+    ])));
   }
 }

@@ -37,6 +37,17 @@ void main() {
     expect(saved?.firebaseSynced, isTrue);
   });
 
+
+  test('persists a thread parent reference across outbox reloads', () async {
+    final entry = await store.enqueueText(
+      uid: 'uid-thread', channelId: 'private-thread', channelType: 'private',
+      text: 'Respuesta', parentId: 'parent-1', timestamp: 800,
+    );
+    final restored = await store.get(uid: entry.uid, id: entry.id);
+    expect(restored?.parentId, 'parent-1');
+    expect(restored?.text, 'Respuesta');
+  });
+
   test('watchEntry emits pending, partial and fully synced states live', () async {
     final entry = await store.enqueueText(
       uid: 'uid-watch',
@@ -188,3 +199,4 @@ void main() {
     expect(await store.pendingFor('uid-5'), isEmpty);
   });
 }
+

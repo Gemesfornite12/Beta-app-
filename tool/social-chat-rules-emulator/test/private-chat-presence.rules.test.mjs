@@ -32,3 +32,13 @@ for (const area of ['presence', 'typing']) {
     await assertFails(set(ref(db('outsider'), `${path}/${area}/outsider`), ownValue));
   });
 }
+
+
+
+test('private member can reply only to an existing message in the same chat', async () => {
+  await assertSucceeds(set(ref(db('member-a'), `${path}/messages/parent-1`), {senderUid:'member-a', text:'Original', timestamp:100}));
+  await assertSucceeds(set(ref(db('member-b'), `${path}/messages/reply-1`), {senderUid:'member-b', text:'Respuesta', timestamp:200, parentId:'parent-1'}));
+  await assertFails(set(ref(db('member-b'), `${path}/messages/orphan-reply`), {senderUid:'member-b', text:'Huérfana', timestamp:201, parentId:'missing-parent'}));
+  await assertFails(set(ref(db('outsider'), `${path}/messages/outsider-reply`), {senderUid:'outsider', text:'No autorizado', timestamp:202, parentId:'parent-1'}));
+  await assertFails(set(ref(db('member-b'), `${path}/messages/self-reply`), {senderUid:'member-b', text:'Referencia inválida', timestamp:203, parentId:'self-reply'}));
+});

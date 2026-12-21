@@ -26,6 +26,7 @@ abstract interface class PrivateChatRepository {
     required String currentUid,
     required String conversationId,
     required String text,
+    String? parentId,
   });
 
   Stream<PrivateChatPresence> watchPresence({required String currentUid, required String conversationId, required String peerUid});
@@ -203,6 +204,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
               'senderUid': item['senderId'],
               'text': item['text'],
               'timestamp': item['timestamp'],
+              'parentId': item['parentId'],
             });
           }).toList(growable: false);
           emitMerged();
@@ -229,16 +231,24 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     required String currentUid,
     required String conversationId,
     required String text,
+    String? parentId,
   }) async {
     _requireUid(currentUid);
     final normalized = text.trim();
     if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
     final timestamp = _clock();
+    final payload = privateChatMessagePayload(
+      senderUid: currentUid,
+      text: normalized,
+      timestamp: timestamp,
+      parentId: parentId,
+    );
     final queued = await _outboxStore.enqueueText(
       uid: currentUid,
       channelId: conversationId,
       channelType: 'private',
       text: normalized,
+      parentId: parentId,
       timestamp: timestamp,
     );
     List<String> memberUids;
@@ -248,11 +258,6 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       // If RTDB is unavailable, Stream must independently confirm membership.
       memberUids = const [];
     }
-    final payload = privateChatMessagePayload(
-      senderUid: currentUid,
-      text: normalized,
-      timestamp: timestamp,
-    );
     final user = _auth.currentUser;
     if (user == null || user.uid != currentUid) {
       throw StateError('La sesión cambió; vuelve a abrir la conversación.');
@@ -270,6 +275,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
         memberUids: memberUids,
         messageId: queued.id,
         text: normalized,
+        parentId: queued.parentId,
       );
       streamDelivered = true;
     } catch (_) {
@@ -450,3 +456,4 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     _requireUid(currentUid);
   }
 }
+

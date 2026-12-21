@@ -123,6 +123,7 @@ class FirebaseStreamChatOutboxDelivery {
         memberUids: const [],
         messageId: entry.id,
         text: entry.text,
+        parentId: entry.parentId,
       );
       return;
     }
@@ -229,24 +230,31 @@ class FirebaseStreamChatOutboxDelivery {
     }
     final timestamp = entry.timestamp;
     final text = entry.kind == 'text' ? entry.text : entry.caption;
-    final payload = <String, Object?>{
-      'id': entry.id,
-      'firestoreId': entry.id,
-      'channelId': entry.channelId,
-      'senderId': user.uid,
-      'senderUid': user.uid,
-      'senderName': _displayName(user),
-      'senderEmail': user.email ?? '',
-      'text': text,
-      'timestamp': timestamp,
-      'sentTimestamp': timestamp,
-      'mediaType': isAttachment ? entry.mediaType : '',
-      'mediaUrl': isAttachment ? mediaUrl : null,
-      'mediaThumbnail': isAttachment ? thumbnailUrl : null,
-      'mediaFileName': isAttachment ? entry.fileName : null,
-      'deliveryStatus': 'enviado',
-      'reactions': '',
-    };
+    final payload = entry.channelType == 'private' && entry.kind == 'text'
+        ? <String, Object?>{
+            'senderUid': user.uid,
+            'text': text,
+            'timestamp': timestamp,
+            if (entry.parentId != null) 'parentId': entry.parentId,
+          }
+        : <String, Object?>{
+            'id': entry.id,
+            'firestoreId': entry.id,
+            'channelId': entry.channelId,
+            'senderId': user.uid,
+            'senderUid': user.uid,
+            'senderName': _displayName(user),
+            'senderEmail': user.email ?? '',
+            'text': text,
+            'timestamp': timestamp,
+            'sentTimestamp': timestamp,
+            'mediaType': isAttachment ? entry.mediaType : '',
+            'mediaUrl': isAttachment ? mediaUrl : null,
+            'mediaThumbnail': isAttachment ? thumbnailUrl : null,
+            'mediaFileName': isAttachment ? entry.fileName : null,
+            'deliveryStatus': 'enviado',
+            'reactions': '',
+          };
     await _database.ref(path).child(entry.id).set(payload);
 
     if (entry.channelType == 'channel') {
@@ -310,3 +318,4 @@ class ChatOutboxSyncService with WidgetsBindingObserver {
 
   void dispose() => stop();
 }
+
