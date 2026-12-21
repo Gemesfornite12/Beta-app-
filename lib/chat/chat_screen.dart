@@ -20,6 +20,7 @@ import 'private_chat_repository.dart';
 import 'private_chat_presence.dart';
 import 'private_chat_request.dart';
 import 'private_chat_request_repository.dart';
+import 'private_chat_user_search_screen.dart';
 import 'group_chat.dart';
 import 'group_chat_screen.dart';
 import '../social/social_repository.dart';
