@@ -22,6 +22,7 @@ import 'private_chat_request.dart';
 import 'private_chat_request_repository.dart';
 import 'group_chat.dart';
 import 'group_chat_screen.dart';
+import '../social/social_repository.dart';
 
 class ChatScreen extends StatefulWidget {
   const ChatScreen({
@@ -35,6 +36,7 @@ class ChatScreen extends StatefulWidget {
     this.privateChatPrivacyPreferences,
     this.privateChatRepository,
     this.privateChatRequestRepository,
+    this.socialRepository,
     this.groupChatRepository,
     this.videoControllerFactory = const PlatformChatVideoControllerFactory(),
   });
@@ -48,6 +50,7 @@ class ChatScreen extends StatefulWidget {
   final PrivateChatPrivacyPreferences? privateChatPrivacyPreferences;
   final PrivateChatRepository? privateChatRepository;
   final PrivateChatRequestRepository? privateChatRequestRepository;
+  final SocialRepository? socialRepository;
   final GroupChatRepository? groupChatRepository;
   final ChatVideoControllerFactory videoControllerFactory;
 
@@ -812,6 +815,26 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
+  Future<void> _openPrivateChatUserSearch() async {
+    final requests = widget.privateChatRequestRepository;
+    final social = widget.socialRepository;
+    if (requests == null || social == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Solicitudes privadas no disponibles.')),
+      );
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PrivateChatUserSearchScreen(
+          uid: widget.uid,
+          socialRepository: social,
+          requestRepository: requests,
+        ),
+      ),
+    );
+  }
+
   Widget _buildIncomingPrivateRequests() {
     final requests = widget.privateChatRequestRepository;
     if (requests == null) return const SizedBox.shrink();
@@ -1057,6 +1080,19 @@ class _ChatScreenState extends State<ChatScreen> {
                 const SizedBox(height: 6),
                 const Text('Todo conectado en un solo lugar.',
                     style: TextStyle(fontSize: 13, color: Colors.white70)),
+                if (widget.privateChatRequestRepository != null &&
+                    widget.socialRepository != null) ...[
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.tonalIcon(
+                      key: const ValueKey('chat-new-private-chat'),
+                      onPressed: _openPrivateChatUserSearch,
+                      icon: const Icon(Icons.person_search_outlined),
+                      label: const Text('Nuevo chat privado'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Wrap(
                   spacing: 7,
@@ -1824,3 +1860,4 @@ class _EmptyState extends StatelessWidget {
         ),
       );
 }
+

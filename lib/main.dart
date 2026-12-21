@@ -526,6 +526,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             callService: _callService,
             privateChatRepository: _privateChatsIfFirebaseReady(),
             privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
+            socialRepository: widget.socialRepository ?? FirebaseSocialRepository(),
             groupChatRepository: _groupChatsIfFirebaseReady(),
             onCallScreenChanged: (open) => _callScreenOpen = open,
           ),
@@ -1122,3 +1123,4 @@ class _FilterChoice extends StatelessWidget {
         backgroundColor: const Color(0xFF242132),
       );
 }
+
