@@ -45,17 +45,21 @@ void main() {
       timestamp: 600,
     );
     final snapshots = <ChatOutboxEntry?>[];
+    final initialSnapshot = Completer<void>();
     final receivedAll = Completer<void>();
     final subscription = store
         .watchEntry(uid: entry.uid, id: entry.id)
         .listen((value) {
       snapshots.add(value);
+      if (snapshots.length == 1 && !initialSnapshot.isCompleted) {
+        initialSnapshot.complete();
+      }
       if (snapshots.length >= 3 && !receivedAll.isCompleted) {
         receivedAll.complete();
       }
     });
 
-    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await initialSnapshot.future.timeout(const Duration(seconds: 2));
     await store.markSynced(
       uid: entry.uid,
       id: entry.id,
