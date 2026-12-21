@@ -188,6 +188,15 @@ android_staging_debug_build:
     - cp packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
     - echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/android/src/main/assets/face_landmarker.task' | sha256sum --check
     - flutter pub get
+    - |
+      # Keep the Staging debug Gradle build within the shared runner memory budget.
+      cat >> android/gradle.properties <<'GRADLE_DEBUG_EOF'
+      org.gradle.jvmargs=-Xmx2G -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m -Dfile.encoding=UTF-8
+      org.gradle.workers.max=1
+      org.gradle.parallel=false
+      kotlin.compiler.execution.strategy=in-process
+      GRADLE_DEBUG_EOF
+      cat android/gradle.properties
     - python3 tool/configure_mapbox_compile_sdk.py
     - python3 tool/configure_android_ndk.py
     - python3 tool/configure_video_thumbnail_gradle.py
