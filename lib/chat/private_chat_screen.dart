@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'private_chat_conversation.dart';
 import 'private_chat_repository.dart';
@@ -23,8 +24,11 @@ class PrivateChatScreen extends StatefulWidget {
 
 class _PrivateChatScreenState extends State<PrivateChatScreen> {
   final TextEditingController _controller = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
   late final Stream<List<PrivateChatMessage>> _messages;
   bool _sending = false;
+  bool _searching = false;
   String? _sendError;
 
   @override
@@ -39,6 +43,8 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   @override
   void dispose() {
     _controller.dispose();
+    _searchController.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -50,6 +56,8 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       _sendError = null;
     });
     try {
+      // Keep the existing repository path: every message is written through
+      // the Staging dual-delivery pipeline (Stream + Firebase/outbox).
       await widget.repository.sendText(
         currentUid: widget.uid,
         conversationId: widget.conversationId,
@@ -60,6 +68,15 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
         _controller.clear();
         _sending = false;
       });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scrollController.hasClients) {
+          _scrollController.animateTo(
+            _scrollController.position.maxScrollExtent,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          );
+        }
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -69,52 +86,273 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     }
   }
 
+  String _dayLabel(DateTime value, DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(value.year, value.month, value.day);
+    if (day == today) return 'HOY';
+    if (day == today.subtract(const Duration(days: 1))) return 'AYER';
+    return '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+  }
+
+  String _timeLabel(int timestamp) {
+    final value = DateTime.fromMillisecondsSinceEpoch(timestamp).toLocal();
+    return '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _copyMessage(String text) async {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Mensaje copiado')),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.peerLabel)),
-        body: Column(
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(
           children: [
+            CircleAvatar(
+              radius: 18,
+              backgroundColor: colors.primaryContainer,
+              child: Text(
+                widget.peerLabel.trim().isEmpty
+                    ? '?'
+                    : widget.peerLabel.trim().characters.first.toUpperCase(),
+                style: TextStyle(color: colors.onPrimaryContainer, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(widget.peerLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  const Text('Chat privado', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          IconButton(
+            key: const ValueKey('private-chat-search-toggle'),
+            tooltip: _searching ? 'Cerrar búsqueda' : 'Buscar en conversación',
+            onPressed: () => setState(() {
+              _searching = !_searching;
+              _searchController.clear();
+            }),
+            icon: Icon(_searching ? Icons.close : Icons.search),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [colors.surface, colors.surface.withValues(alpha: .96)],
+          ),
+        ),
+        child: Column(
+          children: [
+            if (_searching)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                child: TextField(
+                  key: const ValueKey('private-chat-search-field'),
+                  controller: _searchController,
+                  autofocus: true,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    hintText: 'Buscar mensajes',
+                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(18),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+              ),
             Expanded(
               child: StreamBuilder<List<PrivateChatMessage>>(
                 stream: _messages,
                 builder: (context, snapshot) {
                   if (snapshot.hasError) {
-                    return const Center(
-                      child: Text('No se pudo abrir esta conversación privada.'),
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.cloud_off_outlined, size: 42, color: colors.error),
+                            const SizedBox(height: 12),
+                            const Text('No se pudo abrir esta conversación privada.'),
+                          ],
+                        ),
+                      ),
                     );
                   }
                   if (!snapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());
                   }
-                  final messages = snapshot.data!;
+                  final query = _searchController.text.trim().toLowerCase();
+                  final messages = (snapshot.data ?? const <PrivateChatMessage>[])
+                      .where((message) => query.isEmpty || message.text.toLowerCase().contains(query))
+                      .toList(growable: false);
                   if (messages.isEmpty) {
-                    return const Center(
-                      child: Text('Esta conversación está lista. Envía el primer mensaje.'),
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: BoxDecoration(
+                                color: colors.primaryContainer.withValues(alpha: .55),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                query.isEmpty ? Icons.forum_outlined : Icons.search_off,
+                                size: 34,
+                                color: colors.primary,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              query.isEmpty ? 'Tu conversación privada' : 'Sin resultados',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              query.isEmpty
+                                  ? 'Envía un mensaje para empezar a conversar.'
+                                  : 'Prueba con otra palabra.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
                     );
                   }
+                  final now = DateTime.now();
                   return ListView.builder(
                     key: const ValueKey('private-chat-messages'),
-                    padding: const EdgeInsets.all(12),
+                    controller: _scrollController,
+                    padding: const EdgeInsets.fromLTRB(14, 16, 14, 20),
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
                       final message = messages[index];
                       final mine = message.senderUid == widget.uid;
-                      return Align(
-                        alignment: mine
-                            ? Alignment.centerRight
-                            : Alignment.centerLeft,
-                        child: Container(
-                          constraints: const BoxConstraints(maxWidth: 300),
-                          margin: const EdgeInsets.symmetric(vertical: 4),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: mine
-                                ? Theme.of(context).colorScheme.primaryContainer
-                                : Theme.of(context).colorScheme.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(16),
+                      final date = DateTime.fromMillisecondsSinceEpoch(message.timestamp).toLocal();
+                      final previousDate = index == 0
+                          ? null
+                          : DateTime.fromMillisecondsSinceEpoch(messages[index - 1].timestamp).toLocal();
+                      final isNewDay = previousDate == null ||
+                          previousDate.year != date.year ||
+                          previousDate.month != date.month ||
+                          previousDate.day != date.day;
+                      return Column(
+                        children: [
+                          if (isNewDay)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceContainerHighest.withValues(alpha: .75),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  child: Text(
+                                    _dayLabel(date, now),
+                                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                                          letterSpacing: .7,
+                                          fontWeight: FontWeight.w700,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          Align(
+                            alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+                            child: GestureDetector(
+                              onLongPress: () => _copyMessage(message.text),
+                              child: Container(
+                                constraints: BoxConstraints(
+                                  maxWidth: MediaQuery.sizeOf(context).width * .78,
+                                ),
+                                margin: const EdgeInsets.symmetric(vertical: 3),
+                                padding: const EdgeInsets.fromLTRB(14, 10, 12, 8),
+                                decoration: BoxDecoration(
+                                  gradient: mine
+                                      ? LinearGradient(
+                                          begin: Alignment.topLeft,
+                                          end: Alignment.bottomRight,
+                                          colors: [colors.primary, colors.primary.withValues(alpha: .82)],
+                                        )
+                                      : null,
+                                  color: mine ? null : colors.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.only(
+                                    topLeft: const Radius.circular(19),
+                                    topRight: const Radius.circular(19),
+                                    bottomLeft: Radius.circular(mine ? 19 : 5),
+                                    bottomRight: Radius.circular(mine ? 5 : 19),
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withValues(alpha: .08),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 3),
+                                    ),
+                                  ],
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Align(
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        message.text,
+                                        style: TextStyle(
+                                          color: mine ? colors.onPrimary : colors.onSurface,
+                                          height: 1.3,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text(
+                                          _timeLabel(message.timestamp),
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color: mine
+                                                ? colors.onPrimary.withValues(alpha: .72)
+                                                : colors.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
-                          child: Text(message.text),
-                        ),
+                        ],
                       );
                     },
                   );
@@ -122,15 +360,31 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
               ),
             ),
             if (_sendError != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text(_sendError!, style: const TextStyle(color: Colors.redAccent)),
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.fromLTRB(14, 4, 14, 0),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: colors.errorContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  'No se pudo completar el envío: $_sendError',
+                  style: TextStyle(color: colors.onErrorContainer),
+                ),
               ),
             SafeArea(
               top: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              child: Container(
+                margin: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+                padding: const EdgeInsets.fromLTRB(8, 4, 6, 4),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: colors.outlineVariant.withValues(alpha: .55)),
+                ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Expanded(
                       child: TextField(
@@ -142,25 +396,28 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                         textCapitalization: TextCapitalization.sentences,
                         onChanged: (_) => setState(() {}),
                         decoration: const InputDecoration(
-                          hintText: 'Mensaje privado…',
-                          border: OutlineInputBorder(),
+                          hintText: 'Escribe un mensaje…',
+                          border: InputBorder.none,
+                          counterText: '',
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      key: const ValueKey('private-chat-send'),
-                      tooltip: 'Enviar mensaje',
-                      onPressed: _sending || _controller.text.trim().isEmpty
-                          ? null
-                          : _send,
-                      icon: _sending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send),
+                    const SizedBox(width: 4),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 3),
+                      child: IconButton.filled(
+                        key: const ValueKey('private-chat-send'),
+                        tooltip: 'Enviar mensaje',
+                        onPressed: _sending || _controller.text.trim().isEmpty ? null : _send,
+                        icon: _sending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.arrow_upward_rounded),
+                      ),
                     ),
                   ],
                 ),
@@ -168,5 +425,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
             ),
           ],
         ),
-      );
+      ),
+    );
+  }
 }
