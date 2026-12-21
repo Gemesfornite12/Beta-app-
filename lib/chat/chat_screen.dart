@@ -11,6 +11,7 @@ import 'chat_call_service.dart';
 import 'chat_video_player.dart';
 import 'chat_voice_note.dart';
 import 'chat_repository.dart';
+import 'chat_outbox.dart';
 import 'chat_channel_filter.dart';
 import 'gif_file_validation.dart';
 import 'private_chat_privacy.dart';
@@ -1525,6 +1526,28 @@ class _MessageTile extends StatefulWidget {
 
 class _MessageTileState extends State<_MessageTile> {
   bool _showVideoPlayer = false;
+  late Stream<ChatOutboxEntry?> _outboxEntryStream;
+
+  @override
+  void initState() {
+    super.initState();
+    _watchOutboxEntry();
+  }
+
+  @override
+  void didUpdateWidget(covariant _MessageTile oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.uid != widget.uid || oldWidget.message.id != widget.message.id) {
+      _watchOutboxEntry();
+    }
+  }
+
+  void _watchOutboxEntry() {
+    _outboxEntryStream = ChatOutboxStore().watchEntry(
+      uid: widget.uid,
+      id: widget.message.id,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1610,6 +1633,29 @@ class _MessageTileState extends State<_MessageTile> {
                   key: ValueKey('chat-reactions-${message.id}'),
                   style: const TextStyle(fontSize: 16)),
             ],
+            if (isOwn)
+              StreamBuilder<ChatOutboxEntry?>(
+                stream: _outboxEntryStream,
+                builder: (context, snapshot) {
+                  final entry = snapshot.data;
+                  if (entry == null || entry.channelId != widget.channel.id) {
+                    return const SizedBox.shrink();
+                  }
+                  final label = entry.fullySynced
+                      ? 'Sincronizado'
+                      : entry.streamSynced || entry.firebaseSynced
+                          ? 'Sincronización parcial'
+                          : 'Pendiente';
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      label,
+                      key: ValueKey('chat-delivery-status-${message.id}'),
+                      style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    ),
+                  );
+                },
+              ),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(

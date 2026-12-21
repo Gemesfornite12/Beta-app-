@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -124,6 +125,8 @@ class ChatOutboxStore {
 
   final Directory? _providedDirectory;
   static final Random _random = Random.secure();
+  static final StreamController<ChatOutboxEntry> _changes =
+      StreamController<ChatOutboxEntry>.broadcast();
 
   Future<Directory> _directory() async {
     final base = _providedDirectory ?? await getApplicationSupportDirectory();
@@ -160,6 +163,28 @@ class ChatOutboxStore {
     // rename is atomic on the Android/iOS filesystems when source and target
     // are in the same directory. Do not delete the old record first.
     await temp.rename(file.path);
+    _changes.add(entry);
+  }
+
+  /// Emits the durable acknowledgement state for one message, including its
+  /// final fully-synced state after it leaves [pendingFor].
+  Stream<ChatOutboxEntry?> watchEntry({
+    required String uid,
+    required String id,
+  }) {
+    late StreamSubscription<ChatOutboxEntry> subscription;
+    final controller = StreamController<ChatOutboxEntry?>(
+      onListen: () {
+        subscription = _changes.stream
+            .where((entry) => entry.uid == uid && entry.id == id)
+            .listen(controller.add, onError: controller.addError);
+        get(uid: uid, id: id).then((entry) {
+          if (!controller.isClosed) controller.add(entry);
+        }, onError: controller.addError);
+      },
+      onCancel: () => subscription.cancel(),
+    );
+    return controller.stream;
   }
 
   Future<ChatOutboxEntry> enqueueText({

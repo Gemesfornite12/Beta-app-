@@ -36,6 +36,46 @@ void main() {
     expect(saved?.firebaseSynced, isTrue);
   });
 
+  test('watchEntry emits pending, partial and fully synced states live', () async {
+    final entry = await store.enqueueText(
+      uid: 'uid-watch',
+      channelId: 'room-watch',
+      text: 'Estado observable',
+      timestamp: 600,
+    );
+    final snapshots = <ChatOutboxEntry?>[];
+    final receivedAll = Completer<void>();
+    final subscription = store
+        .watchEntry(uid: entry.uid, id: entry.id)
+        .listen((value) {
+      snapshots.add(value);
+      if (snapshots.length >= 3 && !receivedAll.isCompleted) {
+        receivedAll.complete();
+      }
+    });
+
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+    await store.markSynced(
+      uid: entry.uid,
+      id: entry.id,
+      destination: 'stream',
+    );
+    await store.markSynced(
+      uid: entry.uid,
+      id: entry.id,
+      destination: 'firebase',
+    );
+    await receivedAll.future.timeout(const Duration(seconds: 2));
+
+    expect(snapshots[0]?.fullySynced, isFalse);
+    expect(snapshots[0]?.streamSynced, isFalse);
+    expect(snapshots[1]?.streamSynced, isTrue);
+    expect(snapshots[1]?.firebaseSynced, isFalse);
+    expect(snapshots[2]?.fullySynced, isTrue);
+    expect(await store.pendingFor(entry.uid), isEmpty);
+    await subscription.cancel();
+  });
+
   test('keeps original video bytes and its thumbnail in app storage', () async {
     final source = File('${root.path}/source-video.mp4');
     final thumbnail = File('${root.path}/source-thumb.jpg');
