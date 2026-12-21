@@ -35,11 +35,15 @@ class _SocialScreenState extends State<SocialScreen> {
   final Set<String> _likeReadFailed = {};
   bool _publishing = false;
   String? _publishError;
+  late Future<bool> _myProfileIsPublic;
+  bool _visibilityUpdating = false;
+  String? _visibilityError;
 
   @override
   void initState() {
     super.initState();
     _feed = _loadFeedAndLikes();
+    _myProfileIsPublic = widget.repository.loadMyProfileIsPublic(widget.uid);
   }
 
   String _postKey(SocialPost post) => '${post.ownerUid}:${post.id}';
@@ -116,6 +120,109 @@ class _SocialScreenState extends State<SocialScreen> {
   }
 
   void _refresh() => setState(() => _feed = _loadFeedAndLikes());
+
+  Future<void> _changeProfileVisibility(bool makePublic) async {
+    if (_visibilityUpdating) return;
+    if (makePublic) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('¿Hacer público tu perfil?'),
+          content: const Text(
+            'Tu perfil podrá aparecer en búsquedas y tus publicaciones existentes '
+            'podrán verse públicamente. Puedes volver a ponerlo privado después.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              key: const ValueKey('social-confirm-public-profile'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Hacer público'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+    setState(() {
+      _visibilityUpdating = true;
+      _visibilityError = null;
+    });
+    try {
+      await widget.repository.setMyProfileVisibility(
+        widget.uid,
+        isPublic: makePublic,
+      );
+      if (!mounted) return;
+      setState(() {
+        _visibilityUpdating = false;
+        _myProfileIsPublic = Future<bool>.value(makePublic);
+        _feed = _loadFeedAndLikes();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(makePublic
+            ? 'Tu perfil ahora es público.'
+            : 'Tu perfil ahora es privado.')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _visibilityUpdating = false;
+        _visibilityError = error.toString();
+        _myProfileIsPublic = widget.repository.loadMyProfileIsPublic(widget.uid);
+      });
+    }
+  }
+
+  Widget _buildProfileVisibility() => FutureBuilder<bool>(
+        future: _myProfileIsPublic,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return const ListTile(
+              leading: Icon(Icons.lock_outline),
+              title: Text('Visibilidad del perfil'),
+              subtitle: Text('Cargando ajuste…'),
+            );
+          }
+          if (snapshot.hasError) {
+            return ListTile(
+              leading: const Icon(Icons.lock_outline),
+              title: const Text('Visibilidad del perfil'),
+              subtitle: Text('No se pudo cargar: ${snapshot.error}'),
+            );
+          }
+          final isPublic = snapshot.data == true;
+          return Column(
+            children: [
+              SwitchListTile(
+                key: const ValueKey('social-profile-visibility-switch'),
+                secondary: Icon(isPublic ? Icons.public : Icons.lock_outline),
+                title: const Text('Perfil público'),
+                subtitle: Text(isPublic
+                    ? 'Tu perfil y publicaciones pueden aparecer para otras personas.'
+                    : 'Solo tú y tus seguidores aceptados pueden ver tus publicaciones privadas.'),
+                value: isPublic,
+                onChanged: _visibilityUpdating
+                    ? null
+                    : _changeProfileVisibility,
+              ),
+              if (_visibilityError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text(
+                    'No se pudo cambiar la visibilidad: $_visibilityError',
+                    key: const ValueKey('social-profile-visibility-error'),
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ),
+            ],
+          );
+        },
+      );
 
   Future<void> _publishText() async {
     final caption = _composerController.text.trim();
@@ -340,12 +447,13 @@ class _SocialScreenState extends State<SocialScreen> {
 
   Widget _buildFeed() => Column(
         children: [
+          _buildProfileVisibility(),
           _buildComposer(),
           const _SocialNotice(
             text: 'Disponible: feed social_test, publicaciones de texto y Me gusta/'
                 'quitar Me gusta con la cuenta autenticada; cámara y filtros locales. '
                 'Pendiente: subir o abrir fotos/videos privados, comentarios, seguir '
-                'perfiles, administrar perfiles y privacidad, e historias.',
+                'perfiles e historias.',
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
@@ -635,3 +743,4 @@ class _SocialNotice extends StatelessWidget {
             style: const TextStyle(color: Colors.white70, fontSize: 12)),
       );
 }
+

@@ -72,6 +72,62 @@ void main() {
     expect(find.text('@ana'), findsOneWidget);
   });
 
+  testWidgets('profile is private by default and public requires confirmation',
+      (tester) async {
+    final repository = FakeSocialRepository();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SocialScreen(
+          uid: 'uid-7',
+          repository: repository,
+          cameraBuilder: (_) => const SizedBox.shrink(),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final profileSwitch = tester.widget<SwitchListTile>(
+      find.byKey(const ValueKey('social-profile-visibility-switch')),
+    );
+    expect(profileSwitch.value, isFalse);
+    expect(repository.visibilityWrites, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('social-profile-visibility-switch')));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Hacer público tu perfil?'), findsOneWidget);
+    expect(repository.visibilityWrites, isEmpty);
+
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(repository.visibilityWrites, isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('social-profile-visibility-switch')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('social-confirm-public-profile')));
+    await tester.pumpAndSettle();
+    expect(repository.visibilityWrites, [(uid: 'uid-7', isPublic: true)]);
+    expect(find.text('Tu perfil ahora es público.'), findsOneWidget);
+  });
+
+  testWidgets('profile can be switched back to private without public confirmation',
+      (tester) async {
+    final repository = FakeSocialRepository()..profileIsPublic = true;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SocialScreen(
+          uid: 'uid-7',
+          repository: repository,
+          cameraBuilder: (_) => const SizedBox.shrink(),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('social-profile-visibility-switch')));
+    await tester.pumpAndSettle();
+    expect(find.text('¿Hacer público tu perfil?'), findsNothing);
+    expect(repository.visibilityWrites, [(uid: 'uid-7', isPublic: false)]);
+  });
+
   testWidgets('publishing requires an explicit tap and Firebase confirmation',
       (tester) async {
     final gate = Completer<void>();
@@ -134,3 +190,4 @@ void main() {
     expect(find.text('Test User'), findsNothing);
   });
 }
+

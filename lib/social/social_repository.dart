@@ -165,6 +165,8 @@ abstract interface class SocialRepository {
   Future<List<SocialUser>> searchUsers(String uid, String query);
   Future<String> loadMyUsername(String uid);
   Future<void> updateMyUsername(String uid, String username);
+  Future<bool> loadMyProfileIsPublic(String uid);
+  Future<void> setMyProfileVisibility(String uid, {required bool isPublic});
   Future<List<SocialPost>> loadFeed(String uid);
   Future<SocialPost> publishText(String uid, String caption);
   Future<bool> isLiked(String uid, SocialPost post);
@@ -203,6 +205,70 @@ class FirebaseSocialRepository implements SocialRepository {
     final profile = Map<Object?, Object?>.from(value);
     if (_text(profile['uid']) != currentUid) return '';
     return _text(profile['username']).trim().toLowerCase();
+  }
+
+  @override
+  Future<bool> loadMyProfileIsPublic(String uid) async {
+    final currentUid = _requireUid(uid);
+    final snapshot = await _database.ref('social_test/profiles/$currentUid').get();
+    _requireUid(uid);
+    final value = snapshot.value;
+    if (value is! Map) throw StateError('No existe un perfil Social para esta cuenta.');
+    final profile = Map<Object?, Object?>.from(value);
+    if (_text(profile['uid']) != currentUid) {
+      throw StateError('El perfil Social no coincide con la sesión.');
+    }
+    return _text(profile['visibility']) == 'public';
+  }
+
+  @override
+  Future<void> setMyProfileVisibility(
+    String uid, {
+    required bool isPublic,
+  }) async {
+    final currentUid = _requireUid(uid);
+    final root = _database.ref('social_test');
+    final profileSnapshot = await root.child('profiles/$currentUid').get();
+    _requireUid(uid);
+    final value = profileSnapshot.value;
+    if (value is! Map) throw StateError('No existe un perfil Social para esta cuenta.');
+    final profile = Map<Object?, Object?>.from(value);
+    if (_text(profile['uid']) != currentUid) {
+      throw StateError('El perfil Social no coincide con la sesión.');
+    }
+    final username = _text(profile['username']).trim().toLowerCase();
+    if (username.isEmpty) {
+      throw StateError('Completa primero tu nombre de usuario en el perfil Social.');
+    }
+
+    // Read the owner's posts before changing visibility so the public index can
+    // be reconciled without exposing private posts or deleting post records.
+    final postsSnapshot = await root.child('postsByUser/$currentUid').get();
+    _requireUid(uid);
+    final visibility = isPublic ? 'public' : 'private';
+    final updates = <String, Object?>{
+      'profiles/$currentUid/visibility': visibility,
+      'directory/$username/$currentUid': {
+        'uid': currentUid,
+        'username': username,
+        'usernameLower': username,
+        'displayName': _text(profile['displayName']),
+        'avatarUrl': _text(profile['avatarUrl']),
+        'visibility': visibility,
+      },
+    };
+    for (final child in postsSnapshot.children) {
+      if (child.key == null || child.value is! Map) continue;
+      final post = _post(child);
+      if (post == null || post.ownerUid != currentUid) continue;
+      updates['publicFeed/${currentUid}_${post.id}'] =
+          isPublic ? post.toBetaMap() : null;
+    }
+    // Profile, directory and every existing public-feed entry change in one
+    // atomic RTDB update, so a privacy flip cannot leave stale public entries.
+    _requireUid(uid);
+    await root.update(updates);
+    _requireUid(uid);
   }
 
   @override
@@ -542,3 +608,4 @@ String normalizeSocialUsername(String username) {
 
 String _text(Object? value) => value is String ? value : '';
 int _number(Object? value) => value is num ? value.toInt() : 0;
+

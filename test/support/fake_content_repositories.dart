@@ -165,6 +165,8 @@ class FakeSocialRepository implements SocialRepository {
         likedPostKeys = Set<String>.of(initiallyLikedPostKeys ?? const {});
 
   String username = 'test-user';
+  bool profileIsPublic = false;
+  final List<({String uid, bool isPublic})> visibilityWrites = [];
   final List<SocialPost> posts;
   final List<SocialUser> users;
   final Object? publishError;
@@ -189,6 +191,15 @@ class FakeSocialRepository implements SocialRepository {
   @override
   Future<void> updateMyUsername(String uid, String next) async {
     username = normalizeSocialUsername(next);
+  }
+
+  @override
+  Future<bool> loadMyProfileIsPublic(String uid) async => profileIsPublic;
+
+  @override
+  Future<void> setMyProfileVisibility(String uid, {required bool isPublic}) async {
+    visibilityWrites.add((uid: uid, isPublic: isPublic));
+    profileIsPublic = isPublic;
   }
 
   @override
@@ -237,3 +248,4 @@ class FakeSocialRepository implements SocialRepository {
     }
   }
 }
+
