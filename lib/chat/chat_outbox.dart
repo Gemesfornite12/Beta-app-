@@ -173,7 +173,8 @@ class ChatOutboxStore {
     required String id,
   }) {
     late StreamSubscription<ChatOutboxEntry> subscription;
-    final controller = StreamController<ChatOutboxEntry?>(
+    late final StreamController<ChatOutboxEntry?> controller;
+    controller = StreamController<ChatOutboxEntry?>(
       onListen: () {
         subscription = _changes.stream
             .where((entry) => entry.uid == uid && entry.id == id)
