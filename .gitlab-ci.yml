@@ -191,7 +191,7 @@ android_staging_debug_build:
     - |
       # Keep the Staging debug Gradle build within the shared runner memory budget.
       cat >> android/gradle.properties <<'GRADLE_DEBUG_EOF'
-      org.gradle.jvmargs=-Xmx2G -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m -Dfile.encoding=UTF-8
+      org.gradle.jvmargs=-Xmx2G -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m -Dfile.encoding=UTF-8 -XX:ErrorFile=/tmp/hs_err_pid%p.log
       org.gradle.workers.max=1
       org.gradle.parallel=false
       kotlin.compiler.execution.strategy=in-process
@@ -234,13 +234,35 @@ android_staging_debug_build:
         rm -rf -- "$build_root"
       }
       trap cleanup_external_build_dir EXIT
+      set +e
       flutter build apk --debug --target-platform android-arm64 --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+      build_status=$?
+      set -e
+      {
+        echo "=== Android Gradle diagnostics (no CI variables or credentials) ==="
+        date -u +"UTC %Y-%m-%dT%H:%M:%SZ"
+        echo "Build exit code: $build_status"
+        echo "--- memory ---"
+        free -h 2>&1 || true
+        for metric in memory.current memory.max memory.events; do
+          if [ -r "/sys/fs/cgroup/$metric" ]; then printf '%s=' "$metric"; tr '\\n' ' ' < "/sys/fs/cgroup/$metric"; printf '\\n'; fi
+        done
+        echo "--- largest processes (RSS in KiB) ---"
+        ps -eo pid,ppid,rss,vsz,stat,comm --sort=-rss 2>&1 | head -n 25 || true
+        echo "--- Gradle daemon diagnostic lines ---"
+        find "$HOME/.gradle/daemon" -type f -name 'daemon-*.out.log' -print0 2>/dev/null | xargs -0 -r grep -E 'OutOfMemoryError|unable to create native thread|GC overhead|fatal error|SIGSEGV|SIGBUS|daemon has disappeared|Could not reserve enough space|Insufficient memory' 2>/dev/null | tail -n 80 || true
+        echo "--- JVM fatal error markers ---"
+        grep -hE 'A fatal error|SIG(SEGV|BUS)|Problematic frame|Out of Memory Error' /tmp/hs_err_pid*.log 2>/dev/null | tail -n 30 || true
+      } > "$CI_PROJECT_DIR/android-build-diagnostics.txt"
+      cat "$CI_PROJECT_DIR/android-build-diagnostics.txt"
+      exit "$build_status"
   artifacts:
     name: "Sara-Staging-Android-Debug-$CI_COMMIT_SHORT_SHA"
-    when: on_success
+    when: always
     expire_in: 7 days
     paths:
       - build/app/outputs/flutter-apk/app-debug.apk
+      - android-build-diagnostics.txt
   rules:
     - if: '$CI_COMMIT_BRANCH == "build/sara-android-staging-debug-apk-2026-11-13"'
       when: manual
@@ -298,7 +320,7 @@ android_staging_signed_build:
     - |
       # Give R8 enough heap while keeping a single Gradle worker on the 8 GiB runner.
       cat >> android/gradle.properties <<'GRADLE_EOF'
-      org.gradle.jvmargs=-Xmx3G -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m -Dfile.encoding=UTF-8
+      org.gradle.jvmargs=-Xmx3G -XX:MaxMetaspaceSize=512m -XX:ReservedCodeCacheSize=128m -Dfile.encoding=UTF-8 -XX:ErrorFile=/tmp/hs_err_pid%p.log
       org.gradle.workers.max=1
       org.gradle.parallel=false
       kotlin.compiler.execution.strategy=in-process
@@ -365,13 +387,35 @@ android_staging_signed_build:
       ) &
       resource_monitor_pid=$!
       trap 'kill "$resource_monitor_pid" 2>/dev/null || true' EXIT
+      set +e
       flutter build apk --release --target-platform android-arm64 --dart-define=SARA_API_BASE_URL=https://ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
+      build_status=$?
+      set -e
+      {
+        echo "=== Android Gradle diagnostics (no CI variables or credentials) ==="
+        date -u +"UTC %Y-%m-%dT%H:%M:%SZ"
+        echo "Build exit code: $build_status"
+        echo "--- memory ---"
+        free -h 2>&1 || true
+        for metric in memory.current memory.max memory.events; do
+          if [ -r "/sys/fs/cgroup/$metric" ]; then printf '%s=' "$metric"; tr '\\n' ' ' < "/sys/fs/cgroup/$metric"; printf '\\n'; fi
+        done
+        echo "--- largest processes (RSS in KiB) ---"
+        ps -eo pid,ppid,rss,vsz,stat,comm --sort=-rss 2>&1 | head -n 25 || true
+        echo "--- Gradle daemon diagnostic lines ---"
+        find "$HOME/.gradle/daemon" -type f -name 'daemon-*.out.log' -print0 2>/dev/null | xargs -0 -r grep -E 'OutOfMemoryError|unable to create native thread|GC overhead|fatal error|SIGSEGV|SIGBUS|daemon has disappeared|Could not reserve enough space|Insufficient memory' 2>/dev/null | tail -n 80 || true
+        echo "--- JVM fatal error markers ---"
+        grep -hE 'A fatal error|SIG(SEGV|BUS)|Problematic frame|Out of Memory Error' /tmp/hs_err_pid*.log 2>/dev/null | tail -n 30 || true
+      } > "$CI_PROJECT_DIR/android-build-diagnostics.txt"
+      cat "$CI_PROJECT_DIR/android-build-diagnostics.txt"
+      exit "$build_status"
   artifacts:
     name: "OmniStudio-Android-Staging-Signed-$CI_COMMIT_SHORT_SHA"
-    when: on_success
+    when: always
     expire_in: 7 days
     paths:
       - build/app/outputs/flutter-apk/app-release.apk
+      - android-build-diagnostics.txt
   rules:
     - if: '$CI_COMMIT_BRANCH == "fix/sara-staging-release-supabase-isolation"'
       when: on_success
