@@ -533,7 +533,7 @@ class _ChatScreenState extends State<ChatScreen> {
       }
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Archivo guardado localmente; se intentó sincronizar con Stream y Firebase')),
+        const SnackBar(content: Text('Archivo guardado localmente y aceptado por al menos un servicio. La sincronización completa continúa en segundo plano.')),
       );
     } catch (error) {
       if (mounted) {
@@ -597,7 +597,7 @@ class _ChatScreenState extends State<ChatScreen> {
       await widget.repository.sendVoiceNote(uid: widget.uid, channelId: channel.id, filePath: recording.filePath, mimeType: recording.mimeType, durationMs: recording.durationMs, waveform: recording.waveform);
       if (!mounted) return;
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nota de voz guardada localmente; se intentó sincronizar con Stream y Firebase')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Nota de voz guardada localmente y aceptada por al menos un servicio. La sincronización completa continúa en segundo plano.')));
     } catch (error) {
       if (mounted) setState(() { _sendError = error.toString(); _autoScrollAfterSend = false; });
       rethrow;
@@ -982,7 +982,7 @@ class _ChatScreenState extends State<ChatScreen> {
       _messageController.clear();
       WidgetsBinding.instance.addPostFrameCallback((_) => _scrollToLatest());
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Mensaje guardado localmente; se intentó sincronizar con Stream y Firebase')),
+        const SnackBar(content: Text('Mensaje guardado localmente y aceptado por al menos un servicio. La sincronización completa continúa en segundo plano.')),
       );
     } catch (error) {
       if (!mounted) return;
