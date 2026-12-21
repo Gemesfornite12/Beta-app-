@@ -329,7 +329,7 @@ android_staging_signed_build:
     - python3 tool/configure_android_ndk.py
     - python3 tool/configure_video_thumbnail_gradle.py
     - source tool/configure_android_staging_signing.sh
-    - printf '%s\n' '-dontwarn javax.lang.model.**' > android/app/proguard-rules.pro
+    - printf '%s\n' '-dontwarn javax.lang.model.**' '-keep class com.google.mediapipe.** { *; }' > android/app/proguard-rules.pro
     - |
       python3 - <<'PY'
       from pathlib import Path
