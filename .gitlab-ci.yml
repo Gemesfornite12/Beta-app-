@@ -329,7 +329,7 @@ android_staging_signed_build:
     - python3 tool/configure_android_ndk.py
     - python3 tool/configure_video_thumbnail_gradle.py
     - source tool/configure_android_staging_signing.sh
-    - printf '%s\n' '-dontwarn javax.lang.model.**' '-keep class com.google.mediapipe.** { *; }' > android/app/proguard-rules.pro
+    - printf '%s\n' '-dontwarn javax.lang.model.**' '-dontwarn com.google.mediapipe.proto.CalculatorProfileProto$CalculatorProfile' '-dontwarn com.google.mediapipe.proto.GraphTemplateProto$CalculatorGraphTemplate' '-keep class com.google.mediapipe.** { *; }' > android/app/proguard-rules.pro
     - |
       python3 - <<'PY'
       from pathlib import Path
@@ -445,4 +445,5 @@ social_chat_requests_rules_emulator:
   rules:
     - if: '$CI_COMMIT_BRANCH == "test/social-chat-requests-rtdb-emulator-20261218"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+
 
