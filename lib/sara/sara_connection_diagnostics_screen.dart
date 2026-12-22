@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'sara_stream_sync_inventory_screen.dart';
 
 /// Staging-only diagnostics for the authenticated Worker bridge and a real E2B Chromium session.
 class SaraConnectionDiagnosticsScreen extends StatefulWidget {
@@ -137,6 +138,17 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
     }
   }
 
+  void _openStreamSyncInventory() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => SaraStreamSyncInventoryScreen(
+        uid: widget.uid,
+        baseUri: _baseUri,
+        client: _client,
+        tokenProvider: widget.tokenProvider,
+      ),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     final success = _bridgeOk == true;
@@ -196,6 +208,13 @@ class _SaraConnectionDiagnosticsScreenState extends State<SaraConnectionDiagnost
             onPressed: _busy ? null : _runBridgeCheck,
             icon: _busy ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.health_and_safety_outlined),
             label: Text(_busy ? 'Comprobando…' : 'Probar conexión Worker → Executor'),
+          ),
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            key: const ValueKey('sara-open-stream-sync-inventory'),
+            onPressed: _openStreamSyncInventory,
+            icon: const Icon(Icons.storage_outlined),
+            label: const Text('Inventario Firebase → Stream'),
           ),
           const SizedBox(height: 12),
           const Text('La prueba inicia una sesión real de Chromium en Staging y muestra la etapa exacta si falla.',
