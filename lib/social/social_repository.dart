@@ -246,7 +246,7 @@ class FirebaseSocialRepository implements SocialRepository {
     final postsSnapshot = await root.child('postsByUser/$currentUid').get();
     _requireUid(uid);
     final visibility = isPublic ? 'public' : 'private';
-    final updates = <String, Object?>{
+    final profileAndDirectory = <String, Object?>{
       'profiles/$currentUid/visibility': visibility,
       'directory/$username/$currentUid': {
         'uid': currentUid,
@@ -257,17 +257,30 @@ class FirebaseSocialRepository implements SocialRepository {
         'visibility': visibility,
       },
     };
+    final feedUpdates = <String, Object?>{};
     for (final child in postsSnapshot.children) {
       if (child.key == null || child.value is! Map) continue;
       final post = _post(child);
       if (post == null || post.ownerUid != currentUid) continue;
-      updates['publicFeed/${currentUid}_${post.id}'] =
+      feedUpdates['publicFeed/${currentUid}_${post.id}'] =
           isPublic ? post.toBetaMap() : null;
     }
-    // Profile, directory and every existing public-feed entry change in one
-    // atomic RTDB update, so a privacy flip cannot leave stale public entries.
+
     _requireUid(uid);
-    await root.update(updates);
+    if (isPublic) {
+      // RTDB rules evaluate each path against the pre-write root. Make the
+      // owner's public visibility authoritative before creating public-feed
+      // entries, whose rule requires an already-public profile.
+      await root.update(profileAndDirectory);
+      _requireUid(uid);
+      if (feedUpdates.isNotEmpty) await root.update(feedUpdates);
+    } else {
+      // Remove public indexes first while the rule still authorizes their
+      // deletion; only then make the profile private.
+      if (feedUpdates.isNotEmpty) await root.update(feedUpdates);
+      _requireUid(uid);
+      await root.update(profileAndDirectory);
+    }
     _requireUid(uid);
   }
 
@@ -608,4 +621,5 @@ String normalizeSocialUsername(String username) {
 
 String _text(Object? value) => value is String ? value : '';
 int _number(Object? value) => value is num ? value.toInt() : 0;
+
 
