@@ -111,7 +111,7 @@ class FirebaseMembershipSyncClient {
     }
     _validateConfiguration();
 
-    final pendingKey = '$eventType:$group:$member';
+    final pendingKey = '$actorUid:$eventType:$group:$member';
     final operation = _pending.putIfAbsent(
       pendingKey,
       () {
