@@ -6,6 +6,7 @@ import 'package:firebase_database/firebase_database.dart';
 import 'chat_repository.dart';
 import 'chat_outbox.dart';
 import 'stream_chat_bridge.dart';
+import 'firebase_membership_sync_client.dart';
 
 
 class GroupMemberPermissions {
@@ -151,17 +152,24 @@ abstract interface class GroupChatRepository {
 }
 
 class FirebaseGroupChatRepository implements GroupChatRepository {
-  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock, ChatOutboxStore? outboxStore, StreamChatBridge? streamChatBridge})
+  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock, ChatOutboxStore? outboxStore, StreamChatBridge? streamChatBridge, FirebaseMembershipSyncClient? membershipSyncClient})
       : _auth = auth ?? FirebaseAuth.instance,
         _database = database ?? FirebaseDatabase.instanceFor(app: (auth ?? FirebaseAuth.instance).app, databaseURL: omniRealtimeDatabaseUrl),
         _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
         _outboxStore = outboxStore ?? ChatOutboxStore(),
-        _streamChatBridge = streamChatBridge ?? StreamChatBridge.instance;
+        _streamChatBridge = streamChatBridge ?? StreamChatBridge.instance,
+        _membershipSyncClientOverride = membershipSyncClient;
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
   final int Function() _clock;
   final ChatOutboxStore _outboxStore;
   final StreamChatBridge _streamChatBridge;
+  final FirebaseMembershipSyncClient? _membershipSyncClientOverride;
+  late final FirebaseMembershipSyncClient _membershipSyncClient =
+      _membershipSyncClientOverride ?? FirebaseMembershipSyncClient(
+        currentUidProvider: () => _auth.currentUser?.uid,
+        tokenProvider: () async => await _auth.currentUser?.getIdToken(),
+      );
 
   void _requireUid(String uid) {
     if (uid.trim().isEmpty || _auth.currentUser?.uid != uid) throw StateError('La sesión cambió; vuelve a abrir el chat.');
@@ -233,18 +241,24 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
   Future<void> respondToInvitation({required String uid, required GroupInvitation invitation, required bool accept}) async {
     _requireUid(uid);
     if (invitation.inviteeUid != uid || invitation.status != 'pending') throw StateError('La invitación ya no está pendiente.');
+    if (accept) {
+      await _membershipSyncClient.apply(
+        uid: uid,
+        groupId: invitation.groupId,
+        memberUid: uid,
+        eventType: 'membership_added',
+      );
+      _requireUid(uid);
+      return;
+    }
     final ref = _database.ref('groupChats/${invitation.groupId}/invitations/$uid');
     final result = await ref.runTransaction((current) {
       if (current is! Map) return Transaction.abort();
       final map = Map<Object?, Object?>.from(current);
       if (map['status'] != 'pending' || map['inviteeUid'] != uid) return Transaction.abort();
-      return Transaction.success({...map, 'status': accept ? 'accepted' : 'rejected', 'updatedAt': _clock()});
+      return Transaction.success({...map, 'status': 'rejected', 'updatedAt': _clock()});
     }, applyLocally: false);
     if (!result.committed) throw StateError('La invitación cambió; actualiza la lista.');
-    if (accept) {
-      await _database.ref('groupChats/${invitation.groupId}/meta/members/$uid').set(true);
-      await _database.ref('social_test/groupChatsByUser/$uid/${invitation.groupId}').set(true);
-    }
     await _database.ref('social_test/groupInvitations/$uid/${invitation.groupId}').remove();
     _requireUid(uid);
   }
@@ -471,11 +485,12 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
   Future<void> removeMember({required String uid, required String groupId, required String memberUid}) async {
     _requireUid(uid);
     if (memberUid.trim().isEmpty || memberUid == uid) throw ArgumentError('No puedes quitarte desde este control.');
-    await _database.ref().update({
-      'groupChats/$groupId/meta/members/$memberUid': null,
-      'groupChats/$groupId/permissions/$memberUid': null,
-      'social_test/groupChatsByUser/$memberUid/$groupId': null,
-    });
+    await _membershipSyncClient.apply(
+      uid: uid,
+      groupId: groupId,
+      memberUid: memberUid,
+      eventType: 'membership_removed',
+    );
     _requireUid(uid);
   }
 
