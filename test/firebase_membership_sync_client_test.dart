@@ -10,16 +10,16 @@ void main() {
 
   test('sends membership events only to the exact Sara Staging Worker', () async {
     Uri? requestedUri;
-    Map<String, String>? headers;
+    Map<String, String>? requestHeaders;
     Map<String, dynamic>? payload;
     final client = FirebaseMembershipSyncClient(
       currentUidProvider: () => 'invitee_uid',
       tokenProvider: () async => 'firebase-id-token',
       operationIdGenerator: () => operationId,
       clock: () => fixedTime,
-      post: (uri, {headers: requestHeaders, body}) async {
+      post: (uri, {headers, body}) async {
         requestedUri = uri;
-        headers = requestHeaders;
+        requestHeaders = headers;
         payload = jsonDecode(body as String) as Map<String, dynamic>;
         return http.Response(jsonEncode({'ok': true, 'operation_id': operationId, 'revision': 3}), 200);
       },
@@ -36,7 +36,7 @@ void main() {
     expect(requestedUri!.scheme, 'https');
     expect(requestedUri!.host, 'ai-agent-ultimate-sara-staging.gonzalez24029.workers.dev');
     expect(requestedUri!.path, '/v1/stream-sync/membership-operation');
-    expect(headers!['authorization'], 'Bearer firebase-id-token');
+    expect(requestHeaders!['authorization'], 'Bearer firebase-id-token');
     expect(payload, {
       'operation_id': operationId,
       'group_id': 'group_1',
