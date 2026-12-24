@@ -11,8 +11,9 @@ String chatTimeLabel(DateTime value) =>
     '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 
 String chatInitials(String value) {
-  final parts = value.trim().split(RegExp(r'\\s+')).where((part) => part.isNotEmpty).toList();
+  final parts = value.trim().split(RegExp(r'\s+')).where((part) => part.isNotEmpty).toList();
   if (parts.isEmpty) return '?';
   if (parts.length == 1) return String.fromCharCode(parts.first.runes.first).toUpperCase();
   return '${String.fromCharCode(parts.first.runes.first)}${String.fromCharCode(parts.last.runes.first)}'.toUpperCase();
 }
+
