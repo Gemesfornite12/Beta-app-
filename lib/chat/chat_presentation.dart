@@ -13,6 +13,6 @@ String chatTimeLabel(DateTime value) =>
 String chatInitials(String value) {
   final parts = value.trim().split(RegExp(r'\\s+')).where((part) => part.isNotEmpty).toList();
   if (parts.isEmpty) return '?';
-  if (parts.length == 1) return parts.first.characters.first.toUpperCase();
-  return '${parts.first.characters.first}${parts.last.characters.first}'.toUpperCase();
+  if (parts.length == 1) return String.fromCharCode(parts.first.runes.first).toUpperCase();
+  return '${parts.first.characters.first}${String.fromCharCode(parts.last.runes.first)}'.toUpperCase();
 }
