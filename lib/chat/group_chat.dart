@@ -92,6 +92,16 @@ class GroupChatMessage {
   }
 }
 
+class GroupChatTyping {
+  const GroupChatTyping({required this.isTyping, required this.updatedAt});
+  final bool isTyping;
+  final int updatedAt;
+  factory GroupChatTyping.fromValue(Object? value) {
+    if (value is! Map || value['isTyping'] is! bool || value['updatedAt'] is! num) throw const FormatException('Estado de escritura no válido.');
+    return GroupChatTyping(isTyping: value['isTyping'] as bool, updatedAt: (value['updatedAt'] as num).toInt());
+  }
+}
+
 class ChatPresence {
   const ChatPresence({required this.online, required this.lastSeen});
   final bool online;
@@ -144,6 +154,8 @@ abstract interface class GroupChatRepository {
   Stream<List<GroupChatMessage>> watchMessages({required String uid, required String groupId});
   Future<void> sendMessage({required String uid, required String groupId, required String text});
   Stream<Map<String, ChatPresence>> watchPresence({required String uid, required String groupId});
+  Stream<Map<String, GroupChatTyping>> watchTyping({required String uid, required String groupId});
+  Future<void> setTyping({required String uid, required String groupId, required bool isTyping});
   Stream<Map<String, GroupMemberPermissions>> watchPermissions({required String uid, required String groupId});
   Future<void> setMemberPermissions({required String uid, required String groupId, required String memberUid, required GroupMemberPermissions permissions});
   Future<void> removeMember({required String uid, required String groupId, required String memberUid});
@@ -457,6 +469,36 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       }
       yield result;
     }
+  }
+
+  @override
+  Stream<Map<String, GroupChatTyping>> watchTyping({required String uid, required String groupId}) async* {
+    _requireUid(uid);
+    await for (final event in _database.ref('groupChats/$groupId/typing').onValue) {
+      _requireUid(uid);
+      final result = <String, GroupChatTyping>{};
+      for (final child in event.snapshot.children) {
+        if (child.key == null) continue;
+        try {
+          final state = GroupChatTyping.fromValue(child.value);
+          if (state.isTyping && _clock() - state.updatedAt <= 10000) result[child.key!] = state;
+        } on FormatException {}
+      }
+      yield result;
+    }
+  }
+
+  @override
+  Future<void> setTyping({required String uid, required String groupId, required bool isTyping}) async {
+    _requireUid(uid);
+    final ref = _database.ref('groupChats/$groupId/typing/$uid');
+    if (isTyping) {
+      await ref.onDisconnect().set({'isTyping': false, 'updatedAt': ServerValue.timestamp});
+      await ref.set({'isTyping': true, 'updatedAt': ServerValue.timestamp});
+    } else {
+      await ref.set({'isTyping': false, 'updatedAt': ServerValue.timestamp});
+    }
+    _requireUid(uid);
   }
 
   @override

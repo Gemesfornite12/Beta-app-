@@ -19,6 +19,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   GroupChat? _selected;
   Stream<List<GroupChatMessage>>? _messages;
   Stream<Map<String, ChatPresence>>? _presence;
+  Stream<Map<String, GroupChatTyping>>? _typing;
   Stream<Map<String, GroupMemberPermissions>>? _permissions;
   final _name = TextEditingController();
   final _inviteQuery = TextEditingController();
@@ -28,6 +29,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   SocialUser? _selectedInvitee;
   bool _searchingUsers = false;
   final _message = TextEditingController();
+  Timer? _typingHeartbeat;
+  bool _typingActive = false;
   bool _busy = false;
   String? _error;
 
@@ -40,7 +43,11 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   @override
   void dispose() {
-    if (_selected != null) unawaited(widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id));
+    _typingHeartbeat?.cancel();
+    if (_selected != null) {
+      unawaited(widget.repository.setTyping(uid: widget.uid, groupId: _selected!.id, isTyping: false));
+      unawaited(widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id));
+    }
     _searchDebounce?.cancel(); _name.dispose(); _inviteQuery.dispose(); _message.dispose();
     super.dispose();
   }
@@ -85,11 +92,17 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   }
 
   Future<void> _select(GroupChat group) async {
-    if (_selected != null) await widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id);
+    if (_selected != null) {
+      _typingHeartbeat?.cancel();
+      _typingActive = false;
+      await widget.repository.setTyping(uid: widget.uid, groupId: _selected!.id, isTyping: false);
+      await widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id);
+    }
     setState(() {
       _selected = group;
       _messages = widget.repository.watchMessages(uid: widget.uid, groupId: group.id);
       _presence = widget.repository.watchPresence(uid: widget.uid, groupId: group.id);
+      _typing = widget.repository.watchTyping(uid: widget.uid, groupId: group.id);
       _permissions = widget.repository.watchPermissions(uid: widget.uid, groupId: group.id);
       _error = null;
     });
@@ -164,9 +177,35 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     ));
   }
 
+  void _updateGroupTyping(String value) {
+    final group = _selected;
+    if (group == null) return;
+    final active = value.trim().isNotEmpty;
+    if (!active) {
+      _typingHeartbeat?.cancel();
+      _typingHeartbeat = null;
+      _typingActive = false;
+      unawaited(widget.repository.setTyping(uid: widget.uid, groupId: group.id, isTyping: false).catchError((Object _) {}));
+      return;
+    }
+    if (!_typingActive) {
+      _typingActive = true;
+      unawaited(widget.repository.setTyping(uid: widget.uid, groupId: group.id, isTyping: true).catchError((Object _) {}));
+    }
+    _typingHeartbeat ??= Timer.periodic(const Duration(seconds: 3), (_) {
+      if (_typingActive && _selected?.id == group.id) {
+        unawaited(widget.repository.setTyping(uid: widget.uid, groupId: group.id, isTyping: true).catchError((Object _) {}));
+      }
+    });
+  }
+
   Future<void> _send() async {
     final group = _selected;
     if (_busy || group == null || _message.text.trim().isEmpty) return;
+    _typingHeartbeat?.cancel();
+    _typingHeartbeat = null;
+    _typingActive = false;
+    unawaited(widget.repository.setTyping(uid: widget.uid, groupId: group.id, isTyping: false).catchError((Object _) {}));
     setState(() { _busy = true; _error = null; });
     try { await widget.repository.sendMessage(uid: widget.uid, groupId: group.id, text: _message.text); _message.clear(); }
     catch (e) { _error = e.toString(); }
@@ -409,6 +448,18 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         ),
       );
     }),
+    StreamBuilder<Map<String, GroupChatTyping>>(stream: _typing, builder: (context, snapshot) {
+      final typing = snapshot.data ?? const <String, GroupChatTyping>{};
+      final names = typing.keys.where((uid) => uid != widget.uid).toList();
+      if (names.isEmpty) return const SizedBox.shrink();
+      final label = names.length == 1 ? '${names.first} está escribiendo…' : '${names.length} personas están escribiendo…';
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+        child: Align(alignment: Alignment.centerLeft, child: Text(label,
+          key: const ValueKey('group-typing-indicator'),
+          style: TextStyle(fontSize: 12, fontStyle: FontStyle.italic, color: Theme.of(context).colorScheme.primary))),
+      );
+    }),
     StreamBuilder<Map<String, GroupMemberPermissions>>(stream: _permissions, builder: (context, snapshot) {
       final own = snapshot.data?[widget.uid] ?? const GroupMemberPermissions();
       return Column(children: [
@@ -523,7 +574,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             maxLength: 4000,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(hintText: 'Escribe un mensaje', border: InputBorder.none, counterText: ''),
-            onChanged: (_) => setState(() {}),
+            onChanged: (value) { _updateGroupTyping(value); setState(() {}); },
             onSubmitted: (_) => _send(),
           )),
           IconButton.filled(
