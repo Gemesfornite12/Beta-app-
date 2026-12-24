@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'private_chat_conversation.dart';
 import 'private_chat_repository.dart';
+import 'private_chat_presence.dart';
 
 class PrivateChatScreen extends StatefulWidget {
   const PrivateChatScreen({
@@ -27,6 +29,10 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   late final Stream<List<PrivateChatMessage>> _messages;
+  late final Stream<PrivateChatPresence> _peerPresence;
+  late final Stream<PrivateChatTyping> _peerTyping;
+  Timer? _typingHeartbeat;
+  bool _typingActive = false;
   bool _sending = false;
   bool _searching = false;
   String? _sendError;
@@ -38,14 +44,40 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       currentUid: widget.uid,
       conversationId: widget.conversationId,
     );
+    final ids = widget.conversationId.split('__');
+    final peerUid = ids.length == 2 ? ids.firstWhere((id) => id != widget.uid, orElse: () => '') : '';
+    _peerPresence = peerUid.isEmpty ? Stream.value(const PrivateChatPresence(isOnline: false, lastSeenMilliseconds: 0)) : widget.repository.watchPresence(currentUid: widget.uid, conversationId: widget.conversationId, peerUid: peerUid);
+    _peerTyping = peerUid.isEmpty ? Stream.value(PrivateChatTyping.inactive) : widget.repository.watchTyping(currentUid: widget.uid, conversationId: widget.conversationId, peerUid: peerUid);
+    unawaited(widget.repository.markOnline(currentUid: widget.uid, conversationId: widget.conversationId).catchError((Object _) {}));
   }
 
   @override
   void dispose() {
+    _typingHeartbeat?.cancel();
+    unawaited(widget.repository.setTyping(currentUid: widget.uid, conversationId: widget.conversationId, isTyping: false).catchError((Object _) {}));
+    unawaited(widget.repository.markOffline(currentUid: widget.uid, conversationId: widget.conversationId).catchError((Object _) {}));
     _controller.dispose();
     _searchController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _updateTyping(String value) {
+    final active = value.trim().isNotEmpty;
+    if (!active) {
+      _typingHeartbeat?.cancel();
+      _typingHeartbeat = null;
+      _typingActive = false;
+      unawaited(widget.repository.setTyping(currentUid: widget.uid, conversationId: widget.conversationId, isTyping: false).catchError((Object _) {}));
+      return;
+    }
+    if (!_typingActive) {
+      _typingActive = true;
+      unawaited(widget.repository.setTyping(currentUid: widget.uid, conversationId: widget.conversationId, isTyping: true).catchError((Object _) {}));
+    }
+    _typingHeartbeat ??= Timer.periodic(const Duration(seconds: 3), (_) {
+      if (_typingActive) unawaited(widget.repository.setTyping(currentUid: widget.uid, conversationId: widget.conversationId, isTyping: true).catchError((Object _) {}));
+    });
   }
 
   Future<void> _send() async {
@@ -136,7 +168,19 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(widget.peerLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  const Text('Chat privado', style: TextStyle(fontSize: 12, color: Colors.white70)),
+                  StreamBuilder<PrivateChatTyping>(
+                    stream: _peerTyping,
+                    builder: (context, typing) => typing.data?.isTyping == true
+                      ? const Text('escribiendo…', style: TextStyle(fontSize: 12, color: Colors.greenAccent))
+                      : StreamBuilder<PrivateChatPresence>(
+                          stream: _peerPresence,
+                          builder: (context, presence) {
+                            final p = presence.data;
+                            final label = p?.isOnline == true ? 'En línea' : p?.lastSeen == null ? 'Desconectado' : 'Últ. vez ' + formatPrivateLastSeen(p!.lastSeen!, DateTime.now());
+                            return Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: p?.isOnline == true ? Colors.greenAccent : colors.onSurfaceVariant));
+                          },
+                        ),
+                  ),
                 ],
               ),
             ),
@@ -402,7 +446,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                         maxLines: 5,
                         maxLength: 4000,
                         textCapitalization: TextCapitalization.sentences,
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (value) { _updateTyping(value); setState(() {}); },
                         decoration: const InputDecoration(
                           hintText: 'Escribe un mensaje…',
                           border: InputBorder.none,
