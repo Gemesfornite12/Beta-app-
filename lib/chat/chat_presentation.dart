@@ -14,5 +14,5 @@ String chatInitials(String value) {
   final parts = value.trim().split(RegExp(r'\\s+')).where((part) => part.isNotEmpty).toList();
   if (parts.isEmpty) return '?';
   if (parts.length == 1) return String.fromCharCode(parts.first.runes.first).toUpperCase();
-  return '${parts.first.characters.first}${String.fromCharCode(parts.last.runes.first)}'.toUpperCase();
+  return '${String.fromCharCode(parts.first.runes.first)}${String.fromCharCode(parts.last.runes.first)}'.toUpperCase();
 }
