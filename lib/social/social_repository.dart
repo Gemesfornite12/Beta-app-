@@ -158,10 +158,11 @@ Map<String, Object?> betaLikedPostPreference(SocialPost post) => {
     };
 
 /// Adapter for Beta's existing `social_test` namespace. Feed reads preserve
-/// the existing access model; text publishing writes only the signed-in user's
-/// existing profile-backed post and, for public profiles, its public-feed index.
-/// It never creates a profile or identity.
+/// the existing access model; profile bootstrap is owner-only and creates a
+/// private profile only when the authenticated account has no profile.
 abstract interface class SocialRepository {
+  /// Creates a private Social profile for a signed-in account only when missing.
+  Future<void> ensureMyProfile(String uid);
   Future<List<SocialUser>> searchUsers(String uid, String query);
   Future<String> loadMyUsername(String uid);
   Future<void> updateMyUsername(String uid, String username);
@@ -193,6 +194,79 @@ class FirebaseSocialRepository implements SocialRepository {
       throw StateError('La sesión cambió; vuelve a abrir Social.');
     }
     return current.uid;
+  }
+
+  @override
+  Future<void> ensureMyProfile(String uid) async {
+    final currentUid = _requireUid(uid);
+    final root = _database.ref('social_test');
+    final profileRef = root.child('profiles/$currentUid');
+    final existing = await profileRef.get();
+    _requireUid(uid);
+    if (existing.value is Map) {
+      final profile = Map<Object?, Object?>.from(existing.value as Map);
+      if (_text(profile['uid']) != currentUid) {
+        throw StateError('El perfil Social existente no coincide con la sesión.');
+      }
+      return;
+    }
+
+    final user = _auth.currentUser;
+    final displayName = (user?.displayName ?? '').trim().isNotEmpty
+        ? user!.displayName!.trim()
+        : ((user?.email ?? '').split('@').first.trim().isNotEmpty
+            ? user!.email!.split('@').first.trim()
+            : 'Usuario');
+    final avatarUrl = user?.photoURL ?? '';
+    // Reserve deterministic per-account candidates; longer suffixes handle
+    // collisions without taking another user's name.
+    for (final suffixLength in const [6, 8, 10, 12, 16]) {
+      final handle = newSocialHandleCandidate(
+        displayName,
+        currentUid,
+        suffixLength: suffixLength,
+      );
+      final claimRef = root.child('usernameClaims/$handle');
+      final claim = await claimRef.runTransaction((current) {
+        if (current == null) {
+          return Transaction.success({'uid': currentUid, 'usernameLower': handle});
+        }
+        if (current is Map && _text(current['uid']) == currentUid) {
+          return Transaction.success({'uid': currentUid, 'usernameLower': handle});
+        }
+        return Transaction.abort();
+      }, applyLocally: false);
+      if (!claim.committed) continue;
+
+      final profile = <String, Object?>{
+        'uid': currentUid,
+        'username': handle,
+        'usernameLower': handle,
+        'displayName': displayName,
+        'avatarUrl': avatarUrl,
+        'visibility': 'private',
+      };
+      try {
+        _requireUid(uid);
+        // Claim is committed first; these two paths are then written atomically
+        // under the existing owner-only rules. No public feed entries are created.
+        await root.update({
+          'profiles/$currentUid': profile,
+          'directory/$handle/$currentUid': profile,
+        });
+        _requireUid(uid);
+        return;
+      } catch (_) {
+        try {
+          final latest = (await claimRef.get()).value;
+          if (latest is Map && _text(latest['uid']) == currentUid) {
+            await claimRef.remove();
+          }
+        } catch (_) {}
+        rethrow;
+      }
+    }
+    throw StateError('No se pudo reservar un usuario único para el perfil Social.');
   }
 
   @override
@@ -481,8 +555,7 @@ class FirebaseSocialRepository implements SocialRepository {
     final profileValue = profileSnapshot.value;
     if (profileValue is! Map) {
       throw StateError(
-        'No existe un perfil Social para esta cuenta. No se creó ningún perfil; '
-        'crea o completa uno en Beta antes de publicar.',
+        'No se pudo cargar el perfil Social. Vuelve a abrir Social e inténtalo de nuevo.',
       );
     }
     final profile = Map<Object?, Object?>.from(profileValue);
@@ -611,6 +684,23 @@ List<SocialPostMedia> _socialMediaItems(Object? value) {
   }).whereType<SocialPostMedia>().toList();
 }
 
+String newSocialHandleCandidate(String displayName, String uid, {int suffixLength = 6}) {
+  if (suffixLength < 1 || suffixLength > 16) {
+    throw ArgumentError.value(suffixLength, 'suffixLength');
+  }
+  final base = displayName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
+  final uidPart = uid.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+  if (uidPart.isEmpty) throw ArgumentError.value(uid, 'uid');
+  final suffix = uidPart.length >= suffixLength
+      ? uidPart.substring(0, suffixLength)
+      : uidPart;
+  final room = 20 - suffix.length - 1;
+  if (room < 1) throw ArgumentError.value(uid, 'uid');
+  final stableBase = base.length >= 3 ? base : 'user';
+  final baseLength = stableBase.length < room ? stableBase.length : room;
+  return '${stableBase.substring(0, baseLength)}_$suffix';
+}
+
 String normalizeSocialUsername(String username) {
   final normalized = username.trim().replaceFirst(RegExp(r'^@'), '').toLowerCase();
   if (!RegExp(r'^[a-z0-9._]{3,20}$').hasMatch(normalized)) {
@@ -621,5 +711,6 @@ String normalizeSocialUsername(String username) {
 
 String _text(Object? value) => value is String ? value : '';
 int _number(Object? value) => value is num ? value.toInt() : 0;
+
 
 

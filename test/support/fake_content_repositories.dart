@@ -181,6 +181,13 @@ class FakeSocialRepository implements SocialRepository {
 
   String _postKey(SocialPost post) => '${post.ownerUid}:${post.id}';
 
+  final List<String> ensuredProfileUids = [];
+
+  @override
+  Future<void> ensureMyProfile(String uid) async {
+    ensuredProfileUids.add(uid);
+  }
+
   @override
   Future<List<SocialUser>> searchUsers(String uid, String query) async =>
       filterSocialUsers(users, query);
@@ -248,4 +255,5 @@ class FakeSocialRepository implements SocialRepository {
     }
   }
 }
+
 

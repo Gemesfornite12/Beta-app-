@@ -39,16 +39,25 @@ class _SocialScreenState extends State<SocialScreen> {
   bool _visibilityUpdating = false;
   String? _visibilityError;
 
+  late Future<void> _profileSetup;
+
   @override
   void initState() {
     super.initState();
+    _profileSetup = widget.repository.ensureMyProfile(widget.uid);
     _feed = _loadFeedAndLikes();
-    _myProfileIsPublic = widget.repository.loadMyProfileIsPublic(widget.uid);
+    _myProfileIsPublic = _loadProfileVisibility();
+  }
+
+  Future<bool> _loadProfileVisibility() async {
+    await _profileSetup;
+    return widget.repository.loadMyProfileIsPublic(widget.uid);
   }
 
   String _postKey(SocialPost post) => '${post.ownerUid}:${post.id}';
 
   Future<List<SocialPost>> _loadFeedAndLikes() async {
+    await _profileSetup;
     final posts = await widget.repository.loadFeed(widget.uid);
     final states = await Future.wait(posts.map((post) async {
       final key = _postKey(post);
@@ -172,9 +181,17 @@ class _SocialScreenState extends State<SocialScreen> {
       setState(() {
         _visibilityUpdating = false;
         _visibilityError = error.toString();
-        _myProfileIsPublic = widget.repository.loadMyProfileIsPublic(widget.uid);
+        _myProfileIsPublic = _loadProfileVisibility();
       });
     }
+  }
+
+  void _retryProfileSetup() {
+    setState(() {
+      _profileSetup = widget.repository.ensureMyProfile(widget.uid);
+      _myProfileIsPublic = _loadProfileVisibility();
+      _feed = _loadFeedAndLikes();
+    });
   }
 
   Widget _buildProfileVisibility() => FutureBuilder<bool>(
@@ -192,7 +209,17 @@ class _SocialScreenState extends State<SocialScreen> {
             return ListTile(
               leading: const Icon(Icons.lock_outline),
               title: const Text('Visibilidad del perfil'),
-              subtitle: Text('No se pudo cargar: ${snapshot.error}'),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('No se pudo preparar el perfil: ${snapshot.error}'),
+                  TextButton(
+                    key: const ValueKey('social-profile-setup-retry'),
+                    onPressed: _retryProfileSetup,
+                    child: const Text('Reintentar'),
+                  ),
+                ],
+              ),
             );
           }
           final isPublic = snapshot.data == true;
@@ -743,4 +770,5 @@ class _SocialNotice extends StatelessWidget {
             style: const TextStyle(color: Colors.white70, fontSize: 12)),
       );
 }
+
 

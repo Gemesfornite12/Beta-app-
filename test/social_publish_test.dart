@@ -7,6 +7,13 @@ import 'package:omnistudio_flutter_prototype/social/social_screen.dart';
 import 'support/fake_content_repositories.dart';
 
 void main() {
+  test('new Social usernames are stable, valid and private-safe', () {
+    expect(newSocialHandleCandidate('Alex Rivera', 'ABC123456789'), 'alexrivera_abc123');
+    expect(newSocialHandleCandidate('A!', '987654321'), 'user_987654');
+    expect(newSocialHandleCandidate('Alex Rivera', 'ABC123456789', suffixLength: 8),
+        'alexrivera_abc12345');
+  });
+
   test('text post serialization and paths match Beta, with public-only index', () {
     const post = SocialPost(
       id: 'post-1',
@@ -61,6 +68,7 @@ void main() {
       ),
     ));
     await tester.pumpAndSettle();
+    expect(repository.ensuredProfileUids, ['uid-current']);
     await tester.tap(find.text('Personas'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('social-people-search')), 'ana');
@@ -190,4 +198,5 @@ void main() {
     expect(find.text('Test User'), findsNothing);
   });
 }
+
 
