@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'chat_presentation.dart';
 import 'group_chat.dart';
 import '../social/social_repository.dart';
 
@@ -172,64 +173,259 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     if (mounted) setState(() => _busy = false);
   }
 
+  Future<void> _openGroupInfo() async {
+    final group = _selected;
+    if (group == null) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * .82,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 12, 16),
+              child: Row(
+                children: [
+                  const Icon(Icons.groups_rounded, size: 28),
+                  const SizedBox(width: 12),
+                  const Expanded(child: Text('Información del grupo', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                  IconButton(onPressed: () => Navigator.pop(sheetContext), icon: const Icon(Icons.close)),
+                ],
+              ),
+            ),
+            CircleAvatar(
+              radius: 38,
+              child: Text(chatInitials(group.name), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+            ),
+            const SizedBox(height: 12),
+            Text(group.name, style: Theme.of(sheetContext).textTheme.headlineSmall, textAlign: TextAlign.center),
+            const SizedBox(height: 4),
+            Text('${group.memberUids.length} miembros', style: Theme.of(sheetContext).textTheme.bodyMedium),
+            const SizedBox(height: 20),
+            const Divider(height: 1),
+            ListTile(
+              leading: const Icon(Icons.people_outline),
+              title: const Text('Miembros'),
+              subtitle: const Text('Estado de conexión y administración'),
+            ),
+            Expanded(
+              child: StreamBuilder<Map<String, ChatPresence>>(
+                stream: _presence,
+                builder: (context, snapshot) {
+                  final presence = snapshot.data ?? const <String, ChatPresence>{};
+                  return ListView(
+                    children: group.memberUids.map((memberUid) {
+                      final online = presence[memberUid]?.online == true;
+                      final isCreator = memberUid == group.creatorUid;
+                      return ListTile(
+                        leading: CircleAvatar(
+                          child: Text(chatInitials(memberUid)),
+                        ),
+                        title: Text(memberUid == widget.uid ? 'Tú' : memberUid, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: Text(isCreator ? 'Administrador del grupo' : (online ? 'En línea' : 'Desconectado')),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.circle, size: 9, color: online ? Colors.green : Colors.grey),
+                            if (memberUid != widget.uid && !isCreator)
+                              IconButton(
+                                tooltip: 'Administrar miembro',
+                                onPressed: () => _showMemberActions(memberUid),
+                                icon: const Icon(Icons.more_vert),
+                              ),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  );
+                },
+              ),
+            ),
+            if (group.creatorUid == widget.uid)
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetContext);
+                    _openMemberPermissions();
+                  },
+                  icon: const Icon(Icons.manage_accounts_outlined),
+                  label: const Text('Administrar permisos'),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(_selected?.name ?? 'Grupos')),
-    body: _selected == null ? _buildGroupList() : _buildConversation(),
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final group = _selected;
+    return Scaffold(
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: InkWell(
+          onTap: group == null ? null : _openGroupInfo,
+          borderRadius: BorderRadius.circular(12),
+          child: Row(
+            children: [
+              CircleAvatar(
+                radius: 19,
+                child: Icon(group == null ? Icons.forum_outlined : Icons.groups_rounded, size: 21),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(group?.name ?? 'Chats grupales', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      group == null ? 'Tus conversaciones' : '${group.memberUids.length} miembros · Información del grupo',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          if (group != null)
+            IconButton(
+              key: const ValueKey('group-chat-info'),
+              tooltip: 'Información del grupo',
+              onPressed: _openGroupInfo,
+              icon: const Icon(Icons.info_outline),
+            ),
+        ],
+      ),
+      body: group == null ? _buildGroupList() : _buildConversation(),
+    );
+  }
 
   Widget _buildGroupList() => ListView(
-    padding: const EdgeInsets.all(16),
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
     children: [
-      TextField(controller: _name, maxLength: 80, decoration: const InputDecoration(labelText: 'Nombre del grupo')),
-      Align(alignment: Alignment.centerRight, child: FilledButton.icon(onPressed: _busy ? null : _create, icon: const Icon(Icons.group_add), label: const Text('Crear grupo'))),
-      const SizedBox(height: 16),
-      const Text('Invitaciones recibidas', style: TextStyle(fontWeight: FontWeight.bold)),
+      Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Crear un grupo', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _name,
+              maxLength: 80,
+              decoration: const InputDecoration(
+                labelText: 'Nombre del grupo',
+                prefixIcon: Icon(Icons.groups_outlined),
+                border: OutlineInputBorder(),
+                counterText: '',
+              ),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _busy ? null : _create,
+                icon: const Icon(Icons.group_add),
+                label: const Text('Crear grupo'),
+              ),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 22),
+      Text('Invitaciones recibidas', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
       StreamBuilder<List<GroupInvitation>>(stream: _invitations, builder: (context, snap) {
         if (snap.hasError) return const Text('No se pudieron cargar las invitaciones.');
         if (!snap.hasData) return const LinearProgressIndicator();
-        if (snap.data!.isEmpty) return const Text('No tienes invitaciones pendientes.');
-        return Column(children: snap.data!.map((inv) => Card(child: ListTile(
-          title: Text('Grupo ${inv.groupId}'), subtitle: Text('Invita: ${inv.inviterUid}'),
-          trailing: Wrap(children: [
-            IconButton(tooltip: 'Aceptar', onPressed: _busy ? null : () async { setState(() => _busy = true); try { await widget.repository.respondToInvitation(uid: widget.uid, invitation: inv, accept: true); } catch(e) { _error=e.toString(); } if(mounted)setState(()=>_busy=false); }, icon: const Icon(Icons.check)),
-            IconButton(tooltip: 'Rechazar', onPressed: _busy ? null : () async { setState(() => _busy = true); try { await widget.repository.respondToInvitation(uid: widget.uid, invitation: inv, accept: false); } catch(e) { _error=e.toString(); } if(mounted)setState(()=>_busy=false); }, icon: const Icon(Icons.close)),
-          ]),
-        ))).toList());
+        if (snap.data!.isEmpty) return const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('No tienes invitaciones pendientes.'));
+        return Column(children: snap.data!.map((inv) => Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            leading: const CircleAvatar(child: Icon(Icons.mail_outline)),
+            title: Text('Grupo ${inv.groupId}', maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text('Invita: ${inv.inviterUid}'),
+            trailing: Wrap(children: [
+              IconButton(tooltip: 'Aceptar', onPressed: _busy ? null : () async { setState(() => _busy = true); try { await widget.repository.respondToInvitation(uid: widget.uid, invitation: inv, accept: true); } catch(e) { _error=e.toString(); } if(mounted)setState(()=>_busy=false); }, icon: const Icon(Icons.check_circle_outline)),
+              IconButton(tooltip: 'Rechazar', onPressed: _busy ? null : () async { setState(() => _busy = true); try { await widget.repository.respondToInvitation(uid: widget.uid, invitation: inv, accept: false); } catch(e) { _error=e.toString(); } if(mounted)setState(()=>_busy=false); }, icon: const Icon(Icons.cancel_outlined)),
+            ]),
+          ),
+        )).toList());
       }),
-      const SizedBox(height: 16),
-      const Text('Mis grupos', style: TextStyle(fontWeight: FontWeight.bold)),
+      const SizedBox(height: 22),
+      Text('Mis grupos', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 8),
       StreamBuilder<List<GroupChat>>(stream: _groups, builder: (context, snap) {
         if (snap.hasError) return const Text('No se pudieron cargar tus grupos.');
-        if (!snap.hasData) return const LinearProgressIndicator();
-        if (snap.data!.isEmpty) return const Text('Todavía no perteneces a grupos.');
-        return Column(children: snap.data!.map((g) => Card(child: ListTile(
-          leading: const CircleAvatar(child: Icon(Icons.groups)),
-          title: Text(g.name), subtitle: Text('${g.memberUids.length} ${g.memberUids.length == 1 ? 'miembro' : 'miembros'}'),
-          onTap: () => _select(g),
-        ))).toList());
+        if (!snap.hasData) return const Center(child: Padding(padding: EdgeInsets.all(18), child: CircularProgressIndicator()));
+        if (snap.data!.isEmpty) return const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('Todavía no perteneces a grupos.'));
+        return Column(children: snap.data!.map((g) => Card(
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+            leading: CircleAvatar(child: Text(chatInitials(g.name))),
+            title: Text(g.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text('${g.memberUids.length} ${g.memberUids.length == 1 ? 'miembro' : 'miembros'}'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => _select(g),
+          ),
+        )).toList());
       }),
-      if (_error != null) Text(_error!, style: const TextStyle(color: Colors.red)),
+      if (_error != null) Padding(padding: const EdgeInsets.only(top: 12), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
     ],
   );
 
   Widget _buildConversation() => Column(children: [
-    Align(alignment: Alignment.centerLeft, child: TextButton.icon(onPressed: () async {
-      await widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id);
-      setState(() => _selected = null);
-    }, icon: const Icon(Icons.arrow_back), label: const Text('Todos los grupos'))),
+    StreamBuilder<Map<String, ChatPresence>>(stream: _presence, builder: (context, snap) {
+      final p = snap.data ?? const <String, ChatPresence>{};
+      final online = p.values.where((value) => value.online).length;
+      return Material(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Row(
+            children: [
+              Expanded(child: Text('$online en línea · ${_selected!.memberUids.length} miembros', style: Theme.of(context).textTheme.labelMedium)),
+              TextButton.icon(
+                onPressed: _openGroupInfo,
+                icon: const Icon(Icons.people_outline, size: 18),
+                label: const Text('Ver grupo'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }),
     StreamBuilder<Map<String, GroupMemberPermissions>>(stream: _permissions, builder: (context, snapshot) {
       final own = snapshot.data?[widget.uid] ?? const GroupMemberPermissions();
       return Column(children: [
         if (_selected!.creatorUid == widget.uid || own.addUsers)
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Column(children: [
+          Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 2), child: Column(children: [
             TextField(controller: _inviteQuery, onChanged: _searchGroupUsers,
-              decoration: const InputDecoration(labelText: 'Buscar usuario por nombre o @usuario', prefixIcon: Icon(Icons.search))),
+              decoration: InputDecoration(
+                hintText: 'Buscar usuario para invitar',
+                prefixIcon: const Icon(Icons.person_add_alt_1),
+                filled: true,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+              )),
             if (_searchingUsers) const LinearProgressIndicator(),
-            if (_searchResults.isNotEmpty) SizedBox(height: 160, child: ListView(
+            if (_searchResults.isNotEmpty) SizedBox(height: 150, child: ListView(
               shrinkWrap: true,
               children: _searchResults.map((user) => ListTile(
-                dense: true, leading: CircleAvatar(child: Text(user.displayName.isEmpty ? '?' : user.displayName[0].toUpperCase())),
+                dense: true, leading: CircleAvatar(child: Text(chatInitials(user.displayName))),
                 title: Text(user.displayName), subtitle: Text('@${user.username}'),
                 onTap: () => setState(() { _selectedInvitee = user; _searchResults = const []; _inviteQuery.text = '${user.displayName} (@${user.username})'; }),
               )).toList(),
@@ -247,30 +443,98 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           )),
       ]);
     }),
-    StreamBuilder<Map<String, ChatPresence>>(stream: _presence, builder: (context, snap) {
-      final p = snap.data ?? const <String, ChatPresence>{};
-      return Padding(padding: const EdgeInsets.all(8), child: Wrap(spacing: 8, children: _selected!.memberUids.map((uid) {
-        final online = p[uid]?.online == true;
-        return ActionChip(
-          avatar: Icon(Icons.circle, size: 10, color: online ? Colors.green : Colors.grey),
-          label: Text(uid == widget.uid ? 'Tú' : uid),
-          onPressed: uid == widget.uid ? null : () => _showMemberActions(uid),
-        );
-      }).toList()));
-    }),
     Expanded(child: StreamBuilder<List<GroupChatMessage>>(stream: _messages, builder: (context, snap) {
       if (snap.hasError) return const Center(child: Text('No se pudieron cargar los mensajes.'));
       if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-      if (snap.data!.isEmpty) return const Center(child: Text('Envía el primer mensaje del grupo.'));
-      return ListView(children: snap.data!.map((m) => ListTile(
-        title: Text(m.senderUid == widget.uid ? 'Tú' : m.senderUid),
-        subtitle: Text(m.text), isThreeLine: false,
-      )).toList());
+      final messages = snap.data!;
+      if (messages.isEmpty) return Center(child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.forum_outlined, size: 48),
+          const SizedBox(height: 12),
+          Text('Este grupo está listo', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          const Text('Envía el primer mensaje para iniciar la conversación.', textAlign: TextAlign.center),
+        ]),
+      ));
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
+        itemCount: messages.length,
+        itemBuilder: (context, index) {
+          final message = messages[index];
+          final mine = message.senderUid == widget.uid;
+          final date = DateTime.fromMillisecondsSinceEpoch(message.timestamp).toLocal();
+          final previous = index == 0 ? null : DateTime.fromMillisecondsSinceEpoch(messages[index - 1].timestamp).toLocal();
+          final newDay = previous == null || previous.year != date.year || previous.month != date.month || previous.day != date.day;
+          return Column(children: [
+            if (newDay)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(18)),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text(chatDayLabel(date), style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: .6)),
+                  ),
+                ),
+              ),
+            Align(
+              alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+              child: Container(
+                constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .8),
+                margin: const EdgeInsets.symmetric(vertical: 3),
+                padding: const EdgeInsets.fromLTRB(13, 9, 11, 7),
+                decoration: BoxDecoration(
+                  color: mine ? Theme.of(context).colorScheme.primary : Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.only(
+                    topLeft: const Radius.circular(18), topRight: const Radius.circular(18),
+                    bottomLeft: Radius.circular(mine ? 18 : 5), bottomRight: Radius.circular(mine ? 5 : 18),
+                  ),
+                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  if (!mine) Align(alignment: Alignment.centerLeft, child: Text(message.senderUid, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary))),
+                  Align(alignment: Alignment.centerLeft, child: Text(message.text, style: TextStyle(color: mine ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface, height: 1.3))),
+                  const SizedBox(height: 4),
+                  Text(chatTimeLabel(date), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: mine ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: .75) : Theme.of(context).colorScheme.onSurfaceVariant)),
+                ]),
+              ),
+            ),
+          ]);
+        },
+      );
     })),
-    if (_error != null) Text(_error!, style: const TextStyle(color: Colors.red)),
-    SafeArea(child: Row(children: [
-      Expanded(child: TextField(controller: _message, decoration: const InputDecoration(hintText: 'Mensaje del grupo'), onChanged: (_) => setState(() {}))),
-      IconButton(onPressed: _busy || _message.text.trim().isEmpty ? null : _send, icon: const Icon(Icons.send)),
-    ])),
+    if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
+    SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        padding: const EdgeInsets.fromLTRB(14, 4, 6, 4),
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .6)),
+        ),
+        child: Row(children: [
+          Expanded(child: TextField(
+            key: const ValueKey('group-chat-composer'),
+            controller: _message,
+            minLines: 1,
+            maxLines: 5,
+            maxLength: 4000,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(hintText: 'Escribe un mensaje', border: InputBorder.none, counterText: ''),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _send(),
+          )),
+          IconButton.filled(
+            key: const ValueKey('group-chat-send'),
+            tooltip: 'Enviar mensaje',
+            onPressed: _busy || _message.text.trim().isEmpty ? null : _send,
+            icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
+          ),
+        ]),
+      ),
+    ),
   ]);
+
 }
