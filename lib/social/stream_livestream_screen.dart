@@ -4,14 +4,16 @@ import 'stream_video_call_service.dart';
 import '../chat/chat_video_player.dart';
 
 bool isValidStreamLivestreamCallId(String value) =>
-    RegExp(r'^live-\\d+-[a-z0-9]{6}
+    RegExp(r'^live-\d+-[a-z0-9]{6}$').hasMatch(value);
+
+String newStreamLivestreamCallId(DateTime time, int seed) {
   const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
   var value = seed & 0x7fffffff;
   final suffix = List.generate(6, (_) {
     value = (value * 1103515245 + 12345) & 0x7fffffff;
     return chars[value % chars.length];
   }).join();
-  return 'live-${time.millisecondsSinceEpoch}-$suffix';
+  return 'live-\${time.millisecondsSinceEpoch}-\${suffix}';
 }
 
 class StreamLivestreamScreen extends StatefulWidget {
