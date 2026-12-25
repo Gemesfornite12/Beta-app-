@@ -34,7 +34,10 @@ class StreamActivityFeedBridge {
 
     final session = await _sessionService.createSession(expectedUserId: uid);
     final providerName = normalizeStreamFcmProviderName(
-      const String.fromEnvironment('STREAM_FEEDS_FCM_PROVIDER_NAME'),
+      const String.fromEnvironment(
+        'STREAM_FEEDS_FCM_PROVIDER_NAME',
+        defaultValue: 'Omnistudio',
+      ),
     );
     final feeds = StreamFeedsClient(
       apiKey: session.apiKey,
@@ -134,3 +137,4 @@ String? normalizeStreamFcmProviderName(String value) {
   }
   return normalized;
 }
+
