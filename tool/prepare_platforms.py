@@ -376,6 +376,24 @@ if ANDROID_CONFIG.exists():
         )
         if sdk_count != 1:
             raise RuntimeError("Could not set Android compileSdk to 36")
+
+        # Stream Video bundles its own WebRTC Android fork. Exclude the
+        # standalone flutter_webrtc artifact to prevent duplicate org.jni_zero
+        # and org.webrtc classes at Android packaging time.
+        if "io.github.webrtc-sdk" not in app_text:
+            if target_gradle.suffix == ".kts":
+                web_rtc_exclusion = (
+                    '\\nconfigurations.configureEach {'
+                    '\\n    exclude(group = "io.github.webrtc-sdk", module = "android")'
+                    '\\n}\\n'
+                )
+            else:
+                web_rtc_exclusion = (
+                    '\\nconfigurations.configureEach {'
+                    '\\n    exclude group: "io.github.webrtc-sdk", module: "android"'
+                    '\\n}\\n'
+                )
+            app_text += web_rtc_exclusion
         target_gradle.write_text(app_text, encoding="utf-8")
 # Keep the local MainActivity package aligned with Android's registered application ID.
 main_sources = Path(".ci_scaffold/android/app/src/main")
