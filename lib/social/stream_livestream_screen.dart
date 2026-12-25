@@ -144,8 +144,8 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
     if (call == null || _busy) return;
     setState(() { _busy = true; _error = null; });
     try {
-      final result = await call.stopLive();
-      if (result.isFailure) throw StateError('Stream no pudo detener la transmisión.');
+      final result = await call.end();
+      if (result.isFailure) throw StateError('Stream no pudo finalizar el directo.');
       await call.leave();
       if (mounted) setState(() { _call = null; _callId = null; });
     } catch (error) {
@@ -229,10 +229,13 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
                         label: const Text('Vista previa'),
                       ),
                     ],
-                    if (state.rtmp.isNotEmpty)
-                      SelectableText(
-                        'Dirección RTMP para OBS: ${state.rtmp}',
+                    if (state.rtmp.isNotEmpty) ...[
+                      SelectableText('Servidor RTMP para OBS: ${state.rtmp}'),
+                      const Text(
+                        'Clave de emisión: API_KEY/USER_TOKEN. Usa una cuenta técnica dedicada para OBS y genera su token en el backend; no compartas el token personal de tu sesión.',
+                        textAlign: TextAlign.center,
                       ),
+                    ],
                     if (state.isBackstage)
                       FilledButton.icon(onPressed: _busy ? null : _goLive, icon: const Icon(Icons.play_arrow), label: Text(_busy ? 'Iniciando…' : 'Salir en vivo · HLS'))
                     else
