@@ -1,6 +1,6 @@
 import unittest
 
-from prepare_platforms import (
+from stream_webrtc_gradle import (
     STREAM_WEBRTC_ANDROID_ARTIFACT,
     configure_stream_webrtc_substitution,
 )
