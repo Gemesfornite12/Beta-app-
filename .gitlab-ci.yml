@@ -175,7 +175,16 @@ android_staging_debug_build:
     PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
   timeout: 60m
   script:
-    - export PATH="/sdks/flutter/bin:$PATH"
+    - |
+      # Stream Video's thermal plugin needs a Java 17 compiler toolchain.
+      if ! command -v javac >/dev/null 2>&1 || ! javac -version 2>&1 | grep -q '17\.'; then
+        apt-get update -qq
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openjdk-17-jdk-headless
+      fi
+      export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
+      export PATH="$JAVA_HOME/bin:/sdks/flutter/bin:$PATH"
+      java -version
+      javac -version
     - flutter --version
     - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
     - python3 tool/prepare_platforms.py
@@ -303,7 +312,16 @@ android_staging_signed_build:
     PUB_CACHE: "$CI_PROJECT_DIR/.pub-cache"
   timeout: 60m
   script:
-    - export PATH="/sdks/flutter/bin:$PATH"
+    - |
+      # Stream Video's thermal plugin needs a Java 17 compiler toolchain.
+      if ! command -v javac >/dev/null 2>&1 || ! javac -version 2>&1 | grep -q '17\.'; then
+        apt-get update -qq
+        DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openjdk-17-jdk-headless
+      fi
+      export JAVA_HOME="/usr/lib/jvm/java-17-openjdk-amd64"
+      export PATH="$JAVA_HOME/bin:/sdks/flutter/bin:$PATH"
+      java -version
+      javac -version
     - flutter --version
     - flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
     - python3 tool/prepare_platforms.py
@@ -445,6 +463,7 @@ social_chat_requests_rules_emulator:
   rules:
     - if: '$CI_COMMIT_BRANCH == "test/social-chat-requests-rtdb-emulator-20261218"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+
 
 
 
