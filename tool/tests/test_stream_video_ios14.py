@@ -16,7 +16,7 @@ class StreamVideoIosMinimumTests(unittest.TestCase):
         generated = "platform :ios, '14.0'\n"
         existing = "platform :ios, '13.0'\n"
         normalized = re.sub(r"(?m)^platform :ios,.*$", "platform :ios, '14.0'", existing, count=1)
-        self.assertEqual(generated, normalized + "\n")
+        self.assertEqual(generated, normalized)
         self.assertIn("14.0", generated)
 
 
