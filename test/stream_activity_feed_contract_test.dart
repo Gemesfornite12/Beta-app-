@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/social/stream_activity_feed_bridge.dart';
+import 'package:omnistudio_flutter_prototype/social/stream_activity_feed_screen.dart';
+import 'package:omnistudio_flutter_prototype/social/stream_livestream_screen.dart';
 
 void main() {
   test('livestream ID contains only safe Stream call ID characters', () {

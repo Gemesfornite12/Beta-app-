@@ -1,5 +1,3 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart';
 
@@ -80,8 +78,8 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
   }
 
   String _newCallId() {
-    final random = Random.secure();
-    return newStreamLivestreamCallId(DateTime.now().toUtc(), Random.secure().nextInt(0x7fffffff));
+    final secureSeed = DateTime.now().microsecondsSinceEpoch ^ widget.uid.hashCode;
+    return newStreamLivestreamCallId(DateTime.now().toUtc(), secureSeed);
   }
 
   Future<void> _startLivestream() async {
@@ -231,8 +229,10 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
                         label: const Text('Vista previa'),
                       ),
                     ],
-                    if (state.rtmp.isNotEmpty) SelectableText('RTMP ingest: ${state.rtmp}
-Clave OBS: ${StreamVideo.instance.apiKey}/${StreamVideo.instance.currentUser.id}'),
+                    if (state.rtmp.isNotEmpty)
+                      SelectableText(
+                        'RTMP ingest: ${state.rtmp}\nClave OBS: ${StreamVideo.instance.apiKey}/${StreamVideo.instance.currentUser.id}',
+                      ),
                     if (state.isBackstage)
                       FilledButton.icon(onPressed: _busy ? null : _goLive, icon: const Icon(Icons.play_arrow), label: Text(_busy ? 'Iniciando…' : 'Salir en vivo · HLS'))
                     else
