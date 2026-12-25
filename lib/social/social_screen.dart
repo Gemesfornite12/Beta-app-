@@ -3,17 +3,20 @@ import 'package:flutter/material.dart';
 import '../chat/private_chat_request.dart';
 import '../chat/private_chat_request_repository.dart';
 import 'social_repository.dart';
+import 'stream_activity_feed_screen.dart';
 
 class SocialScreen extends StatefulWidget {
   const SocialScreen({
     super.key,
     required this.uid,
+    this.displayName = '',
     required this.repository,
     required this.cameraBuilder,
     this.privateChatRequestRepository,
   });
 
   final String uid;
+  final String displayName;
   final SocialRepository repository;
   final WidgetBuilder cameraBuilder;
   final PrivateChatRequestRepository? privateChatRequestRepository;
@@ -310,6 +313,11 @@ class _SocialScreenState extends State<SocialScreen> {
                   icon: Icon(Icons.camera_alt_outlined),
                   label: Text('Cámara'),
                 ),
+                ButtonSegment<int>(
+                  value: 3,
+                  icon: Icon(Icons.groups_2_outlined),
+                  label: Text('Actividad'),
+                ),
               ],
               selected: {_socialMode},
               onSelectionChanged: (selection) =>
@@ -317,11 +325,13 @@ class _SocialScreenState extends State<SocialScreen> {
             ),
           ),
           Expanded(
-            child: _socialMode == 2
-                ? widget.cameraBuilder(context)
-                : _socialMode == 1
-                    ? _buildPeopleSearch()
-                    : _buildFeed(),
+            child: _socialMode == 3
+                ? StreamActivityFeedScreen(uid: widget.uid, displayName: widget.displayName.trim().isEmpty ? widget.uid : widget.displayName)
+                : _socialMode == 2
+                    ? widget.cameraBuilder(context)
+                    : _socialMode == 1
+                        ? _buildPeopleSearch()
+                        : _buildFeed(),
           ),
         ],
       );
@@ -770,5 +780,6 @@ class _SocialNotice extends StatelessWidget {
             style: const TextStyle(color: Colors.white70, fontSize: 12)),
       );
 }
+
 
 

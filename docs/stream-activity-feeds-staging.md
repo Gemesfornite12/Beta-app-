@@ -1,0 +1,17 @@
+# Stream Activity Feeds — Flutter Staging
+
+## Client
+- Uses the official `stream_feeds` Flutter SDK and Sara's existing Firebase-authenticated `/v1/stream/token` route. Never ship Stream API secrets in Flutter.
+- User and timeline feeds use Stream built-ins. A private user-owned feed mirrors the user's posts and the timeline receives the same posts; timeline currently reads from Stream only.
+- Notifications feed is created on first entry so Stream can create notification activities for follows, comments and reactions.
+- The UI includes posts, unique likes, threaded comment retrieval/creation, follows/unfollows, bookmarks and two-option polls/voting.
+
+## Required Stream dashboard work (not done by this client commit)
+1. Configure a Feed Group for communities (e.g. stable server-owned `community` or `group` IDs), its visibility, membership roles, and activity selectors. Do not allow clients to create arbitrary community feeds or post as server.
+2. Configure the Activity Feeds FCM push provider with an exact name and event/push templates for comment, reaction and follow notifications. Then pass that provider name as `STREAM_FEEDS_FCM_PROVIDER_NAME` in Staging build only; absent/invalid name intentionally disables Stream push registration.
+3. Verify Firebase FCM and APNs settings in the Stream dashboard for Android/iOS. Device permission remains OS-controlled; this code does not prompt on its own.
+4. Ensure Sara's token endpoint upserts the authenticated UID and limits rate. API secret stays in Worker secret.
+
+## Verification boundary
+- CI unit/widget checks and Flutter analyze do not prove the Stream dashboard config, live API permissions, push delivery, or community membership behavior. Verify on a test account and a test community before enabling wider use.
+- No production Worker, Firebase rules, user data, or Stream dashboard settings are changed by the Flutter branch commit.

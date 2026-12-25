@@ -23,6 +23,7 @@ import 'chat/group_chat.dart';
 import 'chat/chat_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
+import 'social/stream_activity_feed_bridge.dart';
 import 'sara/sara_chat_screen.dart';
 import 'sara/sara_radar_screen.dart';
 import 'sara/sara_routines_screen.dart';
@@ -492,6 +493,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   @override
   void dispose() {
     _callInviteTimer?.cancel();
+    unawaited(StreamActivityFeedBridge.instance.disconnect());
     _chatOutboxSyncService?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -515,6 +517,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
         BetaSection.inicio => _HomePage(onOpenSection: _selectSection),
         BetaSection.socialCamera => SocialScreen(
             uid: widget.user.uid,
+            displayName: widget.user.displayName ?? widget.user.email?.split('@').first ?? widget.user.uid,
             repository: widget.socialRepository ?? FirebaseSocialRepository(),
             cameraBuilder: (_) => const CameraFilterScreen(),
             privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
@@ -1123,4 +1126,5 @@ class _FilterChoice extends StatelessWidget {
         backgroundColor: const Color(0xFF242132),
       );
 }
+
 
