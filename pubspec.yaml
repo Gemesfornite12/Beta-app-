@@ -49,6 +49,7 @@ dependencies:
   stream_chat_persistence: ^10.8.0
   stream_feeds: ^0.7.0
   stream_video_flutter: ^1.9.1
+  stream_webrtc_flutter: ^4.1.0
   permission_handler: ^12.0.3
 
 dev_dependencies:
