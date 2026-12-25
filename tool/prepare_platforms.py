@@ -12,7 +12,38 @@ ANDROID_CONFIG = Path("config/firebase/google-services.json")
 IOS_CONFIG = Path("config/firebase/GoogleService-Info.plist")
 
 
-def add_to_gradle_plugin_block(text: str, line: str) -> str:
+STREAM_WEBRTC_ANDROID_ARTIFACT = "io.getstream:stream-video-webrtc-android:156.0.7"
+
+
+def configure_stream_webrtc_substitution(gradle_text: str, kotlin_dsl: bool) -> str:
+    """Use the same Android WebRTC AAR as Stream's Flutter SDK."""
+    marker = "io.github.webrtc-sdk:android"
+    if marker in gradle_text and STREAM_WEBRTC_ANDROID_ARTIFACT in gradle_text:
+        return gradle_text
+    if kotlin_dsl:
+        block = (
+            "\\nsubprojects {"
+            "\\n    configurations.configureEach {"
+            "\\n        resolutionStrategy.dependencySubstitution {"
+            f'\\n            substitute(module("{marker}")).using(module("{STREAM_WEBRTC_ANDROID_ARTIFACT}"))'
+            "\\n        }"
+            "\\n    }"
+            "\\n}\\n"
+        )
+    else:
+        block = (
+            "\\nsubprojects {"
+            "\\n    configurations.configureEach {"
+            "\\n        resolutionStrategy.dependencySubstitution {"
+            f'\\n            substitute module("{marker}") using module("{STREAM_WEBRTC_ANDROID_ARTIFACT}")'
+            "\\n        }"
+            "\\n    }"
+            "\\n}\\n"
+        )
+    return gradle_text + block
+
+
+def add_to_gradle_plugin_block(text: str, line: str) -> str
     if line in text:
         return text
     match = re.search(r"(?m)^plugins\s*\{", text)
@@ -348,30 +379,12 @@ if ANDROID_CONFIG.exists():
         raise RuntimeError("Generated Android project has no root build.gradle")
     root_text = configure_mapbox_maven_repository(root_build.read_text(encoding="utf-8"))
 
-    # flutter_webrtc and Stream Video both expose org.webrtc classes. Replace
-    # flutter_webrtc's upstream AAR with Stream's compatible AAR instead of
-    # excluding it: the plugin's Kotlin sources need those classes at compile time.
-    if "io.getstream:stream-webrtc-android" not in root_text:
-        if root_build.suffix == ".kts":
-            root_text += (
-                "\nsubprojects {"
-                "\n    configurations.configureEach {"
-                "\n        resolutionStrategy.dependencySubstitution {"
-                '\n            substitute(module("io.github.webrtc-sdk:android")).using(module("io.getstream:stream-webrtc-android:1.3.10"))'
-                "\n        }"
-                "\n    }"
-                "\n}\n"
-            )
-        else:
-            root_text += (
-                "\nsubprojects {"
-                "\n    configurations.configureEach {"
-                "\n        resolutionStrategy.dependencySubstitution {"
-                '\n            substitute module("io.github.webrtc-sdk:android") using module("io.getstream:stream-webrtc-android:1.3.10")'
-                "\n        }"
-                "\n    }"
-                "\n}\n"
-            )
+    # Align Metered's flutter_webrtc plugin with Stream's current native AAR.
+    # The older 1.3.10 artifact lacks APIs required by flutter_webrtc 1.8.0.
+    # Both plugins must resolve to the same org.webrtc AAR.
+    root_text = configure_stream_webrtc_substitution(
+        root_text, kotlin_dsl=root_build.suffix == ".kts"
+    )
     root_build.write_text(root_text, encoding="utf-8")
 
     wrapper = Path(".ci_scaffold/android/gradle/wrapper/gradle-wrapper.properties")
