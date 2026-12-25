@@ -720,8 +720,8 @@ class _PostCard extends StatelessWidget {
                     : Icons.image_outlined),
                 const SizedBox(height: 8),
                 Text(post.mediaType == 'video'
-                    ? 'Video · vista previa privada pendiente'
-                    : 'Imagen · vista previa privada pendiente'),
+                    ? 'Video de publicación clásica · usa Actividad para subirlo a Stream'
+                    : 'Imagen de publicación clásica · usa Actividad para subirla a Stream'),
               ]),
             ),
           ],
@@ -780,6 +780,7 @@ class _SocialNotice extends StatelessWidget {
             style: const TextStyle(color: Colors.white70, fontSize: 12)),
       );
 }
+
 
 
 

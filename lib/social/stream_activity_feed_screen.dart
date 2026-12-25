@@ -1,10 +1,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:stream_feeds/stream_feeds.dart';
 
 import 'stream_activity_feed_bridge.dart';
 import 'social_repository.dart';
+import '../chat/chat_video_player.dart';
+
+const int maxStreamActivityMediaBytes = 100 * 1024 * 1024;
+
+bool isStreamActivityMediaSizeAllowed(int sizeBytes) =>
+    sizeBytes > 0 && sizeBytes <= maxStreamActivityMediaBytes;
 
 class StreamActivityFeedScreen extends StatefulWidget {
   const StreamActivityFeedScreen({
@@ -27,6 +34,8 @@ class _StreamActivityFeedScreenState extends State<StreamActivityFeedScreen> {
   Feed? _userFeed;
   Feed? _notifications;
   final TextEditingController _post = TextEditingController();
+  XFile? _selectedMedia;
+  bool _selectedMediaIsVideo = false;
   bool _busy = false;
   bool _showNotifications = false;
   final Set<String> _followingUserIds = <String>{};
@@ -121,24 +130,129 @@ class _StreamActivityFeedScreenState extends State<StreamActivityFeedScreen> {
     finally { if (mounted) setState(() => _busy = false); }
   }
 
+  Future<void> _pickMedia({required bool video}) async {
+    try {
+      final picker = ImagePicker();
+      final file = video
+          ? await picker.pickVideo(source: ImageSource.gallery)
+          : await picker.pickImage(source: ImageSource.gallery);
+      if (!mounted || file == null) return;
+      final size = await file.length();
+      if (!isStreamActivityMediaSizeAllowed(size)) {
+        setState(() => _error = 'Stream admite archivos de hasta 100 MB. Este archivo no se adjuntó.');
+        return;
+      }
+      setState(() {
+        _selectedMedia = file;
+        _selectedMediaIsVideo = video;
+        _error = null;
+      });
+    } catch (error) {
+      if (mounted) setState(() => _error = 'No se pudo seleccionar el archivo: $error');
+    }
+  }
+
   Future<void> _publish() async {
     final text = _post.text.trim();
+    final media = _selectedMedia;
+    final isVideo = _selectedMediaIsVideo;
     final timeline = _timeline;
     final userFeed = _userFeed;
-    if (text.isEmpty || timeline == null || userFeed == null) return;
+    if ((text.isEmpty && media == null) || timeline == null || userFeed == null) return;
     await _run(() async {
+      final uploads = media == null
+          ? null
+          : <StreamAttachment>[
+              StreamAttachment(
+                type: isVideo ? AttachmentType.video : AttachmentType.image,
+                file: AttachmentFile.fromXFile(media),
+                custom: {'source': 'social_activity_composer'},
+              ),
+            ];
       final result = await timeline.addActivity(
         request: FeedAddActivityRequest(
           type: 'post',
-          text: text,
+          text: text.isEmpty ? null : text,
           feeds: [userFeed.fid.rawValue, timeline.fid.rawValue],
+          attachmentUploads: uploads,
         ),
       );
       switch (result) {
-        case Success(): _post.clear();
+        case Success():
+          _post.clear();
+          if (mounted) setState(() => _selectedMedia = null);
         case Failure(error: final error): throw StateError('Publicación fallida: $error');
       }
     });
+  }
+
+  Uri? _httpsUri(String? raw) {
+    final uri = raw == null ? null : Uri.tryParse(raw);
+    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty ? uri : null;
+  }
+
+  Widget _buildAttachment(BuildContext context, Attachment attachment) {
+    final type = attachment.type ?? '';
+    final imageUri = _httpsUri(type == 'video'
+        ? (attachment.thumbUrl ?? attachment.imageUrl)
+        : (attachment.imageUrl ?? attachment.thumbUrl ?? attachment.assetUrl));
+    final assetUri = _httpsUri(type == 'video'
+        ? (attachment.assetUrl ?? attachment.imageUrl)
+        : (attachment.assetUrl ?? attachment.imageUrl));
+    if (type == 'image' && imageUri != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Image.network(
+          imageUri.toString(),
+          fit: BoxFit.contain,
+          errorBuilder: (context, error, stack) => const ListTile(
+            leading: Icon(Icons.broken_image_outlined),
+            title: Text('No se pudo mostrar la imagen de Stream.'),
+          ),
+        ),
+      );
+    }
+    if (type == 'video' && assetUri != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          height: 220,
+          child: Stack(fit: StackFit.expand, alignment: Alignment.center, children: [
+            if (imageUri != null)
+              Image.network(imageUri.toString(), fit: BoxFit.cover,
+                errorBuilder: (context, error, stack) => const ColoredBox(color: Colors.black54)),
+            if (imageUri == null) const ColoredBox(color: Colors.black54),
+            Center(
+              child: IconButton.filledTonal(
+                tooltip: 'Reproducir video',
+                iconSize: 42,
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => Dialog(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: ChatVideoPlayer(source: assetUri, thumbnailUrl: imageUri?.toString()),
+                    ),
+                  ),
+                ),
+                icon: const Icon(Icons.play_arrow),
+              ),
+            ),
+          ]),
+        ),
+      );
+    }
+    if (assetUri != null) {
+      return ListTile(
+        leading: const Icon(Icons.attach_file),
+        title: Text(attachment.title ?? 'Archivo adjunto en Stream'),
+        subtitle: const Text('Archivo disponible desde Stream'),
+      );
+    }
+    return const ListTile(
+      leading: Icon(Icons.broken_image_outlined),
+      title: Text('Stream no devolvió un enlace válido para este adjunto.'),
+    );
   }
 
   Future<void> _toggleReaction(ActivityData item) async {
@@ -332,11 +446,37 @@ class _StreamActivityFeedScreenState extends State<StreamActivityFeedScreen> {
       final timeline = _timeline!;
       final notifications = _notifications!;
       return Column(children: [
-        Padding(padding: const EdgeInsets.all(8), child: Row(children: [
-          Expanded(child: TextField(key: const ValueKey('stream-activity-post'), controller: _post, maxLength: 2200, decoration: const InputDecoration(hintText: 'Comparte con tu comunidad'))),
-          IconButton(tooltip: 'Encuesta', onPressed: _busy ? null : _createPoll, icon: const Icon(Icons.poll_outlined)),
-          IconButton(tooltip: 'Publicar', onPressed: _busy ? null : _publish, icon: const Icon(Icons.send)),
-        ])),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Column(children: [
+            Row(children: [
+              Expanded(child: TextField(
+                key: const ValueKey('stream-activity-post'),
+                controller: _post,
+                maxLength: 2200,
+                decoration: const InputDecoration(hintText: 'Comparte con tu comunidad'),
+              )),
+              IconButton(tooltip: 'Encuesta', onPressed: _busy ? null : _createPoll, icon: const Icon(Icons.poll_outlined)),
+              IconButton(tooltip: 'Publicar', onPressed: _busy ? null : _publish, icon: const Icon(Icons.send)),
+            ]),
+            Row(children: [
+              IconButton(tooltip: 'Adjuntar imagen', onPressed: _busy ? null : () => _pickMedia(video: false), icon: const Icon(Icons.image_outlined)),
+              IconButton(tooltip: 'Adjuntar video', onPressed: _busy ? null : () => _pickMedia(video: true), icon: const Icon(Icons.video_library_outlined)),
+              if (_selectedMedia != null)
+                Expanded(child: ListTile(
+                  dense: true,
+                  leading: Icon(_selectedMediaIsVideo ? Icons.videocam_outlined : Icons.image_outlined),
+                  title: Text(_selectedMedia!.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  subtitle: const Text('Se subirá a Stream al publicar · máximo 100 MB'),
+                  trailing: IconButton(
+                    tooltip: 'Quitar adjunto',
+                    onPressed: _busy ? null : () => setState(() => _selectedMedia = null),
+                    icon: const Icon(Icons.close),
+                  ),
+                )),
+            ]),
+          ]),
+        ),
         if (_error != null) Padding(padding: const EdgeInsets.all(8), child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
         ListTile(
           title: const Text('Notificaciones de actividad'),
@@ -405,6 +545,10 @@ class _StreamActivityFeedScreenState extends State<StreamActivityFeedScreen> {
                     },
                   ),
                   if ((item.text ?? '').isNotEmpty) Text(item.text!),
+                  for (final attachment in item.attachments) ...[
+                    const SizedBox(height: 10),
+                    _buildAttachment(context, attachment),
+                  ],
                   if (item.poll != null) ...[
                     Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(item.poll!.name, style: Theme.of(context).textTheme.titleMedium)),
                     for (final option in item.poll!.options) OutlinedButton(onPressed: _busy || item.poll!.isClosed ? null : () => _vote(item, option), child: Text('${option.text} · ${item.poll!.voteCountsByOption[option.id] ?? 0}')),
@@ -423,3 +567,4 @@ class _StreamActivityFeedScreenState extends State<StreamActivityFeedScreen> {
     },
   );
 }
+

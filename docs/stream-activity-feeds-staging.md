@@ -15,3 +15,10 @@
 ## Verification boundary
 - CI unit/widget checks and Flutter analyze do not prove the Stream dashboard config, live API permissions, push delivery, or community membership behavior. Verify on a test account and a test community before enabling wider use.
 - No production Worker, Firebase rules, user data, or Stream dashboard settings are changed by the Flutter branch commit.
+
+
+## Media in Activity (Staging)
+- New images/videos are selected in Flutter and uploaded by Stream's official Feed SDK to its CDN, then attached to the activity; no Firebase Storage dependency is added.
+- Client rejects empty files and files over the documented 100 MB Stream limit. A 97.44 MB file is under that threshold, but actual upload remains subject to Stream app configuration, network, account quota and SDK/API response.
+- Existing Social classic posts still point to legacy Firebase object paths in Realtime Database. They are not copied to Stream automatically; the source bytes may be unavailable, and no old records are rewritten by this feature. The classic feed label directs users to Activity for new Stream uploads.
+- Stream signed media links are refreshed when feed activities are retrieved; use SDK-returned attachment URLs rather than persisting a long-lived URL ourselves.
