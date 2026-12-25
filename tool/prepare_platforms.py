@@ -355,19 +355,19 @@ if ANDROID_CONFIG.exists():
     if "io.github.webrtc-sdk" not in root_text:
         if root_build.suffix == ".kts":
             root_text += (
-                "\\nsubprojects {"
-                "\\n    configurations.configureEach {"
-                '\\n        exclude(group = "io.github.webrtc-sdk", module = "android")'
-                "\\n    }"
-                "\\n}\\n"
+                "\nsubprojects {"
+                "\n    configurations.configureEach {"
+                '\n        exclude(group = "io.github.webrtc-sdk", module = "android")'
+                "\n    }"
+                "\n}\n"
             )
         else:
             root_text += (
-                "\\nsubprojects {"
-                "\\n    configurations.configureEach {"
-                "\\n        exclude group: \"io.github.webrtc-sdk\", module: \"android\""
-                "\\n    }"
-                "\\n}\\n"
+                "\nsubprojects {"
+                "\n    configurations.configureEach {"
+                "\n        exclude group: \"io.github.webrtc-sdk\", module: \"android\""
+                "\n    }"
+                "\n}\n"
             )
     root_build.write_text(root_text, encoding="utf-8")
 
