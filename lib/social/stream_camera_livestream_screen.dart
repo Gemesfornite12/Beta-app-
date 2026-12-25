@@ -114,7 +114,11 @@ class _StreamCameraLivestreamScreenState
       }
 
       if (!mounted) {
+        await call.end();
         await call.leave();
+        await client.disconnect();
+        await client.dispose();
+        pendingClient = null;
         return;
       }
       setState(() {
@@ -226,7 +230,10 @@ class _StreamCameraLivestreamScreenState
 
   Future<void> _cleanupClient() async {
     final call = _call;
-    if (call != null) await call.leave();
+    if (call != null) {
+      await call.end();
+      await call.leave();
+    }
     final client = _client;
     if (client != null) {
       await client.disconnect();
