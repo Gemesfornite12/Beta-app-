@@ -89,8 +89,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requests, 0);
+    // The same validation error is displayed in both inventory cards.
     expect(find.textContaining('solo permite el Worker HTTPS de Staging'),
-        findsOneWidget);
+        findsNWidgets(2));
   });
 
   testWidgets('shows the operator-only authorization denial', (tester) async {
