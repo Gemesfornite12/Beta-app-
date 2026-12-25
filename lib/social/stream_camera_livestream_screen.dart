@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart';
@@ -27,6 +30,7 @@ class StreamCameraLivestreamScreen extends StatefulWidget {
 class _StreamCameraLivestreamScreenState
     extends State<StreamCameraLivestreamScreen> {
   final StreamChatSessionService _sessions = StreamChatSessionService();
+  StreamVideo? _client;
   Call? _call;
   bool _busy = false;
   bool _isLive = false;
@@ -76,8 +80,9 @@ class _StreamCameraLivestreamScreenState
         );
       }
 
+      final randomSuffix = Random.secure().nextInt(0x7fffffff).toRadixString(36);
       final callId =
-          'live-${DateTime.now().toUtc().millisecondsSinceEpoch}-${widget.uid.hashCode.abs()}';
+          'live-${DateTime.now().toUtc().millisecondsSinceEpoch}-$randomSuffix';
       final call = client.makeCall(
         callType: StreamCallType.liveStream(),
         id: callId,
@@ -111,6 +116,7 @@ class _StreamCameraLivestreamScreenState
         return;
       }
       setState(() {
+        _client = client;
         _call = call;
         _cameraEnabled = true;
         _microphoneEnabled = true;
@@ -190,8 +196,14 @@ class _StreamCameraLivestreamScreenState
         );
       }
       await call.leave();
+      final client = _client;
+      if (client != null) {
+        await client.disconnect();
+        await client.dispose();
+      }
       if (mounted) {
         setState(() {
+          _client = null;
           _call = null;
           _isLive = false;
           _hlsUrl = null;
@@ -204,13 +216,20 @@ class _StreamCameraLivestreamScreenState
     }
   }
 
-  @override
-  void dispose() {
+  Future<void> _cleanupClient() async {
     final call = _call;
-    if (call != null) {
-      call.leave();
+    if (call != null) await call.leave();
+    final client = _client;
+    if (client != null) {
+      await client.disconnect();
+      await client.dispose();
     }
     _sessions.close();
+  }
+
+  @override
+  void dispose() {
+    unawaited(_cleanupClient());
     super.dispose();
   }
 
