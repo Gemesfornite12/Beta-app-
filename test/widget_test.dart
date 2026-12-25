@@ -726,7 +726,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Publicación de prueba'), findsOneWidget);
-    expect(find.textContaining('vista previa privada pendiente'), findsOneWidget);
+    expect(find.textContaining('Imagen de publicación clásica'), findsOneWidget);
     expect(find.textContaining('publicaciones de texto'), findsOneWidget);
     expect(repository.loadedUids, ['widget-user']);
 
