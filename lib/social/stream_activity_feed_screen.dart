@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:stream_feeds/stream_feeds.dart';
 
 import 'stream_activity_feed_bridge.dart';
+import 'social_repository.dart';
 
 class StreamActivityFeedScreen extends StatefulWidget {
   const StreamActivityFeedScreen({

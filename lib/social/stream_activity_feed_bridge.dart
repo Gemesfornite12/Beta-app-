@@ -66,9 +66,7 @@ class StreamActivityFeedBridge {
     await feeds.connect();
     _client = feeds;
     _userId = uid;
-    final providerName = normalizeStreamFcmProviderName(
-      const String.fromEnvironment('STREAM_FEEDS_FCM_PROVIDER_NAME'),
-    );
+
     if (providerName != null) {
       try {
         await registerFcmDevice(providerName: providerName);
