@@ -13,7 +13,7 @@ String newStreamLivestreamCallId(DateTime time, int seed) {
     value = (value * 1103515245 + 12345) & 0x7fffffff;
     return chars[value % chars.length];
   }).join();
-  return 'live-\${time.millisecondsSinceEpoch}-\${suffix}';
+  return 'live-${time.millisecondsSinceEpoch}-${suffix}';
 }
 
 class StreamLivestreamScreen extends StatefulWidget {
