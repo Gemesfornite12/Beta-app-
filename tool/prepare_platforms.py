@@ -383,15 +383,15 @@ if ANDROID_CONFIG.exists():
         if "io.github.webrtc-sdk" not in app_text:
             if target_gradle.suffix == ".kts":
                 web_rtc_exclusion = (
-                    '\\nconfigurations.configureEach {'
-                    '\\n    exclude(group = "io.github.webrtc-sdk", module = "android")'
-                    '\\n}\\n'
+                    '\nconfigurations.configureEach {'
+                    '\n    exclude(group = "io.github.webrtc-sdk", module = "android")'
+                    '\n}\n'
                 )
             else:
                 web_rtc_exclusion = (
-                    '\\nconfigurations.configureEach {'
-                    '\\n    exclude group: "io.github.webrtc-sdk", module: "android"'
-                    '\\n}\\n'
+                    '\nconfigurations.configureEach {'
+                    '\n    exclude group: "io.github.webrtc-sdk", module: "android"'
+                    '\n}\n'
                 )
             app_text += web_rtc_exclusion
         target_gradle.write_text(app_text, encoding="utf-8")
@@ -412,15 +412,15 @@ ios_info = Path(".ci_scaffold/ios/Runner/Info.plist")
 plist_text = ios_info.read_text(encoding="utf-8")
 usage = (
     "\t<key>NSCameraUsageDescription</key>\n"
-    "\t<string>La cámara se usa para tomar fotos, filtros y videollamadas de OmniStudio.</string>\n"
+    "\t<string>La cÃ¡mara se usa para tomar fotos, filtros y videollamadas de OmniStudio.</string>\n"
 )
 microphone_usage = (
     "\t<key>NSMicrophoneUsageDescription</key>\n"
-    "\t<string>El micrófono se usa para notas de voz y llamadas de audio y video de OmniStudio.</string>\n"
+    "\t<string>El micrÃ³fono se usa para notas de voz y llamadas de audio y video de OmniStudio.</string>\n"
 )
 photo_usage = (
     "\t<key>NSPhotoLibraryUsageDescription</key>\n"
-    "\t<string>La galería se usa cuando eliges una imagen o video para adjuntarlo manualmente a un chat.</string>\n"
+    "\t<string>La galerÃ­a se usa cuando eliges una imagen o video para adjuntarlo manualmente a un chat.</string>\n"
 )
 if "NSCameraUsageDescription" not in plist_text:
     plist_text = plist_text.replace("<dict>", "<dict>\n" + usage, 1)
@@ -443,8 +443,8 @@ if IOS_CONFIG.exists():
         raise RuntimeError("The provided iOS Firebase config has no reversed OAuth client ID")
     shutil.copy2(IOS_CONFIG, ".ci_scaffold/ios/Runner/GoogleService-Info.plist")
     plist_values = plistlib.loads(plist_text.encode("utf-8"))
-    plist_values["NSLocationWhenInUseUsageDescription"] = "OmniStudio usa tu ubicación para mostrar dónde estás y calcular las rutas que solicites."
-    plist_values["NSLocationAlwaysAndWhenInUseUsageDescription"] = "Durante una navegación que actives, OmniStudio usa tu ubicación en segundo plano para avisarte de las próximas maniobras, incluso con la pantalla apagada."
+    plist_values["NSLocationWhenInUseUsageDescription"] = "OmniStudio usa tu ubicaciÃ³n para mostrar dÃ³nde estÃ¡s y calcular las rutas que solicites."
+    plist_values["NSLocationAlwaysAndWhenInUseUsageDescription"] = "Durante una navegaciÃ³n que actives, OmniStudio usa tu ubicaciÃ³n en segundo plano para avisarte de las prÃ³ximas maniobras, incluso con la pantalla apagada."
     background_modes = set(plist_values.get("UIBackgroundModes", []))
     background_modes.add("location")
     background_modes.add("remote-notification")
