@@ -15,7 +15,7 @@ IOS_CONFIG = Path("config/firebase/GoogleService-Info.plist")
 from stream_webrtc_gradle import configure_stream_webrtc_substitution
 
 
-def add_to_gradle_plugin_block(text: str, line: str) -> str
+def add_to_gradle_plugin_block(text: str, line: str) -> str:
     if line in text:
         return text
     match = re.search(r"(?m)^plugins\s*\{", text)
