@@ -41,6 +41,7 @@ class _StreamCameraLivestreamScreenState
 
   Future<void> _prepareAndJoin() async {
     if (_busy || _call != null) return;
+    StreamVideo? pendingClient;
     setState(() {
       _busy = true;
       _error = null;
@@ -71,6 +72,7 @@ class _StreamCameraLivestreamScreenState
         options: const StreamVideoOptions(autoConnect: false),
         failIfSingletonExists: false,
       );
+      pendingClient = client;
 
       final connection = await client.connect();
       if (connection.isFailure) {
@@ -117,11 +119,17 @@ class _StreamCameraLivestreamScreenState
       }
       setState(() {
         _client = client;
+        pendingClient = null;
         _call = call;
         _cameraEnabled = true;
         _microphoneEnabled = true;
       });
     } catch (error) {
+      final client = pendingClient;
+      if (client != null) {
+        await client.disconnect();
+        await client.dispose();
+      }
       if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _busy = false);
