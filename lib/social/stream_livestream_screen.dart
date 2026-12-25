@@ -47,8 +47,8 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
     if (!StreamVideo.isInitialized()) {
       final client = StreamVideo(
         session.apiKey,
-        user: User(
-          id: widget.uid,
+        user: User.regular(
+          userId: widget.uid,
           name: widget.displayName.trim().isEmpty ? widget.uid : widget.displayName.trim(),
         ),
         userToken: session.token,
@@ -231,7 +231,7 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
                     ],
                     if (state.rtmp.isNotEmpty)
                       SelectableText(
-                        'RTMP ingest: ${state.rtmp}\nClave OBS: ${StreamVideo.instance.apiKey}/${StreamVideo.instance.currentUser.id}',
+                        'Dirección RTMP para OBS: ${state.rtmp}',
                       ),
                     if (state.isBackstage)
                       FilledButton.icon(onPressed: _busy ? null : _goLive, icon: const Icon(Icons.play_arrow), label: Text(_busy ? 'Iniciando…' : 'Salir en vivo · HLS'))
