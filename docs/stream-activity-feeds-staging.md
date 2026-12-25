@@ -22,3 +22,9 @@
 - Client rejects empty files and files over the documented 100 MB Stream limit. A 97.44 MB file is under that threshold, but actual upload remains subject to Stream app configuration, network, account quota and SDK/API response.
 - Existing Social classic posts still point to legacy Firebase object paths in Realtime Database. They are not copied to Stream automatically; the source bytes may be unavailable, and no old records are rewritten by this feature. The classic feed label directs users to Activity for new Stream uploads.
 - Stream signed media links are refreshed when feed activities are retrieved; use SDK-returned attachment URLs rather than persisting a long-lived URL ourselves.
+
+
+## Livestreaming design (Flutter Staging)
+- Use `stream_video_flutter` with the short-lived Firebase-authenticated Stream token already returned by Sara's staging `/v1/stream/token`; never save the API secret or token in source.
+- Host creates a unique `livestream` call, gets host role, joins backstage with camera/mic, then goes live with HLS. Call's RTMP ingress is exposed for OBS ingest; that is not camera-to-RTMP from the phone. HLS playback uses the SDK `LivestreamPlayer`.
+- Before an end-to-end test, confirm in Stream Video DEV dashboard that `livestream` call type permits host create/join backstage, HLS broadcasting is enabled, and role has `start-broadcast-call` / `stop-broadcast-call`. Actual device must grant camera/mic permission.

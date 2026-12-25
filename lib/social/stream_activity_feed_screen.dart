@@ -6,6 +6,7 @@ import 'package:stream_feeds/stream_feeds.dart';
 
 import 'stream_activity_feed_bridge.dart';
 import 'social_repository.dart';
+import 'stream_livestream_screen.dart';
 import '../chat/chat_video_player.dart';
 
 const int maxStreamActivityMediaBytes = 100 * 1024 * 1024;
@@ -459,6 +460,24 @@ class _StreamActivityFeedScreenState extends State<StreamActivityFeedScreen> {
               IconButton(tooltip: 'Encuesta', onPressed: _busy ? null : _createPoll, icon: const Icon(Icons.poll_outlined)),
               IconButton(tooltip: 'Publicar', onPressed: _busy ? null : _publish, icon: const Icon(Icons.send)),
             ]),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('stream-livestream-open'),
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute<void>(
+                            builder: (_) => StreamLivestreamScreen(
+                              uid: widget.uid,
+                              displayName: widget.displayName,
+                            ),
+                          ),
+                        ),
+                icon: const Icon(Icons.live_tv_outlined),
+                label: const Text('Transmitir en vivo'),
+              ),
+            ),
             Row(children: [
               IconButton(tooltip: 'Adjuntar imagen', onPressed: _busy ? null : () => _pickMedia(video: false), icon: const Icon(Icons.image_outlined)),
               IconButton(tooltip: 'Adjuntar video', onPressed: _busy ? null : () => _pickMedia(video: true), icon: const Icon(Icons.video_library_outlined)),
