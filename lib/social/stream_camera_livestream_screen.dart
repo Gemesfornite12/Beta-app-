@@ -27,7 +27,6 @@ class StreamCameraLivestreamScreen extends StatefulWidget {
 class _StreamCameraLivestreamScreenState
     extends State<StreamCameraLivestreamScreen> {
   final StreamChatSessionService _sessions = StreamChatSessionService();
-  StreamVideo? _client;
   Call? _call;
   bool _busy = false;
   bool _isLive = false;
@@ -78,7 +77,7 @@ class _StreamCameraLivestreamScreenState
       }
 
       final callId =
-          'live-\${DateTime.now().toUtc().millisecondsSinceEpoch}-\${widget.uid.hashCode.abs()}';
+          'live-${DateTime.now().toUtc().millisecondsSinceEpoch}-${widget.uid.hashCode.abs()}';
       final call = client.makeCall(
         callType: StreamCallType.liveStream(),
         id: callId,
@@ -112,7 +111,6 @@ class _StreamCameraLivestreamScreenState
         return;
       }
       setState(() {
-        _client = client;
         _call = call;
         _cameraEnabled = true;
         _microphoneEnabled = true;
