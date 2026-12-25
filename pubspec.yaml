@@ -47,6 +47,8 @@ dependencies:
   stream_chat_flutter: ^10.8.0
   stream_chat_persistence: ^10.8.0
   stream_feeds: ^0.7.0
+  stream_video_flutter: ^1.9.1
+  permission_handler: ^13.1.1
 
 dev_dependencies:
   flutter_test:
