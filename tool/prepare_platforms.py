@@ -347,6 +347,28 @@ if ANDROID_CONFIG.exists():
     if not root_build.exists():
         raise RuntimeError("Generated Android project has no root build.gradle")
     root_text = configure_mapbox_maven_repository(root_build.read_text(encoding="utf-8"))
+
+    # Flutter plugins are independent Gradle subprojects: an exclusion declared
+    # only in :app does not affect flutter_webrtc's own runtime configuration.
+    # Exclude its standalone WebRTC AAR across subprojects, retaining Stream's
+    # compatible io.getstream:stream-webrtc-android implementation.
+    if "io.github.webrtc-sdk" not in root_text:
+        if root_build.suffix == ".kts":
+            root_text += (
+                "\\nsubprojects {"
+                "\\n    configurations.configureEach {"
+                '\\n        exclude(group = "io.github.webrtc-sdk", module = "android")'
+                "\\n    }"
+                "\\n}\\n"
+            )
+        else:
+            root_text += (
+                "\\nsubprojects {"
+                "\\n    configurations.configureEach {"
+                "\\n        exclude group: \"io.github.webrtc-sdk\", module: \"android\""
+                "\\n    }"
+                "\\n}\\n"
+            )
     root_build.write_text(root_text, encoding="utf-8")
 
     wrapper = Path(".ci_scaffold/android/gradle/wrapper/gradle-wrapper.properties")
