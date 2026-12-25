@@ -38,6 +38,8 @@ dependencies:
   just_audio: ^0.10.5
   record: ^6.2.0
   metered_realtime: ^0.2.2
+  flutter_webrtc:
+    path: packages/flutter_webrtc_compat
   dio: ^5.11.0
   shared_preferences: ^2.3.2
   share_plus: ^13.1.0
@@ -56,6 +58,8 @@ dev_dependencies:
 
 dependency_overrides:
   geolocator_android: 4.6.1
+  flutter_webrtc:
+    path: packages/flutter_webrtc_compat
 
 flutter:
   uses-material-design: true
