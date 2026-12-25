@@ -69,7 +69,7 @@ class _StreamCameraLivestreamScreenState
           name: widget.displayName,
         ),
         userToken: session.token,
-        options: const StreamVideoOptions(autoConnect: false),
+        options: StreamVideoOptions(autoConnect: false),
         failIfSingletonExists: false,
       );
       pendingClient = client;
