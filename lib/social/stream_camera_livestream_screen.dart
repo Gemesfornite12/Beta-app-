@@ -104,6 +104,10 @@ class _StreamCameraLivestreamScreenState
 
       final joined = await call.join(
         hintHighScaleLivestreamPublisher: true,
+        connectOptions: CallConnectOptions(
+          camera: TrackOption.fromSetting(enabled: true),
+          microphone: TrackOption.fromSetting(enabled: true),
+        ),
       );
       if (joined.isFailure) {
         await call.leave();
