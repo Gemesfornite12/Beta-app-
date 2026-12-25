@@ -14,7 +14,7 @@ String newStreamLivestreamCallId(DateTime time, int seed) {
     value = (value * 1103515245 + 12345) & 0x7fffffff;
     return chars[value % chars.length];
   }).join();
-  return 'live-\${time.millisecondsSinceEpoch}-\$suffix';
+  return 'live-${time.millisecondsSinceEpoch}-$suffix';
 }
 
 class StreamLivestreamScreen extends StatefulWidget {
@@ -151,11 +151,11 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
                       ),
                     ),
                   if (session != null) ...[
-                    SelectableText('ID de Stream: \${session.callId}'),
+                    SelectableText('ID de Stream: ${session.callId}'),
                     const SizedBox(height: 8),
-                    SelectableText('Servidor RTMP: \${session.rtmpAddress}'),
+                    SelectableText('Servidor RTMP: ${session.rtmpAddress}'),
                     SelectableText(
-                      'Clave RTMP: \${session.apiKey}/\${session.token}',
+                      'Clave RTMP: ${session.apiKey}/${session.token}',
                     ),
                     const Text(
                       'La clave contiene un token temporal. No la publiques ni la compartas.',
@@ -165,7 +165,7 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
                     if (session.isLive) ...[
                       const Text('HLS está en vivo.'),
                       if (session.hlsPlaylistUrl case final url?) ...[
-                        SelectableText('HLS: \$url'),
+                        SelectableText('HLS: $url'),
                         OutlinedButton.icon(
                           onPressed: () => showDialog<void>(
                             context: context,
