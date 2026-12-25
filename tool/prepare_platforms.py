@@ -548,6 +548,7 @@ if missing_grpc_declarations:
 # CocoaPods may omit the private gRPC module-map aliases required by Xcode even
 # though it generated the maps under Target Support Files. Copy both maps after
 # pod installation, and keep framework linkage static for Firebase/MediaPipe.
+post_install_marker = "    flutter_additional_ios_build_settings(target)"
 permission_post_install = """    target.build_configurations.each do |config|
       config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= ['$(inherited)']
       ['PERMISSION_CAMERA=1', 'PERMISSION_MICROPHONE=1'].each do |flag|
@@ -557,7 +558,6 @@ permission_post_install = """    target.build_configurations.each do |config|
 if permission_post_install not in podfile:
     podfile = podfile.replace(post_install_marker, post_install_marker + "\n" + permission_post_install, 1)
 
-post_install_marker = "    flutter_additional_ios_build_settings(target)"
 grpc_post_install = """    if ['gRPC-Core', 'gRPC-C++'].include?(target.name)
       module_map = target.name == 'gRPC-Core' ? 'gRPC-Core.modulemap' : 'gRPC-C++.modulemap'
       module_map_source = File.join(installer.sandbox.root, 'Target Support Files', target.name, module_map)
