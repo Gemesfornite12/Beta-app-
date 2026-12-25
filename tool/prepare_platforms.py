@@ -11,10 +11,6 @@ IOS_BUNDLE_ID = "com.omnistudio.omnistudioFlutterPrototype"
 ANDROID_CONFIG = Path("config/firebase/google-services.json")
 IOS_CONFIG = Path("config/firebase/GoogleService-Info.plist")
 
-
-from stream_webrtc_gradle import configure_stream_webrtc_substitution
-
-
 def add_to_gradle_plugin_block(text: str, line: str) -> str:
     if line in text:
         return text
@@ -351,12 +347,6 @@ if ANDROID_CONFIG.exists():
         raise RuntimeError("Generated Android project has no root build.gradle")
     root_text = configure_mapbox_maven_repository(root_build.read_text(encoding="utf-8"))
 
-    # Align Metered's flutter_webrtc plugin with Stream's current native AAR.
-    # The older 1.3.10 artifact lacks APIs required by flutter_webrtc 1.8.0.
-    # Both plugins must resolve to the same org.webrtc AAR.
-    root_text = configure_stream_webrtc_substitution(
-        root_text, kotlin_dsl=root_build.suffix == ".kts"
-    )
     root_build.write_text(root_text, encoding="utf-8")
 
     wrapper = Path(".ci_scaffold/android/gradle/wrapper/gradle-wrapper.properties")
