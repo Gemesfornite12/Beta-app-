@@ -454,14 +454,14 @@ if pbxproj.exists():
     if bundle_count == 0:
         raise RuntimeError("Could not set the registered iOS bundle ID in the generated Xcode project")
     project = re.sub(
-        r"(?m)(IPHONEOS_DEPLOYMENT_TARGET\s*=\s*)12\.0(\s*;)", r"\g<1>13.0\2", project
+        r"(?m)(IPHONEOS_DEPLOYMENT_TARGET\s*=\s*)(?:12|13)\.0(\s*;)", r"\g<1>14.0\2", project
     )
     pbxproj.write_text(project, encoding="utf-8")
 
 # CocoaPods must use static linkage for MediaPipe's static Tasks Vision XCFramework.
 ios_podfile = Path(".ci_scaffold/ios/Podfile")
 if not ios_podfile.exists():
-    podfile = """platform :ios, '13.0'
+    podfile = """platform :ios, '14.0'
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
 project 'Runner', {
@@ -508,12 +508,12 @@ else:
     podfile = ios_podfile.read_text(encoding="utf-8")
     podfile = re.sub(r"(?m)^[ \t]*use_frameworks!.*(?:\n|$)", "", podfile)
     podfile, platform_count = re.subn(
-        r"(?m)^\s*#\s*platform\s*:ios,.*$", "platform :ios, '13.0'", podfile, count=1
+        r"(?m)^\s*#\s*platform\s*:ios,.*$", "platform :ios, '14.0'", podfile, count=1
     )
     if platform_count == 0 and "platform :ios" not in podfile:
-        podfile = podfile.replace("target 'Runner' do", "platform :ios, '13.0'\n\ntarget 'Runner' do", 1)
-    elif "platform :ios, '13.0'" not in podfile:
-        podfile = re.sub(r"(?m)^platform :ios,.*$", "platform :ios, '13.0'", podfile, count=1)
+        podfile = podfile.replace("target 'Runner' do", "platform :ios, '14.0'\n\ntarget 'Runner' do", 1)
+    elif "platform :ios, '14.0'" not in podfile:
+        podfile = re.sub(r"(?m)^platform :ios,.*$", "platform :ios, '14.0'", podfile, count=1)
 # Flutter 3.24.0's Firebase FlutterFire plugins allow Firebase iOS SDK 11.x.
 # Pin the Firebase facade and its transitive core pod to the 11.2.0 generation;
 # CocoaPods otherwise floats FirebaseCoreInternal to 11.15.0, whose `sending`
@@ -548,6 +548,15 @@ if missing_grpc_declarations:
 # CocoaPods may omit the private gRPC module-map aliases required by Xcode even
 # though it generated the maps under Target Support Files. Copy both maps after
 # pod installation, and keep framework linkage static for Firebase/MediaPipe.
+permission_post_install = """    target.build_configurations.each do |config|
+      config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] ||= ['$(inherited)']
+      ['PERMISSION_CAMERA=1', 'PERMISSION_MICROPHONE=1'].each do |flag|
+        config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'] << flag unless config.build_settings['GCC_PREPROCESSOR_DEFINITIONS'].include?(flag)
+      end
+    end"""
+if permission_post_install not in podfile:
+    podfile = podfile.replace(post_install_marker, post_install_marker + "\n" + permission_post_install, 1)
+
 post_install_marker = "    flutter_additional_ios_build_settings(target)"
 grpc_post_install = """    if ['gRPC-Core', 'gRPC-C++'].include?(target.name)
       module_map = target.name == 'gRPC-Core' ? 'gRPC-Core.modulemap' : 'gRPC-C++.modulemap'
