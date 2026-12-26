@@ -9,6 +9,7 @@ import 'private_chat_presence.dart';
 import 'private_chat_repository.dart' as private_repo;
 import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
+import 'chat_media_message.dart';
 
 class PrivateChatScreen extends StatefulWidget {
   const PrivateChatScreen({
@@ -451,10 +452,20 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
-                                    Align(
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        message.text,
+                                    if (message.mediaType.isNotEmpty)
+                                      ChatMediaMessage(
+                                        mediaType: message.mediaType,
+                                        mediaUrl: message.mediaUrl,
+                                        thumbnailUrl: message.mediaThumbnail,
+                                        fileName: message.fileName,
+                                        audioDurationMs: message.audioDurationMs,
+                                        audioWaveform: message.audioWaveform,
+                                      ),
+                                    if (message.text.trim().isNotEmpty)
+                                      Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          message.text,
                                         style: TextStyle(
                                           color: mine ? colors.onPrimary : colors.onSurface,
                                           height: 1.3,

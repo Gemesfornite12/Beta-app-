@@ -5,6 +5,7 @@ import 'chat_presentation.dart';
 import 'group_chat.dart';
 import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
+import 'chat_media_message.dart';
 import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -625,7 +626,17 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   if (!mine) Align(alignment: Alignment.centerLeft, child: Text(message.senderUid, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary))),
-                  Align(alignment: Alignment.centerLeft, child: Text(message.text, style: TextStyle(color: mine ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface, height: 1.3))),
+                  if (message.mediaType.isNotEmpty)
+                    ChatMediaMessage(
+                      mediaType: message.mediaType,
+                      mediaUrl: message.mediaUrl,
+                      thumbnailUrl: message.mediaThumbnail,
+                      fileName: message.fileName,
+                      audioDurationMs: message.audioDurationMs,
+                      audioWaveform: message.audioWaveform,
+                    ),
+                  if (message.text.trim().isNotEmpty)
+                    Align(alignment: Alignment.centerLeft, child: Text(message.text, style: TextStyle(color: mine ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface, height: 1.3))),
                   const SizedBox(height: 4),
                   Text(chatTimeLabel(date), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: mine ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: .75) : Theme.of(context).colorScheme.onSurfaceVariant)),
                 ]),
