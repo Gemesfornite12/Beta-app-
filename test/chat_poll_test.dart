@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_poll.dart';
 
 void main() {
