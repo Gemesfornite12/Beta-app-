@@ -36,6 +36,27 @@ void main() {
       expect(() => groupMessagePayload(senderUid:'a', text:' ', timestamp:20), throwsArgumentError);
       expect(() => groupMessagePayload(senderUid:'a', text:List.filled(4001,'x').join(), timestamp:20), throwsArgumentError);
     });
+
+    test('parses attachment-only group messages and preserves media metadata', () {
+      final message = GroupChatMessage.fromMap('voice-1', {
+        'senderUid': 'user-a',
+        'text': '',
+        'timestamp': 700,
+        'mediaType': 'audio',
+        'mediaUrl': 'https://media.example/voice.ogg',
+        'mediaThumbnail': null,
+        'fileName': 'voice-note.ogg',
+        'audioDurationMs': 4200,
+        'audioWaveform': [0.1, 0.4, 0.8],
+      });
+      expect(message.text, isEmpty);
+      expect(message.mediaType, 'audio');
+      expect(message.mediaUrl, 'https://media.example/voice.ogg');
+      expect(message.fileName, 'voice-note.ogg');
+      expect(message.audioDurationMs, 4200);
+      expect(message.audioWaveform, [0.1, 0.4, 0.8]);
+    });
+
     test('parses presence without accepting malformed values', () {
       expect(ChatPresence.fromMap({'online':true,'lastSeen':123}).online, isTrue);
       expect(() => ChatPresence.fromMap({'online':'yes','lastSeen':123}), throwsFormatException);
