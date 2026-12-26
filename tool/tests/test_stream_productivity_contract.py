@@ -44,8 +44,17 @@ class StreamProductivityContractTests(unittest.TestCase):
         self.assertIn("Duration(milliseconds: 350)", source)
 
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_bridge_exposes_stream_moderation_actions(self):
+        source = (ROOT / "lib/chat/stream_chat_bridge.dart").read_text(encoding="utf-8")
+        for api in ("flagMessage", "flagUser", "muteUser"):
+            with self.subTest(api=api):
+                self.assertIn(api, source)
+
+    def test_message_actions_offer_report_and_mute(self):
+        source = (ROOT / "lib/chat/stream_chat_productivity_widgets.dart").read_text(encoding="utf-8")
+        self.assertIn("Reportar mensaje", source)
+        self.assertIn("Silenciar usuario", source)
+        self.assertIn("senderUserId", source)
 
     def test_stream_push_registers_current_and_refreshed_fcm_tokens(self):
         push_source = (ROOT / "lib/notifications/omni_push_notifications.dart").read_text(encoding="utf-8")
@@ -55,3 +64,7 @@ if __name__ == "__main__":
         self.assertIn("messaging.onTokenRefresh.listen", push_source)
         self.assertIn("_registerStreamToken(user.uid, newToken)", push_source)
         self.assertIn("client.state.currentUser?.id != uid", push_source)
+
+
+if __name__ == "__main__":
+    unittest.main()
