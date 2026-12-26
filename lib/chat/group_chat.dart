@@ -103,6 +103,7 @@ class GroupChatMessage {
     final fileName = map['fileName'];
     final duration = map['audioDurationMs'] ?? 0;
     final waveform = map['audioWaveform'] ?? const [];
+    final poll = parseChatPoll(map['poll']);
     const mediaTypes = {'image', 'video', 'gif', 'audio', 'document'};
     final hasMedia = mediaType is String && mediaTypes.contains(mediaType) &&
         mediaUrl is String && Uri.tryParse(mediaUrl)?.scheme == 'https';
@@ -120,7 +121,7 @@ class GroupChatMessage {
       mediaThumbnail: thumbnail as String?, fileName: fileName as String?,
       audioDurationMs: duration.toInt(),
       audioWaveform: waveform.map((v) => (v as num).toDouble()).toList(growable: false),
-      poll: parseChatPoll(map['poll']),
+      poll: poll,
     );
   }
 }

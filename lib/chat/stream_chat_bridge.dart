@@ -317,7 +317,7 @@ class StreamChatBridge {
     try {
       final response = await channel.sendMessage(Message(
         id: messageId,
-        text: draft.question,
+        text: '',
         pollId: created.poll.id,
         extraData: {
           'firebase_message_id': messageId,

@@ -140,6 +140,7 @@ class PrivateChatMessage {
     final fileName = map['fileName'];
     final duration = map['audioDurationMs'] ?? 0;
     final waveformValue = map['audioWaveform'] ?? const [];
+    final poll = parseChatPoll(map['poll']);
     const mediaTypes = {'image', 'video', 'gif', 'audio', 'document'};
     final hasMedia = mediaType is String && mediaTypes.contains(mediaType) &&
         mediaUrl is String && Uri.tryParse(mediaUrl)?.scheme == 'https';
@@ -160,7 +161,7 @@ class PrivateChatMessage {
       mediaUrl: mediaUrl as String?, mediaThumbnail: mediaThumbnail as String?,
       fileName: fileName as String?, audioDurationMs: duration.toInt(),
       audioWaveform: waveformValue.map((v) => (v as num).toDouble()).toList(growable: false),
-      poll: parseChatPoll(map['poll']),
+      poll: poll,
     );
   }
 }
