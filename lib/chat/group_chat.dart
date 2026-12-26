@@ -108,7 +108,7 @@ class GroupChatMessage {
     final hasMedia = mediaType is String && mediaTypes.contains(mediaType) &&
         mediaUrl is String && Uri.tryParse(mediaUrl)?.scheme == 'https';
     if (id.isEmpty || sender is! String || sender.trim().isEmpty || text is! String ||
-        (text.trim().isEmpty && !hasMedia) || text.length > 4000 ||
+        (text.trim().isEmpty && !hasMedia && poll == null) || text.length > 4000 ||
         timestamp is! num || timestamp <= 0 || (mediaType != '' && !hasMedia) ||
         (thumbnail != null && (thumbnail is! String || Uri.tryParse(thumbnail)?.scheme != 'https')) ||
         (fileName != null && fileName is! String) || duration is! num || duration < 0 ||

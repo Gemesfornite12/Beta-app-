@@ -145,7 +145,7 @@ class PrivateChatMessage {
     final hasMedia = mediaType is String && mediaTypes.contains(mediaType) &&
         mediaUrl is String && Uri.tryParse(mediaUrl)?.scheme == 'https';
     if (id.trim().isEmpty || senderUid is! String || senderUid.trim().isEmpty ||
-        text is! String || (text.trim().isEmpty && !hasMedia) || text.length > 4000 ||
+        text is! String || (text.trim().isEmpty && !hasMedia && poll == null) || text.length > 4000 ||
         timestamp is! num || timestamp <= 0 ||
         (mediaType != '' && !hasMedia) ||
         (mediaThumbnail != null && (mediaThumbnail is! String || Uri.tryParse(mediaThumbnail)?.scheme != 'https')) ||
