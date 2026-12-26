@@ -91,8 +91,11 @@ flutter_quality:
     - if: '$CI_COMMIT_BRANCH == "fix/android-staging-flutter329-gradle-20261129"'
     - if: '$CI_COMMIT_BRANCH == "fix/android-java17-sdk36-sara-20261129"'
     - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
+    - if: '$CI_COMMIT_BRANCH == "feat/stream-chat-capabilities-staging-20261226"'
+      when: on_success
     - if: '$CI_COMMIT_BRANCH == "feat/private-chat-requests-staging-20261219"'
     - if: '$CI_COMMIT_BRANCH == "feat/firebase-private-group-chat-presence-ui-20261219"'
+    - if: '$CI_COMMIT_BRANCH == "feat/stream-chat-capabilities-staging-20261226"'
 
 production_worker_health:
   stage: test
