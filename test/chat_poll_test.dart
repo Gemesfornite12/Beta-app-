@@ -140,6 +140,7 @@ void main() {
       expect(poll.name, '¿Qué día?');
       expect(poll.options.map((option) => option.id), ['mon', 'fri']);
       expect(poll.voteCount, 3);
+      expect(poll.extraData['omni_rtdb_fallback'], isTrue);
       expect(poll.voteCountsByOption, {'mon': 1, 'fri': 2});
     });
 

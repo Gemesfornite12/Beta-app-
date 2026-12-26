@@ -142,6 +142,7 @@ Poll? chatPollFromRtdbPayload(Object? value) {
       createdById: createdBy,
       voteCountsByOption: voteCounts,
       voteCount: voteCount,
+      extraData: const {'omni_rtdb_fallback': true},
     );
   } catch (_) {
     return null;
@@ -260,6 +261,7 @@ class ChatPollMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final hasVoted = poll.ownVotes.isNotEmpty;
+    final isRtdbFallback = poll.extraData['omni_rtdb_fallback'] == true;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(12),
@@ -288,10 +290,12 @@ class ChatPollMessage extends StatelessWidget {
               child: _PollOptionTile(
                 poll: poll,
                 option: option,
-                enabled: enabled && !poll.isClosed && (!hasVoted || !poll.enforceUniqueVote),
+                enabled: enabled && !isRtdbFallback && !poll.isClosed && (!hasVoted || !poll.enforceUniqueVote),
                 onVote: onVote,
               ),
             ),
+          if (isRtdbFallback)
+            Text('Vista de respaldo: conecta Stream para votar.', style: theme.textTheme.labelSmall),
           Text(
             '${poll.voteCount} votos',
             style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
