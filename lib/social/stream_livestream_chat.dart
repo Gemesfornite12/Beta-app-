@@ -57,7 +57,7 @@ class StreamLivestreamChatService {
     return client.queryChannels(
       filter: Filter.and([Filter.equal('type', 'livestream'), Filter.equal('is_live', true)]),
       channelStateSort: [SortOption<ChannelState>.desc('last_message_at')],
-      limit: 30,
+      paginationParams: const PaginationParams(limit: 30),
     ).first;
   }
 
