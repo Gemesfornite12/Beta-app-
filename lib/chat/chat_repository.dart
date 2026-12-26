@@ -765,6 +765,8 @@ class FirebaseChatRepository implements ChatRepository {
         mediaUrl: uploaded.publicUrl,
         mimeType: normalizedMime,
         fileName: 'voice-note.$extension',
+        audioDurationMs: durationMs,
+        audioWaveform: waveform,
       );
       streamDelivered = true;
     } catch (_) {

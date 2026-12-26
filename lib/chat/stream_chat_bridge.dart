@@ -5,6 +5,20 @@ import 'stream_chat_session.dart';
 
 /// Converts Stream's reaction groups into the compact summary used by the
 /// existing chat bubble UI. Kept pure so the mapping can be unit tested.
+int streamAudioDurationMs(Object? value) {
+  if (value is! num || !value.isFinite || value < 0) return 0;
+  return value.toInt();
+}
+
+List<double> streamAudioWaveform(Object? value) {
+  if (value is! List ||
+      value.any((sample) =>
+          sample is! num || !sample.isFinite || sample < 0 || sample > 1)) {
+    return const [];
+  }
+  return value.map((sample) => (sample as num).toDouble()).toList(growable: false);
+}
+
 String streamReactionSummary(Map<String, ReactionGroup>? groups) {
   if (groups == null || groups.isEmpty) return '';
   return groups.entries
@@ -188,6 +202,8 @@ class StreamChatBridge {
             'deliveryStatus': 'enviado',
             'reactions': streamReactionSummary(message.reactionGroups),
             'reactionByUid': streamReactionByUid(message.latestReactions),
+            'audioDurationMs': streamAudioDurationMs(extra['audio_duration_ms']),
+            'audioWaveform': streamAudioWaveform(extra['audio_waveform']),
           };
         }).toList(growable: false));
   }
@@ -427,7 +443,13 @@ class StreamChatBridge {
     required String mimeType,
     String? thumbnailUrl,
     String? fileName,
+    int audioDurationMs = 0,
+    List<double> audioWaveform = const [],
   }) async {
+    if (audioDurationMs < 0 ||
+        audioWaveform.any((sample) => !sample.isFinite || sample < 0 || sample > 1)) {
+      throw ArgumentError('Los metadatos de audio no son válidos.');
+    }
     final type = switch (mediaType) {
       'image' || 'gif' => 'image',
       'video' => 'video',
@@ -454,6 +476,8 @@ class StreamChatBridge {
       extraData: {
         'mime_type': mimeType,
         'original_media_type': mediaType,
+        if (audioDurationMs > 0) 'audio_duration_ms': audioDurationMs,
+        if (audioWaveform.isNotEmpty) 'audio_waveform': audioWaveform,
       },
     );
     final response = await channel.sendMessage(

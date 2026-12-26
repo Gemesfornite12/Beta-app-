@@ -16,6 +16,15 @@ void main() {
     expect(streamReactionSummary({}), isEmpty);
   });
 
+  test('Stream audio metadata maps duration and normalized waveform safely', () {
+    expect(streamAudioDurationMs(1250.8), 1250);
+    expect(streamAudioDurationMs(-1), 0);
+    expect(streamAudioDurationMs('1250'), 0);
+    expect(streamAudioWaveform([0, 0.25, 1]), [0, 0.25, 1]);
+    expect(streamAudioWaveform([0, 1.1]), isEmpty);
+    expect(streamAudioWaveform(null), isEmpty);
+  });
+
   test('latest Stream reactions retain their user IDs for legacy message UI', () {
     final mapped = streamReactionByUid([
       Reaction(type: 'love', userId: 'user-a'),
