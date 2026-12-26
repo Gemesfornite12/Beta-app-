@@ -484,7 +484,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                           channelId: widget.conversationId,
                                           messageId: message.id,
                                           pollId: message.poll!.id,
-                                          optionId: option.id,
+                                          optionId: option.id ?? '',
                                         ),
                                       ),
                                     if (message.mediaType.isNotEmpty)

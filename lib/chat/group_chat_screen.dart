@@ -238,7 +238,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       await StreamChatBridge.instance.createPoll(
         uid: widget.uid,
         displayName: widget.uid,
-        channelId: group.id,
+        channelId: _selected!.id,
         channelName: group.name,
         memberUids: group.memberUids,
         messageId: 'poll_${DateTime.now().microsecondsSinceEpoch}',
@@ -658,7 +658,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                         channelId: group.id,
                         messageId: message.id,
                         pollId: message.poll!.id,
-                        optionId: option.id,
+                        optionId: option.id ?? '',
                       ),
                     ),
                   if (message.mediaType.isNotEmpty)
