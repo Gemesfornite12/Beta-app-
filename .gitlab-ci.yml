@@ -466,6 +466,7 @@ social_chat_requests_rules_emulator:
   rules:
     - if: '$CI_COMMIT_BRANCH == "test/social-chat-requests-rtdb-emulator-20261218"'
     - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+    - if: '$CI_COMMIT_BRANCH == "feat/stream-chat-capabilities-staging-20261226"'
 
 
 
