@@ -19,6 +19,8 @@ String? resolveLivestreamHlsUrl({String? eventUrl, String? stateUrl}) {
   return null;
 }
 
+const livestreamReactionTypes = <String>['like', 'love', 'haha', 'wow', 'sad'];
+
 String? normalizeLivestreamComment(String value) {
   final clean = value.trim();
   return clean.isEmpty || clean.length > 500 ? null : clean;
@@ -131,19 +133,19 @@ class _StreamLivestreamChatPanelState extends State<StreamLivestreamChatPanel> {
     }
   }
 
-  Future<void> _toggleCommentReaction(Message message) async {
+  Future<void> _toggleCommentReaction(Message message, String type) async {
     final channel = _channel;
     if (channel == null || message.id.isEmpty) return;
     try {
       final own = message.ownReactions ?? const <Reaction>[];
-      final liked = own.any((reaction) => reaction.type == 'like');
-      if (liked) {
-        final reaction = own.firstWhere((item) => item.type == 'like');
+      final alreadyReacted = own.any((reaction) => reaction.type == type);
+      if (alreadyReacted) {
+        final reaction = own.firstWhere((item) => item.type == type);
         await channel.deleteReaction(message, reaction);
       } else {
         await channel.sendReaction(
           message,
-          Reaction(type: 'like'),
+          Reaction(type: type),
           enforceUnique: true,
         );
       }
@@ -191,9 +193,6 @@ class _StreamLivestreamChatPanelState extends State<StreamLivestreamChatPanel> {
           if (messages.isEmpty) return const Center(child: Text('Sé el primero en comentar.'));
           return ListView.builder(reverse: true, itemCount: messages.length, itemBuilder: (context, index) {
             final message = messages[messages.length - 1 - index];
-            final liked = (message.ownReactions ?? const <Reaction>[])
-                .any((reaction) => reaction.type == 'like');
-            final likeCount = message.reactionGroups?['like']?.count ?? 0;
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Column(
@@ -206,22 +205,49 @@ class _StreamLivestreamChatPanelState extends State<StreamLivestreamChatPanel> {
                       TextSpan(text: message.text),
                     ],
                   )),
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    TextButton.icon(
-                      key: ValueKey('livestream-like-${message.id}'),
-                      onPressed: () => _toggleCommentReaction(message),
-                      icon: Icon(liked ? Icons.favorite : Icons.favorite_border, size: 16),
-                      label: Text('$likeCount'),
-                    ),
-                    if (widget.isHost)
-                      IconButton(
-                        key: ValueKey('livestream-moderate-${message.id}'),
-                        tooltip: 'Eliminar comentario',
-                        visualDensity: VisualDensity.compact,
-                        onPressed: () => _moderateComment(message),
-                        icon: const Icon(Icons.delete_outline, size: 18),
-                      ),
-                  ]),
+                  Wrap(
+                    spacing: 2,
+                    runSpacing: 0,
+                    children: [
+                      for (final type in livestreamReactionTypes)
+                        Builder(builder: (context) {
+                          final reacted = (message.ownReactions ?? const <Reaction>[])
+                              .any((reaction) => reaction.type == type);
+                          final count = message.reactionGroups?[type]?.count ?? 0;
+                          final emoji = switch (type) {
+                            'like' => '👍',
+                            'love' => '❤️',
+                            'haha' => '😂',
+                            'wow' => '😮',
+                            _ => '😢',
+                          };
+                          return TextButton(
+                            key: ValueKey('livestream-reaction-$type-${message.id}'),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(horizontal: 6),
+                              minimumSize: const Size(32, 32),
+                            ),
+                            onPressed: () => _toggleCommentReaction(message, type),
+                            child: Text(
+                              '$emoji $count',
+                              style: TextStyle(
+                                fontWeight: reacted ? FontWeight.bold : FontWeight.normal,
+                                color: reacted ? Theme.of(context).colorScheme.primary : null,
+                              ),
+                            ),
+                          );
+                        }),
+                      if (widget.isHost)
+                        IconButton(
+                          key: ValueKey('livestream-moderate-${message.id}'),
+                          tooltip: 'Eliminar comentario',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => _moderateComment(message),
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             );

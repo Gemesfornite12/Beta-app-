@@ -10,6 +10,9 @@ void main() {
     );
   });
 
+  test('livestream comments expose multiple Stream reaction types', () {
+    expect(livestreamReactionTypes, ['like', 'love', 'haha', 'wow', 'sad']);
+  });
   test('public livestream comments are trimmed and bounded', () {
     expect(normalizeLivestreamComment('  Hola a todos  '), 'Hola a todos');
     expect(normalizeLivestreamComment('   '), isNull);
