@@ -18,7 +18,7 @@ class ChatPollDraft {
       throw ArgumentError('La pregunta debe tener entre 1 y 80 caracteres.');
     }
     if (normalizedOptions.length < 2 || normalizedOptions.length > 10 ||
-        normalizedOptions.any((option) => option.isEmpty)) {
+        normalizedOptions.any((option) => option.isEmpty || option.length > 80)) {
       throw ArgumentError('La encuesta necesita entre 2 y 10 opciones no vacías.');
     }
     final unique = normalizedOptions.map((option) => option.toLowerCase()).toSet();

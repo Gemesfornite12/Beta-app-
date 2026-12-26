@@ -120,7 +120,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       final members = widget.conversationId.split('__');
       await StreamChatBridge.instance.createPoll(
         uid: widget.uid,
-        displayName: widget.peerLabel,
+        displayName: widget.uid,
         channelId: widget.conversationId,
         channelName: widget.peerLabel,
         memberUids: members,

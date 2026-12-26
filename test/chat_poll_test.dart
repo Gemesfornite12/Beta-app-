@@ -53,6 +53,23 @@ void main() {
       expect(poll.votingVisibility, VotingVisibility.public);
     });
 
+    test('rejects questions and options longer than the Stream limit', () {
+      expect(
+        () => ChatPollDraft.validate(
+          question: 'Q' * 81,
+          options: ['A', 'B'],
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ChatPollDraft.validate(
+          question: 'Pregunta',
+          options: ['A' * 81, 'B'],
+        ),
+        throwsArgumentError,
+      );
+    });
+
     test('rejects duplicate options ignoring case and surrounding whitespace', () {
       expect(
         () => ChatPollDraft.validate(
