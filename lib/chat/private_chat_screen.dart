@@ -9,7 +9,7 @@ import 'private_chat_presence.dart';
 import 'private_chat_repository.dart' as private_repo;
 import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
-import 'chat_media_message.dart';
+import 'chat_media_message.dart';\nimport 'chat_poll.dart';\nimport 'stream_chat_bridge.dart';
 
 class PrivateChatScreen extends StatefulWidget {
   const PrivateChatScreen({
@@ -108,6 +108,28 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     });
   }
 
+
+  Future<void> _createPoll() async {
+    if (_sending || !_supportsMedia) return;
+    final draft = await showChatPollComposer(context);
+    if (draft == null || !mounted) return;
+    setState(() { _sending = true; _sendError = null; });
+    try {
+      final members = widget.conversationId.split('__');
+      final user = await StreamChatBridge.instance.createPoll(
+        uid: widget.uid,
+        displayName: widget.peerLabel,
+        channelId: widget.conversationId,
+        channelName: widget.peerLabel,
+        memberUids: members,
+        messageId: 'poll_${DateTime.now().microsecondsSinceEpoch}',
+        draft: draft,
+      );
+      if (mounted) setState(() => _sending = false);
+    } catch (error) {
+      if (mounted) setState(() { _sending = false; _sendError = error.toString(); });
+    }
+  }
 
   Future<void> _pickAttachment(String kind) async {
     if (_sending || !_supportsMedia) return;

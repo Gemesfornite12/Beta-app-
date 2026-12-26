@@ -40,6 +40,100 @@ class ChatPollDraft {
       );
 }
 
+Poll? parseChatPoll(Object? value) {
+  if (value is! Map) return null;
+  try {
+    return Poll.fromJson(Map<String, dynamic>.from(value));
+  } catch (_) {
+    return null;
+  }
+}
+
+/// Opens a validated poll composer for the current channel.
+Future<ChatPollDraft?> showChatPollComposer(BuildContext context) async {
+  final question = TextEditingController();
+  final options = <TextEditingController>[
+    TextEditingController(),
+    TextEditingController(),
+  ];
+  String? error;
+  final result = await showDialog<ChatPollDraft>(
+    context: context,
+    builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setDialogState) => AlertDialog(
+        title: const Text('Crear encuesta'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: question,
+                maxLength: 80,
+                decoration: const InputDecoration(labelText: 'Pregunta'),
+              ),
+              const SizedBox(height: 8),
+              for (var index = 0; index < options.length; index++)
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: options[index],
+                      maxLength: 80,
+                      decoration: InputDecoration(labelText: 'Opción ${index + 1}', counterText: ''),
+                    ),
+                  ),
+                  if (options.length > 2)
+                    IconButton(
+                      tooltip: 'Quitar opción',
+                      onPressed: () => setDialogState(() => options.removeAt(index).dispose()),
+                      icon: const Icon(Icons.remove_circle_outline),
+                    ),
+                ]),
+              if (options.length < 10)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: () => setDialogState(() => options.add(TextEditingController())),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Añadir opción'),
+                  ),
+                ),
+              if (error != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+          FilledButton(
+            onPressed: () {
+              try {
+                Navigator.pop(
+                  dialogContext,
+                  ChatPollDraft.validate(
+                    question: question.text,
+                    options: options.map((option) => option.text).toList(),
+                  ),
+                );
+              } catch (exception) {
+                setDialogState(() => error = exception.toString().replaceFirst('ArgumentError: ', ''));
+              }
+            },
+            child: const Text('Crear encuesta'),
+          ),
+        ],
+      ),
+    ),
+  );
+  question.dispose();
+  for (final option in options) {
+    option.dispose();
+  }
+  return result;
+}
+
 /// Renders the current Stream poll state. The parent supplies a vote callback
 /// so membership and channel authorization remain enforced by Stream.
 class ChatPollMessage extends StatelessWidget {

@@ -1,3 +1,5 @@
+import 'package:stream_chat_flutter/stream_chat_flutter.dart';
+import 'chat_poll.dart';
 import 'private_chat_request.dart';
 import 'chat_repository.dart';
 
@@ -122,7 +124,7 @@ class PrivateChatMessage {
   final String? mediaThumbnail;
   final String? fileName;
   final int audioDurationMs;
-  final List<double> audioWaveform;
+  final List<double> audioWaveform;\n  final Poll? poll;
 
   factory PrivateChatMessage.fromMap(String id, Map<Object?, Object?> map) {
     final senderUid = map['senderUid'];
@@ -154,7 +156,7 @@ class PrivateChatMessage {
       parentId: parentId as String?, mediaType: mediaType as String,
       mediaUrl: mediaUrl as String?, mediaThumbnail: mediaThumbnail as String?,
       fileName: fileName as String?, audioDurationMs: duration.toInt(),
-      audioWaveform: waveformValue.map((v) => (v as num).toDouble()).toList(growable: false),
+      audioWaveform: waveformValue.map((v) => (v as num).toDouble()).toList(growable: false),\n      poll: parseChatPoll(map['poll']),
     );
   }
 }

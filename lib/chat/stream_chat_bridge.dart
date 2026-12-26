@@ -202,8 +202,10 @@ class StreamChatBridge {
             'deliveryStatus': 'enviado',
             'reactions': streamReactionSummary(message.reactionGroups),
             'reactionByUid': streamReactionByUid(message.latestReactions),
+            'poll': message.poll?.toJson(),
             'audioDurationMs': streamAudioDurationMs(extra['audio_duration_ms']),
             'audioWaveform': streamAudioWaveform(extra['audio_waveform']),
+            'poll': message.poll?.toJson(),
           };
         }).toList(growable: false));
   }
@@ -284,6 +286,82 @@ class StreamChatBridge {
     if (response.message.id != messageId) {
       throw StateError('Stream no confirmó el identificador estable del mensaje.');
     }
+  }
+
+  /// Creates a native Stream poll and attaches it to a message in this channel.
+  /// Poll availability is read from Stream's channel capability; this method
+  /// never changes channel-type settings or permissions.
+  Future<void> createPoll({
+    required String uid,
+    required String displayName,
+    required String channelId,
+    required String channelName,
+    required List<String> memberUids,
+    required String messageId,
+    required ChatPollDraft draft,
+  }) async {
+    if (messageId.trim().isEmpty) throw ArgumentError('ID de encuesta no válido.');
+    final channel = await _channel(
+      uid: uid,
+      displayName: displayName,
+      channelId: channelId,
+      channelName: channelName,
+      memberUids: memberUids,
+    );
+    if (!channel.canSendPoll) {
+      throw StateError('Stream no tiene encuestas habilitadas para este tipo de canal.');
+    }
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    final created = await client.createPoll(draft.toStreamPoll());
+    try {
+      final response = await channel.sendMessage(Message(
+        id: messageId,
+        text: draft.question,
+        pollId: created.poll.id,
+        extraData: {
+          'firebase_message_id': messageId,
+          'omni_message_kind': 'poll',
+        },
+      ));
+      if (response.message.id != messageId) {
+        throw StateError('Stream no confirmó el identificador de la encuesta.');
+      }
+    } catch (_) {
+      await client.deletePoll(created.poll.id);
+      rethrow;
+    }
+  }
+
+  /// Casts a vote on a poll attached to a message in a verified member channel.
+  Future<void> castPollVote({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String pollId,
+    required String optionId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final target = await _findMessage(channel, messageId);
+    if (target.pollId != pollId) {
+      throw StateError('La encuesta no pertenece al mensaje seleccionado.');
+    }
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    final poll = target.poll ?? (await client.getPoll(pollId)).poll;
+    PollOption? selected;
+    for (final option in poll.options) {
+      if (option.id == optionId) {
+        selected = option;
+        break;
+      }
+    }
+    if (selected == null) throw StateError('La opción ya no existe en esta encuesta.');
+    await channel.castPollVote(target, poll, selected);
   }
 
   /// Sends or removes the current user's reaction on a Stream message.

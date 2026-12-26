@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
-import 'chat_repository.dart';
+import 'package:stream_chat_flutter/stream_chat_flutter.dart';\n\nimport 'chat_poll.dart';\nimport 'chat_repository.dart';
 import 'chat_media_upload.dart';
 import 'chat_outbox.dart';
 import 'stream_chat_bridge.dart';
@@ -82,14 +82,14 @@ class GroupChatMessage {
   const GroupChatMessage({
     required this.id, required this.senderUid, required this.text, required this.timestamp,
     this.mediaType = '', this.mediaUrl, this.mediaThumbnail, this.fileName,
-    this.audioDurationMs = 0, this.audioWaveform = const [],
+    this.audioDurationMs = 0, this.audioWaveform = const [], this.poll,
   });
   final String id, senderUid, text;
   final int timestamp;
   final String mediaType;
   final String? mediaUrl, mediaThumbnail, fileName;
   final int audioDurationMs;
-  final List<double> audioWaveform;
+  final List<double> audioWaveform;\n  final Poll? poll;
 
   factory GroupChatMessage.fromMap(String id, Map<Object?, Object?> map) {
     final sender = map['senderUid'], text = map['text'], timestamp = map['timestamp'];
@@ -115,7 +115,7 @@ class GroupChatMessage {
       mediaType: mediaType as String, mediaUrl: mediaUrl as String?,
       mediaThumbnail: thumbnail as String?, fileName: fileName as String?,
       audioDurationMs: duration.toInt(),
-      audioWaveform: waveform.map((v) => (v as num).toDouble()).toList(growable: false),
+      audioWaveform: waveform.map((v) => (v as num).toDouble()).toList(growable: false),\n      poll: parseChatPoll(map['poll']),
     );
   }
 }

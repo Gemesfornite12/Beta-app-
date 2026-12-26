@@ -5,7 +5,7 @@ import 'chat_presentation.dart';
 import 'group_chat.dart';
 import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
-import 'chat_media_message.dart';
+import 'chat_media_message.dart';\nimport 'chat_poll.dart';\nimport 'stream_chat_bridge.dart';
 import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -225,6 +225,28 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     });
   }
 
+
+  Future<void> _createGroupPoll() async {
+    final group = _selected;
+    if (_busy || group == null || !_supportsMedia) return;
+    final draft = await showChatPollComposer(context);
+    if (draft == null || !mounted || _selected?.id != group.id) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      await StreamChatBridge.instance.createPoll(
+        uid: widget.uid,
+        displayName: widget.uid,
+        channelId: group.id,
+        channelName: group.name,
+        memberUids: group.memberUids,
+        messageId: 'poll_${DateTime.now().microsecondsSinceEpoch}',
+        draft: draft,
+      );
+      if (mounted) setState(() => _busy = false);
+    } catch (error) {
+      if (mounted) setState(() { _busy = false; _error = error.toString(); });
+    }
+  }
 
   Future<void> _pickGroupAttachment(String kind) async {
     final selected = _selected;
