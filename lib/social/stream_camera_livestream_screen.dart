@@ -384,11 +384,6 @@ class _StreamCameraLivestreamScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_hlsUrl != null)
-                    SelectableText(
-                      'HLS para espectadores: $_hlsUrl',
-                      textAlign: TextAlign.center,
-                    ),
                   if (_isLive)
                     StreamLivestreamChatPanel(
                       uid: widget.uid,
