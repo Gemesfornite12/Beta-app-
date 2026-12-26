@@ -264,6 +264,8 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
               'audioDurationMs': item['audioDurationMs'],
               'audioWaveform': item['audioWaveform'],
               'poll': item['poll'],
+              'reactions': item['reactions'],
+              'reactionByUid': item['reactionByUid'],
             });
           }).toList(growable: false);
           emitMerged();

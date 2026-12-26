@@ -9,6 +9,7 @@ import 'chat_media_message.dart';
 import 'chat_poll.dart';
 import 'stream_chat_bridge.dart';
 import 'stream_chat_productivity_widgets.dart';
+import 'stream_chat_reaction_bar.dart';
 import 'stream_chat_reminders.dart';
 import '../social/social_repository.dart';
 
@@ -723,6 +724,14 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(chatTimeLabel(date), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: mine ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: .75) : Theme.of(context).colorScheme.onSurfaceVariant)),
+                      StreamChatReactionBar(
+                        uid: widget.uid,
+                        channelId: _selected!.id,
+                        messageId: message.id,
+                        reactions: message.reactions,
+                        reactionByUid: message.reactionByUid,
+                        iconColor: mine ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                       StreamChatMessageActions(
                         uid: widget.uid,
                         channelId: _selected!.id,

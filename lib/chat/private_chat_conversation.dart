@@ -113,6 +113,8 @@ class PrivateChatMessage {
     this.audioDurationMs = 0,
     this.audioWaveform = const [],
     this.poll,
+    this.reactions = '',
+    this.reactionByUid = const {},
   });
 
   final String id;
@@ -127,6 +129,8 @@ class PrivateChatMessage {
   final int audioDurationMs;
   final List<double> audioWaveform;
   final Poll? poll;
+  final String reactions;
+  final Map<String, String> reactionByUid;
 
   factory PrivateChatMessage.fromMap(String id, Map<Object?, Object?> map) {
     final senderUid = map['senderUid'];
@@ -140,6 +144,17 @@ class PrivateChatMessage {
     final duration = map['audioDurationMs'] ?? 0;
     final waveformValue = map['audioWaveform'] ?? const [];
     final poll = parseChatPoll(map['poll']);
+    final reactions = map['reactions'] is String ? map['reactions'] as String : '';
+    final reactionValue = map['reactionByUid'];
+    final reactionByUid = <String, String>{};
+    if (reactionValue is Map) {
+      for (final entry in reactionValue.entries) {
+        if (entry.key is String && entry.value is String &&
+            (entry.key as String).isNotEmpty && (entry.value as String).isNotEmpty) {
+          reactionByUid[entry.key as String] = entry.value as String;
+        }
+      }
+    }
     const mediaTypes = {'image', 'video', 'gif', 'audio', 'document'};
     final hasMedia = mediaType is String && mediaTypes.contains(mediaType) &&
         mediaUrl is String && Uri.tryParse(mediaUrl)?.scheme == 'https';
@@ -161,6 +176,8 @@ class PrivateChatMessage {
       fileName: fileName as String?, audioDurationMs: duration.toInt(),
       audioWaveform: waveformValue.map((v) => (v as num).toDouble()).toList(growable: false),
       poll: poll,
+      reactions: reactions,
+      reactionByUid: reactionByUid,
     );
   }
 }
@@ -184,5 +201,7 @@ ChatMessage privateChatMessageToChatMessage(
       mediaFileName: message.fileName,
       audioDurationMs: message.audioDurationMs,
       audioWaveform: message.audioWaveform,
+      reactions: message.reactions,
+      reactionByUid: message.reactionByUid,
     );
 

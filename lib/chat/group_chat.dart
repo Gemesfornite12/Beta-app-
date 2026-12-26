@@ -86,6 +86,7 @@ class GroupChatMessage {
     required this.id, required this.senderUid, required this.text, required this.timestamp,
     this.mediaType = '', this.mediaUrl, this.mediaThumbnail, this.fileName,
     this.audioDurationMs = 0, this.audioWaveform = const [], this.poll,
+    this.reactions = '', this.reactionByUid = const {},
   });
   final String id, senderUid, text;
   final int timestamp;
@@ -94,6 +95,8 @@ class GroupChatMessage {
   final int audioDurationMs;
   final List<double> audioWaveform;
   final Poll? poll;
+  final String reactions;
+  final Map<String, String> reactionByUid;
 
   factory GroupChatMessage.fromMap(String id, Map<Object?, Object?> map) {
     final sender = map['senderUid'], text = map['text'], timestamp = map['timestamp'];
@@ -104,6 +107,17 @@ class GroupChatMessage {
     final duration = map['audioDurationMs'] ?? 0;
     final waveform = map['audioWaveform'] ?? const [];
     final poll = parseChatPoll(map['poll']);
+    final reactions = map['reactions'] is String ? map['reactions'] as String : '';
+    final reactionValue = map['reactionByUid'];
+    final reactionByUid = <String, String>{};
+    if (reactionValue is Map) {
+      for (final entry in reactionValue.entries) {
+        if (entry.key is String && entry.value is String &&
+            (entry.key as String).isNotEmpty && (entry.value as String).isNotEmpty) {
+          reactionByUid[entry.key as String] = entry.value as String;
+        }
+      }
+    }
     const mediaTypes = {'image', 'video', 'gif', 'audio', 'document'};
     final hasMedia = mediaType is String && mediaTypes.contains(mediaType) &&
         mediaUrl is String && Uri.tryParse(mediaUrl)?.scheme == 'https';
@@ -122,6 +136,8 @@ class GroupChatMessage {
       audioDurationMs: duration.toInt(),
       audioWaveform: waveform.map((v) => (v as num).toDouble()).toList(growable: false),
       poll: poll,
+      reactions: reactions,
+      reactionByUid: reactionByUid,
     );
   }
 }
@@ -458,6 +474,8 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
               'audioDurationMs': item['audioDurationMs'],
               'audioWaveform': item['audioWaveform'],
               'poll': item['poll'],
+              'reactions': item['reactions'],
+              'reactionByUid': item['reactionByUid'],
             },
           )).toList(growable: false);
           emitMerged();

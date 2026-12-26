@@ -110,7 +110,11 @@ void main() {
         'senderUid': 'user-a',
         'text': 'Hola',
         'timestamp': 400,
+        'reactions': '❤️ 2',
+        'reactionByUid': {'user-a': '❤️', 'user-b': '😂'},
       });
+      expect(message.reactions, '❤️ 2');
+      expect(message.reactionByUid, {'user-a': '❤️', 'user-b': '😂'});
       expect(message.id, 'message-1');
       expect(message.senderUid, 'user-a');
       expect(message.text, 'Hola');
@@ -120,6 +124,8 @@ void main() {
       expect(chatMessage.senderId, 'user-a');
       expect(chatMessage.text, 'Hola');
       expect(chatMessage.timestamp, 400);
+      expect(chatMessage.reactions, '❤️ 2');
+      expect(chatMessage.reactionByUid, {'user-a': '❤️', 'user-b': '😂'});
       expect(
         () => PrivateChatMessage.fromMap('message-2', {
           'senderUid': 'user-a',
