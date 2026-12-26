@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
-import 'package:stream_video_flutter/stream_video_flutter.dart';
+import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import '../chat/stream_chat_session.dart';
 import '../chat/chat_video_player.dart';
 
@@ -238,7 +238,7 @@ class StreamLivestreamViewerScreen extends StatefulWidget {
 
 class _StreamLivestreamViewerScreenState
     extends State<StreamLivestreamViewerScreen> {
-  StreamVideo? _videoClient;
+  stream_video.StreamVideo? _videoClient;
   Call? _call;
   bool _loadingVideo = true;
   bool _useHlsFallback = false;
@@ -256,14 +256,14 @@ class _StreamLivestreamViewerScreenState
     try {
       sessions = StreamChatSessionService();
       final session = await sessions.createSession(expectedUserId: widget.uid);
-      final client = StreamVideo(
+      final client = stream_video.StreamVideo(
         session.apiKey,
-        user: User.regular(
+        user: stream_video.User.regular(
           userId: widget.uid,
           name: widget.displayName,
         ),
         userToken: session.token,
-        options: StreamVideoOptions(autoConnect: false),
+        options: stream_video.StreamVideoOptions(autoConnect: false),
         failIfSingletonExists: false,
       );
       pendingClient = client;
@@ -277,7 +277,7 @@ class _StreamLivestreamViewerScreenState
       }
 
       final call = client.makeCall(
-        callType: StreamCallType.liveStream(),
+        callType: stream_video.StreamCallType.liveStream(),
         id: widget.callId,
       );
       final result = await call.getOrCreate();
@@ -364,11 +364,11 @@ class _StreamLivestreamViewerScreenState
                         thumbnailUrl: null,
                       )
                     : call != null
-                        ? LivestreamPlayer(
+                        ? stream_video.LivestreamPlayer(
                             call: call,
                             showMultipleHosts: true,
                             screenShareMode:
-                                LivestreamScreenShareMode.spotlight,
+                                stream_video.LivestreamScreenShareMode.spotlight,
                           )
                         : hasHls
                             ? ChatVideoPlayer(
