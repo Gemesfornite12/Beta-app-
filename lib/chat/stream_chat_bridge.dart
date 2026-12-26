@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:stream_chat_persistence/stream_chat_persistence.dart';
 
 import 'chat_poll.dart';
+import '../notifications/omni_push_notifications.dart';
 
 import 'stream_chat_session.dart';
 
@@ -56,52 +59,87 @@ class StreamChatBridge {
 
   StreamChatClient? get client => _client;
 
+  Completer<void>? _connectLock;
+
   Future<StreamChatClient> connect({
     required String uid,
     required String displayName,
   }) async {
     if (uid.trim().isEmpty) throw StateError('UID Firebase vacío.');
-    final current = _client;
-    if (current?.state.currentUser?.id == uid) return current!;
 
-    if (current?.state.currentUser != null) {
-      await current!.disconnectUser();
-    }
-    _client = null;
+    // Several chat screens can request a Stream connection during startup.
+    // Serialize user switching and share the established client instead of
+    // racing multiple connectUser calls and overwriting the singleton client.
+    while (true) {
+      final current = _client;
+      if (current?.state.currentUser?.id == uid) return current!;
 
-    final initialSession =
-        await _sessionService.createSession(expectedUserId: uid);
-    StreamChatSession? unusedInitialSession = initialSession;
-    final client = StreamChatClient(
-      initialSession.apiKey,
-      logLevel: Level.OFF,
-    )..chatPersistenceClient = StreamChatPersistenceClient(
-        logLevel: Level.OFF,
-        connectionMode: ConnectionMode.regular,
-      );
+      final activeLock = _connectLock;
+      if (activeLock != null) {
+        await activeLock.future;
+        continue;
+      }
 
-    await client.connectUserWithProvider(
-      User(id: uid, name: displayName.trim().isEmpty ? uid : displayName.trim()),
-      (requestedUid) async {
-        if (requestedUid != uid) {
-          throw StateError('Stream solicitó un UID distinto al usuario Firebase.');
+      final lock = Completer<void>();
+      _connectLock = lock;
+      try {
+        final latest = _client;
+        if (latest?.state.currentUser?.id == uid) return latest!;
+
+        if (latest?.state.currentUser != null) {
+          await latest!.disconnectUser();
         }
-        final session = unusedInitialSession;
-        if (session != null) {
-          unusedInitialSession = null;
-          return session.token;
-        }
-        final refreshed =
+        _client = null;
+
+        final initialSession =
             await _sessionService.createSession(expectedUserId: uid);
-        if (refreshed.apiKey != initialSession.apiKey ||
-            refreshed.userId != uid) {
-          throw const FormatException('La renovación de Stream no coincide con la sesión.');
-        }
-        return refreshed.token;
-      },
-    );
-    _client = client;
-    return client;
+        StreamChatSession? unusedInitialSession = initialSession;
+        final client = StreamChatClient(
+          initialSession.apiKey,
+          logLevel: Level.OFF,
+        )..chatPersistenceClient = StreamChatPersistenceClient(
+            logLevel: Level.OFF,
+            connectionMode: ConnectionMode.regular,
+          );
+
+        await client.connectUserWithProvider(
+          User(
+            id: uid,
+            name: displayName.trim().isEmpty ? uid : displayName.trim(),
+          ),
+          (requestedUid) async {
+            if (requestedUid != uid) {
+              throw StateError(
+                'Stream solicitó un UID distinto al usuario Firebase.',
+              );
+            }
+            final session = unusedInitialSession;
+            if (session != null) {
+              unusedInitialSession = null;
+              return session.token;
+            }
+            final refreshed =
+                await _sessionService.createSession(expectedUserId: uid);
+            if (refreshed.apiKey != initialSession.apiKey ||
+                refreshed.userId != uid) {
+              throw const FormatException(
+                'La renovación de Stream no coincide con la sesión.',
+              );
+            }
+            return refreshed.token;
+          },
+        );
+        _client = client;
+        unawaited(
+          OmniPushNotifications.attachStreamClient(client, uid: uid)
+              .catchError((Object _) {}),
+        );
+        return client;
+      } finally {
+        if (identical(_connectLock, lock)) _connectLock = null;
+        if (!lock.isCompleted) lock.complete();
+      }
+    }
   }
 
   Future<List<Map<String, Object?>>> loadChannels({
@@ -293,7 +331,7 @@ class StreamChatBridge {
   /// Creates a native Stream poll and attaches it to a message in this channel.
   /// Poll availability is read from Stream's channel capability; this method
   /// never changes channel-type settings or permissions.
-  Future<void> createPoll({
+  Future<Poll> createPoll({
     required String uid,
     required String displayName,
     required String channelId,
@@ -329,6 +367,7 @@ class StreamChatBridge {
       if (response.message.id != messageId) {
         throw StateError('Stream no confirmó el identificador de la encuesta.');
       }
+      return created.poll;
     } catch (_) {
       await client.deletePoll(created.poll.id);
       rethrow;
@@ -632,6 +671,137 @@ class StreamChatBridge {
     );
     await channel.watch();
     return channel;
+  }
+
+
+  /// Saves the current composer text as a native Stream draft.
+  /// The caller may keep a local copy as an offline fallback.
+  Future<void> saveDraft({
+    required String uid,
+    required String channelId,
+    required String text,
+    String? parentId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    if (text.trim().isEmpty) {
+      await channel.deleteDraft(parentId: parentId);
+      return;
+    }
+    await channel.createDraft(DraftMessage(
+      text: text,
+      parentId: parentId,
+    ));
+  }
+
+  /// Restores the current user's Stream draft for a channel or thread.
+  Future<String?> loadDraft({
+    required String uid,
+    required String channelId,
+    String? parentId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final response = await channel.getDraft(parentId: parentId);
+    return response.draft.message?.text;
+  }
+
+  /// Searches the full Stream message index for this channel, not only the
+  /// messages currently loaded into the Flutter list.
+  Future<List<Map<String, Object?>>> searchMessages({
+    required String uid,
+    required String channelId,
+    required String query,
+    int limit = 50,
+  }) async {
+    final normalized = query.trim();
+    if (normalized.length < 2) return const [];
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Debe estar entre 1 y 100.');
+    }
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    if (channel.config?.search != true) {
+      throw StateError('La búsqueda de mensajes no está habilitada para este canal en Stream.');
+    }
+    final response = await channel.search(
+      query: normalized,
+      paginationParams: PaginationParams(limit: limit),
+    );
+    final results = <Map<String, Object?>>[];
+    for (final hit in response.results) {
+      final message = hit.message;
+      if (message == null) continue;
+      final attachment = message.attachments.isEmpty
+          ? null
+          : message.attachments.first;
+      results.add({
+        'id': message.id,
+        'senderId': message.user?.id ?? '',
+        'senderName': message.user?.name ?? 'Usuario',
+        'text': message.text ?? '',
+        'timestamp': message.createdAt.millisecondsSinceEpoch,
+        'parentId': message.parentId,
+        'mediaType': attachment?.type?.toString().split('.').last ?? '',
+        'mediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
+        'mediaThumbnail': attachment?.thumbUrl,
+        'fileName': attachment?.title,
+        'poll': message.poll?.toJson(),
+      });
+    }
+    return results;
+  }
+
+  /// Creates a Stream bookmark or scheduled reminder for an existing message.
+  /// Stream requires user-message-reminders to be enabled on the channel type
+  /// and Push V3 to be configured for scheduled push delivery.
+  Future<void> createReminder({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    DateTime? remindAt,
+  }) async {
+    if (messageId.trim().isEmpty) {
+      throw ArgumentError.value(messageId, 'messageId');
+    }
+    if (remindAt != null && !remindAt.isAfter(DateTime.now())) {
+      throw ArgumentError.value(remindAt, 'remindAt', 'La fecha debe estar en el futuro.');
+    }
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    if (channel.config?.userMessageReminders != true) {
+      throw StateError('Stream Reminders no está habilitado en el tipo de canal o Push V3 no está configurado.');
+    }
+    await channel.createReminder(messageId, remindAt: remindAt);
+  }
+
+  /// Removes the current user's Stream reminder/bookmark for a message.
+  Future<void> deleteReminder({
+    required String uid,
+    required String channelId,
+    required String messageId,
+  }) async {
+    if (messageId.trim().isEmpty) {
+      throw ArgumentError.value(messageId, 'messageId');
+    }
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    await channel.deleteReminder(messageId);
   }
 
   Future<void> disconnect() async {
