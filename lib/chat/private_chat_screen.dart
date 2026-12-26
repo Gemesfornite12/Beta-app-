@@ -11,7 +11,6 @@ import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
 import 'chat_media_message.dart';
 import 'chat_poll.dart';
-import 'stream_chat_bridge.dart';
 
 class PrivateChatScreen extends StatefulWidget {
   const PrivateChatScreen({
@@ -117,14 +116,10 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     if (draft == null || !mounted) return;
     setState(() { _sending = true; _sendError = null; });
     try {
-      final members = widget.conversationId.split('__');
-      await StreamChatBridge.instance.createPoll(
-        uid: widget.uid,
-        displayName: widget.uid,
-        channelId: widget.conversationId,
+      await widget.repository.createPoll(
+        currentUid: widget.uid,
+        conversationId: widget.conversationId,
         channelName: widget.peerLabel,
-        memberUids: members,
-        messageId: 'poll_${DateTime.now().microsecondsSinceEpoch}',
         draft: draft,
       );
       if (mounted) setState(() => _sending = false);
@@ -479,9 +474,9 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                     if (message.poll != null)
                                       ChatPollMessage(
                                         poll: message.poll!,
-                                        onVote: (option) => StreamChatBridge.instance.castPollVote(
-                                          uid: widget.uid,
-                                          channelId: widget.conversationId,
+                                        onVote: (option) => widget.repository.castPollVote(
+                                          currentUid: widget.uid,
+                                          conversationId: widget.conversationId,
                                           messageId: message.id,
                                           pollId: message.poll!.id,
                                           optionId: option.id ?? '',

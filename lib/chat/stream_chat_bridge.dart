@@ -293,7 +293,7 @@ class StreamChatBridge {
   /// Creates a native Stream poll and attaches it to a message in this channel.
   /// Poll availability is read from Stream's channel capability; this method
   /// never changes channel-type settings or permissions.
-  Future<void> createPoll({
+  Future<Poll> createPoll({
     required String uid,
     required String displayName,
     required String channelId,
@@ -329,6 +329,7 @@ class StreamChatBridge {
       if (response.message.id != messageId) {
         throw StateError('Stream no confirmó el identificador de la encuesta.');
       }
+      return created.poll;
     } catch (_) {
       await client.deletePoll(created.poll.id);
       rethrow;
