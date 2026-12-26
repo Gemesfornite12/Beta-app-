@@ -17,19 +17,26 @@ class StreamProductivityContractTests(unittest.TestCase):
             with self.subTest(api=api):
                 self.assertIn(api, source)
 
-    def test_private_chat_uses_stream_drafts_and_remote_search(self):
+    def test_private_chat_wires_stream_drafts_search_and_reminder_actions(self):
         source = (ROOT / "lib/chat/private_chat_screen.dart").read_text(encoding="utf-8")
         self.assertIn("StreamChatBridge.instance", source)
-        self.assertIn("searchMessages", source)
-        self.assertIn("createReminder", source)
-        self.assertIn("saveDraft", source)
+        self.assertIn("showStreamChatMessageSearch", source)
+        self.assertIn("StreamChatMessageActions", source)
+        self.assertIn("_queueDraftSave", source)
 
-    def test_group_chat_uses_stream_drafts_search_and_reminders(self):
+    def test_group_chat_wires_stream_drafts_search_and_reminder_actions(self):
         source = (ROOT / "lib/chat/group_chat_screen.dart").read_text(encoding="utf-8")
         self.assertIn("StreamChatBridge.instance", source)
-        self.assertIn("searchMessages", source)
-        self.assertIn("createReminder", source)
-        self.assertIn("saveDraft", source)
+        self.assertIn("showStreamChatMessageSearch", source)
+        self.assertIn("StreamChatMessageActions", source)
+        self.assertIn("_queueGroupDraftSave", source)
+
+    def test_productivity_widgets_call_stream_search_and_reminder_apis(self):
+        source = (ROOT / "lib/chat/stream_chat_productivity_widgets.dart").read_text(encoding="utf-8")
+        self.assertIn("searchMessages(", source)
+        self.assertIn("createReminder(", source)
+        self.assertIn("deleteReminder(", source)
+        self.assertIn("Duration(milliseconds: 350)", source)
 
 
 if __name__ == "__main__":
