@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'chat_presentation.dart';
 import 'group_chat.dart';
+import 'chat_attachment_picker.dart';
+import 'chat_voice_note.dart';
 import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -33,6 +35,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Timer? _typingHeartbeat;
   bool _typingActive = false;
   bool _busy = false;
+  final ChatAttachmentPicker _attachmentPicker = DeviceChatAttachmentPicker();
+  bool get _supportsMedia => widget.repository is FirebaseGroupChatRepository;
   String? _error;
 
   Future<void> _restoreGroupDraft(String groupId) async {
@@ -218,6 +222,62 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         unawaited(widget.repository.setTyping(uid: widget.uid, groupId: group.id, isTyping: true).catchError((Object _) {}));
       }
     });
+  }
+
+
+  Future<void> _pickGroupAttachment(String kind) async {
+    final selected = _selected;
+    if (_busy || selected == null || !_supportsMedia) return;
+    LocalChatAttachment? attachment;
+    try {
+      attachment = switch (kind) {
+        'image' => await _attachmentPicker.pickImage(),
+        'gif' => await _attachmentPicker.pickGif(),
+        'video' => await _attachmentPicker.pickVideo(),
+        _ => await _attachmentPicker.pickFile(),
+      };
+      if (attachment == null || !mounted) return;
+      setState(() { _busy = true; _error = null; });
+      await (widget.repository as FirebaseGroupChatRepository).sendAttachment(
+        uid: widget.uid,
+        groupId: selected.id,
+        filePath: attachment.filePath,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        mediaType: attachment.mediaType,
+        thumbnailPath: attachment.thumbnailPath,
+        caption: _message.text,
+      );
+      if (!mounted) return;
+      _message.clear();
+      await _saveGroupDraft();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (attachment != null) await _attachmentPicker.deleteTemporaryPreview(attachment);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendGroupVoice(ChatVoiceRecording recording) async {
+    final selected = _selected;
+    if (!_supportsMedia || selected == null) throw StateError('El grupo no está disponible.');
+    setState(() { _busy = true; _error = null; });
+    try {
+      final extension = recording.mimeType.toLowerCase().contains('mp4') ? 'm4a' : 'ogg';
+      await (widget.repository as FirebaseGroupChatRepository).sendAttachment(
+        uid: widget.uid,
+        groupId: selected.id,
+        filePath: recording.filePath,
+        fileName: 'voice-note.$extension',
+        mimeType: recording.mimeType,
+        mediaType: 'audio',
+        audioDurationMs: recording.durationMs,
+        audioWaveform: recording.waveform,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _send() async {
@@ -586,7 +646,21 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           borderRadius: BorderRadius.circular(28),
           border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .6)),
         ),
-        child: Row(children: [
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            if (_supportsMedia)
+              PopupMenuButton<String>(
+                tooltip: 'Adjuntar archivo',
+                enabled: !_busy,
+                onSelected: _pickGroupAttachment,
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'image', child: Text('Galería / imagen')),
+                  PopupMenuItem(value: 'gif', child: Text('GIF')),
+                  PopupMenuItem(value: 'video', child: Text('Video')),
+                  PopupMenuItem(value: 'document', child: Text('Documento')),
+                ],
+                icon: const Icon(Icons.attach_file),
+              ),
           Expanded(child: TextField(
             key: const ValueKey('group-chat-composer'),
             controller: _message,
@@ -604,6 +678,16 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             onPressed: _busy || _message.text.trim().isEmpty ? null : _send,
             icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
           ),
+          ]),
+          if (_supportsMedia)
+            Align(
+              alignment: Alignment.centerRight,
+              child: ChatVoiceNoteComposer(
+                enabled: !_busy,
+                busy: _busy,
+                onSend: _sendGroupVoice,
+              ),
+            ),
         ]),
       ),
     ),

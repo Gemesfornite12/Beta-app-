@@ -6,6 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'private_chat_conversation.dart';
 import 'private_chat_repository.dart';
 import 'private_chat_presence.dart';
+import 'private_chat_repository.dart' as private_repo;
+import 'chat_attachment_picker.dart';
+import 'chat_voice_note.dart';
 
 class PrivateChatScreen extends StatefulWidget {
   const PrivateChatScreen({
@@ -35,6 +38,8 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   Timer? _typingHeartbeat;
   bool _typingActive = false;
   bool _sending = false;
+  final ChatAttachmentPicker _attachmentPicker = DeviceChatAttachmentPicker();
+  bool get _supportsMedia => widget.repository is private_repo.FirebasePrivateChatRepository;
   bool _searching = false;
   String? _sendError;
 
@@ -100,6 +105,59 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     _typingHeartbeat ??= Timer.periodic(const Duration(seconds: 3), (_) {
       if (_typingActive) unawaited(widget.repository.setTyping(currentUid: widget.uid, conversationId: widget.conversationId, isTyping: true).catchError((Object _) {}));
     });
+  }
+
+
+  Future<void> _pickAttachment(String kind) async {
+    if (_sending || !_supportsMedia) return;
+    LocalChatAttachment? attachment;
+    try {
+      attachment = switch (kind) {
+        'image' => await _attachmentPicker.pickImage(),
+        'gif' => await _attachmentPicker.pickGif(),
+        'video' => await _attachmentPicker.pickVideo(),
+        _ => await _attachmentPicker.pickFile(),
+      };
+      if (attachment == null || !mounted) return;
+      setState(() { _sending = true; _sendError = null; });
+      await (widget.repository as private_repo.FirebasePrivateChatRepository).sendAttachment(
+        currentUid: widget.uid,
+        conversationId: widget.conversationId,
+        filePath: attachment.filePath,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        mediaType: attachment.mediaType,
+        thumbnailPath: attachment.thumbnailPath,
+        caption: _controller.text,
+      );
+      if (!mounted) return;
+      setState(() { _controller.clear(); _sending = false; });
+      unawaited(_saveDraft());
+    } catch (error) {
+      if (mounted) setState(() { _sending = false; _sendError = error.toString(); });
+    } finally {
+      if (attachment != null) await _attachmentPicker.deleteTemporaryPreview(attachment);
+    }
+  }
+
+  Future<void> _sendVoiceRecording(ChatVoiceRecording recording) async {
+    if (!_supportsMedia) throw StateError('El repositorio privado no admite multimedia.');
+    setState(() { _sending = true; _sendError = null; });
+    try {
+      final extension = recording.mimeType.toLowerCase().contains('mp4') ? 'm4a' : 'ogg';
+      await (widget.repository as private_repo.FirebasePrivateChatRepository).sendAttachment(
+        currentUid: widget.uid,
+        conversationId: widget.conversationId,
+        filePath: recording.filePath,
+        fileName: 'voice-note.$extension',
+        mimeType: recording.mimeType,
+        mediaType: 'audio',
+        audioDurationMs: recording.durationMs,
+        audioWaveform: recording.waveform,
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   Future<void> _send() async {
@@ -458,11 +516,27 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                   borderRadius: BorderRadius.circular(28),
                   border: Border.all(color: colors.outlineVariant.withValues(alpha: .55)),
                 ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: TextField(
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (_supportsMedia)
+                          PopupMenuButton<String>(
+                            tooltip: 'Adjuntar archivo',
+                            enabled: !_sending,
+                            onSelected: _pickAttachment,
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(value: 'image', child: Text('Galería / imagen')),
+                              PopupMenuItem(value: 'gif', child: Text('GIF')),
+                              PopupMenuItem(value: 'video', child: Text('Video')),
+                              PopupMenuItem(value: 'document', child: Text('Documento')),
+                            ],
+                            icon: const Icon(Icons.attach_file),
+                          ),
+                        Expanded(
+                          child: TextField(
                         key: const ValueKey('private-chat-composer'),
                         controller: _controller,
                         minLines: 1,
@@ -477,11 +551,11 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                           contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 11),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 3),
-                      child: IconButton.filled(
+                        ),
+                        const SizedBox(width: 4),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 3),
+                          child: IconButton.filled(
                         key: const ValueKey('private-chat-send'),
                         tooltip: 'Enviar mensaje',
                         onPressed: _sending || _controller.text.trim().isEmpty ? null : _send,
@@ -492,8 +566,19 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.arrow_upward_rounded),
-                      ),
+                          ),
+                        ),
+                      ],
                     ),
+                    if (_supportsMedia)
+                      Align(
+                        alignment: Alignment.centerRight,
+                        child: ChatVoiceNoteComposer(
+                          enabled: !_sending,
+                          busy: _sending,
+                          onSend: _sendVoiceRecording,
+                        ),
+                      ),
                   ],
                 ),
               ),
