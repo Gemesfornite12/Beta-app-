@@ -60,6 +60,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(_restoreDraft());
     _messages = widget.repository.watchMessages(
       currentUid: widget.uid,
       conversationId: widget.conversationId,
@@ -74,6 +75,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   @override
   void dispose() {
     _typingHeartbeat?.cancel();
+    unawaited(_saveDraft());
     unawaited(widget.repository.setTyping(currentUid: widget.uid, conversationId: widget.conversationId, isTyping: false).catchError((Object _) {}));
     unawaited(widget.repository.markOffline(currentUid: widget.uid, conversationId: widget.conversationId).catchError((Object _) {}));
     _controller.dispose();
@@ -119,6 +121,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
       setState(() {
         _controller.clear();
         _sending = false;
+        unawaited(_saveDraft());
       });
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (_scrollController.hasClients) {
