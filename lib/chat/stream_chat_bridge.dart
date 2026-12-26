@@ -760,6 +760,33 @@ class StreamChatBridge {
     return results;
   }
 
+  /// Loads the signed-in user's Stream reminders and saved messages.
+  Future<List<MessageReminder>> loadReminders({
+    required String uid,
+    int limit = 50,
+  }) async {
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Debe estar entre 1 y 100.');
+    }
+    final client = await connect(uid: uid, displayName: uid);
+    final response = await client.queryReminders(
+      pagination: PaginationParams(limit: limit),
+    );
+    return response.reminders;
+  }
+
+  /// Deletes one reminder/bookmark from the current user's Stream account.
+  Future<void> deleteReminderById({
+    required String uid,
+    required String messageId,
+  }) async {
+    if (messageId.trim().isEmpty) {
+      throw ArgumentError.value(messageId, 'messageId');
+    }
+    final client = await connect(uid: uid, displayName: uid);
+    await client.deleteReminder(messageId);
+  }
+
   /// Creates a Stream bookmark or scheduled reminder for an existing message.
   /// Stream requires user-message-reminders to be enabled on the channel type
   /// and Push V3 to be configured for scheduled push delivery.
