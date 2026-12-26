@@ -1,7 +1,47 @@
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:stream_chat_persistence/stream_chat_persistence.dart';
 
+import 'chat_poll.dart';
+
 import 'stream_chat_session.dart';
+
+/// Converts Stream's reaction groups into the compact summary used by the
+/// existing chat bubble UI. Kept pure so the mapping can be unit tested.
+int streamAudioDurationMs(Object? value) {
+  if (value is! num || !value.isFinite || value < 0) return 0;
+  return value.toInt();
+}
+
+List<double> streamAudioWaveform(Object? value) {
+  if (value is! List ||
+      value.any((sample) =>
+          sample is! num || !sample.isFinite || sample < 0 || sample > 1)) {
+    return const [];
+  }
+  return value.map((sample) => (sample as num).toDouble()).toList(growable: false);
+}
+
+String streamReactionSummary(Map<String, ReactionGroup>? groups) {
+  if (groups == null || groups.isEmpty) return '';
+  return groups.entries
+      .where((entry) => entry.value.count > 0)
+      .map((entry) => '${entry.key} ${entry.value.count}')
+      .join('  ');
+}
+
+/// Preserves the most recent per-user reaction details for compatibility with
+/// the existing Firebase chat message model.
+Map<String, String> streamReactionByUid(Iterable<Reaction>? reactions) {
+  final result = <String, String>{};
+  for (final reaction in reactions ?? const <Reaction>[]) {
+    final userId = reaction.userId;
+    if (userId != null && userId.isNotEmpty) {
+      result[userId] = reaction.type;
+    }
+  }
+  return result;
+}
+
 
 /// Owns one Stream client for the signed-in Firebase user and sends messages
 /// with the stable local outbox ID shared by Firebase.
@@ -162,6 +202,11 @@ class StreamChatBridge {
             'mediaThumbnail': attachment?.thumbUrl,
             'fileName': attachment?.title,
             'deliveryStatus': 'enviado',
+            'reactions': streamReactionSummary(message.reactionGroups),
+            'reactionByUid': streamReactionByUid(message.latestReactions),
+            'audioDurationMs': streamAudioDurationMs(extra['audio_duration_ms']),
+            'audioWaveform': streamAudioWaveform(extra['audio_waveform']),
+            'poll': message.poll?.toJson(),
           };
         }).toList(growable: false));
   }
@@ -201,11 +246,15 @@ class StreamChatBridge {
             'senderId': message.user?.id ?? '',
             'text': message.text,
             'timestamp': message.createdAt.millisecondsSinceEpoch,
+            'parentId': message.parentId,
             'mediaType': mediaType,
             'mediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
             'mediaThumbnail': attachment?.thumbUrl,
             'fileName': attachment?.title,
             'deliveryStatus': 'enviado',
+            'reactions': streamReactionSummary(message.reactionGroups),
+            'reactionByUid': streamReactionByUid(message.latestReactions),
+            'poll': message.poll?.toJson(),
           };
         }).toList(growable: false));
   }
@@ -241,6 +290,226 @@ class StreamChatBridge {
     }
   }
 
+  /// Creates a native Stream poll and attaches it to a message in this channel.
+  /// Poll availability is read from Stream's channel capability; this method
+  /// never changes channel-type settings or permissions.
+  Future<void> createPoll({
+    required String uid,
+    required String displayName,
+    required String channelId,
+    required String channelName,
+    required List<String> memberUids,
+    required String messageId,
+    required ChatPollDraft draft,
+  }) async {
+    if (messageId.trim().isEmpty) throw ArgumentError('ID de encuesta no válido.');
+    final channel = await _channel(
+      uid: uid,
+      displayName: displayName,
+      channelId: channelId,
+      channelName: channelName,
+      memberUids: memberUids,
+    );
+    if (!channel.canSendPoll) {
+      throw StateError('Stream no tiene encuestas habilitadas para este tipo de canal.');
+    }
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    final created = await client.createPoll(draft.toStreamPoll());
+    try {
+      final response = await channel.sendMessage(Message(
+        id: messageId,
+        text: '',
+        pollId: created.poll.id,
+        extraData: {
+          'firebase_message_id': messageId,
+          'omni_message_kind': 'poll',
+        },
+      ));
+      if (response.message.id != messageId) {
+        throw StateError('Stream no confirmó el identificador de la encuesta.');
+      }
+    } catch (_) {
+      await client.deletePoll(created.poll.id);
+      rethrow;
+    }
+  }
+
+  /// Casts a vote on a poll attached to a message in a verified member channel.
+  Future<void> castPollVote({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String pollId,
+    required String optionId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final target = await _findMessage(channel, messageId);
+    if (target.pollId != pollId) {
+      throw StateError('La encuesta no pertenece al mensaje seleccionado.');
+    }
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    final poll = target.poll ?? (await client.getPoll(pollId)).poll;
+    PollOption? selected;
+    for (final option in poll.options) {
+      if (option.id == optionId) {
+        selected = option;
+        break;
+      }
+    }
+    if (selected == null) throw StateError('La opción ya no existe en esta encuesta.');
+    await channel.castPollVote(target, poll, selected);
+  }
+
+  /// Sends or removes the current user's reaction on a Stream message.
+  /// The caller remains responsible for mirroring the confirmed choice to
+  /// Firebase RTDB for older clients and the existing Beta schema.
+  Future<void> setReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String reaction,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    Message? target;
+    for (final candidate in channel.state?.messages ?? const <Message>[]) {
+      if (candidate.id == messageId) {
+        target = candidate;
+        break;
+      }
+    }
+    if (target == null) {
+      final response = await channel.getMessagesById([messageId]);
+      for (final candidate in response.messages) {
+        if (candidate.id == messageId) {
+          target = candidate;
+          break;
+        }
+      }
+    }
+    if (target == null) {
+      throw StateError('Stream no encontró el mensaje para reaccionar.');
+    }
+
+    if (reaction.isEmpty) {
+      final ownReactions = List<Reaction>.from(
+        target.ownReactions ?? const <Reaction>[],
+      );
+      for (final existing in ownReactions) {
+        await channel.deleteReaction(target, existing);
+      }
+      return;
+    }
+
+    await channel.sendReaction(
+      target,
+      Reaction(type: reaction),
+      enforceUnique: true,
+    );
+  }
+
+  /// Edits a message through Stream after verifying the caller is a channel member.
+  Future<void> editMessage({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String text,
+  }) async {
+    final content = text.trim();
+    if (content.isEmpty) throw ArgumentError('El mensaje no puede quedar vacío.');
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final target = await _findMessage(channel, messageId);
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    await client.updateMessage(Message(id: target.id, text: content));
+  }
+
+  /// Soft-deletes a message by default; hard deletion must be explicitly requested.
+  Future<void> deleteMessage({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    bool hard = false,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final target = await _findMessage(channel, messageId);
+    await channel.deleteMessage(target, hard: hard);
+  }
+
+  /// Pins or unpins a message. Stream enforces the channel's configured role permissions.
+  Future<void> setMessagePinned({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required bool pinned,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final target = await _findMessage(channel, messageId);
+    if (pinned) {
+      await channel.pinMessage(target);
+    } else {
+      await channel.unpinMessage(target);
+    }
+  }
+
+  /// Marks the channel as read; Stream only accepts this when read events are enabled.
+  Future<void> markChannelRead({
+    required String uid,
+    required String channelId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    await channel.markRead();
+  }
+
+  /// Sends a debounced typing event for custom composers.
+  Future<void> sendTyping({
+    required String uid,
+    required String channelId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    await channel.keyStroke();
+  }
+
+  Future<Message> _findMessage(Channel channel, String messageId) async {
+    for (final candidate in channel.state?.messages ?? const <Message>[]) {
+      if (candidate.id == messageId) return candidate;
+    }
+    final response = await channel.getMessagesById([messageId]);
+    for (final candidate in response.messages) {
+      if (candidate.id == messageId) return candidate;
+    }
+    throw StateError('Stream no encontró el mensaje solicitado.');
+  }
+
   Future<void> sendAttachment({
     required String uid,
     required String displayName,
@@ -254,7 +523,13 @@ class StreamChatBridge {
     required String mimeType,
     String? thumbnailUrl,
     String? fileName,
+    int audioDurationMs = 0,
+    List<double> audioWaveform = const [],
   }) async {
+    if (audioDurationMs < 0 ||
+        audioWaveform.any((sample) => !sample.isFinite || sample < 0 || sample > 1)) {
+      throw ArgumentError('Los metadatos de audio no son válidos.');
+    }
     final type = switch (mediaType) {
       'image' || 'gif' => 'image',
       'video' => 'video',
@@ -281,6 +556,8 @@ class StreamChatBridge {
       extraData: {
         'mime_type': mimeType,
         'original_media_type': mediaType,
+        if (audioDurationMs > 0) 'audio_duration_ms': audioDurationMs,
+        if (audioWaveform.isNotEmpty) 'audio_waveform': audioWaveform,
       },
     );
     final response = await channel.sendMessage(

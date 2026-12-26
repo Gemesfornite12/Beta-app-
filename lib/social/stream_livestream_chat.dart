@@ -131,6 +131,37 @@ class _StreamLivestreamChatPanelState extends State<StreamLivestreamChatPanel> {
     }
   }
 
+  Future<void> _toggleCommentReaction(Message message) async {
+    final channel = _channel;
+    if (channel == null || message.id.isEmpty) return;
+    try {
+      final own = message.ownReactions ?? const <Reaction>[];
+      final liked = own.any((reaction) => reaction.type == 'like');
+      if (liked) {
+        final reaction = own.firstWhere((item) => item.type == 'like');
+        await channel.deleteReaction(message, reaction);
+      } else {
+        await channel.sendReaction(
+          message,
+          Reaction(type: 'like'),
+          enforceUnique: true,
+        );
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = 'No se pudo actualizar la reacción: $error');
+    }
+  }
+
+  Future<void> _moderateComment(Message message) async {
+    final channel = _channel;
+    if (!widget.isHost || channel == null || message.id.isEmpty) return;
+    try {
+      await channel.deleteMessage(message);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'No se pudo moderar el comentario: $error');
+    }
+  }
+
   Future<void> _send() async {
     final channel = _channel;
     final text = normalizeLivestreamComment(_composer.text);
@@ -160,13 +191,40 @@ class _StreamLivestreamChatPanelState extends State<StreamLivestreamChatPanel> {
           if (messages.isEmpty) return const Center(child: Text('Sé el primero en comentar.'));
           return ListView.builder(reverse: true, itemCount: messages.length, itemBuilder: (context, index) {
             final message = messages[messages.length - 1 - index];
-            return Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: RichText(text: TextSpan(
-              style: DefaultTextStyle.of(context).style,
-              children: [
-                TextSpan(text: (message.user?.name ?? 'Usuario') + ': ', style: const TextStyle(fontWeight: FontWeight.bold)),
-                TextSpan(text: message.text),
-              ],
-            )));
+            final liked = (message.ownReactions ?? const <Reaction>[])
+                .any((reaction) => reaction.type == 'like');
+            final likeCount = message.reactionGroups?['like']?.count ?? 0;
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  RichText(text: TextSpan(
+                    style: DefaultTextStyle.of(context).style,
+                    children: [
+                      TextSpan(text: (message.user?.name ?? 'Usuario') + ': ', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      TextSpan(text: message.text),
+                    ],
+                  )),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    TextButton.icon(
+                      key: ValueKey('livestream-like-${message.id}'),
+                      onPressed: () => _toggleCommentReaction(message),
+                      icon: Icon(liked ? Icons.favorite : Icons.favorite_border, size: 16),
+                      label: Text('$likeCount'),
+                    ),
+                    if (widget.isHost)
+                      IconButton(
+                        key: ValueKey('livestream-moderate-${message.id}'),
+                        tooltip: 'Eliminar comentario',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => _moderateComment(message),
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                      ),
+                  ]),
+                ],
+              ),
+            );
           });
         })),
       if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
