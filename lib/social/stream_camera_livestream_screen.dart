@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -37,6 +38,7 @@ class _StreamCameraLivestreamScreenState
   bool _isLive = false;
   bool _cameraEnabled = true;
   bool _microphoneEnabled = true;
+  bool _screenSharing = false;
   String? _error;
   String? _hlsUrl;
 
@@ -214,6 +216,63 @@ class _StreamCameraLivestreamScreenState
     }
   }
 
+  Future<void> _toggleScreenSharing() async {
+    final call = _call;
+    if (call == null || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      if (_screenSharing) {
+        final result = await call.setScreenShareEnabled(enabled: false);
+        if (result.isFailure) {
+          throw StateError(result.getErrorOrNull()?.message ??
+              'No se pudo detener la captura de pantalla.');
+        }
+        if (Platform.isAndroid) {
+          await StreamBackgroundService()
+              .stopScreenSharingNotificationService(call.callCid.value);
+        }
+        if (mounted) setState(() => _screenSharing = false);
+        return;
+      }
+
+      if (!call.hasPermission(CallPermission.screenshare)) {
+        throw StateError(
+          'Stream no habilitó la capacidad de compartir pantalla para este tipo de directo.',
+        );
+      }
+
+      if (Platform.isAndroid) {
+        final allowed = await call.requestScreenSharePermission();
+        if (!allowed) return;
+        await StreamBackgroundService()
+            .startScreenSharingNotificationService(call);
+      }
+
+      final result = await call.setScreenShareEnabled(
+        enabled: true,
+        constraints: ScreenShareConstraints(
+          useiOSBroadcastExtension: Platform.isIOS,
+        ),
+      );
+      if (result.isFailure) {
+        if (Platform.isAndroid) {
+          await StreamBackgroundService()
+              .stopScreenSharingNotificationService(call.callCid.value);
+        }
+        throw StateError(result.getErrorOrNull()?.message ??
+            'No se pudo iniciar compartir pantalla.');
+      }
+      if (mounted) setState(() => _screenSharing = true);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _endLivestream() async {
     final call = _call;
     if (_busy || call == null) return;
@@ -240,7 +299,7 @@ class _StreamCameraLivestreamScreenState
           _client = null;
           _call = null;
           _isLive = false;
-          _hlsUrl = null;
+          _hlsUrl = null;\n          _screenSharing = false;
         });
       }
     } catch (error) {
@@ -360,7 +419,19 @@ class _StreamCameraLivestreamScreenState
                                     : Icons.videocam_off,
                               ),
                             ),
-                            const SizedBox(width: 16),
+                            const SizedBox(width: 10),
+                            IconButton.filledTonal(
+                              tooltip: _screenSharing
+                                  ? 'Dejar de compartir pantalla'
+                                  : 'Compartir pantalla',
+                              onPressed: _busy ? null : _toggleScreenSharing,
+                              icon: Icon(
+                                _screenSharing
+                                    ? Icons.stop_screen_share
+                                    : Icons.screen_share,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
                             IconButton.filledTonal(
                               tooltip: _microphoneEnabled
                                   ? 'Silenciar micrófono'
