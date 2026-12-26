@@ -635,6 +635,149 @@ class StreamChatBridge {
     return channel;
   }
 
+
+  /// Saves the current composer text as a native Stream draft.
+  /// The caller may keep a local copy as an offline fallback.
+  Future<void> saveDraft({
+    required String uid,
+    required String channelId,
+    required String text,
+    String? parentId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    if (text.trim().isEmpty) {
+      await channel.deleteDraft(parentId: parentId);
+      return;
+    }
+    await channel.createDraft(DraftMessage(
+      text: text,
+      parentId: parentId,
+    ));
+  }
+
+  /// Restores the current user's Stream draft for a channel or thread.
+  Future<String?> loadDraft({
+    required String uid,
+    required String channelId,
+    String? parentId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final response = await channel.getDraft(parentId: parentId);
+    return response.draft.message?.text;
+  }
+
+  /// Searches the full Stream message index for this channel, not only the
+  /// messages currently loaded into the Flutter list.
+  Future<List<Map<String, Object?>>> searchMessages({
+    required String uid,
+    required String channelId,
+    required String query,
+    int limit = 50,
+  }) async {
+    final normalized = query.trim();
+    if (normalized.length < 2) return const [];
+    if (limit < 1 || limit > 100) {
+      throw ArgumentError.value(limit, 'limit', 'Debe estar entre 1 y 100.');
+    }
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    if (!channel.canSearchMessages) {
+      throw StateError('La búsqueda de mensajes no está habilitada para este canal en Stream.');
+    }
+    final response = await channel.search(
+      query: normalized,
+      paginationParams: PaginationParams(limit: limit),
+    );
+    final payload = response.toJson();
+    final rawResults = payload['results'] ?? payload['messages'];
+    if (rawResults is! List) return const [];
+
+    final results = <Map<String, Object?>>[];
+    for (final item in rawResults) {
+      if (item is! Map) continue;
+      final outer = Map<String, dynamic>.from(item);
+      final rawMessage = outer['message'] is Map
+          ? Map<String, dynamic>.from(outer['message'] as Map)
+          : outer;
+      try {
+        final message = Message.fromJson(rawMessage);
+        final attachment = message.attachments.isEmpty
+            ? null
+            : message.attachments.first;
+        results.add({
+          'id': message.id,
+          'senderId': message.user?.id ?? '',
+          'senderName': message.user?.name ?? 'Usuario',
+          'text': message.text ?? '',
+          'timestamp': message.createdAt.millisecondsSinceEpoch,
+          'parentId': message.parentId,
+          'mediaType': attachment?.type?.toString().split('.').last ?? '',
+          'mediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
+          'mediaThumbnail': attachment?.thumbUrl,
+          'fileName': attachment?.title,
+          'poll': message.poll?.toJson(),
+        });
+      } catch (_) {
+        // Ignore malformed search hits without failing the entire result page.
+      }
+    }
+    return results;
+  }
+
+  /// Creates a Stream bookmark or scheduled reminder for an existing message.
+  /// Stream requires user-message-reminders to be enabled on the channel type
+  /// and Push V3 to be configured for scheduled push delivery.
+  Future<void> createReminder({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    DateTime? remindAt,
+  }) async {
+    if (messageId.trim().isEmpty) {
+      throw ArgumentError.value(messageId, 'messageId');
+    }
+    if (remindAt != null && !remindAt.isAfter(DateTime.now())) {
+      throw ArgumentError.value(remindAt, 'remindAt', 'La fecha debe estar en el futuro.');
+    }
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    if (channel.config?.userMessageReminders != true) {
+      throw StateError('Stream Reminders no está habilitado en el tipo de canal o Push V3 no está configurado.');
+    }
+    await channel.createReminder(messageId, remindAt: remindAt);
+  }
+
+  /// Removes the current user's Stream reminder/bookmark for a message.
+  Future<void> deleteReminder({
+    required String uid,
+    required String channelId,
+    required String messageId,
+  }) async {
+    if (messageId.trim().isEmpty) {
+      throw ArgumentError.value(messageId, 'messageId');
+    }
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    await channel.deleteReminder(messageId);
+  }
+
   Future<void> disconnect() async {
     final current = _client;
     _client = null;
