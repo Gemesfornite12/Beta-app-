@@ -36,9 +36,8 @@ class StreamScreenSharingContractTests(unittest.TestCase):
     def test_ios_background_modes_keep_stream_call_alive_when_app_is_backgrounded(self):
         source = (ROOT / "tool/prepare_platforms.py").read_text(encoding="utf-8")
         self.assertIn('"audio"', source)
-        self.assertIn('"processing"', source)
-        self.assertIn('"BGTaskSchedulerPermittedIdentifiers"', source)
-        self.assertIn('permitted_tasks.add(IOS_BUNDLE_ID)', source)
+        self.assertNotIn('"processing"', source)
+        self.assertNotIn('"BGTaskSchedulerPermittedIdentifiers"', source)
 
     def test_replaykit_extension_uses_stream_broadcast_handler_and_app_group(self):
         source = (ROOT / "tool/configure_ios_broadcast_extension.rb").read_text(encoding="utf-8")
