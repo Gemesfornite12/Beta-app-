@@ -692,7 +692,7 @@ class StreamChatBridge {
       displayName: uid,
       channelId: channelId,
     );
-    if (!channel.canSearchMessages) {
+    if (channel.config?.search != true) {
       throw StateError('La búsqueda de mensajes no está habilitada para este canal en Stream.');
     }
     final response = await channel.search(
