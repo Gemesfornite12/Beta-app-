@@ -17,6 +17,11 @@ class StreamProductivityContractTests(unittest.TestCase):
             with self.subTest(api=api):
                 self.assertIn(api, source)
 
+    def test_bridge_serializes_concurrent_stream_connections(self):
+        source = (ROOT / "lib/chat/stream_chat_bridge.dart").read_text(encoding="utf-8")
+        self.assertIn("Completer<void>? _connectLock", source)
+        self.assertIn("await activeLock.future", source)
+
     def test_private_chat_wires_stream_drafts_search_and_reminder_actions(self):
         source = (ROOT / "lib/chat/private_chat_screen.dart").read_text(encoding="utf-8")
         self.assertIn("StreamChatBridge.instance", source)

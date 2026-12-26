@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:stream_chat_persistence/stream_chat_persistence.dart';
 
