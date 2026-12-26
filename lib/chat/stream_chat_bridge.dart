@@ -709,7 +709,7 @@ class StreamChatBridge {
       channelId: channelId,
     );
     final response = await channel.getDraft(parentId: parentId);
-    return response.draft.message?.text;
+    return response.draft.message.text;
   }
 
   /// Searches the full Stream message index for this channel, not only the
@@ -740,7 +740,6 @@ class StreamChatBridge {
     final results = <Map<String, Object?>>[];
     for (final hit in response.results) {
       final message = hit.message;
-      if (message == null) continue;
       final attachment = message.attachments.isEmpty
           ? null
           : message.attachments.first;
