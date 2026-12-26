@@ -6,6 +6,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart';
 
 import '../chat/stream_chat_session.dart';
+import 'stream_livestream_chat.dart';
 
 CallParticipantState? _selectLocalParticipant(CallState state) =>
     state.localParticipant;
@@ -370,6 +371,14 @@ class _StreamCameraLivestreamScreenState
                     SelectableText(
                       'HLS para espectadores: $_hlsUrl',
                       textAlign: TextAlign.center,
+                    ),
+                  if (_isLive)
+                    StreamLivestreamChatPanel(
+                      uid: widget.uid,
+                      displayName: widget.displayName,
+                      callId: call.id,
+                      isHost: true,
+                      hlsUrl: _hlsUrl,
                     ),
                   FilledButton.icon(
                     onPressed: _busy

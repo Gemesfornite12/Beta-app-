@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'stream_camera_livestream_screen.dart';
 import 'stream_video_call_service.dart';
 import '../chat/chat_video_player.dart';
+import 'stream_livestream_chat.dart';
 
 bool isValidStreamLivestreamCallId(String value) =>
     RegExp(r'^live-\d+-[a-z0-9]{6}$').hasMatch(value);
@@ -89,6 +90,7 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
       body: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          StreamLiveDirectory(uid: widget.uid, displayName: widget.displayName),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
