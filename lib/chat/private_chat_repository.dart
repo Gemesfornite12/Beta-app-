@@ -373,13 +373,13 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       draft: draft,
     );
     _requireUid(currentUid);
-    final payload = chatPollRtdbPayload(
-      poll: poll,
-      messageId: messageId,
-      createdBy: currentUid,
-      createdAt: _clock(),
-    );
     try {
+      final payload = chatPollRtdbPayload(
+        poll: poll,
+        messageId: messageId,
+        createdBy: currentUid,
+        createdAt: _clock(),
+      );
       await _database.ref('privateChats/$conversationId/polls/${poll.id}').set(payload);
       _requireUid(currentUid);
     } catch (error) {
@@ -412,10 +412,9 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     );
     _requireUid(currentUid);
     try {
-      await _database.ref('privateChats/$conversationId/polls/$pollId/votes/$currentUid').set({
-        'optionId': optionId,
-        'votedAt': _clock(),
-      });
+      await _database.ref('privateChats/$conversationId/polls/$pollId/votes/$currentUid').set(
+        chatPollVoteRtdbPayload(optionId: optionId, votedAt: _clock()),
+      );
       _requireUid(currentUid);
     } catch (error) {
       throw StateError('Voto confirmado en Stream, pero Firebase no confirmó su copia. Sincronización parcial; detalle: $error');

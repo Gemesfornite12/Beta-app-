@@ -566,13 +566,13 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       draft: draft,
     );
     _requireUid(uid);
-    final payload = chatPollRtdbPayload(
-      poll: poll,
-      messageId: messageId,
-      createdBy: uid,
-      createdAt: _clock(),
-    );
     try {
+      final payload = chatPollRtdbPayload(
+        poll: poll,
+        messageId: messageId,
+        createdBy: uid,
+        createdAt: _clock(),
+      );
       await _database.ref('groupChats/$groupId/polls/${poll.id}').set(payload);
       _requireUid(uid);
     } catch (error) {
@@ -608,10 +608,9 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
     );
     _requireUid(uid);
     try {
-      await _database.ref('groupChats/$groupId/polls/$pollId/votes/$uid').set({
-        'optionId': optionId,
-        'votedAt': _clock(),
-      });
+      await _database.ref('groupChats/$groupId/polls/$pollId/votes/$uid').set(
+        chatPollVoteRtdbPayload(optionId: optionId, votedAt: _clock()),
+      );
       _requireUid(uid);
     } catch (error) {
       throw StateError('Voto confirmado en Stream, pero Firebase no confirmó su copia. Sincronización parcial; detalle: $error');

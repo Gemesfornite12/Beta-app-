@@ -108,6 +108,18 @@ void main() {
       expect(record.containsKey('votes'), isFalse);
     });
 
+    test('maps a confirmed vote to the per-user RTDB vote record', () {
+      expect(
+        chatPollVoteRtdbPayload(optionId: 'option-2', votedAt: 5678),
+        {'optionId': 'option-2', 'votedAt': 5678},
+      );
+    });
+
+    test('rejects invalid RTDB vote records', () {
+      expect(() => chatPollVoteRtdbPayload(optionId: ' ', votedAt: 5678), throwsArgumentError);
+      expect(() => chatPollVoteRtdbPayload(optionId: 'option-1', votedAt: 0), throwsArgumentError);
+    });
+
     test('rejects a Stream poll without stable option identifiers', () {
       final poll = Poll(
         id: 'stream-poll-1',
