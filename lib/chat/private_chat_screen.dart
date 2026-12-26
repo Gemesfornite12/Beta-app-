@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'private_chat_conversation.dart';
 import 'private_chat_repository.dart';
@@ -36,6 +37,25 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   bool _sending = false;
   bool _searching = false;
   String? _sendError;
+
+  String get _draftKey => 'private_chat_draft_${widget.uid}_${widget.conversationId}';
+
+  Future<void> _restoreDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final draft = prefs.getString(_draftKey);
+    if (!mounted || draft == null || _controller.text.isNotEmpty) return;
+    setState(() => _controller.text = draft);
+  }
+
+  Future<void> _saveDraft() async {
+    final prefs = await SharedPreferences.getInstance();
+    final draft = _controller.text;
+    if (draft.trim().isEmpty) {
+      await prefs.remove(_draftKey);
+    } else {
+      await prefs.setString(_draftKey, draft);
+    }
+  }
 
   @override
   void initState() {
@@ -446,7 +466,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                         maxLines: 5,
                         maxLength: 4000,
                         textCapitalization: TextCapitalization.sentences,
-                        onChanged: (value) { _updateTyping(value); setState(() {}); },
+                        onChanged: (value) { _updateTyping(value); unawaited(_saveDraft()); setState(() {}); },
                         decoration: const InputDecoration(
                           hintText: 'Escribe un mensaje…',
                           border: InputBorder.none,

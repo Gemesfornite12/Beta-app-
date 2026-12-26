@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'chat_presentation.dart';
 import 'group_chat.dart';
 import '../social/social_repository.dart';
@@ -33,6 +34,142 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   bool _typingActive = false;
   bool _busy = false;
   String? _error;
+
+  String get _groupDraftKey => 'group_chat_draft_${widget.uid}_${_selected?.id ?? 'none'}';
+
+  Future<void> _restoreGroupDraft(String groupId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final draft = prefs.getString('group_chat_draft_${widget.uid}_$groupId');
+    if (!mounted || _selected?.id != groupId || draft == null || _message.text.isNotEmpty) return;
+    setState(() => _message.text = draft);
+  }
+
+  Future<void> _saveGroupDraft() async {
+    final groupId = _selected?.id;
+    if (groupId == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'group_chat_draft_${widget.uid}_$groupId';
+    if (_message.text.trim().isEmpty) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setString(key, _message.text);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _groups = widget.repository.watchGroups(widget.uid);
+    _invitations = widget.repository.watchInvitations(widget.uid);
+  }
+
+  @override
+  void dispose() {
+    _typingHeartbeat?.cancel();
+    if (_selected != null) {
+      unawaited(widget.repository.setTyping(uid: widget.uid, groupId: _selected!.id, isTyping: false));
+      unawaited(widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id));
+    }
+    _searchDebounce?.cancel(); _name.dispose(); _inviteQuery.dispose(); _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    if (_busy) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      await widget.repository.createGroup(uid: widget.uid, name: _name.text);
+      _name.clear();
+    } catch (e) { _error = e.toString(); }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _invite() async {
+    final group = _selected;
+    if (_busy || group == null || _selectedInvitee == null) return;
+    setState(() { _busy = true; _error = null; });
+    try { await widget.repository.invite(uid: widget.uid, groupId: group.id, inviteeUid: _selectedInvitee!.uid); _inviteQuery.clear(); _selectedInvitee = null; _searchResults = const []; }
+    catch (e) { _error = e.toString(); }
+    if (mounted) setState(() => _busy = false);
+  }
+
+  void _searchGroupUsers(String query) {
+    _searchDebounce?.cancel();
+    setState(() {
+      _selectedInvitee = null;
+      _searchResults = const [];
+      _searchingUsers = query.trim().isNotEmpty;
+    });
+    if (query.trim().isEmpty) { setState(() => _searchingUsers = false); return; }
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final users = await _socialRepository.searchUsers(widget.uid, query);
+        if (!mounted || _inviteQuery.text.trim() != query.trim()) return;
+        setState(() { _searchResults = users; _searchingUsers = false; });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() { _searchResults = const []; _searchingUsers = false; _error = 'No se pudieron buscar usuarios: $e'; });
+      }
+    });
+  }
+
+ort 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'chat_presentation.dart';
+import 'group_chat.dart';
+import '../social/social_repository.dart';
+
+class GroupChatScreen extends StatefulWidget {
+  const GroupChatScreen({super.key, required this.uid, required this.repository, this.socialRepository});
+  final String uid;
+  final GroupChatRepository repository;
+  final SocialRepository? socialRepository;
+  @override
+  State<GroupChatScreen> createState() => _GroupChatScreenState();
+}
+
+class _GroupChatScreenState extends State<GroupChatScreen> {
+  late Stream<List<GroupChat>> _groups;
+  late Stream<List<GroupInvitation>> _invitations;
+  GroupChat? _selected;
+  Stream<List<GroupChatMessage>>? _messages;
+  Stream<Map<String, ChatPresence>>? _presence;
+  Stream<Map<String, GroupChatTyping>>? _typing;
+  Stream<Map<String, GroupMemberPermissions>>? _permissions;
+  final _name = TextEditingController();
+  final _inviteQuery = TextEditingController();
+  late final SocialRepository _socialRepository = widget.socialRepository ?? FirebaseSocialRepository();
+  Timer? _searchDebounce;
+  List<SocialUser> _searchResults = const [];
+  SocialUser? _selectedInvitee;
+  bool _searchingUsers = false;
+  final _message = TextEditingController();
+  Timer? _typingHeartbeat;
+  bool _typingActive = false;
+  bool _busy = false;
+  String? _error;
+
+  String get _groupDraftKey => 'group_chat_draft_${widget.uid}_${_selected?.id ?? 'none'}';
+
+  Future<void> _restoreGroupDraft(String groupId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final draft = prefs.getString('group_chat_draft_${widget.uid}_$groupId');
+    if (!mounted || _selected?.id != groupId || draft == null || _message.text.isNotEmpty) return;
+    setState(() => _message.text = draft);
+  }
+
+  Future<void> _saveGroupDraft() async {
+    final groupId = _selected?.id;
+    if (groupId == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'group_chat_draft_${widget.uid}_$groupId';
+    if (_message.text.trim().isEmpty) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setString(key, _message.text);
+    }
+  }
 
   @override
   void initState() {
@@ -207,7 +344,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _typingActive = false;
     unawaited(widget.repository.setTyping(uid: widget.uid, groupId: group.id, isTyping: false).catchError((Object _) {}));
     setState(() { _busy = true; _error = null; });
-    try { await widget.repository.sendMessage(uid: widget.uid, groupId: group.id, text: _message.text); _message.clear(); }
+    try { await widget.repository.sendMessage(uid: widget.uid, groupId: group.id, text: _message.text); _message.clear(); await _saveGroupDraft(); }
     catch (e) { _error = e.toString(); }
     if (mounted) setState(() => _busy = false);
   }
@@ -574,7 +711,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             maxLength: 4000,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(hintText: 'Escribe un mensaje', border: InputBorder.none, counterText: ''),
-            onChanged: (value) { _updateGroupTyping(value); setState(() {}); },
+            onChanged: (value) { _updateGroupTyping(value); unawaited(_saveGroupDraft()); setState(() {}); },
             onSubmitted: (_) => _send(),
           )),
           IconButton.filled(
