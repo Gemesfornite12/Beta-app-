@@ -208,7 +208,8 @@ if "android.permission.ACCESS_COARSE_LOCATION" not in manifest or "android.permi
 background_location_permission = '    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />\n'
 foreground_service_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
 foreground_location_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />\n'
-for extra_permission in (background_location_permission, foreground_service_permission, foreground_location_permission):
+foreground_media_projection_permission = '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />\n'
+for extra_permission in (background_location_permission, foreground_service_permission, foreground_location_permission, foreground_media_projection_permission):
     if extra_permission.strip() not in manifest:
         manifest = manifest.replace("<application", extra_permission + "    <application", 1)
 android_manifest.write_text(manifest, encoding="utf-8")

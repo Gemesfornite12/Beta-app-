@@ -15,6 +15,11 @@ class StreamScreenSharingContractTests(unittest.TestCase):
         self.assertIn("keepConnectionsAliveWhenInBackground: true", source)
         self.assertIn("StreamBackgroundService.init(client)", source)
 
+    def test_android_manifest_declares_media_projection_foreground_service_permission(self):
+        source = (ROOT / "tool/prepare_platforms.py").read_text(encoding="utf-8")
+        self.assertIn("FOREGROUND_SERVICE_MEDIA_PROJECTION", source)
+        self.assertIn("foreground_media_projection_permission", source)
+
     def test_viewer_supports_screen_share_and_keeps_hls_fallback(self):
         source = (ROOT / "lib/social/stream_livestream_chat.dart").read_text(encoding="utf-8")
         self.assertIn("stream_video.LivestreamPlayer(", source)
