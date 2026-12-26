@@ -118,6 +118,21 @@ class _StreamCameraLivestreamScreenState
         );
       }
 
+      call.callEvents.on<StreamCallBroadcastingStartedEvent>((event) {
+        final playlist = resolveLivestreamHlsUrl(
+          eventUrl: event.hlsPlaylistUrl,
+          stateUrl: call.state.value.egress.hlsPlaylistUrl,
+        );
+        if (playlist != null && mounted) {
+          setState(() => _hlsUrl = playlist);
+        }
+      });
+      call.callEvents.on<StreamCallBroadcastingFailedEvent>((event) {
+        if (mounted) {
+          setState(() => _error = 'Stream no pudo iniciar la señal HLS.');
+        }
+      });
+
       if (!mounted) {
         await call.end();
         await call.leave();
@@ -163,7 +178,9 @@ class _StreamCameraLivestreamScreenState
       if (mounted) {
         setState(() {
           _isLive = true;
-          _hlsUrl = call.state.value.egress.hlsPlaylistUrl;
+          _hlsUrl = resolveLivestreamHlsUrl(
+            stateUrl: call.state.value.egress.hlsPlaylistUrl,
+          );
         });
       }
     } catch (error) {

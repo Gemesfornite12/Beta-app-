@@ -10,6 +10,14 @@ String livestreamChatChannelId(String callId) {
   }
   return callId;
 }
+String? resolveLivestreamHlsUrl({String? eventUrl, String? stateUrl}) {
+  for (final candidate in [eventUrl, stateUrl]) {
+    final value = candidate?.trim();
+    if (value != null && value.startsWith('https://')) return value;
+  }
+  return null;
+}
+
 String? normalizeLivestreamComment(String value) {
   final clean = value.trim();
   return clean.isEmpty || clean.length > 500 ? null : clean;
@@ -103,6 +111,25 @@ class _StreamLivestreamChatPanelState extends State<StreamLivestreamChatPanel> {
       if (mounted) setState(() { _error = error.toString(); _loading = false; });
     }
   }
+  @override
+  void didUpdateWidget(covariant StreamLivestreamChatPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextUrl = widget.hlsUrl;
+    if (widget.isHost && nextUrl != null && nextUrl != oldWidget.hlsUrl) {
+      unawaited(_updateHostHlsUrl(nextUrl));
+    }
+  }
+
+  Future<void> _updateHostHlsUrl(String url) async {
+    final channel = _channel;
+    if (channel == null) return;
+    try {
+      await channel.updatePartial(set: {'hls_url': url, 'is_live': true});
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    }
+  }
+
   Future<void> _send() async {
     final channel = _channel;
     final text = normalizeLivestreamComment(_composer.text);
