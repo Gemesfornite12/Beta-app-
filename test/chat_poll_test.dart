@@ -1,0 +1,51 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:omnistudio_flutter_prototype/chat/chat_poll.dart';
+
+void main() {
+  group('ChatPollDraft', () {
+    test('trims the question and options before creating a poll', () {
+      final draft = ChatPollDraft.validate(
+        question: '  ¿Qué día hacemos la reunión?  ',
+        options: ['  Lunes ', ' Viernes  '],
+      );
+
+      expect(draft.question, '¿Qué día hacemos la reunión?');
+      expect(draft.options, ['Lunes', 'Viernes']);
+    });
+
+    test('rejects an empty question', () {
+      expect(
+        () => ChatPollDraft.validate(question: '  ', options: ['A', 'B']),
+        throwsArgumentError,
+      );
+    });
+
+    test('requires between two and ten non-empty options', () {
+      expect(
+        () => ChatPollDraft.validate(question: 'Pregunta', options: ['Solo una']),
+        throwsArgumentError,
+      );
+      expect(
+        () => ChatPollDraft.validate(
+          question: 'Pregunta',
+          options: List.generate(11, (index) => 'Opción $index'),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => ChatPollDraft.validate(question: 'Pregunta', options: ['A', '  ']),
+        throwsArgumentError,
+      );
+    });
+
+    test('rejects duplicate options ignoring case and surrounding whitespace', () {
+      expect(
+        () => ChatPollDraft.validate(
+          question: 'Pregunta',
+          options: ['Sí', ' sí '],
+        ),
+        throwsArgumentError,
+      );
+    });
+  });
+}
