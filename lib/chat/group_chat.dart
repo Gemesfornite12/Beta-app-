@@ -3,7 +3,10 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
-import 'package:stream_chat_flutter/stream_chat_flutter.dart';\n\nimport 'chat_poll.dart';\nimport 'chat_repository.dart';
+import 'package:stream_chat_flutter/stream_chat_flutter.dart';
+
+import 'chat_poll.dart';
+import 'chat_repository.dart';
 import 'chat_media_upload.dart';
 import 'chat_outbox.dart';
 import 'stream_chat_bridge.dart';
@@ -89,7 +92,8 @@ class GroupChatMessage {
   final String mediaType;
   final String? mediaUrl, mediaThumbnail, fileName;
   final int audioDurationMs;
-  final List<double> audioWaveform;\n  final Poll? poll;
+  final List<double> audioWaveform;
+  final Poll? poll;
 
   factory GroupChatMessage.fromMap(String id, Map<Object?, Object?> map) {
     final sender = map['senderUid'], text = map['text'], timestamp = map['timestamp'];
@@ -115,7 +119,8 @@ class GroupChatMessage {
       mediaType: mediaType as String, mediaUrl: mediaUrl as String?,
       mediaThumbnail: thumbnail as String?, fileName: fileName as String?,
       audioDurationMs: duration.toInt(),
-      audioWaveform: waveform.map((v) => (v as num).toDouble()).toList(growable: false),\n      poll: parseChatPoll(map['poll']),
+      audioWaveform: waveform.map((v) => (v as num).toDouble()).toList(growable: false),
+      poll: parseChatPoll(map['poll']),
     );
   }
 }
