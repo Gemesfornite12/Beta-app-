@@ -15,11 +15,23 @@ class StreamScreenSharingContractTests(unittest.TestCase):
         self.assertIn("keepConnectionsAliveWhenInBackground: true", source)
         self.assertIn("StreamBackgroundService.init(client)", source)
 
-    def test_viewer_prefers_webrtc_player_with_screen_share_and_keeps_hls_fallback(self):
+    def test_viewer_supports_screen_share_and_keeps_hls_fallback(self):
         source = (ROOT / "lib/social/stream_livestream_chat.dart").read_text(encoding="utf-8")
         self.assertIn("stream_video.LivestreamPlayer(", source)
         self.assertIn("LivestreamScreenShareMode.spotlight", source)
         self.assertIn("ChatVideoPlayer(", source)
+
+    def test_codemagic_uses_dart_312_compatible_flutter_and_replaykit_target_script(self):
+        workflow = (ROOT / "codemagic.yaml").read_text(encoding="utf-8")
+        self.assertIn("flutter: 3.44.0", workflow)
+        self.assertIn("ruby tool/configure_ios_broadcast_extension.rb", workflow)
+
+    def test_replaykit_extension_uses_stream_broadcast_handler_and_app_group(self):
+        source = (ROOT / "tool/configure_ios_broadcast_extension.rb").read_text(encoding="utf-8")
+        self.assertIn("BroadcastSampleHandler", source)
+        self.assertIn("RTCAppGroupIdentifier", source)
+        self.assertIn("RTCScreenSharingExtension", source)
+        self.assertIn("stream_video_screen_sharing", source)
 
 
 if __name__ == "__main__":
