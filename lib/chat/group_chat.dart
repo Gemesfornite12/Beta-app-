@@ -78,17 +78,44 @@ class GroupInvitation {
 }
 
 class GroupChatMessage {
-  const GroupChatMessage({required this.id, required this.senderUid, required this.text, required this.timestamp});
+  const GroupChatMessage({
+    required this.id, required this.senderUid, required this.text, required this.timestamp,
+    this.mediaType = '', this.mediaUrl, this.mediaThumbnail, this.fileName,
+    this.audioDurationMs = 0, this.audioWaveform = const [],
+  });
   final String id, senderUid, text;
   final int timestamp;
+  final String mediaType;
+  final String? mediaUrl, mediaThumbnail, fileName;
+  final int audioDurationMs;
+  final List<double> audioWaveform;
 
   factory GroupChatMessage.fromMap(String id, Map<Object?, Object?> map) {
     final sender = map['senderUid'], text = map['text'], timestamp = map['timestamp'];
-    if (id.isEmpty || sender is! String || sender.isEmpty || text is! String ||
-        text.trim().isEmpty || text.length > 4000 || timestamp is! num || timestamp <= 0) {
+    final mediaType = map['mediaType'] ?? '';
+    final mediaUrl = map['mediaUrl'];
+    final thumbnail = map['mediaThumbnail'];
+    final fileName = map['fileName'];
+    final duration = map['audioDurationMs'] ?? 0;
+    final waveform = map['audioWaveform'] ?? const [];
+    const mediaTypes = {'image', 'video', 'gif', 'audio', 'document'};
+    final hasMedia = mediaType is String && mediaTypes.contains(mediaType) &&
+        mediaUrl is String && Uri.tryParse(mediaUrl)?.scheme == 'https';
+    if (id.isEmpty || sender is! String || sender.trim().isEmpty || text is! String ||
+        (text.trim().isEmpty && !hasMedia) || text.length > 4000 ||
+        timestamp is! num || timestamp <= 0 || (mediaType != '' && !hasMedia) ||
+        (thumbnail != null && (thumbnail is! String || Uri.tryParse(thumbnail)?.scheme != 'https')) ||
+        (fileName != null && fileName is! String) || duration is! num || duration < 0 ||
+        waveform is! List || waveform.any((v) => v is! num || !v.isFinite || v < 0 || v > 1)) {
       throw const FormatException('Mensaje grupal no válido.');
     }
-    return GroupChatMessage(id: id, senderUid: sender, text: text, timestamp: timestamp.toInt());
+    return GroupChatMessage(
+      id: id, senderUid: sender, text: text, timestamp: timestamp.toInt(),
+      mediaType: mediaType as String, mediaUrl: mediaUrl as String?,
+      mediaThumbnail: thumbnail as String?, fileName: fileName as String?,
+      audioDurationMs: duration.toInt(),
+      audioWaveform: waveform.map((v) => (v as num).toDouble()).toList(growable: false),
+    );
   }
 }
 
@@ -139,10 +166,30 @@ Map<String, Object> groupInvitationPayload({required String groupId, required St
   return {'groupId': groupId, 'inviterUid': inviterUid, 'inviteeUid': inviteeUid, 'status': 'pending', 'createdAt': timestamp, 'updatedAt': timestamp};
 }
 
-Map<String, Object> groupMessagePayload({required String senderUid, required String text, required int timestamp}) {
+Map<String, Object> groupMessagePayload({
+  required String senderUid, required String text, required int timestamp,
+  String mediaType = '', String? mediaUrl, String? mediaThumbnail, String? fileName,
+  int audioDurationMs = 0, List<num> audioWaveform = const [],
+}) {
   final message = text.trim();
-  if (senderUid.trim().isEmpty || message.isEmpty || message.length > 4000 || timestamp <= 0) throw ArgumentError('El mensaje debe tener entre 1 y 4000 caracteres.');
-  return {'senderUid': senderUid, 'text': message, 'timestamp': timestamp};
+  const mediaTypes = {'image', 'video', 'gif', 'audio', 'document'};
+  final hasMedia = mediaTypes.contains(mediaType) && mediaUrl != null &&
+      Uri.tryParse(mediaUrl.trim())?.scheme == 'https';
+  if (senderUid.trim().isEmpty || (message.isEmpty && !hasMedia) ||
+      (mediaType.isNotEmpty && !hasMedia) || message.length > 4000 ||
+      timestamp <= 0 || audioDurationMs < 0 ||
+      audioWaveform.any((v) => !v.isFinite || v < 0 || v > 1) ||
+      (mediaThumbnail != null && Uri.tryParse(mediaThumbnail.trim())?.scheme != 'https')) {
+    throw ArgumentError('El mensaje o archivo grupal no es válido.');
+  }
+  return {
+    'senderUid': senderUid.trim(), 'text': message, 'timestamp': timestamp,
+    if (hasMedia) 'mediaType': mediaType, if (hasMedia) 'mediaUrl': mediaUrl!.trim(),
+    if (mediaThumbnail != null) 'mediaThumbnail': mediaThumbnail.trim(),
+    if (fileName != null && fileName.trim().isNotEmpty) 'fileName': fileName.trim(),
+    if (audioDurationMs > 0) 'audioDurationMs': audioDurationMs,
+    if (audioWaveform.isNotEmpty) 'audioWaveform': audioWaveform,
+  };
 }
 
 abstract interface class GroupChatRepository {
