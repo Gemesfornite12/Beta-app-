@@ -38,6 +38,20 @@ void main() {
       );
     });
 
+
+    test('creates a single-choice public Stream poll from validated input', () {
+      final poll = ChatPollDraft.validate(
+        question: '  ¿Qué día? ',
+        options: ['Lunes', 'Viernes'],
+      ).toStreamPoll();
+
+      expect(poll.name, '¿Qué día?');
+      expect(poll.options.map((option) => option.text), ['Lunes', 'Viernes']);
+      expect(poll.enforceUniqueVote, isTrue);
+      expect(poll.maxVotesAllowed, 1);
+      expect(poll.votingVisibility, VotingVisibility.public);
+    });
+
     test('rejects duplicate options ignoring case and surrounding whitespace', () {
       expect(
         () => ChatPollDraft.validate(
