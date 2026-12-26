@@ -40,6 +40,43 @@ class ChatPollDraft {
       );
 }
 
+
+/// Converts a Stream poll into the separate Firebase RTDB poll record.
+/// Votes are deliberately stored under votes/{uid}, never inside this record.
+Map<String, Object?> chatPollRtdbPayload({
+  required Poll poll,
+  required String messageId,
+  required String createdBy,
+  required int createdAt,
+}) {
+  if (poll.id.trim().isEmpty ||
+      messageId.trim().isEmpty ||
+      createdBy.trim().isEmpty ||
+      createdAt <= 0) {
+    throw ArgumentError('Los datos de la encuesta no son válidos.');
+  }
+  final options = <String, String>{};
+  for (final option in poll.options) {
+    final id = option.id;
+    if (id == null || id.trim().isEmpty || option.text.trim().isEmpty ||
+        options.containsKey(id)) {
+      throw ArgumentError('La encuesta no tiene identificadores de opción estables.');
+    }
+    options[id] = option.text.trim();
+  }
+  if (options.length < 2 || options.length > 10) {
+    throw ArgumentError('La encuesta debe tener entre 2 y 10 opciones.');
+  }
+  return {
+    'pollId': poll.id,
+    'messageId': messageId,
+    'createdBy': createdBy,
+    'question': poll.name,
+    'createdAt': createdAt,
+    'options': options,
+  };
+}
+
 Poll? parseChatPoll(Object? value) {
   if (value is! Map) return null;
   try {

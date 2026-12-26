@@ -79,5 +79,51 @@ void main() {
         throwsArgumentError,
       );
     });
+
+    test('maps a Stream poll to the RTDB poll schema without embedding votes', () {
+      final poll = Poll(
+        id: 'stream-poll-1',
+        name: '¿Qué día?',
+        options: [
+          PollOption(id: 'option-1', text: 'Lunes'),
+          PollOption(id: 'option-2', text: 'Viernes'),
+        ],
+      );
+
+      final record = chatPollRtdbPayload(
+        poll: poll,
+        messageId: 'message-1',
+        createdBy: 'user-1',
+        createdAt: 1234,
+      );
+
+      expect(record, {
+        'pollId': 'stream-poll-1',
+        'messageId': 'message-1',
+        'createdBy': 'user-1',
+        'question': '¿Qué día?',
+        'createdAt': 1234,
+        'options': {'option-1': 'Lunes', 'option-2': 'Viernes'},
+      });
+      expect(record.containsKey('votes'), isFalse);
+    });
+
+    test('rejects a Stream poll without stable option identifiers', () {
+      final poll = Poll(
+        id: 'stream-poll-1',
+        name: '¿Qué día?',
+        options: [PollOption(text: 'Lunes'), PollOption(text: 'Viernes')],
+      );
+
+      expect(
+        () => chatPollRtdbPayload(
+          poll: poll,
+          messageId: 'message-1',
+          createdBy: 'user-1',
+          createdAt: 1234,
+        ),
+        throwsArgumentError,
+      );
+    });
   });
 }
