@@ -476,7 +476,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               onPressed: () => showStreamChatMessageSearch(
                 context: context,
                 uid: widget.uid,
-                channelId: group!.id,
+                channelId: group.id,
               ),
               icon: const Icon(Icons.search),
             ),
