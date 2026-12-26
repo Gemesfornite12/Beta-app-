@@ -7,6 +7,8 @@ import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
 import 'chat_media_message.dart';
 import 'chat_poll.dart';
+import 'stream_chat_bridge.dart';
+import 'stream_chat_productivity_widgets.dart';
 import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -35,6 +37,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   bool _searchingUsers = false;
   final _message = TextEditingController();
   Timer? _typingHeartbeat;
+  Timer? _draftSaveDebounce;
   bool _typingActive = false;
   bool _busy = false;
   final ChatAttachmentPicker _attachmentPicker = DeviceChatAttachmentPicker();
@@ -43,9 +46,18 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
   Future<void> _restoreGroupDraft(String groupId) async {
     final prefs = await SharedPreferences.getInstance();
-    final draft = prefs.getString('group_chat_draft_${widget.uid}_$groupId');
+    String? draft;
+    try {
+      draft = await StreamChatBridge.instance.loadDraft(
+        uid: widget.uid,
+        channelId: groupId,
+      );
+    } catch (_) {
+      // Keep the local draft available when Stream cannot be reached.
+    }
+    draft ??= prefs.getString('group_chat_draft_${widget.uid}_$groupId');
     if (!mounted || _selected?.id != groupId || draft == null || _message.text.isNotEmpty) return;
-    setState(() => _message.text = draft);
+    setState(() => _message.text = draft!);
   }
 
   Future<void> _saveGroupDraft() async {
@@ -53,11 +65,29 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     if (groupId == null) return;
     final prefs = await SharedPreferences.getInstance();
     final key = 'group_chat_draft_${widget.uid}_$groupId';
-    if (_message.text.trim().isEmpty) {
+    final draft = _message.text;
+    if (draft.trim().isEmpty) {
       await prefs.remove(key);
     } else {
-      await prefs.setString(key, _message.text);
+      await prefs.setString(key, draft);
     }
+    try {
+      await StreamChatBridge.instance.saveDraft(
+        uid: widget.uid,
+        channelId: groupId,
+        text: draft,
+      );
+    } catch (_) {
+      // Preserve the local composer copy as the offline fallback.
+    }
+  }
+
+  void _queueGroupDraftSave() {
+    _draftSaveDebounce?.cancel();
+    _draftSaveDebounce = Timer(
+      const Duration(milliseconds: 650),
+      () => unawaited(_saveGroupDraft()),
+    );
   }
 
   @override
@@ -70,6 +100,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   @override
   void dispose() {
     _typingHeartbeat?.cancel();
+    _draftSaveDebounce?.cancel();
+    unawaited(_saveGroupDraft());
     if (_selected != null) {
       unawaited(widget.repository.setTyping(uid: widget.uid, groupId: _selected!.id, isTyping: false));
       unawaited(widget.repository.setOffline(uid: widget.uid, groupId: _selected!.id));
@@ -439,6 +471,16 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         actions: [
           if (group != null)
             IconButton(
+              key: const ValueKey('group-chat-search'),
+              tooltip: 'Buscar mensajes en Stream',
+              onPressed: () => showStreamChatMessageSearch(
+                context: context,
+                uid: widget.uid,
+                channelId: group!.id,
+              ),
+              icon: const Icon(Icons.search),
+            ),
+            IconButton(
               key: const ValueKey('group-chat-info'),
               tooltip: 'Información del grupo',
               onPressed: _openGroupInfo,
@@ -669,7 +711,21 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                   if (message.text.trim().isNotEmpty)
                     Align(alignment: Alignment.centerLeft, child: Text(message.text, style: TextStyle(color: mine ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface, height: 1.3))),
                   const SizedBox(height: 4),
-                  Text(chatTimeLabel(date), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: mine ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: .75) : Theme.of(context).colorScheme.onSurfaceVariant)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(chatTimeLabel(date), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: mine ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: .75) : Theme.of(context).colorScheme.onSurfaceVariant)),
+                      StreamChatMessageActions(
+                        uid: widget.uid,
+                        channelId: _selected!.id,
+                        messageId: message.id,
+                        messageText: message.text,
+                        iconColor: mine
+                            ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: .75)
+                            : Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
                 ]),
               ),
             ),
@@ -716,7 +772,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             maxLength: 4000,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(hintText: 'Escribe un mensaje', border: InputBorder.none, counterText: ''),
-            onChanged: (value) { _updateGroupTyping(value); unawaited(_saveGroupDraft()); setState(() {}); },
+            onChanged: (value) { _updateGroupTyping(value); _queueGroupDraftSave(); setState(() {}); },
             onSubmitted: (_) => _send(),
           )),
           IconButton.filled(
