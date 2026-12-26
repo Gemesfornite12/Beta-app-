@@ -281,6 +281,17 @@ class _StreamCameraLivestreamScreenState
       _error = null;
     });
     try {
+      if (_screenSharing) {
+        final stopped = await call.setScreenShareEnabled(enabled: false);
+        if (stopped.isFailure) {
+          throw StateError(stopped.getErrorOrNull()?.message ??
+              'No se pudo detener la captura antes de finalizar el directo.');
+        }
+        if (Platform.isAndroid) {
+          await StreamBackgroundService()
+              .stopScreenSharingNotificationService(call.callCid.value);
+        }
+      }
       final result = await call.end();
       if (result.isFailure) {
         throw StateError(
