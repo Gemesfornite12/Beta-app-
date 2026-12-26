@@ -77,6 +77,16 @@ Map<String, Object?> chatPollRtdbPayload({
   };
 }
 
+Map<String, Object?> chatPollVoteRtdbPayload({
+  required String optionId,
+  required int votedAt,
+}) {
+  if (optionId.trim().isEmpty || votedAt <= 0) {
+    throw ArgumentError('El voto de la encuesta no es válido.');
+  }
+  return {'optionId': optionId, 'votedAt': votedAt};
+}
+
 Poll? parseChatPoll(Object? value) {
   if (value is! Map) return null;
   try {
