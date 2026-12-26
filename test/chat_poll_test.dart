@@ -56,7 +56,7 @@ void main() {
     test('rejects questions and options longer than the Stream limit', () {
       expect(
         () => ChatPollDraft.validate(
-          question: 'Q' * 81,
+          question: List.filled(81, 'Q').join(),
           options: ['A', 'B'],
         ),
         throwsArgumentError,
@@ -64,7 +64,7 @@ void main() {
       expect(
         () => ChatPollDraft.validate(
           question: 'Pregunta',
-          options: ['A' * 81, 'B'],
+          options: [List.filled(81, 'A').join(), 'B'],
         ),
         throwsArgumentError,
       );
