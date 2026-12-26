@@ -320,6 +320,99 @@ class StreamChatBridge {
     );
   }
 
+  /// Edits a message through Stream after verifying the caller is a channel member.
+  Future<void> editMessage({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String text,
+  }) async {
+    final content = text.trim();
+    if (content.isEmpty) throw ArgumentError('El mensaje no puede quedar vacío.');
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final target = await _findMessage(channel, messageId);
+    await channel.client.updateMessage(
+      target.copyWith(text: content),
+    );
+  }
+
+  /// Soft-deletes a message by default; hard deletion must be explicitly requested.
+  Future<void> deleteMessage({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    bool hard = false,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final target = await _findMessage(channel, messageId);
+    await channel.deleteMessage(target, hard: hard);
+  }
+
+  /// Pins or unpins a message. Stream enforces the channel's configured role permissions.
+  Future<void> setMessagePinned({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required bool pinned,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    final target = await _findMessage(channel, messageId);
+    if (pinned) {
+      await channel.pinMessage(target);
+    } else {
+      await channel.unpinMessage(target);
+    }
+  }
+
+  /// Marks the channel as read; Stream only accepts this when read events are enabled.
+  Future<void> markChannelRead({
+    required String uid,
+    required String channelId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    await channel.markRead();
+  }
+
+  /// Sends a debounced typing event for custom composers.
+  Future<void> sendTyping({
+    required String uid,
+    required String channelId,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    channel.keyStroke();
+  }
+
+  Future<Message> _findMessage(Channel channel, String messageId) async {
+    for (final candidate in channel.state?.messages ?? const <Message>[]) {
+      if (candidate.id == messageId) return candidate;
+    }
+    final response = await channel.getMessagesById([messageId]);
+    for (final candidate in response.messages) {
+      if (candidate.id == messageId) return candidate;
+    }
+    throw StateError('Stream no encontró el mensaje solicitado.');
+  }
+
   Future<void> sendAttachment({
     required String uid,
     required String displayName,
