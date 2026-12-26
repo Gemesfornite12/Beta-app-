@@ -211,7 +211,7 @@ class _PollOptionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final count = poll.voteCountFor(option);
-    final ratio = poll.voteRatioFor(option).clamp(0.0, 1.0);
+    final ratio = poll.voteRatioFor(option).clamp(0.0, 1.0).toDouble();
     final selected = poll.hasCurrentUserVotedFor(option);
     return Material(
       color: theme.colorScheme.surfaceContainerHighest,
