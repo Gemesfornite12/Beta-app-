@@ -81,7 +81,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     if (members is! Map || members[uid] != true) {
       throw StateError('No eres participante de esta conversación privada.');
     }
-    return privateChatMemberUids(value, uid);
+    return privateChatMemberUids(members, uid);
   }
 
   @override
