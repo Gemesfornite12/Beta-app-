@@ -22,8 +22,8 @@ class ChatPollRulesTests(unittest.TestCase):
         self.assertIn("!data.exists()", polls["$pollId"][".write"])
 
     def test_votes_are_scoped_to_the_authenticated_voter_and_existing_option(self):
-        for parent, key in [(self.rules["privateChats"]["$chatId"]["polls"], "$chatId"),
-                            (self.rules["groupChats"]["$groupId"]["polls"], "$groupId")]:
+        for parent in [self.rules["privateChats"]["$chatId"]["polls"],
+                       self.rules["groupChats"]["$groupId"]["polls"]]:
             vote = parent["$pollId"]["votes"]["$uid"]
             self.assertIn("auth.uid == $uid", vote[".write"])
             self.assertIn("options", vote[".write"])
@@ -33,8 +33,8 @@ class ChatPollRulesTests(unittest.TestCase):
     def test_existing_message_rules_are_not_changed_to_allow_poll_fields(self):
         private_message = self.rules["privateChats"]["$chatId"]["messages"]["$messageId"]
         group_message = self.rules["groupChats"]["$groupId"]["messages"]["$messageId"]
-        self.assertEqual(private_message["$other"][".validate"], "false")
-        self.assertEqual(group_message["$other"][".validate"], "false")
+        self.assertIs(private_message["$other"][".validate"], False)
+        self.assertIs(group_message["$other"][".validate"], False)
         self.assertIn("newData.child('text').val().length > 0", private_message[".validate"])
         self.assertIn("newData.child('text').val().length > 0", group_message[".validate"])
 

@@ -444,10 +444,10 @@
             },
             "votes": {
               "$uid": {
-                ".write": "auth != null && auth.uid == $uid && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true && data.parent().exists() && newData.exists() && root.child('privateChats').child($chatId).child('polls').child($pollId).child('options').child(newData.child('optionId').val()).exists()}",
+                ".write": "auth != null && auth.uid == $uid && root.child('privateChats').child($chatId).child('meta').child('members').child(auth.uid).val() == true && root.child('privateChats').child($chatId).child('polls').child($pollId).exists() && newData.exists() && root.child('privateChats').child($chatId).child('polls').child($pollId).child('options').child(newData.child('optionId').val()).exists()",
                 ".validate": "!newData.exists() || (newData.hasChildren(['optionId','votedAt']) && newData.child('optionId').isString() && newData.child('votedAt').isNumber() && newData.child('votedAt').val() > 0)",
                 "optionId": {
-                  ".validate": "newData.isString() && newData.parent().parent().child('options').child(newData.val()).exists()"
+                  ".validate": "newData.isString() && root.child('privateChats').child($chatId).child('polls').child($pollId).child('options').child(newData.val()).exists()"
                 },
                 "votedAt": {
                   ".validate": "newData.isNumber() && newData.val() > 0"
@@ -651,10 +651,10 @@
             },
             "votes": {
               "$uid": {
-                ".write": "auth != null && auth.uid == $uid && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true && data.parent().exists() && newData.exists() && root.child('groupChats').child($chatId).child('polls').child($pollId).child('options').child(newData.child('optionId').val()).exists()}",
+                ".write": "auth != null && auth.uid == $uid && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true && root.child('groupChats').child($groupId).child('polls').child($pollId).exists() && newData.exists() && root.child('groupChats').child($groupId).child('polls').child($pollId).child('options').child(newData.child('optionId').val()).exists()",
                 ".validate": "!newData.exists() || (newData.hasChildren(['optionId','votedAt']) && newData.child('optionId').isString() && newData.child('votedAt').isNumber() && newData.child('votedAt').val() > 0)",
                 "optionId": {
-                  ".validate": "newData.isString() && newData.parent().parent().child('options').child(newData.val()).exists()"
+                  ".validate": "newData.isString() && root.child('groupChats').child($groupId).child('polls').child($pollId).child('options').child(newData.val()).exists()"
                 },
                 "votedAt": {
                   ".validate": "newData.isNumber() && newData.val() > 0"
