@@ -1,0 +1,28 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:omnistudio_flutter_prototype/chat/stream_chat_bridge.dart';
+import 'package:stream_chat_flutter/stream_chat_flutter.dart';
+
+void main() {
+  test('Stream reaction groups are mapped to the existing chat bubble summary', () {
+    expect(
+      streamReactionSummary({
+        '👍': ReactionGroup(count: 3),
+        '❤️': ReactionGroup(count: 2),
+        '😂': ReactionGroup(count: 0),
+      }),
+      '👍 3  ❤️ 2',
+    );
+    expect(streamReactionSummary(null), isEmpty);
+    expect(streamReactionSummary({}), isEmpty);
+  });
+
+  test('latest Stream reactions retain their user IDs for legacy message UI', () {
+    final mapped = streamReactionByUid([
+      Reaction(type: 'love', userId: 'user-a'),
+      Reaction(type: 'like', userId: 'user-b'),
+      Reaction(type: 'wow'),
+    ]);
+
+    expect(mapped, {'user-a': 'love', 'user-b': 'like'});
+  });
+}

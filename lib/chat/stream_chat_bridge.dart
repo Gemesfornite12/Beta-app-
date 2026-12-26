@@ -3,6 +3,30 @@ import 'package:stream_chat_persistence/stream_chat_persistence.dart';
 
 import 'stream_chat_session.dart';
 
+/// Converts Stream's reaction groups into the compact summary used by the
+/// existing chat bubble UI. Kept pure so the mapping can be unit tested.
+String streamReactionSummary(Map<String, ReactionGroup>? groups) {
+  if (groups == null || groups.isEmpty) return '';
+  return groups.entries
+      .where((entry) => entry.value.count > 0)
+      .map((entry) => '${entry.key} ${entry.value.count}')
+      .join('  ');
+}
+
+/// Preserves the most recent per-user reaction details for compatibility with
+/// the existing Firebase chat message model.
+Map<String, String> streamReactionByUid(Iterable<Reaction>? reactions) {
+  final result = <String, String>{};
+  for (final reaction in reactions ?? const <Reaction>[]) {
+    final userId = reaction.userId;
+    if (userId != null && userId.isNotEmpty) {
+      result[userId] = reaction.type;
+    }
+  }
+  return result;
+}
+
+
 /// Owns one Stream client for the signed-in Firebase user and sends messages
 /// with the stable local outbox ID shared by Firebase.
 class StreamChatBridge {
@@ -162,6 +186,8 @@ class StreamChatBridge {
             'mediaThumbnail': attachment?.thumbUrl,
             'fileName': attachment?.title,
             'deliveryStatus': 'enviado',
+            'reactions': streamReactionSummary(message.reactionGroups),
+            'reactionByUid': streamReactionByUid(message.latestReactions),
           };
         }).toList(growable: false));
   }
@@ -206,6 +232,8 @@ class StreamChatBridge {
             'mediaThumbnail': attachment?.thumbUrl,
             'fileName': attachment?.title,
             'deliveryStatus': 'enviado',
+            'reactions': streamReactionSummary(message.reactionGroups),
+            'reactionByUid': streamReactionByUid(message.latestReactions),
           };
         }).toList(growable: false));
   }
@@ -239,6 +267,57 @@ class StreamChatBridge {
     if (response.message.id != messageId) {
       throw StateError('Stream no confirmó el identificador estable del mensaje.');
     }
+  }
+
+  /// Sends or removes the current user's reaction on a Stream message.
+  /// The caller remains responsible for mirroring the confirmed choice to
+  /// Firebase RTDB for older clients and the existing Beta schema.
+  Future<void> setReaction({
+    required String uid,
+    required String channelId,
+    required String messageId,
+    required String reaction,
+  }) async {
+    final channel = await _existingChannel(
+      uid: uid,
+      displayName: uid,
+      channelId: channelId,
+    );
+    Message? target;
+    for (final candidate in channel.state?.messages ?? const <Message>[]) {
+      if (candidate.id == messageId) {
+        target = candidate;
+        break;
+      }
+    }
+    if (target == null) {
+      final response = await channel.getMessagesById([messageId]);
+      for (final candidate in response.messages) {
+        if (candidate.id == messageId) {
+          target = candidate;
+          break;
+        }
+      }
+    }
+    if (target == null) {
+      throw StateError('Stream no encontró el mensaje para reaccionar.');
+    }
+
+    if (reaction.isEmpty) {
+      final ownReactions = List<Reaction>.from(
+        target.ownReactions ?? const <Reaction>[],
+      );
+      for (final existing in ownReactions) {
+        await channel.deleteReaction(target, existing);
+      }
+      return;
+    }
+
+    await channel.sendReaction(
+      target,
+      Reaction(type: reaction),
+      enforceUnique: true,
+    );
   }
 
   Future<void> sendAttachment({

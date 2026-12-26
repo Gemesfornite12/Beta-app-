@@ -571,6 +571,14 @@ class FirebaseChatRepository implements ChatRepository {
     if (!allowed.contains(reaction)) {
       throw ArgumentError('Reacción no válida.');
     }
+    // Stream is the primary chat backend. Mirror the same confirmed
+    // reaction to RTDB so legacy clients retain their existing message schema.
+    await _streamChatBridge.setReaction(
+      uid: uid,
+      channelId: channelId,
+      messageId: messageId,
+      reaction: reaction,
+    );
     await _realtimeDatabase
         .ref('chats/$channelId/messages/$messageId')
         .update({'reactionByUid/$uid': reaction.isEmpty ? null : reaction});
