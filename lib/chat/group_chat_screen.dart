@@ -9,6 +9,7 @@ import 'chat_media_message.dart';
 import 'chat_poll.dart';
 import 'stream_chat_bridge.dart';
 import 'stream_chat_productivity_widgets.dart';
+import 'stream_chat_reminders.dart';
 import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -469,6 +470,13 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           ),
         ),
         actions: [
+          if (group != null)
+            IconButton(
+              key: const ValueKey('group-chat-reminders'),
+              tooltip: 'Guardados y recordatorios',
+              onPressed: () => showStreamChatReminders(context: context, uid: widget.uid),
+              icon: const Icon(Icons.bookmarks_outlined),
+            ),
           if (group != null)
             IconButton(
               key: const ValueKey('group-chat-search'),

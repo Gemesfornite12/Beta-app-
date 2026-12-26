@@ -13,6 +13,7 @@ import 'chat_media_message.dart';
 import 'chat_poll.dart';
 import 'stream_chat_bridge.dart';
 import 'stream_chat_productivity_widgets.dart';
+import 'stream_chat_reminders.dart';
 
 class PrivateChatScreen extends StatefulWidget {
   const PrivateChatScreen({
@@ -318,6 +319,12 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            key: const ValueKey('private-chat-reminders'),
+            tooltip: 'Guardados y recordatorios',
+            onPressed: () => showStreamChatReminders(context: context, uid: widget.uid),
+            icon: const Icon(Icons.bookmarks_outlined),
+          ),
           IconButton(
             key: const ValueKey('private-chat-search-toggle'),
             tooltip: _searching ? 'Cerrar búsqueda' : 'Buscar en conversación',
