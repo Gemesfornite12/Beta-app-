@@ -135,7 +135,8 @@ class _StreamChatMessageSearchDialogState
                 child: Text('No se encontraron mensajes.'),
               ),
             if (_results.isNotEmpty)
-              Flexible(
+              SizedBox(
+                height: 280,
                 child: ListView.separated(
                   shrinkWrap: true,
                   itemCount: _results.length,
@@ -258,6 +259,8 @@ class StreamChatMessageActions extends StatelessWidget {
     return PopupMenuButton<String>(
       key: ValueKey('stream-message-actions-$messageId'),
       tooltip: 'Acciones del mensaje',
+      padding: EdgeInsets.zero,
+      iconSize: 18,
       icon: Icon(Icons.more_horiz, size: 18, color: iconColor),
       onSelected: (action) => _select(context, action),
       itemBuilder: (context) => const [
