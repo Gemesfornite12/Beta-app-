@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
+import 'package:stream_video_flutter/stream_video_flutter.dart';
 import '../chat/stream_chat_session.dart';
 import '../chat/chat_video_player.dart';
 
@@ -219,19 +220,185 @@ class _StreamLiveDirectoryState extends State<StreamLiveDirectory> {
   });
 }
 
-class StreamLivestreamViewerScreen extends StatelessWidget {
-  const StreamLivestreamViewerScreen({super.key, required this.uid, required this.displayName,
-    required this.callId, required this.hlsUrl});
+class StreamLivestreamViewerScreen extends StatefulWidget {
+  const StreamLivestreamViewerScreen({
+    super.key,
+    required this.uid,
+    required this.displayName,
+    required this.callId,
+    required this.hlsUrl,
+  });
+
   final String uid, displayName, callId, hlsUrl;
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Transmisión en vivo')),
-    body: ListView(padding: const EdgeInsets.all(12), children: [
-      AspectRatio(aspectRatio: 16 / 9, child: hlsUrl.startsWith('https://')
-        ? ChatVideoPlayer(source: Uri.parse(hlsUrl), thumbnailUrl: null)
-        : const Center(child: Text('La señal HLS aún no está disponible.'))),
-      const SizedBox(height: 12),
-      StreamLivestreamChatPanel(uid: uid, displayName: displayName, callId: callId, isHost: false),
-    ]),
-  );
+  State<StreamLivestreamViewerScreen> createState() =>
+      _StreamLivestreamViewerScreenState();
+}
+
+class _StreamLivestreamViewerScreenState
+    extends State<StreamLivestreamViewerScreen> {
+  StreamVideo? _videoClient;
+  Call? _call;
+  bool _loadingVideo = true;
+  bool _useHlsFallback = false;
+  String? _videoError;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_connectVideo());
+  }
+
+  Future<void> _connectVideo() async {
+    StreamVideo? pendingClient;
+    StreamChatSessionService? sessions;
+    try {
+      sessions = StreamChatSessionService();
+      final session = await sessions.createSession(expectedUserId: widget.uid);
+      final client = StreamVideo(
+        session.apiKey,
+        user: User.regular(
+          userId: widget.uid,
+          name: widget.displayName,
+        ),
+        userToken: session.token,
+        options: StreamVideoOptions(autoConnect: false),
+        failIfSingletonExists: false,
+      );
+      pendingClient = client;
+
+      final connection = await client.connect();
+      if (connection.isFailure) {
+        throw StateError(
+          connection.getErrorOrNull()?.message ??
+              'No se pudo conectar al video en directo.',
+        );
+      }
+
+      final call = client.makeCall(
+        callType: StreamCallType.liveStream(),
+        id: widget.callId,
+      );
+      final result = await call.getOrCreate();
+      if (result.isFailure) {
+        throw StateError(
+          result.getErrorOrNull()?.message ??
+              'No se pudo abrir el directo en Stream Video.',
+        );
+      }
+
+      if (!mounted) {
+        await call.leave();
+        await client.disconnect();
+        await client.dispose();
+        sessions.close();
+        return;
+      }
+      setState(() {
+        _videoClient = client;
+        _call = call;
+        _loadingVideo = false;
+      });
+      sessions.close();
+    } catch (error) {
+      final client = pendingClient;
+      if (client != null) {
+        await client.disconnect();
+        await client.dispose();
+      }
+      sessions?.close();
+      if (mounted) {
+        setState(() {
+          _videoError = error.toString();
+          _loadingVideo = false;
+          _useHlsFallback = widget.hlsUrl.startsWith('https://');
+        });
+      }
+    }
+  }
+
+  Future<void> _closeVideo() async {
+    final call = _call;
+    if (call != null) await call.leave();
+    final client = _videoClient;
+    if (client != null) {
+      await client.disconnect();
+      await client.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    unawaited(_closeVideo());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final call = _call;
+    final hasHls = widget.hlsUrl.startsWith('https://');
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Transmisión en vivo'),
+        actions: [
+          if (hasHls)
+            TextButton(
+              onPressed: () => setState(
+                () => _useHlsFallback = !_useHlsFallback,
+              ),
+              child: Text(_useHlsFallback ? 'Ver pantalla' : 'Ver HLS'),
+            ),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          AspectRatio(
+            aspectRatio: 16 / 9,
+            child: _loadingVideo
+                ? const Center(child: CircularProgressIndicator())
+                : _useHlsFallback
+                    ? ChatVideoPlayer(
+                        source: Uri.parse(widget.hlsUrl),
+                        thumbnailUrl: null,
+                      )
+                    : call != null
+                        ? LivestreamPlayer(
+                            call: call,
+                            showMultipleHosts: true,
+                            screenShareMode:
+                                LivestreamScreenShareMode.spotlight,
+                          )
+                        : hasHls
+                            ? ChatVideoPlayer(
+                                source: Uri.parse(widget.hlsUrl),
+                                thumbnailUrl: null,
+                              )
+                            : Center(
+                                child: Text(
+                                  _videoError ??
+                                      'La señal de video aún no está disponible.',
+                                ),
+                              ),
+          ),
+          if (_videoError != null && !_useHlsFallback)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                'Video interactivo no disponible: $_videoError',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          const SizedBox(height: 12),
+          StreamLivestreamChatPanel(
+            uid: widget.uid,
+            displayName: widget.displayName,
+            callId: widget.callId,
+            isHost: false,
+          ),
+        ],
+      ),
+    );
+  }
 }

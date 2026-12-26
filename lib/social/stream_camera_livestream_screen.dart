@@ -72,10 +72,14 @@ class _StreamCameraLivestreamScreenState
           name: widget.displayName,
         ),
         userToken: session.token,
-        options: StreamVideoOptions(autoConnect: false),
+        options: StreamVideoOptions(
+          autoConnect: false,
+          keepConnectionsAliveWhenInBackground: true,
+        ),
         failIfSingletonExists: false,
       );
       pendingClient = client;
+      StreamBackgroundService.init(client);
 
       final connection = await client.connect();
       if (connection.isFailure) {
@@ -323,6 +327,17 @@ class _StreamCameraLivestreamScreenState
   Future<void> _cleanupClient() async {
     final call = _call;
     if (call != null) {
+      if (_screenSharing) {
+        final stopped = await call.setScreenShareEnabled(enabled: false);
+        if (stopped.isFailure) {
+          throw StateError(stopped.getErrorOrNull()?.message ??
+              'No se pudo detener la captura al cerrar la pantalla.');
+        }
+        if (Platform.isAndroid) {
+          await StreamBackgroundService()
+              .stopScreenSharingNotificationService(call.callCid.value);
+        }
+      }
       await call.end();
       await call.leave();
     }
