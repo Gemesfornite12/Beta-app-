@@ -1,5 +1,4 @@
 require 'fileutils'
-require 'plist'
 require 'xcodeproj'
 
 APP_GROUP = 'group.com.omnistudio.omnistudioFlutterPrototype'
@@ -48,12 +47,12 @@ extension_info = {
     'NSExtensionPrincipalClass' => '$(PRODUCT_MODULE_NAME).SampleHandler'
   }
 }
-File.write(File.join(extension_dir, 'Info.plist'), extension_info.to_plist)
+Xcodeproj::Plist.write_to_path(extension_info, File.join(extension_dir, 'Info.plist'))
 
 entitlements = { 'com.apple.security.application-groups' => [APP_GROUP] }
 runner_entitlements = File.join('ios', 'Runner', 'Runner.entitlements')
-File.write(runner_entitlements, entitlements.to_plist)
-File.write(File.join(extension_dir, "#{EXTENSION_NAME}.entitlements"), entitlements.to_plist)
+Xcodeproj::Plist.write_to_path(entitlements, runner_entitlements)
+Xcodeproj::Plist.write_to_path(entitlements, File.join(extension_dir, "#{EXTENSION_NAME}.entitlements"))
 
 runner_group = project.main_group.find_subpath('Runner', true)
 runner_group.set_source_tree('<group>')
@@ -85,10 +84,10 @@ end
 project.save
 
 info_path = File.join('ios', 'Runner', 'Info.plist')
-app_info = Plist.parse_xml(info_path)
+app_info = Xcodeproj::Plist.read_from_path(info_path)
 app_info['RTCAppGroupIdentifier'] = APP_GROUP
 app_info['RTCScreenSharingExtension'] = EXTENSION_BUNDLE_ID
-File.write(info_path, app_info.to_plist)
+Xcodeproj::Plist.write_to_path(app_info, info_path)
 
 podfile_path = File.join('ios', 'Podfile')
 podfile = File.read(podfile_path)
