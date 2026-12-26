@@ -227,6 +227,7 @@ class StreamChatBridge {
             'senderId': message.user?.id ?? '',
             'text': message.text,
             'timestamp': message.createdAt.millisecondsSinceEpoch,
+            'parentId': message.parentId,
             'mediaType': mediaType,
             'mediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
             'mediaThumbnail': attachment?.thumbUrl,
@@ -335,9 +336,9 @@ class StreamChatBridge {
       channelId: channelId,
     );
     final target = await _findMessage(channel, messageId);
-    await channel.client.updateMessage(
-      target.copyWith(text: content),
-    );
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    await client.updateMessage(Message(id: target.id, text: content));
   }
 
   /// Soft-deletes a message by default; hard deletion must be explicitly requested.
@@ -399,7 +400,7 @@ class StreamChatBridge {
       displayName: uid,
       channelId: channelId,
     );
-    channel.keyStroke();
+    await channel.keyStroke();
   }
 
   Future<Message> _findMessage(Channel channel, String messageId) async {
