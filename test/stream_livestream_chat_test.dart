@@ -15,4 +15,12 @@ void main() {
     expect(normalizeLivestreamComment('   '), isNull);
     expect(normalizeLivestreamComment('x' * 501), isNull);
   });
+  test('livestream accepts the HLS URL when it arrives after go-live', () {
+    expect(resolveLivestreamHlsUrl(stateUrl: null), isNull);
+    expect(
+      resolveLivestreamHlsUrl(eventUrl: 'https://cdn.example/live/index.m3u8'),
+      'https://cdn.example/live/index.m3u8',
+    );
+  });
+
 }
