@@ -420,6 +420,7 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
               'fileName': item['fileName'],
               'audioDurationMs': item['audioDurationMs'],
               'audioWaveform': item['audioWaveform'],
+              'poll': item['poll'],
             },
           )).toList(growable: false);
           emitMerged();

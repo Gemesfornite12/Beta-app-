@@ -204,7 +204,6 @@ class StreamChatBridge {
             'deliveryStatus': 'enviado',
             'reactions': streamReactionSummary(message.reactionGroups),
             'reactionByUid': streamReactionByUid(message.latestReactions),
-            'poll': message.poll?.toJson(),
             'audioDurationMs': streamAudioDurationMs(extra['audio_duration_ms']),
             'audioWaveform': streamAudioWaveform(extra['audio_waveform']),
             'poll': message.poll?.toJson(),
@@ -255,6 +254,7 @@ class StreamChatBridge {
             'deliveryStatus': 'enviado',
             'reactions': streamReactionSummary(message.reactionGroups),
             'reactionByUid': streamReactionByUid(message.latestReactions),
+            'poll': message.poll?.toJson(),
           };
         }).toList(growable: false));
   }
