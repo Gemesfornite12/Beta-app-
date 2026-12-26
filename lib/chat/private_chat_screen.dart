@@ -116,7 +116,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     setState(() { _sending = true; _sendError = null; });
     try {
       final members = widget.conversationId.split('__');
-      final user = await StreamChatBridge.instance.createPoll(
+      await StreamChatBridge.instance.createPoll(
         uid: widget.uid,
         displayName: widget.peerLabel,
         channelId: widget.conversationId,
