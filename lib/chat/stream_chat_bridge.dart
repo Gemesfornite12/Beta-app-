@@ -1,6 +1,8 @@
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:stream_chat_persistence/stream_chat_persistence.dart';
 
+import 'chat_poll.dart';
+
 import 'stream_chat_session.dart';
 
 /// Converts Stream's reaction groups into the compact summary used by the
