@@ -56,52 +56,83 @@ class StreamChatBridge {
 
   StreamChatClient? get client => _client;
 
+  Completer<void>? _connectLock;
+
   Future<StreamChatClient> connect({
     required String uid,
     required String displayName,
   }) async {
     if (uid.trim().isEmpty) throw StateError('UID Firebase vacío.');
-    final current = _client;
-    if (current?.state.currentUser?.id == uid) return current!;
 
-    if (current?.state.currentUser != null) {
-      await current!.disconnectUser();
-    }
-    _client = null;
+    // Several chat screens can request a Stream connection during startup.
+    // Serialize user switching and share the established client instead of
+    // racing multiple connectUser calls and overwriting the singleton client.
+    while (true) {
+      final current = _client;
+      if (current?.state.currentUser?.id == uid) return current!;
 
-    final initialSession =
-        await _sessionService.createSession(expectedUserId: uid);
-    StreamChatSession? unusedInitialSession = initialSession;
-    final client = StreamChatClient(
-      initialSession.apiKey,
-      logLevel: Level.OFF,
-    )..chatPersistenceClient = StreamChatPersistenceClient(
-        logLevel: Level.OFF,
-        connectionMode: ConnectionMode.regular,
-      );
+      final activeLock = _connectLock;
+      if (activeLock != null) {
+        await activeLock.future;
+        continue;
+      }
 
-    await client.connectUserWithProvider(
-      User(id: uid, name: displayName.trim().isEmpty ? uid : displayName.trim()),
-      (requestedUid) async {
-        if (requestedUid != uid) {
-          throw StateError('Stream solicitó un UID distinto al usuario Firebase.');
+      final lock = Completer<void>();
+      _connectLock = lock;
+      try {
+        final latest = _client;
+        if (latest?.state.currentUser?.id == uid) return latest!;
+
+        if (latest?.state.currentUser != null) {
+          await latest!.disconnectUser();
         }
-        final session = unusedInitialSession;
-        if (session != null) {
-          unusedInitialSession = null;
-          return session.token;
-        }
-        final refreshed =
+        _client = null;
+
+        final initialSession =
             await _sessionService.createSession(expectedUserId: uid);
-        if (refreshed.apiKey != initialSession.apiKey ||
-            refreshed.userId != uid) {
-          throw const FormatException('La renovación de Stream no coincide con la sesión.');
-        }
-        return refreshed.token;
-      },
-    );
-    _client = client;
-    return client;
+        StreamChatSession? unusedInitialSession = initialSession;
+        final client = StreamChatClient(
+          initialSession.apiKey,
+          logLevel: Level.OFF,
+        )..chatPersistenceClient = StreamChatPersistenceClient(
+            logLevel: Level.OFF,
+            connectionMode: ConnectionMode.regular,
+          );
+
+        await client.connectUserWithProvider(
+          User(
+            id: uid,
+            name: displayName.trim().isEmpty ? uid : displayName.trim(),
+          ),
+          (requestedUid) async {
+            if (requestedUid != uid) {
+              throw StateError(
+                'Stream solicitó un UID distinto al usuario Firebase.',
+              );
+            }
+            final session = unusedInitialSession;
+            if (session != null) {
+              unusedInitialSession = null;
+              return session.token;
+            }
+            final refreshed =
+                await _sessionService.createSession(expectedUserId: uid);
+            if (refreshed.apiKey != initialSession.apiKey ||
+                refreshed.userId != uid) {
+              throw const FormatException(
+                'La renovación de Stream no coincide con la sesión.',
+              );
+            }
+            return refreshed.token;
+          },
+        );
+        _client = client;
+        return client;
+      } finally {
+        if (identical(_connectLock, lock)) _connectLock = null;
+        if (!lock.isCompleted) lock.complete();
+      }
+    }
   }
 
   Future<List<Map<String, Object?>>> loadChannels({
