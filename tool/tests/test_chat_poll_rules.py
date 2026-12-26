@@ -39,5 +39,13 @@ class ChatPollRulesTests(unittest.TestCase):
         self.assertIn("newData.child('text').val().length > 0", group_message[".validate"])
 
 
+    def test_poll_rules_use_supported_rtdb_rule_methods(self):
+        serialized = json.dumps(self.rules)
+        self.assertNotIn("numChildren()", serialized)
+        for parent in [self.rules["privateChats"]["$chatId"]["polls"],
+                       self.rules["groupChats"]["$groupId"]["polls"]]:
+            self.assertIn("newData.child('options').exists()", parent["$pollId"][".validate"])
+
+
 if __name__ == "__main__":
     unittest.main()
