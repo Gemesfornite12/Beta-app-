@@ -2,11 +2,13 @@ import json
 import unittest
 from pathlib import Path
 
+ROOT = Path(__file__).resolve().parents[2]
+
 
 class ChatPollRulesTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.rules = json.loads(Path("Readme.firebace.rules").read_text(encoding="utf-8"))["rules"]
+        cls.rules = json.loads((ROOT / "Readme.firebace.rules").read_text(encoding="utf-8"))["rules"]
 
     def test_private_poll_access_is_limited_to_chat_members(self):
         polls = self.rules["privateChats"]["$chatId"]["polls"]
@@ -45,6 +47,23 @@ class ChatPollRulesTests(unittest.TestCase):
         for parent in [self.rules["privateChats"]["$chatId"]["polls"],
                        self.rules["groupChats"]["$groupId"]["polls"]]:
             self.assertIn("newData.child('options').exists()", parent["$pollId"][".validate"])
+
+    def test_emulator_poll_rules_match_staging_rules(self):
+        emulator = json.loads(
+            (ROOT / "tool/social-chat-rules-emulator/database.rules.json")
+            .read_text(encoding="utf-8")
+        )["rules"]
+        self.assertEqual(
+            emulator["privateChats"]["$chatId"]["polls"],
+            self.rules["privateChats"]["$chatId"]["polls"],
+        )
+        self.assertEqual(
+            emulator["groupChats"]["$groupId"]["polls"],
+            self.rules["groupChats"]["$groupId"]["polls"],
+        )
+        self.assertTrue(
+            (ROOT / "tool/social-chat-rules-emulator/test/polls.rules.test.mjs").is_file()
+        )
 
 
 if __name__ == "__main__":

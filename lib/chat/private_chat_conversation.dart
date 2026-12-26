@@ -1,5 +1,4 @@
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
-import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'chat_poll.dart';
 import 'private_chat_request.dart';
 import 'chat_repository.dart';
