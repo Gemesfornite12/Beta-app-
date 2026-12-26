@@ -9,7 +9,9 @@ import 'private_chat_presence.dart';
 import 'private_chat_repository.dart' as private_repo;
 import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
-import 'chat_media_message.dart';\nimport 'chat_poll.dart';\nimport 'stream_chat_bridge.dart';
+import 'chat_media_message.dart';
+import 'chat_poll.dart';
+import 'stream_chat_bridge.dart';
 
 class PrivateChatScreen extends StatefulWidget {
   const PrivateChatScreen({
@@ -474,6 +476,17 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
+                                    if (message.poll != null)
+                                      ChatPollMessage(
+                                        poll: message.poll!,
+                                        onVote: (option) => StreamChatBridge.instance.castPollVote(
+                                          uid: widget.uid,
+                                          channelId: widget.conversationId,
+                                          messageId: message.id,
+                                          pollId: message.poll!.id,
+                                          optionId: option.id,
+                                        ),
+                                      ),
                                     if (message.mediaType.isNotEmpty)
                                       ChatMediaMessage(
                                         mediaType: message.mediaType,
@@ -555,6 +568,12 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
+                        if (_supportsMedia)
+                          IconButton(
+                            tooltip: 'Crear encuesta',
+                            onPressed: _sending ? null : _createPoll,
+                            icon: const Icon(Icons.poll_outlined),
+                          ),
                         if (_supportsMedia)
                           PopupMenuButton<String>(
                             tooltip: 'Adjuntar archivo',

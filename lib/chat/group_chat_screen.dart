@@ -5,7 +5,9 @@ import 'chat_presentation.dart';
 import 'group_chat.dart';
 import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
-import 'chat_media_message.dart';\nimport 'chat_poll.dart';\nimport 'stream_chat_bridge.dart';
+import 'chat_media_message.dart';
+import 'chat_poll.dart';
+import 'stream_chat_bridge.dart';
 import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -648,6 +650,17 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   if (!mine) Align(alignment: Alignment.centerLeft, child: Text(message.senderUid, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary))),
+                  if (message.poll != null)
+                    ChatPollMessage(
+                      poll: message.poll!,
+                      onVote: (option) => StreamChatBridge.instance.castPollVote(
+                        uid: widget.uid,
+                        channelId: group.id,
+                        messageId: message.id,
+                        pollId: message.poll!.id,
+                        optionId: option.id,
+                      ),
+                    ),
                   if (message.mediaType.isNotEmpty)
                     ChatMediaMessage(
                       mediaType: message.mediaType,
@@ -682,6 +695,11 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Row(children: [
             if (_supportsMedia)
+              IconButton(
+                tooltip: 'Crear encuesta',
+                onPressed: _busy || _selected == null ? null : _createGroupPoll,
+                icon: const Icon(Icons.poll_outlined),
+              ),
               PopupMenuButton<String>(
                 tooltip: 'Adjuntar archivo',
                 enabled: !_busy,
