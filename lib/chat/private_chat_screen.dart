@@ -12,6 +12,7 @@ import 'chat_voice_note.dart';
 import 'chat_media_message.dart';
 import 'chat_poll.dart';
 import 'stream_chat_bridge.dart';
+import 'stream_chat_productivity_widgets.dart';
 
 class PrivateChatScreen extends StatefulWidget {
   const PrivateChatScreen({
@@ -39,6 +40,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   late final Stream<PrivateChatPresence> _peerPresence;
   late final Stream<PrivateChatTyping> _peerTyping;
   Timer? _typingHeartbeat;
+  Timer? _draftSaveDebounce;
   bool _typingActive = false;
   bool _sending = false;
   final ChatAttachmentPicker _attachmentPicker = DeviceChatAttachmentPicker();
@@ -50,9 +52,18 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
 
   Future<void> _restoreDraft() async {
     final prefs = await SharedPreferences.getInstance();
-    final draft = prefs.getString(_draftKey);
+    String? draft;
+    try {
+      draft = await StreamChatBridge.instance.loadDraft(
+        uid: widget.uid,
+        channelId: widget.conversationId,
+      );
+    } catch (_) {
+      // The local composer copy remains available if Stream is offline.
+    }
+    draft ??= prefs.getString(_draftKey);
     if (!mounted || draft == null || _controller.text.isNotEmpty) return;
-    setState(() => _controller.text = draft);
+    setState(() => _controller.text = draft!);
   }
 
   Future<void> _saveDraft() async {
@@ -63,6 +74,23 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     } else {
       await prefs.setString(_draftKey, draft);
     }
+    try {
+      await StreamChatBridge.instance.saveDraft(
+        uid: widget.uid,
+        channelId: widget.conversationId,
+        text: draft,
+      );
+    } catch (_) {
+      // Keep the local draft as the offline fallback.
+    }
+  }
+
+  void _queueDraftSave() {
+    _draftSaveDebounce?.cancel();
+    _draftSaveDebounce = Timer(
+      const Duration(milliseconds: 650),
+      () => unawaited(_saveDraft()),
+    );
   }
 
   @override
@@ -83,6 +111,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
   @override
   void dispose() {
     _typingHeartbeat?.cancel();
+    _draftSaveDebounce?.cancel();
     unawaited(_saveDraft());
     unawaited(widget.repository.setTyping(currentUid: widget.uid, conversationId: widget.conversationId, isTyping: false).catchError((Object _) {}));
     unawaited(widget.repository.markOffline(currentUid: widget.uid, conversationId: widget.conversationId).catchError((Object _) {}));
@@ -117,14 +146,10 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
     if (draft == null || !mounted) return;
     setState(() { _sending = true; _sendError = null; });
     try {
-      final members = widget.conversationId.split('__');
-      await StreamChatBridge.instance.createPoll(
-        uid: widget.uid,
-        displayName: widget.uid,
-        channelId: widget.conversationId,
+      await widget.repository.createPoll(
+        currentUid: widget.uid,
+        conversationId: widget.conversationId,
         channelName: widget.peerLabel,
-        memberUids: members,
-        messageId: 'poll_${DateTime.now().microsecondsSinceEpoch}',
         draft: draft,
       );
       if (mounted) setState(() => _sending = false);
@@ -326,6 +351,15 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                   decoration: InputDecoration(
                     hintText: 'Buscar mensajes',
                     prefixIcon: const Icon(Icons.search),
+                    suffixIcon: IconButton(
+                      tooltip: 'Buscar en Stream',
+                      onPressed: () => showStreamChatMessageSearch(
+                        context: context,
+                        uid: widget.uid,
+                        channelId: widget.conversationId,
+                      ),
+                      icon: const Icon(Icons.manage_search),
+                    ),
                     filled: true,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(18),
@@ -479,9 +513,9 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                     if (message.poll != null)
                                       ChatPollMessage(
                                         poll: message.poll!,
-                                        onVote: (option) => StreamChatBridge.instance.castPollVote(
-                                          uid: widget.uid,
-                                          channelId: widget.conversationId,
+                                        onVote: (option) => widget.repository.castPollVote(
+                                          currentUid: widget.uid,
+                                          conversationId: widget.conversationId,
                                           messageId: message.id,
                                           pollId: message.poll!.id,
                                           optionId: option.id ?? '',
@@ -519,6 +553,15 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                                 ? colors.onPrimary.withValues(alpha: .72)
                                                 : colors.onSurfaceVariant,
                                           ),
+                                        ),
+                                        StreamChatMessageActions(
+                                          uid: widget.uid,
+                                          channelId: widget.conversationId,
+                                          messageId: message.id,
+                                          messageText: message.text,
+                                          iconColor: mine
+                                              ? colors.onPrimary.withValues(alpha: .75)
+                                              : colors.onSurfaceVariant,
                                         ),
                                       ],
                                     ),
@@ -595,7 +638,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                         maxLines: 5,
                         maxLength: 4000,
                         textCapitalization: TextCapitalization.sentences,
-                        onChanged: (value) { _updateTyping(value); unawaited(_saveDraft()); setState(() {}); },
+                        onChanged: (value) { _updateTyping(value); _queueDraftSave(); setState(() {}); },
                         decoration: const InputDecoration(
                           hintText: 'Escribe un mensaje…',
                           border: InputBorder.none,
