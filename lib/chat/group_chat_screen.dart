@@ -655,7 +655,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                       poll: message.poll!,
                       onVote: (option) => StreamChatBridge.instance.castPollVote(
                         uid: widget.uid,
-                        channelId: group.id,
+                        channelId: _selected!.id,
                         messageId: message.id,
                         pollId: message.poll!.id,
                         optionId: option.id ?? '',

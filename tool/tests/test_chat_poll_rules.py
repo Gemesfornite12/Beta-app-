@@ -1,0 +1,43 @@
+import json
+import unittest
+from pathlib import Path
+
+
+class ChatPollRulesTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.rules = json.loads(Path("Readme.firebace.rules").read_text(encoding="utf-8"))["rules"]
+
+    def test_private_poll_access_is_limited_to_chat_members(self):
+        polls = self.rules["privateChats"]["$chatId"]["polls"]
+        self.assertIn("privateChats", polls[".read"])
+        self.assertIn("meta", polls[".read"])
+        self.assertIn("!data.exists()", polls["$pollId"][".write"])
+        self.assertIn("createdBy", polls["$pollId"][".write"])
+
+    def test_group_poll_access_is_limited_to_group_members(self):
+        polls = self.rules["groupChats"]["$groupId"]["polls"]
+        self.assertIn("groupChats", polls[".read"])
+        self.assertIn("meta", polls[".read"])
+        self.assertIn("!data.exists()", polls["$pollId"][".write"])
+
+    def test_votes_are_scoped_to_the_authenticated_voter_and_existing_option(self):
+        for parent, key in [(self.rules["privateChats"]["$chatId"]["polls"], "$chatId"),
+                            (self.rules["groupChats"]["$groupId"]["polls"], "$groupId")]:
+            vote = parent["$pollId"]["votes"]["$uid"]
+            self.assertIn("auth.uid == $uid", vote[".write"])
+            self.assertIn("options", vote[".write"])
+            self.assertIn("optionId", vote[".validate"])
+            self.assertIn("votedAt", vote[".validate"])
+
+    def test_existing_message_rules_are_not_changed_to_allow_poll_fields(self):
+        private_message = self.rules["privateChats"]["$chatId"]["messages"]["$messageId"]
+        group_message = self.rules["groupChats"]["$groupId"]["messages"]["$messageId"]
+        self.assertEqual(private_message["$other"][".validate"], "false")
+        self.assertEqual(group_message["$other"][".validate"], "false")
+        self.assertIn("newData.child('text').val().length > 0", private_message[".validate"])
+        self.assertIn("newData.child('text').val().length > 0", group_message[".validate"])
+
+
+if __name__ == "__main__":
+    unittest.main()
