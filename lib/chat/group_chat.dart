@@ -8,6 +8,7 @@ import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'chat_poll.dart';
 import 'chat_repository.dart';
 import 'chat_media_upload.dart';
+import 'chat_poll.dart';
 import 'chat_outbox.dart';
 import 'stream_chat_bridge.dart';
 import 'firebase_membership_sync_client.dart';
@@ -216,6 +217,8 @@ abstract interface class GroupChatRepository {
   Stream<List<GroupInvitation>> watchInvitations(String uid);
   Future<void> respondToInvitation({required String uid, required GroupInvitation invitation, required bool accept});
   Stream<List<GroupChatMessage>> watchMessages({required String uid, required String groupId});
+  Future<void> createPoll({required String uid, required String groupId, required String channelName, required ChatPollDraft draft});
+  Future<void> castPollVote({required String uid, required String groupId, required String messageId, required String pollId, required String optionId});
   Future<void> sendMessage({required String uid, required String groupId, required String text});
   Stream<Map<String, ChatPresence>> watchPresence({required String uid, required String groupId});
   Stream<Map<String, GroupChatTyping>> watchTyping({required String uid, required String groupId});
@@ -533,6 +536,86 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       throw StateError('El archivo quedó pendiente en el almacenamiento local.');
     }
     _requireUid(uid);
+  }
+
+  @override
+  Future<void> createPoll({
+    required String uid,
+    required String groupId,
+    required String channelName,
+    required ChatPollDraft draft,
+  }) async {
+    _requireUid(uid);
+    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
+    final memberUids = groupChatMemberUids(membersSnapshot.value, uid);
+    _requireUid(uid);
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid) throw StateError('La sesión Firebase cambió.');
+    final messageId = _database.ref('groupChats/$groupId/messages').push().key;
+    if (messageId == null) throw StateError('Firebase no pudo generar el ID de la encuesta.');
+    final displayName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : (user.email?.split('@').first ?? uid);
+    final poll = await _streamChatBridge.createPoll(
+      uid: uid,
+      displayName: displayName,
+      channelId: groupId,
+      channelName: channelName,
+      memberUids: memberUids,
+      messageId: messageId,
+      draft: draft,
+    );
+    _requireUid(uid);
+    final payload = chatPollRtdbPayload(
+      poll: poll,
+      messageId: messageId,
+      createdBy: uid,
+      createdAt: _clock(),
+    );
+    try {
+      await _database.ref('groupChats/$groupId/polls/${poll.id}').set(payload);
+      _requireUid(uid);
+    } catch (error) {
+      throw StateError('Encuesta creada en Stream, pero Firebase no confirmó su copia. Sincronización parcial; detalle: $error');
+    }
+  }
+
+  @override
+  Future<void> castPollVote({
+    required String uid,
+    required String groupId,
+    required String messageId,
+    required String pollId,
+    required String optionId,
+  }) async {
+    _requireUid(uid);
+    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
+    groupChatMemberUids(membersSnapshot.value, uid);
+    _requireUid(uid);
+    final pollSnapshot = await _database.ref('groupChats/$groupId/polls/$pollId').get();
+    final pollValue = pollSnapshot.value;
+    if (pollValue is! Map || pollValue['messageId'] != messageId ||
+        pollValue['options'] is! Map ||
+        !(pollValue['options'] as Map).containsKey(optionId)) {
+      throw StateError('La encuesta u opción no existe en Firebase.');
+    }
+    await _streamChatBridge.castPollVote(
+      uid: uid,
+      channelId: groupId,
+      messageId: messageId,
+      pollId: pollId,
+      optionId: optionId,
+    );
+    _requireUid(uid);
+    try {
+      await _database.ref('groupChats/$groupId/polls/$pollId/votes/$uid').set({
+        'optionId': optionId,
+        'votedAt': _clock(),
+      });
+      _requireUid(uid);
+    } catch (error) {
+      throw StateError('Voto confirmado en Stream, pero Firebase no confirmó su copia. Sincronización parcial; detalle: $error');
+    }
   }
 
   @override

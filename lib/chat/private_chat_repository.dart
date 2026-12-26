@@ -5,6 +5,7 @@ import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
 import 'chat_media_upload.dart';
+import 'chat_poll.dart';
 import 'chat_outbox.dart';
 import 'stream_chat_bridge.dart';
 
@@ -21,6 +22,21 @@ abstract interface class PrivateChatRepository {
   Stream<List<PrivateChatMessage>> watchMessages({
     required String currentUid,
     required String conversationId,
+  });
+
+  Future<void> createPoll({
+    required String currentUid,
+    required String conversationId,
+    required String channelName,
+    required ChatPollDraft draft,
+  });
+
+  Future<void> castPollVote({
+    required String currentUid,
+    required String conversationId,
+    required String messageId,
+    required String pollId,
+    required String optionId,
   });
 
   Future<void> sendText({
@@ -328,6 +344,82 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       throw StateError('El archivo quedó pendiente en el almacenamiento local.');
     }
     _requireUid(currentUid);
+  }
+
+  @override
+  Future<void> createPoll({
+    required String currentUid,
+    required String conversationId,
+    required String channelName,
+    required ChatPollDraft draft,
+  }) async {
+    final memberUids = await _requireMembership(currentUid, conversationId);
+    final user = _auth.currentUser;
+    if (user == null || user.uid != currentUid) {
+      throw StateError('La sesión cambió; vuelve a abrir la conversación.');
+    }
+    final messageId = _database.ref('privateChats/$conversationId/messages').push().key;
+    if (messageId == null) throw StateError('Firebase no pudo generar el ID de la encuesta.');
+    final displayName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim()
+        : (user.email?.split('@').first ?? currentUid);
+    final poll = await _streamChatBridge.createPoll(
+      uid: currentUid,
+      displayName: displayName,
+      channelId: conversationId,
+      channelName: channelName,
+      memberUids: memberUids,
+      messageId: messageId,
+      draft: draft,
+    );
+    _requireUid(currentUid);
+    final payload = chatPollRtdbPayload(
+      poll: poll,
+      messageId: messageId,
+      createdBy: currentUid,
+      createdAt: _clock(),
+    );
+    try {
+      await _database.ref('privateChats/$conversationId/polls/${poll.id}').set(payload);
+      _requireUid(currentUid);
+    } catch (error) {
+      throw StateError('Encuesta creada en Stream, pero Firebase no confirmó su copia. Sincronización parcial; detalle: $error');
+    }
+  }
+
+  @override
+  Future<void> castPollVote({
+    required String currentUid,
+    required String conversationId,
+    required String messageId,
+    required String pollId,
+    required String optionId,
+  }) async {
+    await _requireMembership(currentUid, conversationId);
+    final pollSnapshot = await _database.ref('privateChats/$conversationId/polls/$pollId').get();
+    final pollValue = pollSnapshot.value;
+    if (pollValue is! Map || pollValue['messageId'] != messageId ||
+        pollValue['options'] is! Map ||
+        !(pollValue['options'] as Map).containsKey(optionId)) {
+      throw StateError('La encuesta u opción no existe en Firebase.');
+    }
+    await _streamChatBridge.castPollVote(
+      uid: currentUid,
+      channelId: conversationId,
+      messageId: messageId,
+      pollId: pollId,
+      optionId: optionId,
+    );
+    _requireUid(currentUid);
+    try {
+      await _database.ref('privateChats/$conversationId/polls/$pollId/votes/$currentUid').set({
+        'optionId': optionId,
+        'votedAt': _clock(),
+      });
+      _requireUid(currentUid);
+    } catch (error) {
+      throw StateError('Voto confirmado en Stream, pero Firebase no confirmó su copia. Sincronización parcial; detalle: $error');
+    }
   }
 
   @override

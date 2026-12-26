@@ -7,7 +7,6 @@ import 'chat_attachment_picker.dart';
 import 'chat_voice_note.dart';
 import 'chat_media_message.dart';
 import 'chat_poll.dart';
-import 'stream_chat_bridge.dart';
 import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -235,13 +234,10 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     if (draft == null || !mounted || _selected?.id != group.id) return;
     setState(() { _busy = true; _error = null; });
     try {
-      await StreamChatBridge.instance.createPoll(
+      await widget.repository.createPoll(
         uid: widget.uid,
-        displayName: widget.uid,
-        channelId: _selected!.id,
+        groupId: group.id,
         channelName: group.name,
-        memberUids: group.memberUids,
-        messageId: 'poll_${DateTime.now().microsecondsSinceEpoch}',
         draft: draft,
       );
       if (mounted) setState(() => _busy = false);
@@ -653,9 +649,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                   if (message.poll != null)
                     ChatPollMessage(
                       poll: message.poll!,
-                      onVote: (option) => StreamChatBridge.instance.castPollVote(
+                      onVote: (option) => widget.repository.castPollVote(
                         uid: widget.uid,
-                        channelId: _selected!.id,
+                        groupId: group.id,
                         messageId: message.id,
                         pollId: message.poll!.id,
                         optionId: option.id ?? '',
