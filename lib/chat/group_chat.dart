@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 
 import 'chat_repository.dart';
+import 'chat_media_upload.dart';
 import 'chat_outbox.dart';
 import 'stream_chat_bridge.dart';
 import 'firebase_membership_sync_client.dart';
@@ -226,12 +227,14 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
         _database = database ?? FirebaseDatabase.instanceFor(app: (auth ?? FirebaseAuth.instance).app, databaseURL: omniRealtimeDatabaseUrl),
         _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
         _outboxStore = outboxStore ?? ChatOutboxStore(),
+        _mediaUploadGateway = mediaUploadGateway ?? FirebaseChatMediaUploadGateway(auth: auth ?? FirebaseAuth.instance),
         _streamChatBridge = streamChatBridge ?? StreamChatBridge.instance,
         _membershipSyncClientOverride = membershipSyncClient;
   final FirebaseAuth _auth;
   final FirebaseDatabase _database;
   final int Function() _clock;
   final ChatOutboxStore _outboxStore;
+  final ChatMediaUploadGateway _mediaUploadGateway;
   final StreamChatBridge _streamChatBridge;
   final FirebaseMembershipSyncClient? _membershipSyncClientOverride;
   late final FirebaseMembershipSyncClient _membershipSyncClient =
@@ -430,6 +433,99 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       await streamSubscription?.cancel();
       await controller.close();
     }
+  }
+
+
+  /// Delivers a group attachment only after RTDB confirms current membership.
+  Future<void> sendAttachment({
+    required String uid,
+    required String groupId,
+    required String filePath,
+    required String fileName,
+    required String mimeType,
+    required String mediaType,
+    String? thumbnailPath,
+    String caption = '',
+    int audioDurationMs = 0,
+    List<double> audioWaveform = const [],
+  }) async {
+    _requireUid(uid);
+    const allowed = {'image', 'video', 'gif', 'document', 'audio'};
+    if (!allowed.contains(mediaType)) throw ArgumentError.value(mediaType, 'mediaType');
+    if (mediaType == 'video' && (thumbnailPath == null || thumbnailPath.isEmpty)) {
+      throw StateError('No se pudo preparar una miniatura real del video.');
+    }
+    if (mediaType == 'audio' && (audioDurationMs <= 0 || audioWaveform.length > 48 ||
+        audioWaveform.any((v) => !v.isFinite || v < 0 || v > 1))) {
+      throw const FormatException('Metadatos de nota de voz no válidos.');
+    }
+    final membersSnapshot = await _database.ref('groupChats/$groupId/meta/members').get();
+    final memberUids = groupChatMemberUids(membersSnapshot.value, uid);
+    _requireUid(uid);
+    final timestamp = _clock();
+    final queued = await _outboxStore.enqueueAttachment(
+      uid: uid, channelId: groupId, channelType: 'group',
+      filePath: filePath, fileName: fileName, mimeType: mimeType,
+      mediaType: mediaType, thumbnailPath: thumbnailPath,
+      caption: caption, timestamp: timestamp,
+    );
+    final uploaded = await _mediaUploadGateway.upload(
+      uid: uid, filePath: queued.localFilePath!, fileName: fileName,
+      mimeType: mimeType, mediaType: mediaType,
+    );
+    String? thumbnailUrl;
+    if (mediaType == 'video') {
+      final preview = await _mediaUploadGateway.upload(
+        uid: uid, filePath: queued.localThumbnailPath!,
+        fileName: 'video-preview.jpg', mimeType: 'image/jpeg', mediaType: 'image',
+      );
+      thumbnailUrl = preview.publicUrl;
+    } else if (mediaType == 'image') {
+      thumbnailUrl = uploaded.publicUrl;
+    }
+    await _outboxStore.saveUploadedMedia(
+      uid: uid, id: queued.id, mediaUrl: uploaded.publicUrl,
+      thumbnailUrl: thumbnailUrl,
+    );
+    final user = _auth.currentUser;
+    if (user == null || user.uid != uid) throw StateError('La sesión cambió durante la subida.');
+    final displayName = user.displayName?.trim().isNotEmpty == true
+        ? user.displayName!.trim() : (user.email?.split('@').first ?? uid);
+    final payload = groupMessagePayload(
+      senderUid: uid, text: caption, timestamp: timestamp,
+      mediaType: mediaType, mediaUrl: uploaded.publicUrl,
+      mediaThumbnail: thumbnailUrl, fileName: fileName,
+      audioDurationMs: audioDurationMs, audioWaveform: audioWaveform,
+    );
+    var streamDelivered = false;
+    try {
+      await _streamChatBridge.sendAttachment(
+        uid: uid, displayName: displayName, channelId: groupId,
+        channelName: 'Grupo', memberUids: memberUids, messageId: queued.id,
+        caption: caption.trim(), mediaType: mediaType,
+        mediaUrl: uploaded.publicUrl, mimeType: mimeType,
+        thumbnailUrl: thumbnailUrl, fileName: fileName,
+        audioDurationMs: audioDurationMs, audioWaveform: audioWaveform,
+      );
+      streamDelivered = true;
+    } catch (_) {
+      // Keep the Firebase destination independently retryable.
+    }
+    if (streamDelivered) {
+      await _outboxStore.markSynced(uid: uid, id: queued.id, destination: 'stream');
+    }
+    var firebaseDelivered = false;
+    try {
+      await _database.ref('groupChats/$groupId/messages').child(queued.id).set(payload);
+      await _outboxStore.markSynced(uid: uid, id: queued.id, destination: 'firebase');
+      firebaseDelivered = true;
+    } catch (_) {
+      if (!streamDelivered) rethrow;
+    }
+    if (!streamDelivered && !firebaseDelivered) {
+      throw StateError('El archivo quedó pendiente en el almacenamiento local.');
+    }
+    _requireUid(uid);
   }
 
   @override
