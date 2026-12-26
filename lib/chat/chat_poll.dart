@@ -87,6 +87,67 @@ Map<String, Object?> chatPollVoteRtdbPayload({
   return {'optionId': optionId, 'votedAt': votedAt};
 }
 
+/// Rebuilds a native Stream poll model from the durable RTDB mirror.
+/// Vote totals are reconstructed from votes/{uid}; no voter identities are
+/// exposed in the message model.
+Poll? chatPollFromRtdbPayload(Object? value) {
+  if (value is! Map) return null;
+  try {
+    final data = Map<Object?, Object?>.from(value);
+    final pollId = data['pollId'];
+    final messageId = data['messageId'];
+    final createdBy = data['createdBy'];
+    final question = data['question'];
+    final createdAt = data['createdAt'];
+    final rawOptions = data['options'];
+    if (pollId is! String || pollId.trim().isEmpty ||
+        messageId is! String || messageId.trim().isEmpty ||
+        createdBy is! String || createdBy.trim().isEmpty ||
+        question is! String || question.trim().isEmpty ||
+        createdAt is! num || createdAt <= 0 || rawOptions is! Map) {
+      return null;
+    }
+    final options = <PollOption>[];
+    for (final entry in rawOptions.entries) {
+      if (entry.key is! String || (entry.key as String).trim().isEmpty ||
+          entry.value is! String || (entry.value as String).trim().isEmpty) {
+        return null;
+      }
+      options.add(PollOption(id: entry.key as String, text: (entry.value as String).trim()));
+    }
+    if (options.length < 2 || options.length > 10) return null;
+
+    final voteCounts = <String, int>{for (final option in options) option.id!: 0};
+    final rawVotes = data['votes'];
+    if (rawVotes is Map) {
+      for (final vote in rawVotes.values) {
+        if (vote is! Map) continue;
+        final optionId = vote['optionId'];
+        if (optionId is String && voteCounts.containsKey(optionId)) {
+          voteCounts[optionId] = voteCounts[optionId]! + 1;
+        }
+      }
+    }
+    final voteCount = voteCounts.values.fold<int>(0, (sum, count) => sum + count);
+    final created = DateTime.fromMillisecondsSinceEpoch(createdAt.toInt());
+    return Poll(
+      id: pollId,
+      name: question.trim(),
+      options: options,
+      votingVisibility: VotingVisibility.public,
+      enforceUniqueVote: true,
+      maxVotesAllowed: 1,
+      createdAt: created,
+      updatedAt: created,
+      createdById: createdBy,
+      voteCountsByOption: voteCounts,
+      voteCount: voteCount,
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
 Poll? parseChatPoll(Object? value) {
   if (value is! Map) return null;
   try {

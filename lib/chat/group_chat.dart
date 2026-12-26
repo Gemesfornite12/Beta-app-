@@ -356,12 +356,13 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
     }
 
     List<GroupChatMessage> firebaseMessages = const [];
+    List<GroupChatMessage> firebasePollMessages = const [];
     List<GroupChatMessage> streamMessages = const [];
     final controller = StreamController<List<GroupChatMessage>>();
 
     void emitMerged() {
       final byId = <String, GroupChatMessage>{};
-      for (final message in [...firebaseMessages, ...streamMessages]) {
+      for (final message in [...firebaseMessages, ...firebasePollMessages, ...streamMessages]) {
         final existing = byId[message.id];
         if (existing == null || message.timestamp >= existing.timestamp) {
           byId[message.id] = message;
@@ -399,6 +400,40 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       },
       onError: (_) {},
     );
+
+    final pollSubscription = _database
+        .ref('groupChats/$groupId/polls')
+        .onValue
+        .listen((event) {
+      try {
+        _requireUid(uid);
+        final messages = <GroupChatMessage>[];
+        for (final child in event.snapshot.children) {
+          if (child.value is! Map) continue;
+          final value = Map<Object?, Object?>.from(child.value as Map);
+          final poll = chatPollFromRtdbPayload(value);
+          final messageId = value['messageId'];
+          final createdBy = value['createdBy'];
+          final createdAt = value['createdAt'];
+          if (poll == null || messageId is! String ||
+              createdBy is! String || createdAt is! num) continue;
+          try {
+            messages.add(GroupChatMessage.fromMap(messageId, {
+              'senderUid': createdBy,
+              'text': '',
+              'timestamp': createdAt,
+              'poll': poll.toJson(),
+            }));
+          } on FormatException {
+            // Ignore malformed poll mirrors without dropping chat updates.
+          }
+        }
+        firebasePollMessages = messages;
+        emitMerged();
+      } catch (_) {
+        // Stream remains available when RTDB is disconnected.
+      }
+    }, onError: (_) {});
 
     StreamSubscription<List<Map<String, Object?>>>? streamSubscription;
     try {
@@ -440,6 +475,7 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       }
     } finally {
       await firebaseSubscription.cancel();
+      await pollSubscription.cancel();
       await streamSubscription?.cancel();
       await controller.close();
     }
