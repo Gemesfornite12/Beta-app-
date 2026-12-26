@@ -81,7 +81,7 @@ workflows:
     integrations:
       app_store_connect: OmniStudio Codemagic iOS
     environment:
-      flutter: 3.24.0
+      flutter: 3.44.0
       xcode: latest
       cocoapods: default
       ios_signing:
@@ -99,6 +99,7 @@ workflows:
           cp -R .ci_scaffold/android ./android
           cp -R .ci_scaffold/ios ./ios
           rm -rf .ci_scaffold
+          ruby tool/configure_ios_broadcast_extension.rb
       - name: Fetch and verify pinned MediaPipe model
         script: |
           mkdir -p packages/mediapipe_face_tracker/ios/Resources
@@ -113,6 +114,7 @@ workflows:
         script: |
           keychain initialize
           app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype --type IOS_APP_STORE --create
+          app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype.BroadcastUploadExtension --type IOS_APP_STORE --create
           keychain add-certificates
           xcode-project use-profiles
       - name: Build signed IPA
