@@ -239,7 +239,7 @@ class StreamLivestreamViewerScreen extends StatefulWidget {
 class _StreamLivestreamViewerScreenState
     extends State<StreamLivestreamViewerScreen> {
   stream_video.StreamVideo? _videoClient;
-  Call? _call;
+  stream_video.Call? _call;
   bool _loadingVideo = true;
   bool _useHlsFallback = false;
   String? _videoError;
@@ -251,7 +251,7 @@ class _StreamLivestreamViewerScreenState
   }
 
   Future<void> _connectVideo() async {
-    StreamVideo? pendingClient;
+    stream_video.StreamVideo? pendingClient;
     StreamChatSessionService? sessions;
     try {
       sessions = StreamChatSessionService();

@@ -18,6 +18,8 @@ class StreamScreenSharingContractTests(unittest.TestCase):
     def test_viewer_supports_screen_share_and_keeps_hls_fallback(self):
         source = (ROOT / "lib/social/stream_livestream_chat.dart").read_text(encoding="utf-8")
         self.assertIn("stream_video.LivestreamPlayer(", source)
+        self.assertIn("stream_video.Call? _call", source)
+        self.assertIn("stream_video.StreamVideo? pendingClient", source)
         self.assertIn("LivestreamScreenShareMode.spotlight", source)
         self.assertIn("ChatVideoPlayer(", source)
 
