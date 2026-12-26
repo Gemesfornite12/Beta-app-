@@ -559,6 +559,7 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                           channelId: widget.conversationId,
                                           messageId: message.id,
                                           messageText: message.text,
+                                          senderUserId: message.senderUid,
                                           iconColor: mine
                                               ? colors.onPrimary.withValues(alpha: .75)
                                               : colors.onSurfaceVariant,

@@ -720,6 +720,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                         channelId: _selected!.id,
                         messageId: message.id,
                         messageText: message.text,
+                        senderUserId: message.senderUid,
                         iconColor: mine
                             ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: .75)
                             : Theme.of(context).colorScheme.onSurfaceVariant,

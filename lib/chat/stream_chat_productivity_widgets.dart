@@ -190,6 +190,7 @@ class StreamChatMessageActions extends StatelessWidget {
     required this.channelId,
     required this.messageId,
     this.messageText = '',
+    this.senderUserId = '',
     this.iconColor,
   });
 
@@ -197,6 +198,7 @@ class StreamChatMessageActions extends StatelessWidget {
   final String channelId;
   final String messageId;
   final String messageText;
+  final String senderUserId;
   final Color? iconColor;
 
   Future<void> _select(BuildContext context, String action) async {
@@ -211,7 +213,13 @@ class StreamChatMessageActions extends StatelessWidget {
     }
 
     try {
-      if (action == 'remove') {
+      if (action == 'reportMessage') {
+        await StreamChatBridge.instance.flagMessage(uid: uid, channelId: channelId, messageId: messageId);
+      } else if (action == 'reportUser') {
+        await StreamChatBridge.instance.flagUser(uid: uid, channelId: channelId, targetUserId: senderUserId);
+      } else if (action == 'muteUser') {
+        await StreamChatBridge.instance.muteUser(uid: uid, channelId: channelId, targetUserId: senderUserId);
+      } else if (action == 'remove') {
         await StreamChatBridge.instance.deleteReminder(
           uid: uid,
           channelId: channelId,
@@ -233,11 +241,14 @@ class StreamChatMessageActions extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(action == 'remove'
-                ? 'Recordatorio eliminado en Stream.'
-                : action == 'bookmark'
-                    ? 'Mensaje guardado en Stream.'
-                    : 'Recordatorio programado en Stream.'),
+            content: Text(switch (action) {
+              'remove' => 'Recordatorio eliminado en Stream.',
+              'bookmark' => 'Mensaje guardado en Stream.',
+              'reportMessage' => 'Mensaje reportado a moderación de Stream.',
+              'reportUser' => 'Usuario reportado a moderación de Stream.',
+              'muteUser' => 'Usuario silenciado para tu cuenta.',
+              _ => 'Recordatorio programado en Stream.',
+            }),
           ),
         );
       }
@@ -263,13 +274,19 @@ class StreamChatMessageActions extends StatelessWidget {
       iconSize: 18,
       icon: Icon(Icons.more_horiz, size: 18, color: iconColor),
       onSelected: (action) => _select(context, action),
-      itemBuilder: (context) => const [
-        PopupMenuItem(value: 'copy', child: Text('Copiar mensaje')),
-        PopupMenuDivider(),
-        PopupMenuItem(value: 'bookmark', child: Text('Guardar para después')),
-        PopupMenuItem(value: 'hour', child: Text('Recordarme en 1 hora')),
-        PopupMenuItem(value: 'tomorrow', child: Text('Recordarme mañana')),
-        PopupMenuItem(value: 'remove', child: Text('Quitar recordatorio')),
+      itemBuilder: (context) => [
+        const PopupMenuItem(value: 'copy', child: Text('Copiar mensaje')),
+        const PopupMenuDivider(),
+        const PopupMenuItem(value: 'bookmark', child: Text('Guardar para después')),
+        const PopupMenuItem(value: 'hour', child: Text('Recordarme en 1 hora')),
+        const PopupMenuItem(value: 'tomorrow', child: Text('Recordarme mañana')),
+        const PopupMenuItem(value: 'remove', child: Text('Quitar recordatorio')),
+        if (senderUserId.isNotEmpty && senderUserId != uid) ...[
+          const PopupMenuDivider(),
+          const PopupMenuItem(value: 'reportMessage', child: Text('Reportar mensaje')),
+          const PopupMenuItem(value: 'reportUser', child: Text('Reportar usuario')),
+          const PopupMenuItem(value: 'muteUser', child: Text('Silenciar usuario')),
+        ],
       ],
     );
   }

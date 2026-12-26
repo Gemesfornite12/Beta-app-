@@ -803,6 +803,49 @@ class StreamChatBridge {
     await channel.deleteReminder(messageId);
   }
 
+
+  /// Reports a message to Stream's moderation review queue.
+  Future<void> flagMessage({
+    required String uid,
+    required String channelId,
+    required String messageId,
+  }) async {
+    await _existingChannel(uid: uid, displayName: uid, channelId: channelId);
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    await client.flagMessage(messageId);
+  }
+
+  /// Reports another channel member to Stream's moderation review queue.
+  Future<void> flagUser({
+    required String uid,
+    required String channelId,
+    required String targetUserId,
+  }) async {
+    if (targetUserId.trim().isEmpty || targetUserId == uid) {
+      throw ArgumentError.value(targetUserId, 'targetUserId');
+    }
+    await _existingChannel(uid: uid, displayName: uid, channelId: channelId);
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    await client.flagUser(targetUserId);
+  }
+
+  /// Mutes another user for the current Stream user only.
+  Future<void> muteUser({
+    required String uid,
+    required String channelId,
+    required String targetUserId,
+  }) async {
+    if (targetUserId.trim().isEmpty || targetUserId == uid) {
+      throw ArgumentError.value(targetUserId, 'targetUserId');
+    }
+    await _existingChannel(uid: uid, displayName: uid, channelId: channelId);
+    final client = _client;
+    if (client == null) throw StateError('Stream no está conectado.');
+    await client.muteUser(targetUserId);
+  }
+
   Future<void> disconnect() async {
     final current = _client;
     _client = null;
