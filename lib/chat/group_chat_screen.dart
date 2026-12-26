@@ -1,7 +1,13 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'chat_presentation.dart';
 import 'group_chat.dart';
+import 'chat_attachment_picker.dart';
+import 'chat_voice_note.dart';
+import 'chat_media_message.dart';
+import 'chat_poll.dart';
+import 'stream_chat_bridge.dart';
 import '../social/social_repository.dart';
 
 class GroupChatScreen extends StatefulWidget {
@@ -32,7 +38,28 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   Timer? _typingHeartbeat;
   bool _typingActive = false;
   bool _busy = false;
+  final ChatAttachmentPicker _attachmentPicker = DeviceChatAttachmentPicker();
+  bool get _supportsMedia => widget.repository is FirebaseGroupChatRepository;
   String? _error;
+
+  Future<void> _restoreGroupDraft(String groupId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final draft = prefs.getString('group_chat_draft_${widget.uid}_$groupId');
+    if (!mounted || _selected?.id != groupId || draft == null || _message.text.isNotEmpty) return;
+    setState(() => _message.text = draft);
+  }
+
+  Future<void> _saveGroupDraft() async {
+    final groupId = _selected?.id;
+    if (groupId == null) return;
+    final prefs = await SharedPreferences.getInstance();
+    final key = 'group_chat_draft_${widget.uid}_$groupId';
+    if (_message.text.trim().isEmpty) {
+      await prefs.remove(key);
+    } else {
+      await prefs.setString(key, _message.text);
+    }
+  }
 
   @override
   void initState() {
@@ -106,6 +133,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       _permissions = widget.repository.watchPermissions(uid: widget.uid, groupId: group.id);
       _error = null;
     });
+    await _restoreGroupDraft(group.id);
     try { await widget.repository.setOnline(uid: widget.uid, groupId: group.id); }
     catch (e) { if (mounted) setState(() => _error = e.toString()); }
   }
@@ -199,6 +227,84 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     });
   }
 
+
+  Future<void> _createGroupPoll() async {
+    final group = _selected;
+    if (_busy || group == null || !_supportsMedia) return;
+    final draft = await showChatPollComposer(context);
+    if (draft == null || !mounted || _selected?.id != group.id) return;
+    setState(() { _busy = true; _error = null; });
+    try {
+      await StreamChatBridge.instance.createPoll(
+        uid: widget.uid,
+        displayName: widget.uid,
+        channelId: _selected!.id,
+        channelName: group.name,
+        memberUids: group.memberUids,
+        messageId: 'poll_${DateTime.now().microsecondsSinceEpoch}',
+        draft: draft,
+      );
+      if (mounted) setState(() => _busy = false);
+    } catch (error) {
+      if (mounted) setState(() { _busy = false; _error = error.toString(); });
+    }
+  }
+
+  Future<void> _pickGroupAttachment(String kind) async {
+    final selected = _selected;
+    if (_busy || selected == null || !_supportsMedia) return;
+    LocalChatAttachment? attachment;
+    try {
+      attachment = switch (kind) {
+        'image' => await _attachmentPicker.pickImage(),
+        'gif' => await _attachmentPicker.pickGif(),
+        'video' => await _attachmentPicker.pickVideo(),
+        _ => await _attachmentPicker.pickFile(),
+      };
+      if (attachment == null || !mounted) return;
+      setState(() { _busy = true; _error = null; });
+      await (widget.repository as FirebaseGroupChatRepository).sendAttachment(
+        uid: widget.uid,
+        groupId: selected.id,
+        filePath: attachment.filePath,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+        mediaType: attachment.mediaType,
+        thumbnailPath: attachment.thumbnailPath,
+        caption: _message.text,
+      );
+      if (!mounted) return;
+      _message.clear();
+      await _saveGroupDraft();
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (attachment != null) await _attachmentPicker.deleteTemporaryPreview(attachment);
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendGroupVoice(ChatVoiceRecording recording) async {
+    final selected = _selected;
+    if (!_supportsMedia || selected == null) throw StateError('El grupo no está disponible.');
+    setState(() { _busy = true; _error = null; });
+    try {
+      final extension = recording.mimeType.toLowerCase().contains('mp4') ? 'm4a' : 'ogg';
+      await (widget.repository as FirebaseGroupChatRepository).sendAttachment(
+        uid: widget.uid,
+        groupId: selected.id,
+        filePath: recording.filePath,
+        fileName: 'voice-note.$extension',
+        mimeType: recording.mimeType,
+        mediaType: 'audio',
+        audioDurationMs: recording.durationMs,
+        audioWaveform: recording.waveform,
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _send() async {
     final group = _selected;
     if (_busy || group == null || _message.text.trim().isEmpty) return;
@@ -207,7 +313,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     _typingActive = false;
     unawaited(widget.repository.setTyping(uid: widget.uid, groupId: group.id, isTyping: false).catchError((Object _) {}));
     setState(() { _busy = true; _error = null; });
-    try { await widget.repository.sendMessage(uid: widget.uid, groupId: group.id, text: _message.text); _message.clear(); }
+    try { await widget.repository.sendMessage(uid: widget.uid, groupId: group.id, text: _message.text); _message.clear(); await _saveGroupDraft(); }
     catch (e) { _error = e.toString(); }
     if (mounted) setState(() => _busy = false);
   }
@@ -544,7 +650,28 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 ),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                   if (!mine) Align(alignment: Alignment.centerLeft, child: Text(message.senderUid, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.w700, color: Theme.of(context).colorScheme.primary))),
-                  Align(alignment: Alignment.centerLeft, child: Text(message.text, style: TextStyle(color: mine ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface, height: 1.3))),
+                  if (message.poll != null)
+                    ChatPollMessage(
+                      poll: message.poll!,
+                      onVote: (option) => StreamChatBridge.instance.castPollVote(
+                        uid: widget.uid,
+                        channelId: _selected!.id,
+                        messageId: message.id,
+                        pollId: message.poll!.id,
+                        optionId: option.id ?? '',
+                      ),
+                    ),
+                  if (message.mediaType.isNotEmpty)
+                    ChatMediaMessage(
+                      mediaType: message.mediaType,
+                      mediaUrl: message.mediaUrl,
+                      thumbnailUrl: message.mediaThumbnail,
+                      fileName: message.fileName,
+                      audioDurationMs: message.audioDurationMs,
+                      audioWaveform: message.audioWaveform,
+                    ),
+                  if (message.text.trim().isNotEmpty)
+                    Align(alignment: Alignment.centerLeft, child: Text(message.text, style: TextStyle(color: mine ? Theme.of(context).colorScheme.onPrimary : Theme.of(context).colorScheme.onSurface, height: 1.3))),
                   const SizedBox(height: 4),
                   Text(chatTimeLabel(date), style: Theme.of(context).textTheme.labelSmall?.copyWith(color: mine ? Theme.of(context).colorScheme.onPrimary.withValues(alpha: .75) : Theme.of(context).colorScheme.onSurfaceVariant)),
                 ]),
@@ -565,7 +692,26 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           borderRadius: BorderRadius.circular(28),
           border: Border.all(color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: .6)),
         ),
-        child: Row(children: [
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Row(children: [
+            if (_supportsMedia)
+              IconButton(
+                tooltip: 'Crear encuesta',
+                onPressed: _busy || _selected == null ? null : _createGroupPoll,
+                icon: const Icon(Icons.poll_outlined),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Adjuntar archivo',
+                enabled: !_busy,
+                onSelected: _pickGroupAttachment,
+                itemBuilder: (context) => const [
+                  PopupMenuItem(value: 'image', child: Text('Galería / imagen')),
+                  PopupMenuItem(value: 'gif', child: Text('GIF')),
+                  PopupMenuItem(value: 'video', child: Text('Video')),
+                  PopupMenuItem(value: 'document', child: Text('Documento')),
+                ],
+                icon: const Icon(Icons.attach_file),
+              ),
           Expanded(child: TextField(
             key: const ValueKey('group-chat-composer'),
             controller: _message,
@@ -574,7 +720,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             maxLength: 4000,
             textCapitalization: TextCapitalization.sentences,
             decoration: const InputDecoration(hintText: 'Escribe un mensaje', border: InputBorder.none, counterText: ''),
-            onChanged: (value) { _updateGroupTyping(value); setState(() {}); },
+            onChanged: (value) { _updateGroupTyping(value); unawaited(_saveGroupDraft()); setState(() {}); },
             onSubmitted: (_) => _send(),
           )),
           IconButton.filled(
@@ -583,6 +729,16 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
             onPressed: _busy || _message.text.trim().isEmpty ? null : _send,
             icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.send_rounded),
           ),
+          ]),
+          if (_supportsMedia)
+            Align(
+              alignment: Alignment.centerRight,
+              child: ChatVoiceNoteComposer(
+                enabled: !_busy,
+                busy: _busy,
+                onSend: _sendGroupVoice,
+              ),
+            ),
         ]),
       ),
     ),

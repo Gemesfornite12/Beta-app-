@@ -79,6 +79,32 @@ void main() {
       expect(() => PrivateChatMessage.fromMap('reply-1', {'senderUid': 'user-a', 'text': 'x', 'timestamp': 500, 'parentId': 'reply-1'}), throwsFormatException);
     });
 
+
+    test('parses attachment-only private messages and preserves media metadata', () {
+      final message = PrivateChatMessage.fromMap('photo-1', {
+        'senderUid': 'user-a',
+        'text': '',
+        'timestamp': 600,
+        'mediaType': 'image',
+        'mediaUrl': 'https://media.example/photo.jpg',
+        'mediaThumbnail': 'https://media.example/photo-thumb.jpg',
+        'fileName': 'photo.jpg',
+      });
+      expect(message.text, isEmpty);
+      final rendered = privateChatMessageToChatMessage(message, 'user-a__user-b');
+      expect(rendered.mediaType, 'image');
+      expect(rendered.mediaUrl, 'https://media.example/photo.jpg');
+      expect(rendered.mediaThumbnail, 'https://media.example/photo-thumb.jpg');
+      expect(rendered.mediaFileName, 'photo.jpg');
+    });
+
+    test('requires confirmed private conversation membership', () {
+      expect(privateChatMemberUids({'user-a': true, 'user-b': true, 'user-c': false}, 'user-a'),
+          ['user-a', 'user-b']);
+      expect(() => privateChatMemberUids({'user-b': true}, 'user-a'), throwsStateError);
+      expect(() => privateChatMemberUids(null, 'user-a'), throwsStateError);
+    });
+
     test('parses only well-formed private messages', () {
       final message = PrivateChatMessage.fromMap('message-1', {
         'senderUid': 'user-a',
