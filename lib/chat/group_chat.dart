@@ -166,6 +166,16 @@ Map<String, Object> groupInvitationPayload({required String groupId, required St
   return {'groupId': groupId, 'inviterUid': inviterUid, 'inviteeUid': inviteeUid, 'status': 'pending', 'createdAt': timestamp, 'updatedAt': timestamp};
 }
 
+List<String> groupChatMemberUids(Object? value, String uid) {
+  if (uid.trim().isEmpty || value is! Map || value[uid] != true) {
+    throw StateError('No perteneces a este grupo.');
+  }
+  return value.entries
+      .where((entry) => entry.value == true && entry.key is String)
+      .map((entry) => entry.key as String)
+      .toList(growable: false);
+}
+
 Map<String, Object> groupMessagePayload({
   required String senderUid, required String text, required int timestamp,
   String mediaType = '', String? mediaUrl, String? mediaThumbnail, String? fileName,
@@ -184,7 +194,7 @@ Map<String, Object> groupMessagePayload({
   }
   return {
     'senderUid': senderUid.trim(), 'text': message, 'timestamp': timestamp,
-    if (hasMedia) 'mediaType': mediaType, if (hasMedia) 'mediaUrl': mediaUrl!.trim(),
+    if (hasMedia) 'mediaType': mediaType, if (hasMedia) 'mediaUrl': mediaUrl.trim(),
     if (mediaThumbnail != null) 'mediaThumbnail': mediaThumbnail.trim(),
     if (fileName != null && fileName.trim().isNotEmpty) 'fileName': fileName.trim(),
     if (audioDurationMs > 0) 'audioDurationMs': audioDurationMs,
@@ -432,6 +442,12 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
 
     final normalized = text.trim();
     if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
+    // Fail closed: verify RTDB membership before creating an outbox item
+    // or asking Stream to create/send to a channel.
+    final membersSnapshot =
+        await _database.ref('groupChats/$groupId/meta/members').get();
+    final memberUids = groupChatMemberUids(membersSnapshot.value, uid);
+    _requireUid(uid);
     final timestamp = _clock();
     final queued = await _outboxStore.enqueueText(
       uid: uid,
@@ -440,22 +456,6 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
       text: normalized,
       timestamp: timestamp,
     );
-    List<String> memberUids;
-    try {
-      final membersSnapshot =
-          await _database.ref('groupChats/$groupId/meta/members').get();
-      final membersValue = membersSnapshot.value;
-      if (membersValue is! Map || membersValue[uid] != true) {
-        throw StateError('No perteneces a este grupo.');
-      }
-      memberUids = membersValue.entries
-          .where((entry) => entry.value == true && entry.key is String)
-          .map((entry) => entry.key as String)
-          .toList(growable: false);
-    } catch (_) {
-      // Stream must independently confirm membership if RTDB is unavailable.
-      memberUids = const [];
-    }
     final user = _auth.currentUser;
     if (user == null || user.uid != uid) {
       throw StateError('La sesión cambió; vuelve a abrir el grupo.');

@@ -81,10 +81,7 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     if (members is! Map || members[uid] != true) {
       throw StateError('No eres participante de esta conversación privada.');
     }
-    return members.entries
-        .where((entry) => entry.value == true && entry.key is String)
-        .map((entry) => entry.key as String)
-        .toList(growable: false);
+    return privateChatMemberUids(value, uid);
   }
 
   @override
@@ -242,6 +239,9 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
     _requireUid(currentUid);
     final normalized = text.trim();
     if (normalized.isEmpty) throw ArgumentError('Escribe un mensaje.');
+    // Fail closed: do not enqueue or send unless RTDB confirms participation.
+    final memberUids = await _requireMembership(currentUid, conversationId);
+    _requireUid(currentUid);
     final timestamp = _clock();
     final payload = privateChatMessagePayload(
       senderUid: currentUid,
@@ -257,13 +257,6 @@ class FirebasePrivateChatRepository implements PrivateChatRepository {
       parentId: parentId,
       timestamp: timestamp,
     );
-    List<String> memberUids;
-    try {
-      memberUids = await _requireMembership(currentUid, conversationId);
-    } catch (_) {
-      // If RTDB is unavailable, Stream must independently confirm membership.
-      memberUids = const [];
-    }
     final user = _auth.currentUser;
     if (user == null || user.uid != currentUid) {
       throw StateError('La sesión cambió; vuelve a abrir la conversación.');

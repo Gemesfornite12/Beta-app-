@@ -31,6 +31,16 @@ Map<String, Object> privateChatConversationMetaPayload({
   };
 }
 
+List<String> privateChatMemberUids(Object? value, String uid) {
+  if (uid.trim().isEmpty || value is! Map || value[uid] != true) {
+    throw StateError('No eres participante de esta conversación privada.');
+  }
+  return value.entries
+      .where((entry) => entry.value == true && entry.key is String)
+      .map((entry) => entry.key as String)
+      .toList(growable: false);
+}
+
 Map<String, Object> privateChatMessagePayload({
   required String senderUid,
   required String text,
@@ -79,7 +89,7 @@ Map<String, Object> privateChatMessagePayload({
     'timestamp': timestamp,
     if (normalizedParentId != null) 'parentId': normalizedParentId,
     if (hasMedia) 'mediaType': normalizedMediaType,
-    if (hasMedia) 'mediaUrl': normalizedMediaUrl!,
+    if (hasMedia) 'mediaUrl': normalizedMediaUrl,
     if (mediaThumbnail != null) 'mediaThumbnail': mediaThumbnail.trim(),
     if (fileName != null && fileName.trim().isNotEmpty) 'fileName': fileName.trim(),
     if (audioDurationMs > 0) 'audioDurationMs': audioDurationMs,

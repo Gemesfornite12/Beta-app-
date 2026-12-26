@@ -57,6 +57,13 @@ void main() {
       expect(message.audioWaveform, [0.1, 0.4, 0.8]);
     });
 
+    test('requires confirmed group membership and returns only active members', () {
+      expect(groupChatMemberUids({'user-a': true, 'user-b': true, 'user-c': false}, 'user-a'),
+          ['user-a', 'user-b']);
+      expect(() => groupChatMemberUids({'user-b': true}, 'user-a'), throwsStateError);
+      expect(() => groupChatMemberUids(null, 'user-a'), throwsStateError);
+    });
+
     test('parses presence without accepting malformed values', () {
       expect(ChatPresence.fromMap({'online':true,'lastSeen':123}).online, isTrue);
       expect(() => ChatPresence.fromMap({'online':'yes','lastSeen':123}), throwsFormatException);

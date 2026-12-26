@@ -98,6 +98,13 @@ void main() {
       expect(rendered.mediaFileName, 'photo.jpg');
     });
 
+    test('requires confirmed private conversation membership', () {
+      expect(privateChatMemberUids({'user-a': true, 'user-b': true, 'user-c': false}, 'user-a'),
+          ['user-a', 'user-b']);
+      expect(() => privateChatMemberUids({'user-b': true}, 'user-a'), throwsStateError);
+      expect(() => privateChatMemberUids(null, 'user-a'), throwsStateError);
+    });
+
     test('parses only well-formed private messages', () {
       final message = PrivateChatMessage.fromMap('message-1', {
         'senderUid': 'user-a',
