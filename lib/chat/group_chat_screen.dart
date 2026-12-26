@@ -651,7 +651,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                       poll: message.poll!,
                       onVote: (option) => widget.repository.castPollVote(
                         uid: widget.uid,
-                        groupId: group.id,
+                        groupId: _selected!.id,
                         messageId: message.id,
                         pollId: message.poll!.id,
                         optionId: option.id ?? '',
