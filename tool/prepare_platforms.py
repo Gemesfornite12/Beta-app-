@@ -429,9 +429,11 @@ if IOS_CONFIG.exists():
     plist_values["NSLocationWhenInUseUsageDescription"] = "OmniStudio usa tu ubicaciÃ³n para mostrar dÃ³nde estÃ¡s y calcular las rutas que solicites."
     plist_values["NSLocationAlwaysAndWhenInUseUsageDescription"] = "Durante una navegaciÃ³n que actives, OmniStudio usa tu ubicaciÃ³n en segundo plano para avisarte de las prÃ³ximas maniobras, incluso con la pantalla apagada."
     background_modes = set(plist_values.get("UIBackgroundModes", []))
-    background_modes.add("location")
-    background_modes.add("remote-notification")
+    background_modes.update({"location", "remote-notification", "audio", "processing"})
     plist_values["UIBackgroundModes"] = sorted(background_modes)
+    permitted_tasks = set(plist_values.get("BGTaskSchedulerPermittedIdentifiers", []))
+    permitted_tasks.add(IOS_BUNDLE_ID)
+    plist_values["BGTaskSchedulerPermittedIdentifiers"] = sorted(permitted_tasks)
     url_types = plist_values.setdefault("CFBundleURLTypes", [])
     if not any(reversed_client_id in entry.get("CFBundleURLSchemes", []) for entry in url_types):
         url_types.append({"CFBundleTypeRole": "Editor", "CFBundleURLSchemes": [reversed_client_id]})

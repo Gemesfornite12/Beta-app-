@@ -28,6 +28,13 @@ class StreamScreenSharingContractTests(unittest.TestCase):
         self.assertIn("flutter: 3.44.0", workflow)
         self.assertIn("ruby tool/configure_ios_broadcast_extension.rb", workflow)
 
+    def test_ios_background_modes_keep_stream_call_alive_when_app_is_backgrounded(self):
+        source = (ROOT / "tool/prepare_platforms.py").read_text(encoding="utf-8")
+        self.assertIn('"audio"', source)
+        self.assertIn('"processing"', source)
+        self.assertIn('"BGTaskSchedulerPermittedIdentifiers"', source)
+        self.assertIn('permitted_tasks.add(IOS_BUNDLE_ID)', source)
+
     def test_replaykit_extension_uses_stream_broadcast_handler_and_app_group(self):
         source = (ROOT / "tool/configure_ios_broadcast_extension.rb").read_text(encoding="utf-8")
         self.assertIn("BroadcastSampleHandler", source)
