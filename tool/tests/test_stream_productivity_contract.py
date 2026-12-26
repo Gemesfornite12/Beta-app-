@@ -46,3 +46,12 @@ class StreamProductivityContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_stream_push_registers_current_and_refreshed_fcm_tokens(self):
+        push_source = (ROOT / "lib/notifications/omni_push_notifications.dart").read_text(encoding="utf-8")
+        bridge_source = (ROOT / "lib/chat/stream_chat_bridge.dart").read_text(encoding="utf-8")
+        self.assertIn("attachStreamClient", bridge_source)
+        self.assertIn("client.addDevice(token, PushProvider.firebase)", push_source)
+        self.assertIn("messaging.onTokenRefresh.listen", push_source)
+        self.assertIn("_registerStreamToken(user.uid, newToken)", push_source)
+        self.assertIn("client.state.currentUser?.id != uid", push_source)

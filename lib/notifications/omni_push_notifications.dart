@@ -7,6 +7,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 
 /// A notification-open event that the app can use to navigate to a destination.
 class OmniNotificationOpenEvent {
@@ -41,6 +42,9 @@ class OmniPushNotifications {
   static StreamSubscription<RemoteMessage>? _openedSubscription;
   static bool _initialized = false;
   static String? _activeUid;
+  static StreamChatClient? _streamClient;
+  static String? _streamUid;
+  static String? _lastStreamDeviceKey;
 
   static String _inboxKey(String uid) => 'omni_notification_inbox_$uid';
 
@@ -117,6 +121,60 @@ class OmniPushNotifications {
     return settings.authorizationStatus;
   }
 
+  /// Connects the active FCM device token to the authenticated Stream user.
+  /// Permission is requested in context after the user opens chat for the first time.
+  static Future<void> attachStreamClient(
+    StreamChatClient client, {
+    required String uid,
+  }) async {
+    if (client.state.currentUser?.id != uid) return;
+    _streamClient = client;
+    if (_streamUid != uid) _lastStreamDeviceKey = null;
+    _streamUid = uid;
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || user.uid != uid) return;
+
+    final messaging = FirebaseMessaging.instance;
+    final settings = await messaging.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+      provisional: false,
+    );
+    if (settings.authorizationStatus != AuthorizationStatus.authorized &&
+        settings.authorizationStatus != AuthorizationStatus.provisional) {
+      return;
+    }
+
+    // Keep Sara's existing device-registration path, but do not let its
+    // transient failure block Stream's independent device registration.
+    unawaited(_enableForSignedInUser(user).catchError((Object _) {}));
+
+    if (Platform.isIOS) {
+      final apnsToken = await _waitForApnsToken(messaging);
+      if (apnsToken == null || apnsToken.isEmpty) return;
+    }
+    final token = await messaging.getToken();
+    if (token != null && token.isNotEmpty) {
+      await _registerStreamToken(uid, token);
+    }
+  }
+
+  static Future<void> _registerStreamToken(String uid, String token) async {
+    final client = _streamClient;
+    if (token.isEmpty ||
+        client == null ||
+        _streamUid != uid ||
+        client.state.currentUser?.id != uid) {
+      return;
+    }
+    final registrationKey = '$uid:$token';
+    if (_lastStreamDeviceKey == registrationKey) return;
+    await client.addDevice(token, PushProvider.firebase);
+    _lastStreamDeviceKey = registrationKey;
+  }
+
   /// Subscribe to this stream to route notification taps inside the app.
   static Stream<OmniNotificationOpenEvent> get onNotificationOpened =>
       _openEvents.stream;
@@ -182,6 +240,9 @@ class OmniPushNotifications {
   static void _handleAuthChange(User? user) {
     if (user == null) {
       _activeUid = null;
+      _streamClient = null;
+      _streamUid = null;
+      _lastStreamDeviceKey = null;
       unawaited(_tokenSubscription?.cancel());
       _tokenSubscription = null;
       return;
@@ -208,6 +269,7 @@ class OmniPushNotifications {
 
     _tokenSubscription = messaging.onTokenRefresh.listen((newToken) {
       unawaited(_registerToken(user, newToken).catchError((Object _) {}));
+      unawaited(_registerStreamToken(user.uid, newToken).catchError((Object _) {}));
     });
 
     final token = await messaging.getToken();
@@ -322,6 +384,9 @@ class OmniPushNotifications {
     _foregroundSubscription = null;
     _openedSubscription = null;
     _activeUid = null;
+    _streamClient = null;
+    _streamUid = null;
+    _lastStreamDeviceKey = null;
     _initialized = false;
   }
 }

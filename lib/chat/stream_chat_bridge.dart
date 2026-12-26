@@ -4,6 +4,7 @@ import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:stream_chat_persistence/stream_chat_persistence.dart';
 
 import 'chat_poll.dart';
+import '../notifications/omni_push_notifications.dart';
 
 import 'stream_chat_session.dart';
 
@@ -129,6 +130,10 @@ class StreamChatBridge {
           },
         );
         _client = client;
+        unawaited(
+          OmniPushNotifications.attachStreamClient(client, uid: uid)
+              .catchError((Object _) {}),
+        );
         return client;
       } finally {
         if (identical(_connectLock, lock)) _connectLock = null;
@@ -732,38 +737,26 @@ class StreamChatBridge {
       query: normalized,
       paginationParams: PaginationParams(limit: limit),
     );
-    final payload = response.toJson();
-    final rawResults = payload['results'] ?? payload['messages'];
-    if (rawResults is! List) return const [];
-
     final results = <Map<String, Object?>>[];
-    for (final item in rawResults) {
-      if (item is! Map) continue;
-      final outer = Map<String, dynamic>.from(item);
-      final rawMessage = outer['message'] is Map
-          ? Map<String, dynamic>.from(outer['message'] as Map)
-          : outer;
-      try {
-        final message = Message.fromJson(rawMessage);
-        final attachment = message.attachments.isEmpty
-            ? null
-            : message.attachments.first;
-        results.add({
-          'id': message.id,
-          'senderId': message.user?.id ?? '',
-          'senderName': message.user?.name ?? 'Usuario',
-          'text': message.text ?? '',
-          'timestamp': message.createdAt.millisecondsSinceEpoch,
-          'parentId': message.parentId,
-          'mediaType': attachment?.type?.toString().split('.').last ?? '',
-          'mediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
-          'mediaThumbnail': attachment?.thumbUrl,
-          'fileName': attachment?.title,
-          'poll': message.poll?.toJson(),
-        });
-      } catch (_) {
-        // Ignore malformed search hits without failing the entire result page.
-      }
+    for (final hit in response.results) {
+      final message = hit.message;
+      if (message == null) continue;
+      final attachment = message.attachments.isEmpty
+          ? null
+          : message.attachments.first;
+      results.add({
+        'id': message.id,
+        'senderId': message.user?.id ?? '',
+        'senderName': message.user?.name ?? 'Usuario',
+        'text': message.text ?? '',
+        'timestamp': message.createdAt.millisecondsSinceEpoch,
+        'parentId': message.parentId,
+        'mediaType': attachment?.type?.toString().split('.').last ?? '',
+        'mediaUrl': attachment?.assetUrl ?? attachment?.imageUrl,
+        'mediaThumbnail': attachment?.thumbUrl,
+        'fileName': attachment?.title,
+        'poll': message.poll?.toJson(),
+      });
     }
     return results;
   }
