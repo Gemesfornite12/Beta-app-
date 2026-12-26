@@ -92,7 +92,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     final group = _selected;
     if (_busy || group == null || _selectedInvitee == null) return;
     setState(() { _busy = true; _error = null; });
-    try { await widget.repository.invite(uid: widget.uid, groupId: group.id, inviteeUid: _selectedInvitee!.uid); _inviteQuery.clear(); _selectedInvitee = null; _searchResults = const []; }
+    try { await widget.repository.invite(uid: widget.uid, groupId: _selected!.id, inviteeUid: _selectedInvitee!.uid); _inviteQuery.clear(); _selectedInvitee = null; _searchResults = const []; }
     catch (e) { _error = e.toString(); }
     if (mounted) setState(() => _busy = false);
   }
