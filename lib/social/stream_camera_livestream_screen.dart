@@ -314,7 +314,8 @@ class _StreamCameraLivestreamScreenState
           _client = null;
           _call = null;
           _isLive = false;
-          _hlsUrl = null;\n          _screenSharing = false;
+          _hlsUrl = null;
+          _screenSharing = false;
         });
       }
     } catch (error) {
