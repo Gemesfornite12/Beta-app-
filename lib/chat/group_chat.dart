@@ -8,7 +8,6 @@ import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'chat_poll.dart';
 import 'chat_repository.dart';
 import 'chat_media_upload.dart';
-import 'chat_poll.dart';
 import 'chat_outbox.dart';
 import 'stream_chat_bridge.dart';
 import 'firebase_membership_sync_client.dart';
