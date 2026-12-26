@@ -222,7 +222,7 @@ abstract interface class GroupChatRepository {
 }
 
 class FirebaseGroupChatRepository implements GroupChatRepository {
-  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock, ChatOutboxStore? outboxStore, StreamChatBridge? streamChatBridge, FirebaseMembershipSyncClient? membershipSyncClient})
+  FirebaseGroupChatRepository({FirebaseAuth? auth, FirebaseDatabase? database, int Function()? clock, ChatOutboxStore? outboxStore, ChatMediaUploadGateway? mediaUploadGateway, StreamChatBridge? streamChatBridge, FirebaseMembershipSyncClient? membershipSyncClient})
       : _auth = auth ?? FirebaseAuth.instance,
         _database = database ?? FirebaseDatabase.instanceFor(app: (auth ?? FirebaseAuth.instance).app, databaseURL: omniRealtimeDatabaseUrl),
         _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch),
