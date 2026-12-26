@@ -1,8 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/chat/stream_chat_bridge.dart';
+import 'package:omnistudio_flutter_prototype/chat/stream_chat_reaction_bar.dart';
 import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 
 void main() {
+  test('message reaction picker toggles selected reaction without losing another choice', () {
+    expect(toggleChatMessageReaction('', '❤️'), '❤️');
+    expect(toggleChatMessageReaction('❤️', '❤️'), '');
+    expect(toggleChatMessageReaction('❤️', '😂'), '😂');
+  });
+
   test('Stream reaction groups are mapped to the existing chat bubble summary', () {
     expect(
       streamReactionSummary({

@@ -48,6 +48,8 @@ void main() {
         'fileName': 'voice-note.ogg',
         'audioDurationMs': 4200,
         'audioWaveform': [0.1, 0.4, 0.8],
+        'reactions': '👍 1',
+        'reactionByUid': {'user-b': '👍'},
       });
       expect(message.text, isEmpty);
       expect(message.mediaType, 'audio');
@@ -55,6 +57,8 @@ void main() {
       expect(message.fileName, 'voice-note.ogg');
       expect(message.audioDurationMs, 4200);
       expect(message.audioWaveform, [0.1, 0.4, 0.8]);
+      expect(message.reactions, '👍 1');
+      expect(message.reactionByUid, {'user-b': '👍'});
     });
 
     test('requires confirmed group membership and returns only active members', () {

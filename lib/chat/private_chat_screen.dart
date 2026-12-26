@@ -13,6 +13,7 @@ import 'chat_media_message.dart';
 import 'chat_poll.dart';
 import 'stream_chat_bridge.dart';
 import 'stream_chat_productivity_widgets.dart';
+import 'stream_chat_reaction_bar.dart';
 import 'stream_chat_reminders.dart';
 
 class PrivateChatScreen extends StatefulWidget {
@@ -560,6 +561,14 @@ class _PrivateChatScreenState extends State<PrivateChatScreen> {
                                                 ? colors.onPrimary.withValues(alpha: .72)
                                                 : colors.onSurfaceVariant,
                                           ),
+                                        ),
+                                        StreamChatReactionBar(
+                                          uid: widget.uid,
+                                          channelId: widget.conversationId,
+                                          messageId: message.id,
+                                          reactions: message.reactions,
+                                          reactionByUid: message.reactionByUid,
+                                          iconColor: mine ? colors.onPrimary : colors.onSurfaceVariant,
                                         ),
                                         StreamChatMessageActions(
                                           uid: widget.uid,
