@@ -395,6 +395,12 @@ class FirebaseGroupChatRepository implements GroupChatRepository {
               'senderUid': item['senderId'],
               'text': item['text'],
               'timestamp': item['timestamp'],
+              'mediaType': item['mediaType'],
+              'mediaUrl': item['mediaUrl'],
+              'mediaThumbnail': item['mediaThumbnail'],
+              'fileName': item['fileName'],
+              'audioDurationMs': item['audioDurationMs'],
+              'audioWaveform': item['audioWaveform'],
             },
           )).toList(growable: false);
           emitMerged();
