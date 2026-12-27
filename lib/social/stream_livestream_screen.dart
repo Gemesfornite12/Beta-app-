@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'stream_camera_livestream_screen.dart';
 import 'stream_video_call_service.dart';
 import '../chat/chat_video_player.dart';
 import 'stream_livestream_chat.dart';
+import 'onvo_host_contact_screen.dart';
 
 bool isValidStreamLivestreamCallId(String value) =>
     RegExp(r'^live-\d+-[a-z0-9]{6}$').hasMatch(value);
@@ -91,6 +93,22 @@ class _StreamLivestreamScreenState extends State<StreamLivestreamScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           StreamLiveDirectory(uid: widget.uid, displayName: widget.displayName),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.account_balance_wallet_outlined),
+              title: const Text('Datos del anfitrión para donaciones'),
+              subtitle: const Text('Configura tu correo de contacto para el futuro onboarding de ONVO.'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => OnvoHostContactScreen(
+                    uid: widget.uid,
+                    initialEmail: FirebaseAuth.instance.currentUser?.email,
+                  ),
+                ),
+              ),
+            ),
+          ),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
