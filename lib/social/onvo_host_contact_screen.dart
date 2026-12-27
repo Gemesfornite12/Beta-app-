@@ -4,6 +4,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+const String kOnvoDonationsApiBaseUrl = String.fromEnvironment(
+  'ONVO_DONATIONS_API_BASE_URL',
+  defaultValue: 'https://onvo-donations-staging.gonzalez24029.workers.dev',
+);
+
 bool isValidOnvoHostContactEmail(String value) {
   final email = value.trim();
   return email.length <= 254 &&
@@ -15,7 +20,7 @@ class OnvoHostContactScreen extends StatefulWidget {
     super.key,
     required this.uid,
     this.initialEmail,
-    this.apiBaseUrl = const String.fromEnvironment('ONVO_DONATIONS_API_BASE_URL'),
+    this.apiBaseUrl = kOnvoDonationsApiBaseUrl,
     this.client,
     this.idTokenProvider,
   });
