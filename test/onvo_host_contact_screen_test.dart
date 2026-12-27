@@ -1,0 +1,21 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:omnistudio_flutter_prototype/social/onvo_host_contact_screen.dart';
+
+void main() {
+  group('isValidOnvoHostContactEmail', () {
+    test('accepts a normal contact email', () {
+      expect(isValidOnvoHostContactEmail('host@example.com'), isTrue);
+    });
+    test('trims surrounding whitespace', () {
+      expect(isValidOnvoHostContactEmail('  host@example.com  '), isTrue);
+    });
+    test('rejects missing domain and whitespace', () {
+      expect(isValidOnvoHostContactEmail('host@'), isFalse);
+      expect(isValidOnvoHostContactEmail('host @example.com'), isFalse);
+    });
+    test('rejects an email longer than the maximum', () {
+      final email = 'NaN@example.com';
+      expect(isValidOnvoHostContactEmail(email), isFalse);
+    });
+  });
+}
