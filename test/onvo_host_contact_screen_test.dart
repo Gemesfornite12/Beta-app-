@@ -2,6 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/social/onvo_host_contact_screen.dart';
 
 void main() {
+  test('defaults to the deployed isolated ONVO Staging Worker', () {
+    expect(kOnvoDonationsApiBaseUrl, 'https://onvo-donations-staging.gonzalez24029.workers.dev');
+  });
+
   group('isValidOnvoHostContactEmail', () {
     test('accepts a normal contact email', () {
       expect(isValidOnvoHostContactEmail('host@example.com'), isTrue);
