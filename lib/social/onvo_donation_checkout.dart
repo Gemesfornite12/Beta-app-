@@ -62,7 +62,7 @@ class OnvoDonationCheckoutClient {
   }) async {
     if (amountMinor < 100 || amountMinor > 1000000 ||
         currency != 'USD' ||
-        !RegExp(r'^live-\d+-[a-z0-9]{6,12}).hasMatch(livestreamId)) {
+        !RegExp(r'^live-\d+-[a-z0-9]{6,12}$').hasMatch(livestreamId)) {
       throw const OnvoDonationCheckoutException('Revisa el monto o el directo seleccionado.');
     }
     final base = Uri.tryParse(apiBaseUrl.trim());
