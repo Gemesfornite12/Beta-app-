@@ -43,7 +43,7 @@ void main() {
     expect(sent, containsPair('amountMinor', 500));
     expect(sent, containsPair('currency', 'USD'));
     expect(sent, containsPair('livestreamId', callId));
-    expect(sent, contains('idempotencyKey'));
+    expect(sent!.containsKey('idempotencyKey'), isTrue);
     expect(sent!.containsKey('hostUid'), isFalse);
     await client.close();
   });

@@ -164,8 +164,10 @@ class _OnvoDonationCheckoutButtonState extends State<OnvoDonationCheckoutButton>
     super.initState();
     _api = OnvoDonationCheckoutClient(
       apiBaseUrl: widget.apiBaseUrl,
-      idTokenProvider: widget.idTokenProvider ??
-          () => FirebaseAuth.instance.currentUser?.getIdToken(),
+      idTokenProvider: widget.idTokenProvider ?? () async {
+        final currentUser = FirebaseAuth.instance.currentUser;
+        return currentUser == null ? null : await currentUser.getIdToken();
+      },
     );
   }
 
