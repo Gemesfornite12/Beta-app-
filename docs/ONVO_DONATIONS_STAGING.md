@@ -29,6 +29,19 @@ Status: **design scaffold only; no payment requests are enabled yet.**
 6. A return/deep-link is informational only. The backend verifies the payment status with ONVO or a verified signed webhook before marking a donation as successful.
 7. The app displays pending, succeeded, or failed based on the backend's verified state. Duplicate webhook delivery must be idempotent.
 
+## Host Marketplace onboarding and email
+
+The host's contact email is collected separately from the donor's checkout details:
+
+1. Before requesting Marketplace onboarding, the app asks the authenticated host for their **contact email** and the business/display name ONVO requires for the connected account.
+2. Validate and normalize the email, explain that it will be used for host onboarding/contact, and require the host to confirm it. Never ask for the host's email password.
+3. The email belongs to the host profile/onboarding record. It is **not** the donor's email and must not be copied into a donor's checkout fields.
+4. ONVO's documented connected-account creation request currently lists `businessName` and optional `marketplaceAppFee`; it does not document an email parameter. Therefore, do not invent or send an `email` field to that API. Keep the email in OmniStudio's server-side host record unless ONVO confirms an official email field or delivery flow.
+5. Create a connected account only after ONVO confirms the parent Marketplace account is eligible and the host explicitly starts onboarding. Keep the returned onboarding URL server-side and show/send it only to the authenticated host. Treat it as a sensitive, expiring link; never log it or expose it to donors.
+6. Keep donations disabled until ONVO reports the connected account as active and the required Marketplace/settlement terms are confirmed.
+
+The donor's email, if requested by the hosted Checkout flow, is a separate donor-provided value and is not a substitute for the host's contact email.
+
 ## Marketplace and 50/50 rule
 
 The requested business rule is 50% OmniStudio / 50% livestream host. Do **not** implement this as a guaranteed net split yet: ONVO's documented Marketplace app fee is calculated on the gross amount, while ONVO processing fees and other deductions may be applied separately. The 50/50 net calculation and settlement behavior require written confirmation from ONVO before enabling connected accounts or payouts.
@@ -50,7 +63,9 @@ ONVO states that API keys are Bearer tokens, TEST Secret Keys are for server-sid
 - [ ] Confirm ONVO has approved the parent merchant/account and Marketplace access.
 - [ ] Confirm exact payment-intent or Checkout request fields and the enabled card payment method in the TEST account.
 - [ ] Agree on Firebase token verification and trusted host/livestream ownership lookup for the dedicated Worker.
+- [ ] Implement host contact-email and business-name collection in the authenticated host UI, with validation and explicit confirmation.
 - [ ] Implement the isolated TEST-only Worker and its unit tests.
+- [ ] Implement server-side host-to-connected-account mapping and secure onboarding-link delivery.
 - [ ] Implement Flutter donation UI, backend client, redirect handling, and status display.
 - [ ] Add verified, signature-checked, idempotent webhook handling.
 - [ ] Test success, decline, cancel, duplicate webhook, invalid token, wrong host, and amount tampering in TEST.
