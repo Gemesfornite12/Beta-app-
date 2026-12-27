@@ -4,6 +4,7 @@ import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 import 'package:stream_video_flutter/stream_video_flutter.dart' as stream_video;
 import '../chat/stream_chat_session.dart';
 import '../chat/chat_video_player.dart';
+import 'onvo_donation_checkout.dart';
 
 String livestreamChatChannelId(String callId) {
   if (!RegExp(r'^live-\d+-[a-z0-9]{6}$').hasMatch(callId)) {
@@ -474,6 +475,11 @@ class _StreamLivestreamViewerScreenState
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),
+          const SizedBox(height: 12),
+          OnvoDonationCheckoutButton(
+            uid: widget.uid,
+            livestreamId: widget.callId,
+          ),
           const SizedBox(height: 12),
           StreamLivestreamChatPanel(
             uid: widget.uid,
