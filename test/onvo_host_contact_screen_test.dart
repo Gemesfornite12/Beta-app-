@@ -14,7 +14,7 @@ void main() {
       expect(isValidOnvoHostContactEmail('host @example.com'), isFalse);
     });
     test('rejects an email longer than the maximum', () {
-      final email = 'NaN@example.com';
+      final email = '${List.filled(245, 'a').join()}@example.com';
       expect(isValidOnvoHostContactEmail(email), isFalse);
     });
   });
