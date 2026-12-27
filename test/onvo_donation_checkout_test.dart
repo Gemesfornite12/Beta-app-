@@ -45,7 +45,7 @@ void main() {
     expect(sent, containsPair('livestreamId', callId));
     expect(sent!.containsKey('idempotencyKey'), isTrue);
     expect(sent!.containsKey('hostUid'), isFalse);
-    await client.close();
+    client.close();
   });
 
   test('rejects an untrusted checkout URL even if the API returns TEST mode', () async {
@@ -66,7 +66,7 @@ void main() {
       api.createCheckout(amountMinor: 500, currency: 'USD', livestreamId: callId),
       throwsA(isA<OnvoDonationCheckoutException>()),
     );
-    await client.close();
+    client.close();
   });
 
   test('does not send a request without a Firebase ID token', () async {
@@ -87,6 +87,6 @@ void main() {
       throwsA(isA<OnvoDonationCheckoutException>()),
     );
     expect(requests, 0);
-    await client.close();
+    client.close();
   });
 }
