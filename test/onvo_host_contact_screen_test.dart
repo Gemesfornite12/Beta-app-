@@ -22,4 +22,14 @@ void main() {
       expect(isValidOnvoHostContactEmail(email), isFalse);
     });
   });
+  group('isValidOnvoHostBusinessName', () {
+    test('accepts a trimmed business name within ONVO 50-character limit', () {
+      expect(isValidOnvoHostBusinessName('  Omni Host  '), isTrue);
+      expect(isValidOnvoHostBusinessName(List.filled(50, 'A').join()), isTrue);
+    });
+    test('rejects empty and over-50-character business names', () {
+      expect(isValidOnvoHostBusinessName('   '), isFalse);
+      expect(isValidOnvoHostBusinessName(List.filled(51, 'A').join()), isFalse);
+    });
+  });
 }

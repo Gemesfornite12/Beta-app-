@@ -9,6 +9,11 @@ const String kOnvoDonationsApiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://onvo-donations-staging.gonzalez24029.workers.dev',
 );
 
+bool isValidOnvoHostBusinessName(String value) {
+  final name = value.trim();
+  return name.isNotEmpty && name.length <= 50;
+}
+
 bool isValidOnvoHostContactEmail(String value) {
   final email = value.trim();
   return email.length <= 254 &&
@@ -102,7 +107,7 @@ class _OnvoHostContactScreenState extends State<OnvoHostContactScreen> {
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode != 200 && response.statusCode != 201) {
         final message = switch (response.statusCode) {
-          400 => 'Revisa el correo y el nombre comercial.',
+          400 => 'Revisa el correo y el nombre comercial (máximo 50 caracteres).',
           401 => 'Tu sesión expiró. Inicia sesión de nuevo.',
           503 => 'El registro de anfitriones no está disponible todavía.',
           _ => 'No se pudo guardar el contacto. Inténtalo más tarde.',
@@ -148,7 +153,7 @@ class _OnvoHostContactScreenState extends State<OnvoHostContactScreen> {
         TextField(
           key: const ValueKey('onvo-host-business-name'),
           controller: _businessName,
-          maxLength: 120,
+          maxLength: 50,
           textCapitalization: TextCapitalization.words,
           decoration: const InputDecoration(labelText: 'Nombre comercial o nombre del anfitrión', border: OutlineInputBorder()),
         ),
