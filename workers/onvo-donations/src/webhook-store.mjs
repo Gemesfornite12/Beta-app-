@@ -31,7 +31,7 @@ export async function persistOnvoWebhookEvent(db, event, validated, now = Date.n
   if (!row) throw new Error('webhook_event_not_persisted');
   if (row.status === 'processed') return { duplicate: true };
   if (row.status === 'processing') throw new Error('webhook_event_processing');
-  const claim = await db.prepare(`UPDATE onvo_webhook_inbox SET status = 'processing', updated_at = ? WHERE event_id = ? AND status IN ('received', 'retry')`).bind(timestamp, event.id).run();
+  const claim = await db.prepare(`UPDATE onvo_webhook_inbox SET status = 'processing', updated_at = ? WHERE event_id = ? AND (status IN ('received', 'retry') OR (status = 'processing' AND updated_at < ?))`).bind(timestamp, event.id, timestamp - 60).run();
   if (claim?.meta?.changes !== 1) {
     const latest = await db.prepare('SELECT status FROM onvo_webhook_inbox WHERE event_id = ? LIMIT 1').bind(event.id).first();
     if (latest?.status === 'processed') return { duplicate: true };
