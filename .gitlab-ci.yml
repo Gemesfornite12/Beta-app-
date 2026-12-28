@@ -308,6 +308,8 @@ android_staging_debug_build:
       when: manual
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feat/android-satellite-constrained-network-staging-20261228"'
       when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feat/satellite-data-saver-staging-20261228"'
+      when: on_success
 android_staging_signed_build:
   stage: build
   resource_group: sara-staging-android

@@ -31,6 +31,7 @@ import 'maps/omnistudio_maps_screen.dart';
 import 'notifications/omni_push_notifications.dart';
 import 'notifications/notification_center_screen.dart';
 import 'network/satellite_network_bridge.dart';
+import 'network/satellite_data_mode.dart';
 import 'modules/local_modules.dart';
 
 Future<void> main() async {
@@ -373,6 +374,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
     WidgetsBinding.instance.addObserver(this);
     if (Platform.isAndroid) {
       _satelliteModeSubscription = SatelliteNetworkBridge.satelliteModeChanges.listen((active) {
+        SatelliteDataMode.update(active);
         if (mounted) setState(() => _satelliteModeActive = active);
       });
       unawaited(_startSatelliteMonitoring());
@@ -403,6 +405,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
     try {
       await SatelliteNetworkBridge.startSatelliteMonitoring();
       final active = await SatelliteNetworkBridge.isSatelliteConnected();
+      SatelliteDataMode.update(active);
       if (mounted) setState(() => _satelliteModeActive = active);
     } catch (_) {
       // Satellite monitoring is optional and must never block app startup.
