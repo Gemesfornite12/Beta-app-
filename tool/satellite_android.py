@@ -46,10 +46,13 @@ def configure_satellite_android(
     activities = list((scaffold_android / "app/src/main").rglob("MainActivity.kt"))
     if len(activities) != 1:
         raise RuntimeError(f"Expected exactly one generated MainActivity.kt, found {len(activities)}")
-    template_path = repository_root / "android/MainActivity.kt"
+    # Keep the template outside android/: CI regenerates and replaces that directory
+    # before running tests, so a template stored there disappears during the job.
+    template_path = repository_root / "tool/templates/android/MainActivity.kt"
     template = template_path.read_text(encoding="utf-8")
     package_match = re.search(r"(?m)^package\s+[^\s]+", activities[0].read_text(encoding="utf-8"))
     if not package_match:
         raise RuntimeError("Generated MainActivity.kt has no package declaration")
     template = re.sub(r"(?m)^package\s+[^\s]+", package_match.group(0), template, count=1)
     activities[0].write_text(template, encoding="utf-8")
+}
