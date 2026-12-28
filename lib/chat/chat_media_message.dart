@@ -143,7 +143,7 @@ class _ChatImageAttachmentState extends State<_ChatImageAttachment> {
         borderRadius: BorderRadius.circular(12),
         child: Container(
           width: 240,
-          height: 120,
+          height: 144,
           color: Theme.of(context).colorScheme.surfaceContainerHighest,
           alignment: Alignment.center,
           child: Column(

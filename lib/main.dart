@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mapbox;
@@ -32,6 +33,7 @@ import 'notifications/omni_push_notifications.dart';
 import 'notifications/notification_center_screen.dart';
 import 'network/satellite_network_bridge.dart';
 import 'network/satellite_data_mode.dart';
+import 'network/satellite_connectivity.dart';
 import 'modules/local_modules.dart';
 
 Future<void> main() async {
@@ -367,15 +369,25 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   bool _callScreenOpen = false;
   bool _satelliteModeActive = false;
   StreamSubscription<bool>? _satelliteModeSubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  bool _nativeSatelliteActive = false;
+  bool _pluginSatelliteActive = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+      _handleConnectivityResults,
+      onError: (Object _) {
+        // Connectivity plugin failures must not block app startup.
+      },
+    );
+    unawaited(_refreshConnectivitySatelliteState());
     if (Platform.isAndroid) {
       _satelliteModeSubscription = SatelliteNetworkBridge.satelliteModeChanges.listen((active) {
-        SatelliteDataMode.update(active);
-        if (mounted) setState(() => _satelliteModeActive = active);
+        _nativeSatelliteActive = active;
+        _syncSatelliteMode();
       });
       unawaited(_startSatelliteMonitoring());
     }
@@ -401,12 +413,34 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
     }
   }
 
+  void _handleConnectivityResults(List<ConnectivityResult> results) {
+    _pluginSatelliteActive = isSatelliteConnectivity(results);
+    _syncSatelliteMode();
+  }
+
+  Future<void> _refreshConnectivitySatelliteState() async {
+    try {
+      final results = await Connectivity().checkConnectivity();
+      if (!mounted) return;
+      _handleConnectivityResults(results);
+    } catch (_) {
+      // Connectivity checks are best-effort and must never block app startup.
+    }
+  }
+
+  void _syncSatelliteMode() {
+    final active = _nativeSatelliteActive || _pluginSatelliteActive;
+    SatelliteDataMode.update(active);
+    if (mounted && _satelliteModeActive != active) {
+      setState(() => _satelliteModeActive = active);
+    }
+  }
+
   Future<void> _startSatelliteMonitoring() async {
     try {
       await SatelliteNetworkBridge.startSatelliteMonitoring();
-      final active = await SatelliteNetworkBridge.isSatelliteConnected();
-      SatelliteDataMode.update(active);
-      if (mounted) setState(() => _satelliteModeActive = active);
+      _nativeSatelliteActive = await SatelliteNetworkBridge.isSatelliteConnected();
+      _syncSatelliteMode();
     } catch (_) {
       // Satellite monitoring is optional and must never block app startup.
     }
@@ -423,6 +457,8 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
+      unawaited(_refreshConnectivitySatelliteState());
+      if (Platform.isAndroid) unawaited(_startSatelliteMonitoring());
       unawaited(_pollCallInvitations());
     }
   }
@@ -515,6 +551,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   @override
   void dispose() {
     _callInviteTimer?.cancel();
+    _connectivitySubscription?.cancel();
     _satelliteModeSubscription?.cancel();
     unawaited(StreamActivityFeedBridge.instance.disconnect());
     _chatOutboxSyncService?.dispose();
