@@ -212,7 +212,132 @@ foreground_media_projection_permission = '    <uses-permission android:name="and
 for extra_permission in (background_location_permission, foreground_service_permission, foreground_location_permission, foreground_media_projection_permission):
     if extra_permission.strip() not in manifest:
         manifest = manifest.replace("<application", extra_permission + "    <application", 1)
+# Opt in to constrained satellite data networks using Android's documented app metadata.
+satellite_opt_in = (
+    '        <meta-data android:name="android.telephony.PROPERTY_SATELLITE_DATA_OPTIMIZED" '
+    'android:value="com.omnistudio.omnistudioFlutterPrototype" />\n'
+)
+if "android.telephony.PROPERTY_SATELLITE_DATA_OPTIMIZED" not in manifest:
+    manifest = manifest.replace("    </application>", satellite_opt_in + "    </application>", 1)
+change_network_state = '    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />\n'
+if "android.permission.CHANGE_NETWORK_STATE" not in manifest:
+    manifest = manifest.replace("<application", change_network_state + "    <application", 1)
+if "android.permission.INTERNET" not in manifest or "android.permission.ACCESS_NETWORK_STATE" not in manifest:
+    raise RuntimeError("Satellite network support requires INTERNET and ACCESS_NETWORK_STATE permissions")
 android_manifest.write_text(manifest, encoding="utf-8")
+
+# Add an explicit opt-in MethodChannel for Android 15+ constrained-network selection.
+# Do not add SEND_SMS: satellite SMS is a separate user-facing feature and needs consent.
+main_sources = Path(".ci_scaffold/android/app/src/main")
+main_activity = next(main_sources.rglob("MainActivity.kt"), None)
+if main_activity is None:
+    raise RuntimeError("Flutter scaffold did not generate MainActivity.kt")
+main_activity.write_text(
+    '''package com.omnistudio.omnistudioFlutterPrototype
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity : FlutterActivity() {
+    private val channelName = "com.omnistudio.omnistudioFlutterPrototype/satellite"
+    private var satelliteCallback: ConnectivityManager.NetworkCallback? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "bindSatelliteNetwork" -> bindSatelliteNetwork(result)
+                "isSatelliteConnected" -> result.success(isSatelliteConnected())
+                "unbindSatelliteNetwork" -> {
+                    unbindSatelliteNetwork()
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    private fun bindSatelliteNetwork(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            result.error("UNSUPPORTED", "Constrained satellite network selection requires Android 15 or later", null)
+            return
+        }
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        unbindSatelliteNetwork()
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_SATELLITE)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED)
+            .build()
+        var resultSent = false
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                if (satelliteCallback !== this) return
+                val bound = manager.bindProcessToNetwork(network)
+                if (bound) {
+                    if (!resultSent) {
+                        resultSent = true
+                        result.success(true)
+                    }
+                } else {
+                    manager.unregisterNetworkCallback(this)
+                    if (satelliteCallback === this) satelliteCallback = null
+                    if (!resultSent) {
+                        resultSent = true
+                        result.error("BIND_FAILED", "Android could not bind the app process to the selected network", null)
+                    }
+                }
+            }
+
+            override fun onUnavailable() {
+                if (satelliteCallback === this) satelliteCallback = null
+                if (!resultSent) {
+                    resultSent = true
+                    result.error("UNAVAILABLE", "No eligible internet network is currently available", null)
+                }
+            }
+        }
+        satelliteCallback = callback
+        try {
+            manager.requestNetwork(request, callback)
+        } catch (error: SecurityException) {
+            satelliteCallback = null
+            result.error("PERMISSION_DENIED", error.message, null)
+        }
+    }
+
+    private fun isSatelliteConnected(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val active = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(active) ?: return false
+        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE)
+    }
+
+    private fun unbindSatelliteNetwork() {
+        val manager = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        satelliteCallback?.let { callback ->
+            try { manager.unregisterNetworkCallback(callback) } catch (_: IllegalArgumentException) { }
+        }
+        satelliteCallback = null
+        manager.bindProcessToNetwork(null)
+    }
+
+    override fun onDestroy() {
+        unbindSatelliteNetwork()
+        super.onDestroy()
+    }
+}
+''',
+    encoding="utf-8",
+)
 
 # MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.
 for gradle_path in (
