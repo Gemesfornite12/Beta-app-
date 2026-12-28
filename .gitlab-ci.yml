@@ -305,8 +305,9 @@ android_staging_debug_build:
       when: on_success
     - if: '$CI_COMMIT_BRANCH == "feat/chat-calls-staging-20261129"'
     - if: '$CI_COMMIT_BRANCH == "feat/onvo-livestream-donations-test-staging-20261227"'
-      when: on_success
       when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feat/android-satellite-constrained-network-staging-20261228"'
+      when: on_success
 android_staging_signed_build:
   stage: build
   resource_group: sara-staging-android

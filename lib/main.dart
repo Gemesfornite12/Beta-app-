@@ -30,6 +30,7 @@ import 'sara/sara_routines_screen.dart';
 import 'maps/omnistudio_maps_screen.dart';
 import 'notifications/omni_push_notifications.dart';
 import 'notifications/notification_center_screen.dart';
+import 'network/satellite_network_bridge.dart';
 import 'modules/local_modules.dart';
 
 Future<void> main() async {
@@ -363,11 +364,19 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   final Set<String> _seenCallInviteIds = <String>{};
   bool _callInviteDialogOpen = false;
   bool _callScreenOpen = false;
+  bool _satelliteModeActive = false;
+  StreamSubscription<bool>? _satelliteModeSubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (Platform.isAndroid) {
+      _satelliteModeSubscription = SatelliteNetworkBridge.satelliteModeChanges.listen((active) {
+        if (mounted) setState(() => _satelliteModeActive = active);
+      });
+      unawaited(_startSatelliteMonitoring());
+    }
     _callService = widget.callService ?? ChatCallService.forCurrentUser();
     if (Firebase.apps.isNotEmpty) {
       final store = ChatOutboxStore();
@@ -387,6 +396,16 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
       _callInviteTimer = Timer.periodic(const Duration(seconds: 10), (_) {
         unawaited(_pollCallInvitations());
       });
+    }
+  }
+
+  Future<void> _startSatelliteMonitoring() async {
+    try {
+      await SatelliteNetworkBridge.startSatelliteMonitoring();
+      final active = await SatelliteNetworkBridge.isSatelliteConnected();
+      if (mounted) setState(() => _satelliteModeActive = active);
+    } catch (_) {
+      // Satellite monitoring is optional and must never block app startup.
     }
   }
 
@@ -493,6 +512,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   @override
   void dispose() {
     _callInviteTimer?.cancel();
+    _satelliteModeSubscription?.cancel();
     unawaited(StreamActivityFeedBridge.instance.disconnect());
     _chatOutboxSyncService?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -579,6 +599,14 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
           ),
           title: Text(_section.label, key: ValueKey('section-title-${_section.id}')),
           actions: [
+            if (_satelliteModeActive)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10),
+                child: Tooltip(
+                  message: 'Modo satelital/restringido activo',
+                  child: Icon(Icons.satellite_alt, color: Colors.lightGreenAccent),
+                ),
+              ),
             IconButton(
               key: const ValueKey('sign-out'),
               tooltip: 'Cerrar sesión',
