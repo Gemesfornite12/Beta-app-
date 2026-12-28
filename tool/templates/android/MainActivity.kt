@@ -8,6 +8,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -18,10 +19,12 @@ class MainActivity : FlutterActivity() {
     private val eventChannelName = "com.omnistudio.omnistudioFlutterPrototype/satellite/events"
     private val MAX_CONSTRAINED_DOWNSTREAM_KBPS = 1_000
     private val MAX_CONSTRAINED_UPSTREAM_KBPS = 256
+    private val mainThreadHandler = Handler(Looper.getMainLooper())
     private var connectivityManager: ConnectivityManager? = null
     private var satelliteCallback: ConnectivityManager.NetworkCallback? = null
     private var satelliteHandlerThread: HandlerThread? = null
     private var satelliteHandler: Handler? = null
+    // Accessed only on Android's main thread; network callbacks are marshalled below.
     private val satelliteNetworks = mutableSetOf<Network>()
     private var eventSink: EventChannel.EventSink? = null
 
@@ -83,17 +86,27 @@ class MainActivity : FlutterActivity() {
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                if (isSatelliteOrConstrained(capabilities)) {
-                    satelliteNetworks.add(network)
-                } else {
-                    satelliteNetworks.remove(network)
+                // ConnectivityManager invokes this callback on SatelliteNetworkMonitor.
+                // Flutter EventSink and the state set are confined to Android's main thread.
+                mainThreadHandler.post {
+                    if (satelliteCallback != null) {
+                        if (isSatelliteOrConstrained(capabilities)) {
+                            satelliteNetworks.add(network)
+                        } else {
+                            satelliteNetworks.remove(network)
+                        }
+                        publishSatelliteState()
+                    }
                 }
-                publishSatelliteState()
             }
 
             override fun onLost(network: Network) {
-                satelliteNetworks.remove(network)
-                publishSatelliteState()
+                mainThreadHandler.post {
+                    if (satelliteCallback != null) {
+                        satelliteNetworks.remove(network)
+                        publishSatelliteState()
+                    }
+                }
             }
         }
 
@@ -129,6 +142,7 @@ class MainActivity : FlutterActivity() {
 
     private fun isSatelliteConnected(): Boolean = satelliteNetworks.isNotEmpty()
 
+    // All callers of this method run on the Android main thread.
     private fun publishSatelliteState() {
         eventSink?.success(isSatelliteConnected())
     }
