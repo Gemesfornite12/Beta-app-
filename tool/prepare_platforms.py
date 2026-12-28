@@ -4,6 +4,7 @@ import json
 import os
 import plistlib
 import re
+from satellite_network_manifest import add_satellite_optimization_metadata
 import shutil
 
 ANDROID_APPLICATION_ID = "com.omnistudio.omnistudioFlutterPrototype"
@@ -226,6 +227,7 @@ for extra_permission in (background_location_permission, foreground_service_perm
 # Direct-to-Cell is provided by the carrier-managed LTE network; the app does not request or bind a satellite transport.
 if "android.permission.INTERNET" not in manifest or "android.permission.ACCESS_NETWORK_STATE" not in manifest:
     raise RuntimeError("Satellite network support requires INTERNET and ACCESS_NETWORK_STATE permissions")
+manifest = add_satellite_optimization_metadata(manifest, ANDROID_APPLICATION_ID)
 android_manifest.write_text(manifest, encoding="utf-8")
 
 # MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.
