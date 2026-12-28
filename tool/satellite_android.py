@@ -55,4 +55,3 @@ def configure_satellite_android(
         raise RuntimeError("Generated MainActivity.kt has no package declaration")
     template = re.sub(r"(?m)^package\s+[^\s]+", package_match.group(0), template, count=1)
     activities[0].write_text(template, encoding="utf-8")
-}
