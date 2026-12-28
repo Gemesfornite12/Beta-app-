@@ -1,4 +1,7 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:omnistudio_flutter_prototype/social/onvo_host_contact_screen.dart';
 
 void main() {
@@ -22,6 +25,7 @@ void main() {
       expect(isValidOnvoHostContactEmail(email), isFalse);
     });
   });
+
   group('isValidOnvoHostBusinessName', () {
     test('accepts a trimmed business name within ONVO 50-character limit', () {
       expect(isValidOnvoHostBusinessName('  Omni Host  '), isTrue);
@@ -31,5 +35,26 @@ void main() {
       expect(isValidOnvoHostBusinessName('   '), isFalse);
       expect(isValidOnvoHostBusinessName(List.filled(51, 'A').join()), isFalse);
     });
+  });
+
+  testWidgets('keeps ONVO host onboarding disabled by default', (tester) async {
+    final client = MockClient((http.Request request) async {
+      fail('No request should be sent while the onboarding feature gate is off.');
+      return http.Response('{}', 500);
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: OnvoHostContactScreen(
+        uid: 'host_1',
+        apiBaseUrl: 'https://staging.example',
+        client: client,
+        idTokenProvider: () async => 'firebase-token',
+      ),
+    ));
+
+    expect(find.textContaining('permanece desactivado'), findsOneWidget);
+    final button = tester.widget<FilledButton>(find.byKey(const ValueKey('onvo-host-onboarding-start')));
+    expect(button.onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    client.close();
   });
 }
