@@ -6,6 +6,8 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -18,6 +20,8 @@ class MainActivity : FlutterActivity() {
     private val MAX_CONSTRAINED_UPSTREAM_KBPS = 256
     private var connectivityManager: ConnectivityManager? = null
     private var satelliteCallback: ConnectivityManager.NetworkCallback? = null
+    private var satelliteHandlerThread: HandlerThread? = null
+    private var satelliteHandler: Handler? = null
     private val satelliteNetworks = mutableSetOf<Network>()
     private var eventSink: EventChannel.EventSink? = null
 
@@ -52,9 +56,8 @@ class MainActivity : FlutterActivity() {
                 }
             }
 
-        // Start automatically as soon as the Flutter engine is ready. The manifest
-        // opt-in lets Android offer a constrained satellite network when appropriate;
-        // this callback only observes it and never forces process-wide network binding.
+        // Android's manifest opt-in and best-matching callback allow constrained
+        // satellite networks to be observed without binding the whole process.
         startSatelliteMonitoring()
     }
 
@@ -63,11 +66,17 @@ class MainActivity : FlutterActivity() {
         val manager = connectivityManager ?: return false
         if (satelliteCallback != null) return true
 
+        val handlerThread = HandlerThread("SatelliteNetworkMonitor")
+        handlerThread.start()
+        val handler = Handler(handlerThread.looper)
+        satelliteHandlerThread = handlerThread
+        satelliteHandler = handler
+
         val builder = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 
-        // API 36 adds this capability to requests by default. Removing it allows
-        // constrained links to match; native satellite transport is also detected.
+        // Android 16 adds this capability to requests by default. Removing it
+        // explicitly opts this callback into bandwidth-constrained networks.
         if (Build.VERSION.SDK_INT >= 36) {
             builder.removeCapability(NetworkCapabilities.NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED)
         }
@@ -90,11 +99,15 @@ class MainActivity : FlutterActivity() {
 
         satelliteCallback = callback
         return try {
-            // Observes matching networks; it does not turn on a modem or select a provider.
-            manager.registerNetworkCallback(builder.build(), callback)
+            // Match Android's constrained-network guidance: use the best matching
+            // Internet network and dispatch callbacks on a dedicated handler thread.
+            manager.registerBestMatchingNetworkCallback(builder.build(), callback, handler)
             true
         } catch (_: Exception) {
             satelliteCallback = null
+            satelliteHandler = null
+            satelliteHandlerThread = null
+            handlerThread.quitSafely()
             false
         }
     }
@@ -104,9 +117,8 @@ class MainActivity : FlutterActivity() {
         val isSatellite = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE)
         val isBandwidthConstrained = Build.VERSION.SDK_INT >= 36 &&
             !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED)
-        // Some carrier Direct-to-Cell links are exposed as cellular rather than
-        // TRANSPORT_SATELLITE. Use Android's estimated link rates as a fallback
-        // so media switches to data-saver mode without asking the user to toggle it.
+        // Carrier Direct-to-Cell may be exposed as cellular rather than satellite.
+        // Keep the link-rate heuristic as a fallback, not as the primary signal.
         val downstreamKbps = capabilities.linkDownstreamBandwidthKbps
         val upstreamKbps = capabilities.linkUpstreamBandwidthKbps
         val isLowBandwidth =
@@ -133,6 +145,9 @@ class MainActivity : FlutterActivity() {
         satelliteCallback = null
         satelliteNetworks.clear()
         publishSatelliteState()
+        satelliteHandler = null
+        satelliteHandlerThread?.quitSafely()
+        satelliteHandlerThread = null
     }
 
     override fun onDestroy() {
