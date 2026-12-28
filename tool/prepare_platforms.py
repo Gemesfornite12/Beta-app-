@@ -4,6 +4,7 @@ import json
 import os
 import plistlib
 import re
+from satellite_network_manifest import add_satellite_optimization_metadata
 import shutil
 
 ANDROID_APPLICATION_ID = "com.omnistudio.omnistudioFlutterPrototype"
@@ -181,6 +182,13 @@ if "android.permission.INTERNET" not in manifest:
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
+network_permissions = (
+    '    <uses-permission android:name="android.permission.INTERNET" />\n'
+    '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n'
+)
+for network_permission in network_permissions.splitlines(keepends=True):
+    if network_permission.strip() not in manifest:
+        manifest = manifest.replace("<application", network_permission + "    <application", 1)
 permission = '    <uses-permission android:name="android.permission.CAMERA" />\n'
 if "android.permission.CAMERA" not in manifest:
     manifest = manifest.replace("<application", permission + "    <application", 1)
@@ -212,6 +220,9 @@ foreground_media_projection_permission = '    <uses-permission android:name="and
 for extra_permission in (background_location_permission, foreground_service_permission, foreground_location_permission, foreground_media_projection_permission):
     if extra_permission.strip() not in manifest:
         manifest = manifest.replace("<application", extra_permission + "    <application", 1)
+if "android.permission.INTERNET" not in manifest or "android.permission.ACCESS_NETWORK_STATE" not in manifest:
+    raise RuntimeError("Satellite network support requires INTERNET and ACCESS_NETWORK_STATE permissions")
+manifest = add_satellite_optimization_metadata(manifest, ANDROID_APPLICATION_ID)
 android_manifest.write_text(manifest, encoding="utf-8")
 
 # MediaPipe Tasks requires API 24. Pin the actual app identifiers to the already registered apps.
