@@ -90,7 +90,7 @@ class _StreamCameraLivestreamScreenState
         );
       }
 
-      final randomSuffix = Random.secure().nextInt(0x7fffffff).toRadixString(36);
+      final randomSuffix = Random.secure().nextInt(0x7fffffff).toRadixString(36).padLeft(6, '0');
       final callId =
           'live-${DateTime.now().toUtc().millisecondsSinceEpoch}-$randomSuffix';
       final call = client.makeCall(
