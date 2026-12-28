@@ -44,6 +44,10 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
             self.assertIn("TRANSPORT_SATELLITE", activity)
             self.assertIn("startSatelliteMonitoring()", activity)
             self.assertIn("EventChannel", activity)
+            self.assertIn("linkDownstreamBandwidthKbps", activity)
+            self.assertIn("linkUpstreamBandwidthKbps", activity)
+            self.assertIn("MAX_CONSTRAINED_DOWNSTREAM_KBPS", activity)
+            self.assertIn("MAX_CONSTRAINED_UPSTREAM_KBPS", activity)
             self.assertNotIn("bindProcessToNetwork", activity)
             self.assertNotIn("SEND_SMS", activity)
 
