@@ -130,3 +130,30 @@ export async function createOnvoOpenAmountCheckout({ apiKey, priceId, connectedA
   if (result.status !== 201 || !session || !validHttpsUrl(url, CHECKOUT_HOST) || !new URL(url).pathname.startsWith("/pay/")) throw new Error("onvo_checkout_response_invalid");
   return { checkoutUrl: url, sessionId: typeof session.id === "string" ? session.id : null, mode: "test", status: "pending" };
 }
+/**
+ * Host-initiated onboarding orchestration. The repository must atomically
+ * reserve one onboarding attempt per host; no client-provided UID is used.
+ * This remains disabled until ONVO approves the Marketplace configuration.
+ */
+export async function startHostOnvoOnboarding({ hostUid, hostContact, existingAccount, repository, apiKey, env, fetchImpl = fetch } = {}) {
+  if (env?.APP_ENV !== 'staging' || env?.ONVO_MODE !== 'test' || env?.ONVO_MARKETPLACE_ONBOARDING_ENABLED !== 'true') {
+    return { ok: false, status: 'disabled', reason: 'marketplace_onboarding_not_enabled' };
+  }
+  if (!ID.test(hostUid ?? '') || !repository || typeof repository.reserve !== 'function' || typeof repository.save !== 'function') {
+    return { ok: false, status: 'invalid', reason: 'invalid_host_onboarding_context' };
+  }
+  const businessName = typeof hostContact?.businessName === 'string' ? hostContact.businessName.trim() : '';
+  if (businessName.length < 1 || businessName.length > 50) return { ok: false, status: 'invalid', reason: 'host_business_name_required' };
+  if (existingAccount?.mode === 'test' && existingAccount.status === 'active' && ID.test(existingAccount.connectedAccountId ?? '')) {
+    return { ok: true, status: 'active', connectedAccountId: existingAccount.connectedAccountId };
+  }
+  if (existingAccount?.mode === 'test' && existingAccount.status === 'pending_onboarding' && ID.test(existingAccount.connectedAccountId ?? '')) {
+    const link = await createOnvoOnboardingLink({ apiKey, connectedAccountId: existingAccount.connectedAccountId, fetchImpl });
+    return { ok: true, status: 'pending_onboarding', connectedAccountId: link.id, onboardingUrl: link.onboardingUrl };
+  }
+  const reservation = await repository.reserve(hostUid);
+  if (!reservation?.created) return { ok: false, status: 'pending', reason: 'host_onboarding_already_in_progress' };
+  const account = await createOnvoConnectedAccount({ apiKey, businessName, fetchImpl });
+  await repository.save({ hostUid, connectedAccountId: account.id, environment: 'test', status: account.status });
+  return { ok: true, status: account.status, connectedAccountId: account.id, onboardingUrl: account.onboardingUrl };
+}
