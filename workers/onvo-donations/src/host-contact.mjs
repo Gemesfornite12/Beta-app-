@@ -10,7 +10,7 @@ export function validateHostContactInput(input) {
   const contactEmail = typeof input.contactEmail === "string" ? input.contactEmail.trim().toLowerCase() : "";
   const businessName = typeof input.businessName === "string" ? input.businessName.trim() : "";
   if (contactEmail.length > 254 || !EMAIL_PATTERN.test(contactEmail) ||
-      businessName.length < 1 || businessName.length > 50 ||
+      businessName.length < 1 || businessName.length > 120 ||
       /[\u0000-\u001f\u007f]/.test(businessName)) return { ok: false };
   return { ok: true, contactEmail, businessName };
 }

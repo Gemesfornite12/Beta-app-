@@ -1,4 +1,4 @@
-import { verifyFirebaseHostToken } from "./firebase-auth.mjs";
+import { verifyFirebaseHostToken } from "./host-contact.mjs";
 import { createOnvoConnectedAccount, createOnvoOnboardingLink, getOnvoConnectedAccount, startHostOnvoOnboarding } from "./marketplace.mjs";
 import { createOnvoOnboardingRepository, refreshOnvoHostMapping } from "./onboarding-store.mjs";
 
