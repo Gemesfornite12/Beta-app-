@@ -15,7 +15,6 @@ class MainActivity : FlutterActivity() {
     private var connectivityManager: ConnectivityManager? = null
     private var satelliteCallback: ConnectivityManager.NetworkCallback? = null
     private var boundSatelliteNetwork: Network? = null
-    private var pendingBindResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -54,8 +53,7 @@ class MainActivity : FlutterActivity() {
             return
         }
         if (satelliteCallback != null) {
-            pendingBindResult?.error("REQUEST_REPLACED", "A satellite request was replaced.", null)
-            pendingBindResult = result
+            result.success(true)
             return
         }
 
@@ -78,15 +76,7 @@ class MainActivity : FlutterActivity() {
 
                 if (manager.bindProcessToNetwork(network)) {
                     boundSatelliteNetwork = network
-                    pendingBindResult?.success(true)
-                    pendingBindResult = null
                 } else {
-                    pendingBindResult?.error(
-                        "SATELLITE_BIND_FAILED",
-                        "Android could not bind the app process to the satellite network.",
-                        null
-                    )
-                    pendingBindResult = null
                 }
             }
 
@@ -95,12 +85,6 @@ class MainActivity : FlutterActivity() {
                     manager.bindProcessToNetwork(null)
                     boundSatelliteNetwork = null
                 }
-                pendingBindResult?.error(
-                    "SATELLITE_NETWORK_LOST",
-                    "The satellite network is no longer available.",
-                    null
-                )
-                pendingBindResult = null
                 satelliteCallback?.let {
                     try {
                         manager.unregisterNetworkCallback(it)
@@ -112,15 +96,16 @@ class MainActivity : FlutterActivity() {
             }
         }
 
-        pendingBindResult = result
         satelliteCallback = callback
         try {
             // Registering observes an available satellite link; it does not force
             // the modem/provider to establish a new connection.
             manager.registerNetworkCallback(builder.build(), callback)
+            // true means monitoring is active; check isSatelliteConnected for the
+            // separate state of an established process binding.
+            result.success(true)
         } catch (exception: Exception) {
             satelliteCallback = null
-            pendingBindResult = null
             result.error("SATELLITE_REQUEST_FAILED", exception.message, null)
         }
     }
@@ -135,8 +120,6 @@ class MainActivity : FlutterActivity() {
 
     private fun unbindSatelliteNetwork() {
         val manager = connectivityManager ?: return
-        pendingBindResult?.error("SATELLITE_REQUEST_CANCELLED", "Satellite binding was cancelled.", null)
-        pendingBindResult = null
         satelliteCallback?.let {
             try {
                 manager.unregisterNetworkCallback(it)
