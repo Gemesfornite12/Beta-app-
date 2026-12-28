@@ -175,22 +175,18 @@ if ANDROID_CONFIG.exists():
 # Keep network access available in regenerated Android release manifests for Sara's HTTPS API.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
-internet_permissions = (
-    '    <uses-permission android:name="android.permission.INTERNET" />\n'
-    '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n'
-)
-for network_permission in internet_permissions.splitlines(keepends=True):
-    if network_permission.strip() not in manifest:
-        manifest = manifest.replace("<application", network_permission + "    <application", 1)
+internet_permission = '    <uses-permission android:name="android.permission.INTERNET" />\n'
+if "android.permission.INTERNET" not in manifest:
+    manifest = manifest.replace("<application", internet_permission + "    <application", 1)
 
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
-# Apply network permissions after this final manifest reload so later edits preserve them.
-for network_permission in (
-    '    <uses-permission android:name="android.permission.INTERNET" />\n',
-    '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n',
-):
+network_permissions = (
+    '    <uses-permission android:name="android.permission.INTERNET" />\n'
+    '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n'
+)
+for network_permission in network_permissions.splitlines(keepends=True):
     if network_permission.strip() not in manifest:
         manifest = manifest.replace("<application", network_permission + "    <application", 1)
 permission = '    <uses-permission android:name="android.permission.CAMERA" />\n'
@@ -224,7 +220,6 @@ foreground_media_projection_permission = '    <uses-permission android:name="and
 for extra_permission in (background_location_permission, foreground_service_permission, foreground_location_permission, foreground_media_projection_permission):
     if extra_permission.strip() not in manifest:
         manifest = manifest.replace("<application", extra_permission + "    <application", 1)
-# Direct-to-Cell is provided by the carrier-managed LTE network; the app does not request or bind a satellite transport.
 if "android.permission.INTERNET" not in manifest or "android.permission.ACCESS_NETWORK_STATE" not in manifest:
     raise RuntimeError("Satellite network support requires INTERNET and ACCESS_NETWORK_STATE permissions")
 manifest = add_satellite_optimization_metadata(manifest, ANDROID_APPLICATION_ID)
@@ -406,6 +401,10 @@ if main_sources.exists():
         text = source.read_text(encoding="utf-8")
         text = re.sub(r"(?m)^package\s+[^\s;]+", f"package {ANDROID_APPLICATION_ID}", text, count=1)
         source.write_text(text, encoding="utf-8")
+
+# Install the opt-in Android satellite bridge after Flutter has generated its native scaffold.
+from satellite_android import configure_satellite_android
+configure_satellite_android(Path(".ci_scaffold/android"), Path.cwd(), ANDROID_APPLICATION_ID)
 
 # Firebase Auth's current Apple SDK baseline is iOS 13; keep generated Runner/Pods aligned.
 ios_info = Path(".ci_scaffold/ios/Runner/Info.plist")
