@@ -5,6 +5,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
+import '../network/satellite_data_mode.dart';
+
 class ChatMediaMessage extends StatelessWidget {
   const ChatMediaMessage({
     super.key,
@@ -39,21 +41,7 @@ class ChatMediaMessage extends StatelessWidget {
     switch (mediaType) {
       case 'image':
       case 'gif':
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Image.network(
-            url,
-            key: const ValueKey('chat-media-image'),
-            width: 240,
-            height: 220,
-            fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) => const SizedBox(
-              width: 220,
-              height: 90,
-              child: Center(child: Icon(Icons.broken_image_outlined)),
-            ),
-          ),
-        );
+        return _ChatImageAttachment(url: url);
       case 'video':
         return _ChatVideoAttachment(
           key: const ValueKey('chat-media-video'),
@@ -108,6 +96,89 @@ class ChatMediaMessage extends StatelessWidget {
   }
 }
 
+class _ChatImageAttachment extends StatefulWidget {
+  const _ChatImageAttachment({required this.url});
+
+  final String url;
+
+  @override
+  State<_ChatImageAttachment> createState() => _ChatImageAttachmentState();
+}
+
+class _ChatImageAttachmentState extends State<_ChatImageAttachment> {
+  bool _allowConstrainedDownload = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SatelliteDataMode.isConstrained.addListener(_handleDataModeChanged);
+  }
+
+  void _handleDataModeChanged() {
+    if (SatelliteDataMode.isConstrained.value) {
+      _allowConstrainedDownload = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didUpdateWidget(covariant _ChatImageAttachment oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _allowConstrainedDownload = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    SatelliteDataMode.isConstrained.removeListener(_handleDataModeChanged);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final constrained = SatelliteDataMode.isConstrained.value;
+    if (constrained && !_allowConstrainedDownload) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          width: 240,
+          height: 120,
+          color: Theme.of(context).colorScheme.surfaceContainerHighest,
+          alignment: Alignment.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.image_not_supported_outlined),
+              const SizedBox(height: 6),
+              const Text('Imagen pausada para ahorrar datos'),
+              TextButton(
+                onPressed: () => setState(() => _allowConstrainedDownload = true),
+                child: const Text('Cargar imagen'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Image.network(
+        widget.url,
+        key: const ValueKey('chat-media-image'),
+        width: 240,
+        height: 220,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) => const SizedBox(
+          width: 220,
+          height: 90,
+          child: Center(child: Icon(Icons.broken_image_outlined)),
+        ),
+      ),
+    );
+  }
+}
+
 class _ChatVideoAttachment extends StatefulWidget {
   const _ChatVideoAttachment({
     super.key,
@@ -127,6 +198,16 @@ class _ChatVideoAttachmentState extends State<_ChatVideoAttachment> {
   VideoPlayerController? _controller;
   bool _loading = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    SatelliteDataMode.isConstrained.addListener(_handleDataModeChanged);
+  }
+
+  void _handleDataModeChanged() {
+    if (mounted) setState(() {});
+  }
 
   @override
   void didUpdateWidget(covariant _ChatVideoAttachment oldWidget) {
@@ -171,6 +252,7 @@ class _ChatVideoAttachmentState extends State<_ChatVideoAttachment> {
 
   @override
   void dispose() {
+    SatelliteDataMode.isConstrained.removeListener(_handleDataModeChanged);
     unawaited(_disposeController());
     super.dispose();
   }
@@ -178,6 +260,7 @@ class _ChatVideoAttachmentState extends State<_ChatVideoAttachment> {
   @override
   Widget build(BuildContext context) {
     final player = _controller;
+    final constrained = SatelliteDataMode.isConstrained.value;
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: ConstrainedBox(
@@ -189,17 +272,27 @@ class _ChatVideoAttachmentState extends State<_ChatVideoAttachment> {
           child: Stack(fit: StackFit.expand, children: [
             if (player?.value.isInitialized == true)
               VideoPlayer(player!)
-            else if (widget.thumbnailUrl != null &&
+            else if (!constrained &&
+                widget.thumbnailUrl != null &&
                 Uri.tryParse(widget.thumbnailUrl!)?.scheme == 'https')
-              Image.network(widget.thumbnailUrl!, fit: BoxFit.cover,
+              Image.network(
+                widget.thumbnailUrl!,
+                key: const ValueKey('chat-video-thumbnail'),
+                fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => const ColoredBox(
                   color: Colors.black12,
                   child: Icon(Icons.video_file_outlined, size: 42),
-                ))
+                ),
+              )
             else
-              const ColoredBox(
+              ColoredBox(
                 color: Colors.black12,
-                child: Icon(Icons.video_file_outlined, size: 42),
+                child: Center(
+                  child: Text(
+                    constrained ? 'Video: descarga bajo demanda' : 'Video',
+                    key: const ValueKey('chat-video-data-saver-label'),
+                  ),
+                ),
               ),
             Center(child: IconButton(
               tooltip: player?.value.isPlaying == true ? 'Pausar video' : 'Reproducir video',

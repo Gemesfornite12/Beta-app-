@@ -1,9 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_media_message.dart';
+import 'package:omnistudio_flutter_prototype/network/satellite_data_mode.dart';
 
 void main() {
   Widget host(Widget child) => MaterialApp(home: Scaffold(body: child));
+
+  tearDown(() {
+    SatelliteDataMode.isConstrained.value = false;
+  });
 
   testWidgets('renders an image attachment with its network preview', (tester) async {
     await tester.pumpWidget(host(const ChatMediaMessage(
@@ -21,6 +26,34 @@ void main() {
       fileName: 'reaction.gif',
     )));
     expect(find.byKey(const ValueKey('chat-media-image')), findsOneWidget);
+  });
+
+  testWidgets('defers image download on constrained networks until requested', (tester) async {
+    SatelliteDataMode.isConstrained.value = true;
+    await tester.pumpWidget(host(const ChatMediaMessage(
+      mediaType: 'image',
+      mediaUrl: 'https://cdn.example/large.jpg',
+      fileName: 'large.jpg',
+    )));
+    expect(find.byKey(const ValueKey('chat-media-image')), findsNothing);
+    expect(find.text('Cargar imagen'), findsOneWidget);
+
+    await tester.tap(find.text('Cargar imagen'));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('chat-media-image')), findsOneWidget);
+  });
+
+  testWidgets('does not download video thumbnails on constrained networks', (tester) async {
+    SatelliteDataMode.isConstrained.value = true;
+    await tester.pumpWidget(host(const ChatMediaMessage(
+      mediaType: 'video',
+      mediaUrl: 'https://cdn.example/clip.mp4',
+      thumbnailUrl: 'https://cdn.example/clip.jpg',
+      fileName: 'clip.mp4',
+    )));
+    expect(find.byKey(const ValueKey('chat-media-video')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-video-thumbnail')), findsNothing);
+    expect(find.text('Video: descarga bajo demanda'), findsOneWidget);
   });
 
   testWidgets('renders a video preview and play affordance', (tester) async {
