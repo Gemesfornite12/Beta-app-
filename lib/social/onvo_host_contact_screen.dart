@@ -9,7 +9,12 @@ const String kOnvoDonationsApiBaseUrl = String.fromEnvironment(
   defaultValue: 'https://onvo-donations-staging.gonzalez24029.workers.dev',
 );
 
-bool isValidOnvoHostBusinessName(String value) {\n  final name = value.trim();\n  return name.isNotEmpty && name.length <= 50;\n}\n\nbool isValidOnvoHostContactEmail(String value) {
+bool isValidOnvoHostBusinessName(String value) {
+  final name = value.trim();
+  return name.isNotEmpty && name.length <= 50;
+}
+
+bool isValidOnvoHostContactEmail(String value) {
   final email = value.trim();
   return email.length <= 254 &&
       RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email);

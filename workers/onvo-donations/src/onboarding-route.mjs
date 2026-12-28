@@ -24,6 +24,7 @@ export async function handleHostMarketplaceOnboardingRequest(request, env, { ver
       const account = await getOnvoConnectedAccount({ apiKey, connectedAccountId: existing.connected_account_id, fetchImpl });
       const status = await refreshOnvoHostMapping(env.DONATIONS_DB, { hostUid: user.uid, connectedAccountId: account.id, accountStatus: account.status, now: now() });
       if (account.status === "active") return json({ mode: "test", status: "active" });
+      if (!["pending_onboarding", "awaiting_approval"].includes(account.status)) return json({ error: "host_marketplace_account_not_eligible", status }, 409);
       const link = await createOnvoOnboardingLink({ apiKey, connectedAccountId: account.id, fetchImpl });
       return json({ mode: "test", status, onboardingUrl: link.onboardingUrl });
     }
