@@ -38,9 +38,9 @@ void main() {
     });
   });
 
-  testWidgets('keeps ONVO host onboarding disabled by default', (tester) async {
+  testWidgets('keeps ONVO host onboarding gated by the build configuration', (tester) async {
     final client = MockClient((http.Request request) async {
-      fail('No request should be sent while the onboarding feature gate is off.');
+      fail('No request should be sent while onboarding prerequisites are incomplete.');
     });
     await tester.pumpWidget(MaterialApp(
       home: OnvoHostContactScreen(
@@ -51,8 +51,19 @@ void main() {
       ),
     ));
 
-    expect(find.textContaining('permanece desactivado'), findsOneWidget);
-    final button = tester.widget<FilledButton>(find.byKey(const ValueKey('onvo-host-onboarding-start')));
+    // The feature flag is a compile-time build setting. CI may exercise either
+    // setting, so assert the matching UI rather than assuming the runner's flag.
+    final disabledMessage = find.byKey(const ValueKey('onvo-host-onboarding-disabled'));
+    if (kOnvoHostOnboardingUiEnabled) {
+      expect(disabledMessage, findsNothing);
+    } else {
+      expect(disabledMessage, findsOneWidget);
+    }
+    final button = tester.widget<FilledButton>(
+      find.byKey(const ValueKey('onvo-host-onboarding-start')),
+    );
+    // No contact is saved and no consent is given in this test; never launch
+    // onboarding as a side effect of rendering the screen.
     expect(button.onPressed, isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     client.close();
