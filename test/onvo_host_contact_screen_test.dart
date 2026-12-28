@@ -41,7 +41,6 @@ void main() {
   testWidgets('keeps ONVO host onboarding disabled by default', (tester) async {
     final client = MockClient((http.Request request) async {
       fail('No request should be sent while the onboarding feature gate is off.');
-      return http.Response('{}', 500);
     });
     await tester.pumpWidget(MaterialApp(
       home: OnvoHostContactScreen(
