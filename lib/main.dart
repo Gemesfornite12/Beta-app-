@@ -700,23 +700,6 @@ class _SatelliteConnectivityBanner extends StatelessWidget
       );
 }
 
-class SatelliteConnectivityScope extends InheritedWidget {
-  const SatelliteConnectivityScope({
-    super.key,
-    required this.isSatellite,
-    required super.child,
-  });
-
-  final bool isSatellite;
-
-  static bool isSatelliteOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<SatelliteConnectivityScope>()
-          ?.isSatellite ?? false;
-
-  @override
-  bool updateShouldNotify(SatelliteConnectivityScope oldWidget) =>
-      isSatellite != oldWidget.isSatellite;
-}
 
 
 class _DownloadsSettingsHome extends StatelessWidget {
