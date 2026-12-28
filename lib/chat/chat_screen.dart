@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import '../connectivity/satellite_connectivity.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'chat_attachment_picker.dart';
@@ -1563,6 +1564,7 @@ class _MessageTile extends StatefulWidget {
 
 class _MessageTileState extends State<_MessageTile> {
   bool _showVideoPlayer = false;
+  bool _showSatellitePreview = false;
   late Stream<ChatOutboxEntry?> _outboxEntryStream;
 
   @override
@@ -1709,6 +1711,17 @@ class _MessageTileState extends State<_MessageTile> {
   }
 
   Widget _mediaPreview(ChatMessage message) {
+    if (SatelliteConnectivityScope.isSatelliteOf(context) &&
+        !_showSatellitePreview) {
+      return OutlinedButton.icon(
+        key: ValueKey('chat-satellite-preview-${message.id}'),
+        onPressed: () => setState(() => _showSatellitePreview = true),
+        icon: const Icon(Icons.download_outlined),
+        label: Text(message.mediaType == 'video'
+            ? 'Cargar miniatura (datos satelitales)'
+            : 'Cargar imagen (datos satelitales)'),
+      );
+    }
     final url = message.mediaType == 'video'
         ? message.mediaThumbnail
         : message.mediaUrl;
@@ -1861,4 +1874,6 @@ class _EmptyState extends StatelessWidget {
         ),
       );
 }
+
+
 

@@ -6,6 +6,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mapbox;
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
@@ -31,6 +32,7 @@ import 'maps/omnistudio_maps_screen.dart';
 import 'notifications/omni_push_notifications.dart';
 import 'notifications/notification_center_screen.dart';
 import 'modules/local_modules.dart';
+import 'connectivity/satellite_connectivity.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -360,6 +362,8 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   late final ChatCallService _callService;
   ChatOutboxSyncService? _chatOutboxSyncService;
   Timer? _callInviteTimer;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  bool _isSatelliteNetwork = false;
   final Set<String> _seenCallInviteIds = <String>{};
   bool _callInviteDialogOpen = false;
   bool _callScreenOpen = false;
@@ -368,6 +372,11 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _connectivitySubscription = Connectivity().onConnectivityChanged.listen(
+      _updateConnectivity,
+      onError: (_) {},
+    );
+    unawaited(_refreshConnectivity());
     _callService = widget.callService ?? ChatCallService.forCurrentUser();
     if (Firebase.apps.isNotEmpty) {
       final store = ChatOutboxStore();
@@ -402,6 +411,21 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       unawaited(_pollCallInvitations());
+      unawaited(_refreshConnectivity());
+    }
+  }
+
+  void _updateConnectivity(List<ConnectivityResult> results) {
+    final satellite = hasCarrierSatelliteConnectivity(results);
+    if (!mounted || satellite == _isSatelliteNetwork) return;
+    setState(() => _isSatelliteNetwork = satellite);
+  }
+
+  Future<void> _refreshConnectivity() async {
+    try {
+      _updateConnectivity(await Connectivity().checkConnectivity());
+    } catch (_) {
+      // Detection is advisory; do not block app networking or startup.
     }
   }
 
@@ -493,6 +517,7 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   @override
   void dispose() {
     _callInviteTimer?.cancel();
+    unawaited(_connectivitySubscription?.cancel());
     unawaited(StreamActivityFeedBridge.instance.disconnect());
     _chatOutboxSyncService?.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -578,6 +603,9 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             ),
           ),
           title: Text(_section.label, key: ValueKey('section-title-${_section.id}')),
+          bottom: _isSatelliteNetwork
+              ? const _SatelliteConnectivityBanner()
+              : null,
           actions: [
             IconButton(
               key: const ValueKey('sign-out'),
@@ -635,8 +663,59 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             ),
           ),
         ),
-        body: _sectionBody(),
+        body: SatelliteConnectivityScope(
+          isSatellite: _isSatelliteNetwork,
+          child: _sectionBody(),
+        ),
       );
+}
+
+class _SatelliteConnectivityBanner extends StatelessWidget
+    implements PreferredSizeWidget {
+  const _SatelliteConnectivityBanner();
+
+  @override
+  Size get preferredSize => const Size.fromHeight(34);
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: preferredSize.height,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        color: const Color(0xFF342E1E),
+        child: const Row(
+          children: [
+            Icon(Icons.satellite_alt, size: 18, color: Colors.amberAccent),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Conexión satelital: datos limitados. Evita videos y archivos pesados.',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
+class SatelliteConnectivityScope extends InheritedWidget {
+  const SatelliteConnectivityScope({
+    super.key,
+    required this.isSatellite,
+    required super.child,
+  });
+
+  final bool isSatellite;
+
+  static bool isSatelliteOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<SatelliteConnectivityScope>()
+          ?.isSatellite ?? false;
+
+  @override
+  bool updateShouldNotify(SatelliteConnectivityScope oldWidget) =>
+      isSatellite != oldWidget.isSatellite;
 }
 
 
@@ -1126,5 +1205,7 @@ class _FilterChoice extends StatelessWidget {
         backgroundColor: const Color(0xFF242132),
       );
 }
+
+
 
 
