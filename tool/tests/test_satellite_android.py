@@ -14,16 +14,15 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
             kotlin = main / "kotlin/com/generated/app"
             kotlin.mkdir(parents=True)
             (main / "AndroidManifest.xml").write_text(
-                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
-                '    <application android:label="test" />\n</manifest>',
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\\n'
+                '    <application android:label="test" />\\n</manifest>',
                 encoding="utf-8",
             )
             (kotlin / "MainActivity.kt").write_text(
-                "package com.generated.app\nclass MainActivity",
+                "package com.generated.app\\nclass MainActivity",
                 encoding="utf-8",
             )
 
-            # Exercise the checked-in production template instead of a placeholder.
             repository_root = Path(__file__).resolve().parents[2]
             configure_satellite_android(scaffold, repository_root, "com.generated.app")
 
@@ -48,6 +47,10 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
             self.assertIn("linkUpstreamBandwidthKbps", activity)
             self.assertIn("MAX_CONSTRAINED_DOWNSTREAM_KBPS", activity)
             self.assertIn("MAX_CONSTRAINED_UPSTREAM_KBPS", activity)
+            self.assertIn("NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED", activity)
+            self.assertIn("registerBestMatchingNetworkCallback", activity)
+            self.assertIn("HandlerThread", activity)
+            self.assertNotIn("registerNetworkCallback(builder.build(), callback)", activity)
             self.assertNotIn("bindProcessToNetwork", activity)
             self.assertNotIn("SEND_SMS", activity)
 
