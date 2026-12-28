@@ -58,6 +58,16 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
             manifest = (main / "AndroidManifest.xml").read_text(encoding="utf-8")
             self.assertEqual(manifest.count("PROPERTY_SATELLITE_DATA_OPTIMIZED"), 1)
 
+    def test_flutter_event_sink_updates_are_posted_to_main_thread(self):
+        repository_root = Path(__file__).resolve().parents[2]
+        template = (repository_root / "tool/templates/android/MainActivity.kt").read_text(encoding="utf-8")
+        publisher = template.split("private fun publishSatelliteState()", 1)[1].split("private fun stopSatelliteMonitoring()", 1)[0]
+        self.assertIn("Handler(Looper.getMainLooper())", template)
+        self.assertIn("mainHandler.post {", publisher)
+        self.assertIn("eventSink?.success(connected)", publisher)
+        self.assertIn("synchronized(satelliteNetworks)", template)
+        self.assertNotIn("eventSink?.success(isSatelliteConnected())", publisher)
+
     def test_rejects_invalid_package_name(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

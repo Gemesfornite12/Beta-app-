@@ -8,6 +8,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -23,6 +24,7 @@ class MainActivity : FlutterActivity() {
     private var satelliteHandlerThread: HandlerThread? = null
     private var satelliteHandler: Handler? = null
     private val satelliteNetworks = mutableSetOf<Network>()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var eventSink: EventChannel.EventSink? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -83,17 +85,11 @@ class MainActivity : FlutterActivity() {
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                if (isSatelliteOrConstrained(capabilities)) {
-                    satelliteNetworks.add(network)
-                } else {
-                    satelliteNetworks.remove(network)
-                }
-                publishSatelliteState()
+                updateSatelliteNetwork(network, isSatelliteOrConstrained(capabilities))
             }
 
             override fun onLost(network: Network) {
-                satelliteNetworks.remove(network)
-                publishSatelliteState()
+                updateSatelliteNetwork(network, connected = false)
             }
         }
 
@@ -127,10 +123,27 @@ class MainActivity : FlutterActivity() {
         return isSatellite || isBandwidthConstrained || isLowBandwidth
     }
 
-    private fun isSatelliteConnected(): Boolean = satelliteNetworks.isNotEmpty()
+    private fun updateSatelliteNetwork(network: Network, connected: Boolean) {
+        synchronized(satelliteNetworks) {
+            if (connected) {
+                satelliteNetworks.add(network)
+            } else {
+                satelliteNetworks.remove(network)
+            }
+        }
+        publishSatelliteState()
+    }
+
+    private fun isSatelliteConnected(): Boolean = synchronized(satelliteNetworks) {
+        satelliteNetworks.isNotEmpty()
+    }
 
     private fun publishSatelliteState() {
-        eventSink?.success(isSatelliteConnected())
+        val connected = isSatelliteConnected()
+        // NetworkCallback runs on SatelliteNetworkMonitor; EventSink must be called on Flutter's main thread.
+        mainHandler.post {
+            eventSink?.success(connected)
+        }
     }
 
     private fun stopSatelliteMonitoring() {
@@ -143,7 +156,9 @@ class MainActivity : FlutterActivity() {
             }
         }
         satelliteCallback = null
-        satelliteNetworks.clear()
+        synchronized(satelliteNetworks) {
+            satelliteNetworks.clear()
+        }
         publishSatelliteState()
         satelliteHandler = null
         satelliteHandlerThread?.quitSafely()
