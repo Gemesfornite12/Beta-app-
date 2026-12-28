@@ -185,6 +185,13 @@ for network_permission in internet_permissions.splitlines(keepends=True):
 # Keep the camera permission and MediaPipe asset requirements on regenerated Android scaffolds.
 android_manifest = Path(".ci_scaffold/android/app/src/main/AndroidManifest.xml")
 manifest = android_manifest.read_text(encoding="utf-8")
+# Apply network permissions after this final manifest reload so later edits preserve them.
+for network_permission in (
+    '    <uses-permission android:name="android.permission.INTERNET" />\n',
+    '    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />\n',
+):
+    if network_permission.strip() not in manifest:
+        manifest = manifest.replace("<application", network_permission + "    <application", 1)
 permission = '    <uses-permission android:name="android.permission.CAMERA" />\n'
 if "android.permission.CAMERA" not in manifest:
     manifest = manifest.replace("<application", permission + "    <application", 1)
