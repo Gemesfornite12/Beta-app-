@@ -30,12 +30,12 @@ def configure_satellite_android(
         f'android:value="{package_name}" />'
     )
     if SATELLITE_METADATA_NAME not in manifest:
-        application_tag = re.search(r"<application\\b[^>]*>", manifest)
+        application_tag = re.search(r"<application\b[^>]*>", manifest)
         if application_tag is None:
             raise RuntimeError("Generated Android manifest has no application element")
         manifest = (
             manifest[:application_tag.end()]
-            + "\\n"
+            + "\n"
             + metadata
             + manifest[application_tag.end():]
         )
@@ -48,8 +48,8 @@ def configure_satellite_android(
         raise RuntimeError(f"Expected exactly one generated MainActivity.kt, found {len(activities)}")
     template_path = repository_root / "android/MainActivity.kt"
     template = template_path.read_text(encoding="utf-8")
-    package_match = re.search(r"(?m)^package\\s+[^\\s]+", activities[0].read_text(encoding="utf-8"))
+    package_match = re.search(r"(?m)^package\s+[^\s]+", activities[0].read_text(encoding="utf-8"))
     if not package_match:
         raise RuntimeError("Generated MainActivity.kt has no package declaration")
-    template = re.sub(r"(?m)^package\\s+[^\\s]+", package_match.group(0), template, count=1)
+    template = re.sub(r"(?m)^package\s+[^\s]+", package_match.group(0), template, count=1)
     activities[0].write_text(template, encoding="utf-8")

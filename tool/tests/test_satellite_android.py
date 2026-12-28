@@ -14,17 +14,17 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
             kotlin = main / "kotlin/com/generated/app"
             kotlin.mkdir(parents=True)
             (main / "AndroidManifest.xml").write_text(
-                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\\n'
-                '    <application android:label="test" />\\n</manifest>',
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                '    <application android:label="test" />\n</manifest>',
                 encoding="utf-8",
             )
             (kotlin / "MainActivity.kt").write_text(
-                "package com.generated.app\\nclass MainActivity",
+                "package com.generated.app\nclass MainActivity",
                 encoding="utf-8",
             )
             (root / "android").mkdir()
             (root / "android/MainActivity.kt").write_text(
-                "package com.omnistudio.placeholder\\n"
+                "package com.omnistudio.placeholder\n"
                 "class MainActivity { /* startSatelliteMonitoring */ }",
                 encoding="utf-8",
             )
