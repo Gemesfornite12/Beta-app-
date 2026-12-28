@@ -488,6 +488,8 @@ onvo_worker_contract_tests:
   image: node:20-alpine
   script:
     - node --version
+    - for source in workers/onvo-donations/src/*.mjs; do node --check "$source"; done
+    - node -e "import('./workers/onvo-donations/src/index.mjs')"
     - node --test workers/onvo-donations/test/*.test.mjs
   rules:
     - if: '$CI_COMMIT_BRANCH == "feat/onvo-marketplace-backend-staging-20261228"'

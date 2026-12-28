@@ -25,15 +25,19 @@ export function createOnvoOnboardingRepository(db, now = () => Date.now()) {
         `).bind(connectedAccountId, timestamp, hostUid),
         db.prepare(`
           INSERT INTO onvo_host_connected_accounts (host_uid, connected_account_id, environment, status, updated_at)
-          VALUES (?, ?, 'test', ?, ?)
+          SELECT ?, ?, 'test', ?, ?
+          WHERE EXISTS (
+            SELECT 1 FROM onvo_host_onboarding_attempts
+            WHERE host_uid = ? AND status = 'created' AND connected_account_id = ? AND environment = 'test'
+          )
           ON CONFLICT(host_uid) DO UPDATE SET
             connected_account_id = excluded.connected_account_id,
             environment = excluded.environment,
             status = excluded.status,
             updated_at = excluded.updated_at
-        `).bind(hostUid, connectedAccountId, mappingStatus, timestamp),
+        `).bind(hostUid, connectedAccountId, mappingStatus, timestamp, hostUid, connectedAccountId),
       ]);
-      if (results?.[0]?.meta?.changes !== 1) throw new Error('onvo_onboarding_reservation_lost');
+      if (results?.[0]?.meta?.changes !== 1 || results?.[1]?.meta?.changes !== 1) throw new Error('onvo_onboarding_reservation_lost');
     },
     async markNeedsReconciliation(hostUid) {
       await db.prepare(`UPDATE onvo_host_onboarding_attempts SET status = 'needs_reconciliation', updated_at = ? WHERE host_uid = ? AND status = 'creating'`).bind(Math.floor(now()), hostUid).run();

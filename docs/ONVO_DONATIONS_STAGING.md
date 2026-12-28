@@ -1,6 +1,6 @@
 # ONVO Marketplace donations — Staging
 
-Status: **backend source scaffold added to this feature branch; not wired into the deployed Worker, not migrated, and not deployed. Payments remain disabled.**
+Status: **backend source scaffold and route wiring added to this feature branch; not deployed, not migrated, and not activated. Payments remain disabled.**
 
 ## Confirmed by ONVO support
 
