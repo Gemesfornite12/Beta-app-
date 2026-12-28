@@ -482,3 +482,13 @@ social_chat_requests_rules_emulator:
 
 
 
+
+onvo_worker_contract_tests:
+  stage: test
+  image: node:20-alpine
+  script:
+    - node --version
+    - node --test workers/onvo-donations/test/*.test.mjs
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "feat/onvo-marketplace-backend-staging-20261228"'
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feat/onvo-marketplace-backend-staging-20261228"'
