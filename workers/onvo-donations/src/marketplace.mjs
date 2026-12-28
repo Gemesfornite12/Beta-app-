@@ -11,7 +11,11 @@ function validHttpsUrl(value, host) {
   } catch { return false; }
 }
 
-function isSafeRedirectUrl(value) {\n  try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password && !url.hash; } catch { return false; }\n}\n\nfunction validateTestKey(apiKey) {
+function isSafeRedirectUrl(value) {
+  try { const url = new URL(value); return url.protocol === 'https:' && !url.username && !url.password && !url.hash; } catch { return false; }
+}
+
+function validateTestKey(apiKey) {
   return typeof apiKey === "string" && /^onvo_test_secret_key_[A-Za-z0-9_-]{12,}$/.test(apiKey);
 }
 
