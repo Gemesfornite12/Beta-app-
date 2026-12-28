@@ -59,7 +59,6 @@ class MainActivity : FlutterActivity() {
 
         val builder = NetworkRequest.Builder()
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .addTransportType(NetworkCapabilities.TRANSPORT_SATELLITE)
 
         // API 36 adds this capability to requests by default. Removing it allows
         // bandwidth-constrained satellite links to match the request.
@@ -69,14 +68,15 @@ class MainActivity : FlutterActivity() {
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                val isSatelliteInternet =
-                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE) &&
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                if (!isSatelliteInternet) return
+                val isSatellite = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE)
+                val isBandwidthConstrained = Build.VERSION.SDK_INT >= 36 &&
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED)
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    (!isSatellite && !isBandwidthConstrained)
+                ) return
 
                 if (manager.bindProcessToNetwork(network)) {
                     boundSatelliteNetwork = network
-                } else {
                 }
             }
 
@@ -85,14 +85,6 @@ class MainActivity : FlutterActivity() {
                     manager.bindProcessToNetwork(null)
                     boundSatelliteNetwork = null
                 }
-                satelliteCallback?.let {
-                    try {
-                        manager.unregisterNetworkCallback(it)
-                    } catch (_: IllegalArgumentException) {
-                        // The callback may already have been unregistered.
-                    }
-                }
-                satelliteCallback = null
             }
         }
 
@@ -113,9 +105,12 @@ class MainActivity : FlutterActivity() {
     private fun isSatelliteConnected(): Boolean {
         if (Build.VERSION.SDK_INT < 35) return false
         val manager = connectivityManager ?: return false
-        val active = manager.activeNetwork ?: return false
-        val capabilities = manager.getNetworkCapabilities(active) ?: return false
-        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE)
+        val boundNetwork = boundSatelliteNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(boundNetwork) ?: return false
+        val isSatellite = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE)
+        val isBandwidthConstrained = Build.VERSION.SDK_INT >= 36 &&
+            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED)
+        return isSatellite || isBandwidthConstrained
     }
 
     private fun unbindSatelliteNetwork() {
