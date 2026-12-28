@@ -14,6 +14,8 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val channelName = "com.omnistudio.omnistudioFlutterPrototype/satellite"
     private val eventChannelName = "com.omnistudio.omnistudioFlutterPrototype/satellite/events"
+    private val MAX_CONSTRAINED_DOWNSTREAM_KBPS = 1_000
+    private val MAX_CONSTRAINED_UPSTREAM_KBPS = 256
     private var connectivityManager: ConnectivityManager? = null
     private var satelliteCallback: ConnectivityManager.NetworkCallback? = null
     private val satelliteNetworks = mutableSetOf<Network>()
@@ -102,7 +104,15 @@ class MainActivity : FlutterActivity() {
         val isSatellite = capabilities.hasTransport(NetworkCapabilities.TRANSPORT_SATELLITE)
         val isBandwidthConstrained = Build.VERSION.SDK_INT >= 36 &&
             !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED)
-        return isSatellite || isBandwidthConstrained
+        // Some carrier Direct-to-Cell links are exposed as cellular rather than
+        // TRANSPORT_SATELLITE. Use Android's estimated link rates as a fallback
+        // so media switches to data-saver mode without asking the user to toggle it.
+        val downstreamKbps = capabilities.linkDownstreamBandwidthKbps
+        val upstreamKbps = capabilities.linkUpstreamBandwidthKbps
+        val isLowBandwidth =
+            (downstreamKbps in 1..MAX_CONSTRAINED_DOWNSTREAM_KBPS) ||
+            (upstreamKbps in 1..MAX_CONSTRAINED_UPSTREAM_KBPS)
+        return isSatellite || isBandwidthConstrained || isLowBandwidth
     }
 
     private fun isSatelliteConnected(): Boolean = satelliteNetworks.isNotEmpty()
