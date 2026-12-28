@@ -13,7 +13,9 @@ Status: **host contact UI is present; donation checkout is not enabled in Flutte
 
 - Host contact screen and its validation tests are present in this Staging branch.
 - The Flutter client must send only a Firebase ID token and user-entered request data. It must never send an ONVO secret, connected-account ID, provider price ID, or trusted host UID as authority.
-- Donor UI, donation history/status UI, Checkout launch and return handling are not considered complete merely because the backend exists.
+- Added a guarded Flutter donor panel in the livestream viewer, host Price preparation control, Firebase-token API client, hosted Checkout URL validation, and donor-scoped status refresh. The compile-time gate `ONVO_DONATIONS_UI_ENABLED` defaults to `false`; no checkout is callable in the default build.
+- Checkout return is informational only; the donor must refresh the status endpoint, and only a verified webhook can confirm success.
+- A complete donation history list is not implemented; the client can refresh the current donation ID only.
 - Do not show donations as available until the backend TEST flow is validated and the Flutter integration is implemented and tested.
 
 ## Backend endpoints owned by ai-agent-ultimate
@@ -40,7 +42,9 @@ The backend branch is [ai-agent-ultimate MR !353](https://gitlab.com/Gemesfornit
 - [ ] After separate explicit authorization, deploy only the dedicated ONVO Staging Worker and apply its dedicated D1 migrations.
 - [ ] Validate host onboarding, livestream Price provisioning, donor Checkout, declined/cancelled checkout, signed webhook, duplicate webhook and amount reconciliation in ONVO TEST.
 - [ ] Confirm the hosted custom-amount amount-entry behavior and written Marketplace commercial terms with ONVO.
-- [ ] Implement Flutter donor flow, API client, Checkout launch/return, pending/succeeded/failed states and retry/reconciliation display.
+- [x] Implement guarded Flutter donor panel, API client, Checkout launch, and donor-scoped status refresh.
+- [ ] Validate Checkout return handling and status reconciliation against the deployed ONVO TEST Worker.
+- [ ] Implement donation history list after the backend exposes a donor-history endpoint.
 - [ ] Build and test a Staging APK before declaring donations available.
 
 No production payments, payouts, or live onboarding are enabled.

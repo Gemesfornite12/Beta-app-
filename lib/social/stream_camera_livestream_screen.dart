@@ -8,6 +8,7 @@ import 'package:stream_video_flutter/stream_video_flutter.dart';
 
 import '../chat/stream_chat_session.dart';
 import 'stream_livestream_chat.dart';
+import 'onvo_donations_widgets.dart';
 
 CallParticipantState? _selectLocalParticipant(CallState state) =>
     state.localParticipant;
@@ -482,7 +483,8 @@ class _StreamCameraLivestreamScreenState
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (_isLive)
+                  if (_isLive) ...[
+                    OnvoHostPriceSetupPanel(livestreamId: call.id),
                     StreamLivestreamChatPanel(
                       uid: widget.uid,
                       displayName: widget.displayName,
@@ -490,6 +492,7 @@ class _StreamCameraLivestreamScreenState
                       isHost: true,
                       hlsUrl: _hlsUrl,
                     ),
+                  ],
                   FilledButton.icon(
                     onPressed: _busy
                         ? null
