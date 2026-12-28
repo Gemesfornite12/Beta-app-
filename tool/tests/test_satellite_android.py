@@ -22,14 +22,10 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
                 "package com.generated.app\nclass MainActivity",
                 encoding="utf-8",
             )
-            (root / "android").mkdir()
-            (root / "android/MainActivity.kt").write_text(
-                "package com.omnistudio.placeholder\n"
-                "class MainActivity { /* startSatelliteMonitoring */ }",
-                encoding="utf-8",
-            )
 
-            configure_satellite_android(scaffold, root, "com.generated.app")
+            # Exercise the checked-in production template instead of a placeholder.
+            repository_root = Path(__file__).resolve().parents[2]
+            configure_satellite_android(scaffold, repository_root, "com.generated.app")
 
             manifest = (main / "AndroidManifest.xml").read_text(encoding="utf-8")
             for permission in (
@@ -51,7 +47,7 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
             self.assertNotIn("bindProcessToNetwork", activity)
             self.assertNotIn("SEND_SMS", activity)
 
-            configure_satellite_android(scaffold, root, "com.generated.app")
+            configure_satellite_android(scaffold, repository_root, "com.generated.app")
             manifest = (main / "AndroidManifest.xml").read_text(encoding="utf-8")
             self.assertEqual(manifest.count("PROPERTY_SATELLITE_DATA_OPTIMIZED"), 1)
 
