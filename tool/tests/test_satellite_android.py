@@ -58,6 +58,15 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
             manifest = (main / "AndroidManifest.xml").read_text(encoding="utf-8")
             self.assertEqual(manifest.count("PROPERTY_SATELLITE_DATA_OPTIMIZED"), 1)
 
+    def test_satellite_callbacks_dispatch_flutter_events_on_android_main_thread(self):
+        template = (Path(__file__).resolve().parents[2] / "android/MainActivity.kt").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("Looper.getMainLooper()", template)
+        self.assertIn("mainThreadHandler.post", template)
+        self.assertIn("publishSatelliteState()", template)
+
     def test_rejects_invalid_package_name(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
