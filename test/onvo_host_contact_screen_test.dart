@@ -51,11 +51,8 @@ void main() {
       ),
     ));
 
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('onvo-host-onboarding-disabled')),
-      300,
-      scrollable: find.byType(Scrollable),
-    );
+    await tester.drag(find.byType(ListView), const Offset(0, -1200));
+    await tester.pumpAndSettle();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('onvo-host-onboarding-disabled')), findsOneWidget);
     final button = tester.widget<FilledButton>(find.byKey(const ValueKey('onvo-host-onboarding-start')));
