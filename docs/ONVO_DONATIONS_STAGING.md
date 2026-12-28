@@ -1,79 +1,78 @@
-# ONVO livestream donations — Staging implementation contract
+# ONVO Marketplace donations — Staging
 
-Status: **design scaffold only; no payment requests are enabled yet.**
+Status: **backend source scaffold added to this feature branch; not wired into the deployed Worker, not migrated, and not deployed. Payments remain disabled.**
 
-## Scope and safety
+## Confirmed by ONVO support
 
-- Target branch: `feat/onvo-livestream-donations-test-staging-20261227`.
-- Integrate donations into Stream livestreams in the Flutter app.
-- Use ONVO **TEST mode only**. The backend must reject any key that does not start with `onvo_test_secret_key_`; never accept a client-supplied mode or API key.
-- Keep the ONVO Secret Key exclusively in a dedicated server-side Worker secret. Never place it in Flutter, APK assets, Git, logs, or responses.
-- Do not deploy a Worker, change Cloudflare secrets, enable LIVE mode, or initiate a real payment as part of this branch.
-- Keep Sara's existing Worker/routes and Supabase configuration untouched. The payment API should be a separate Worker/service with its own deployment and configuration.
-- Preserve the existing Stream Video livestream implementation.
+- Marketplace credits the configured Marketplace fee to OmniStudio and the remaining net to the seller automatically.
+- Each host completes their own ONVO onboarding and enters their IBAN in ONVO's hosted flow. OmniStudio must not collect or store IBAN details.
+- ONVO has not commercially approved the requested 50% Marketplace fee. Its public API docs describe `marketplaceAppFee` as 0–100%, with up to two decimals, but technical range is not commercial approval for this use case.
+- ONVO supports an open amount via a one-time `Price` with `customUnitAmount.preset`, `minimum`, and `maximum`; Checkout then references that price with one line item and `quantity: 1`.
+- Refunds, chargebacks, definitive processing rates, reserves, and settlement timelines still require commercial confirmation.
 
-## Current repository findings
+## Architecture and safety
 
-- Flutter has livestream entry points in `lib/social/stream_livestream_screen.dart` and `lib/social/stream_camera_livestream_screen.dart`.
-- `pubspec.yaml` already includes the HTTP client and URL launcher dependencies needed for a server-mediated checkout.
-- No ONVO/payment/donation module was present in the inspected Staging tree.
-- The existing AI Agent Ultimate Worker contains Sara/task functionality; it is intentionally not modified for payments.
+- Target: `feat/sara-api-provider-request-ui-staging-20261120` only. No Main changes.
+- Keep the dedicated `onvo-donations-staging` Worker isolated from Sara's Worker and Supabase.
+- Use TEST mode only. Server code accepts only `onvo_test_secret_key_...`; webhook signature secret is a separate `whsec_...` value.
+- `ONVO_MARKETPLACE_ONBOARDING_ENABLED` must remain unset/false until ONVO confirms commercial eligibility and the user explicitly authorizes onboarding.
+- Never put API keys or webhook secrets in Flutter, Git, APK assets, logs, or responses.
+- Do not set `marketplaceAppFee: 50` or describe the host as receiving exactly half the net. The account-creation helper omits the fee by default.
+- No deployment, D1 migration, Cloudflare secret change, connected-account creation, or payment was performed by this branch.
 
-## Intended flow
+## ONVO API contract
 
-1. The signed-in user opens a livestream and chooses **Donar**.
-2. Flutter sends the amount, currency, livestream ID, and host ID to the dedicated donations backend using the user's Firebase ID token.
-3. The backend verifies the Firebase token and validates the amount/currency and livestream/host association. It derives the host from trusted server-side data, not an arbitrary client field.
-4. The backend creates an ONVO TEST payment intent or Checkout session using its server-only TEST Secret Key. The exact request payload and redirect/confirmation path must follow the ONVO account's enabled payment methods.
-5. Flutter opens only the checkout/redirect URL returned by the backend.
-6. A return/deep-link is informational only. The backend verifies the payment status with ONVO or a verified signed webhook before marking a donation as successful.
-7. The app displays pending, succeeded, or failed based on the backend's verified state. Duplicate webhook delivery must be idempotent.
+### Host Marketplace onboarding
 
-## Host Marketplace onboarding and email
+1. Host saves a separate contact email and business/display name in OmniStudio.
+2. Authenticated host explicitly starts onboarding; server derives UID from Firebase token and business name from the stored host record.
+3. Server creates a TEST connected account using the primary Marketplace secret key and `businessName` only. Do not send an undocumented `email` field.
+4. ONVO returns an expiring onboarding URL. Return it only to the authenticated host; do not log or expose it to donors.
+5. Host completes ONVO's hosted onboarding and enters their IBAN directly with ONVO.
+6. Server refreshes connected-account status. Checkout requires the server-side mapping to be `active`.
 
-The host's contact email is collected separately from the donor's checkout details:
+ONVO requires `businessName` from 1 to 50 characters. The Flutter host-contact screen and Firebase-backed contact validator now enforce this limit. The host's contact email is separate and is not passed to connected-account creation.
 
-1. Before requesting Marketplace onboarding, the app asks the authenticated host for their **contact email** and the business/display name ONVO requires for the connected account.
-2. Validate and normalize the email, explain that it will be used for host onboarding/contact, and require the host to confirm it. Never ask for the host's email password.
-3. The email belongs to the host profile/onboarding record. It is **not** the donor's email and must not be copied into a donor's checkout fields.
-4. ONVO's documented connected-account creation request currently lists `businessName` and optional `marketplaceAppFee`; it does not document an email parameter. Therefore, do not invent or send an `email` field to that API. Keep the email in OmniStudio's server-side host record unless ONVO confirms an official email field or delivery flow.
-5. Create a connected account only after ONVO confirms the parent Marketplace account is eligible and the host explicitly starts onboarding. Keep the returned onboarding URL server-side and show/send it only to the authenticated host. Treat it as a sensitive, expiring link; never log it or expose it to donors.
-6. Keep donations disabled until ONVO reports the connected account as active and the required Marketplace/settlement terms are confirmed.
+### Open amount per livestream
 
-The donor's email, if requested by the hosted Checkout flow, is a separate donor-provided value and is not a substitute for the host's contact email.
+1. Create a product for the donation purpose.
+2. Create a one-time price with `customUnitAmount: { preset, minimum, maximum }` in minor currency units.
+3. Create a one-time Checkout Session with one line item `{ priceId, quantity: 1 }`, `onBehalfOf` set to the host's connected-account ID, and server-owned redirect/cancel URLs.
+4. Save the resulting product/price IDs against the livestream so the same livestream reuses its price rather than creating a new product for each donation.
 
-## Marketplace and 50/50 rule
+Do not send `unitAmount` together with `customUnitAmount`. The current deployed checkout still uses a fixed `unitAmount`; the new helpers in this branch are not yet wired into that route or backed by a livestream-to-price mapping table.
 
-The requested business rule is 50% OmniStudio / 50% livestream host. Do **not** implement this as a guaranteed net split yet: ONVO's documented Marketplace app fee is calculated on the gross amount, while ONVO processing fees and other deductions may be applied separately. The 50/50 net calculation and settlement behavior require written confirmation from ONVO before enabling connected accounts or payouts.
+### Signed webhooks
 
-Do not represent a donation as settled to the host until the corresponding ONVO settlement/payout state is verified. Marketplace onboarding eligibility for the parent merchant is still awaiting ONVO's commercial response.
+- Read the raw request body and verify `X-Onvo-Signature` before JSON parsing.
+- Use HMAC-SHA256 over `t + '.' + rawBody`, accept any matching `v1` signature, and reject timestamps more than 300 seconds away.
+- Require `mode: test` and the configured primary account ID.
+- Deduplicate using the stable event `id`, not delivery/attempt IDs.
+- A `payment_intent.succeeded` event only marks a donation succeeded when payment intent ID, amount, and currency match the stored donation.
+- Unknown events are durably recorded and acknowledged; refunds, disputes, and payouts remain reconciliation events and must not be inferred from payment success.
 
-## ONVO API references
+## Work added in this branch
 
-- Authentication: https://docs.onvopay.com/authentication
-- Create payment intent: https://docs.onvopay.com/api/crear-una-intencion-de-pago
-- Confirm payment intent: https://docs.onvopay.com/api/confirmar-una-intencion-de-pago
-- Marketplaces: https://docs.onvopay.com/payments/marketplaces
-- Webhooks: https://docs.onvopay.com/webhooks
+- `workers/onvo-donations/src/marketplace.mjs`: TEST-only connected-account creation, host onboarding link, account status lookup, custom-amount price and Checkout payload helpers, and gated host onboarding orchestration.
+- `workers/onvo-donations/src/onboarding-route.mjs` and `onboarding-store.mjs`: host-authenticated onboarding route and atomic D1 mapping adapter. Route remains disabled unless the explicit feature flag is enabled.
+- `workers/onvo-donations/src/webhooks.mjs`, `webhook-route.mjs`, and `webhook-store.mjs`: signature-first webhook boundary, D1 inbox persistence, duplicate handling, and amount/currency reconciliation.
+- `workers/onvo-donations/src/firebase-auth.mjs`: current Firebase ID-token verification helper copied from the isolated Worker source.
+- `workers/onvo-donations/migrations/0001_onvo_webhooks_and_onboarding.sql`: D1 tables for webhook inbox and onboarding reservations. Migration has not been applied.
+- Flutter host-contact UI now caps business/display name at 50 characters.
+- Node contract tests cover custom amount, TEST account validation, HMAC signatures, event envelope, and disabled-by-default onboarding.
 
-ONVO states that API keys are Bearer tokens, TEST Secret Keys are for server-side TEST use, and secret keys must never be exposed in mobile apps or repositories. A `processing` payment state is not proof of success.
+## Remaining work before Staging integration can be called complete
 
-## Required work before implementation can be called complete
+- [ ] Wire `/v1/marketplace/onboarding` and `/v1/webhooks/onvo` into the existing deployed Worker router without removing current host-contact or checkout routes.
+- [ ] Add D1 migration application procedure and verify schema without changing existing donation/host tables unexpectedly.
+- [ ] Add persistent per-livestream product/price mapping and connect the open-amount helper to checkout creation.
+- [ ] Confirm ONVO's 50% Marketplace fee, parent merchant eligibility, refund/chargeback responsibilities, fees, reserves, and settlement timeline in writing.
+- [ ] Keep the onboarding feature flag disabled until approval; then test host consent, secure onboarding URL delivery, and status refresh with TEST accounts.
+- [ ] Test webhook endpoint connection, successful/failed payments, duplicates, stale signatures, mismatched amount/currency/account, refunds, and disputes in TEST.
+- [ ] Integrate Flutter donation UI with the open-amount Checkout and verified donation status.
+- [ ] Run the full Flutter quality suite, worker tests, and create a new Staging APK before calling it available.
 
-- [ ] Confirm ONVO has approved the parent merchant/account and Marketplace access.
-- [ ] Confirm exact payment-intent or Checkout request fields and the enabled card payment method in the TEST account.
-- [ ] Agree on Firebase token verification and trusted host/livestream ownership lookup for the dedicated Worker.
-- [ ] Implement host contact-email and business-name collection in the authenticated host UI, with validation and explicit confirmation.
-- [ ] Implement the isolated TEST-only Worker and its unit tests.
-- [ ] Implement server-side host-to-connected-account mapping and secure onboarding-link delivery.
-- [ ] Implement Flutter donation UI, backend client, redirect handling, and status display.
-- [ ] Add verified, signature-checked, idempotent webhook handling.
-- [ ] Test success, decline, cancel, duplicate webhook, invalid token, wrong host, and amount tampering in TEST.
-- [ ] Verify connected-account onboarding and the actual 50/50 settlement calculation with ONVO.
-- [ ] Build and test a new Staging APK before claiming the feature is available.
-
-Until these checks pass, donations must remain visibly unavailable/disabled and no payment may be initiated.
-
+Until all gates pass, donations remain unavailable to regular users and no real payment may be initiated.
 
 ## Checkouts de prueba disponibles
 
