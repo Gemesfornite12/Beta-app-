@@ -50,6 +50,8 @@ class SatelliteAndroidConfigTests(unittest.TestCase):
             self.assertIn("NET_CAPABILITY_NOT_BANDWIDTH_CONSTRAINED", activity)
             self.assertIn("registerBestMatchingNetworkCallback", activity)
             self.assertIn("HandlerThread", activity)
+            self.assertIn("Looper.getMainLooper()", activity)
+            self.assertIn("mainThreadHandler.post", activity)
             self.assertNotIn("registerNetworkCallback(builder.build(), callback)", activity)
             self.assertNotIn("bindProcessToNetwork", activity)
             self.assertNotIn("SEND_SMS", activity)
