@@ -391,6 +391,10 @@ if main_sources.exists():
         text = re.sub(r"(?m)^package\s+[^\s;]+", f"package {ANDROID_APPLICATION_ID}", text, count=1)
         source.write_text(text, encoding="utf-8")
 
+# Install the opt-in Android satellite bridge after Flutter has generated its native scaffold.
+from satellite_android import configure_satellite_android
+configure_satellite_android(Path(".ci_scaffold/android"), Path.cwd(), ANDROID_APPLICATION_ID)
+
 # Firebase Auth's current Apple SDK baseline is iOS 13; keep generated Runner/Pods aligned.
 ios_info = Path(".ci_scaffold/ios/Runner/Info.plist")
 plist_text = ios_info.read_text(encoding="utf-8")
