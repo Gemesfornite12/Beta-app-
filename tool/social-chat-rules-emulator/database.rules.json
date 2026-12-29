@@ -510,18 +510,53 @@
           ".read": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true",
           "$messageId": {
             ".write": "auth != null && root.child('groupChats').child($groupId).child('meta').child('members').child(auth.uid).val() == true && ((!data.exists() && newData.exists() && newData.child('senderUid').val() == auth.uid) || (!newData.exists() && data.child('senderUid').val() == auth.uid))",
-            ".validate": "!newData.exists() || (newData.hasChildren(['senderUid','text','timestamp']) && newData.child('senderUid').val() == auth.uid && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 4000 && newData.child('timestamp').isNumber())",
+            ".validate": "!newData.exists() || (newData.hasChildren(['senderUid','text','timestamp']) && newData.child('senderUid').isString() && newData.child('senderUid').val() == auth.uid && newData.child('text').isString() && newData.child('text').val().length <= 4000 && newData.child('timestamp').isNumber() && newData.child('timestamp').val() > 0 && (newData.child('text').val().length > 0 || (newData.child('mediaType').isString() && (newData.child('mediaType').val() == 'image' || newData.child('mediaType').val() == 'video' || newData.child('mediaType').val() == 'gif' || newData.child('mediaType').val() == 'audio' || newData.child('mediaType').val() == 'document') && newData.child('mediaUrl').isString() && newData.child('mediaUrl').val().matches(/^https:\\/\\/.+$/))))",
             "senderUid": {
               ".validate": "newData.isString() && newData.val() == auth.uid"
             },
             "text": {
-              ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 4000"
+              ".validate": "newData.isString() && newData.val().length <= 4000 && (newData.val().length > 0 || (newData.parent().child('mediaType').isString() && (newData.parent().child('mediaType').val() == 'image' || newData.parent().child('mediaType').val() == 'video' || newData.parent().child('mediaType').val() == 'gif' || newData.parent().child('mediaType').val() == 'audio' || newData.parent().child('mediaType').val() == 'document') && newData.parent().child('mediaUrl').isString() && newData.parent().child('mediaUrl').val().matches(/^https:\\/\\/.+$/)))"
             },
             "timestamp": {
               ".validate": "newData.isNumber() && newData.val() > 0"
             },
             "$other": {
               ".validate": false
+            },
+            "senderName": {
+              ".validate": "newData.isString() && newData.val().length <= 80"
+            },
+            "senderEmail": {
+              ".validate": "newData.isString() && newData.val().length <= 254"
+            },
+            "mediaType": {
+              ".validate": "newData.isString() && (newData.val() == 'image' || newData.val() == 'video' || newData.val() == 'gif' || newData.val() == 'audio' || newData.val() == 'document')"
+            },
+            "mediaUrl": {
+              ".validate": "newData.isString() && newData.val().length <= 2048 && newData.val().matches(/^https:\\/\\/.+$/)"
+            },
+            "mediaThumbnail": {
+              ".validate": "newData.isString() && newData.val().length <= 2048 && newData.val().matches(/^https:\\/\\/.+$/)"
+            },
+            "reactions": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "deliveryStatus": {
+              ".validate": "newData.isString() && newData.val().length <= 32"
+            },
+            "sentTimestamp": {
+              ".validate": "newData.isNumber() && newData.val() > 0"
+            },
+            "fileName": {
+              ".validate": "newData.isString() && newData.val().length <= 255"
+            },
+            "audioDurationMs": {
+              ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 86400000"
+            },
+            "audioWaveform": {
+              "$sample": {
+                ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1"
+              }
             }
           }
         },
