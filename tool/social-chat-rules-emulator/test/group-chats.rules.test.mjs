@@ -135,6 +135,41 @@ test('only current members can read and send group messages', async () => {
   }));
 });
 
+test('current group members can send attachment-only media with valid metadata', async () => {
+  await seedMember();
+  const cases = [
+    ['image', 'photo.jpg'], ['video', 'clip.mp4'], ['gif', 'reaction.gif'],
+    ['document', 'report.pdf'], ['audio', 'voice.ogg'],
+  ];
+  for (const [mediaType, fileName] of cases) {
+    const payload = {
+      senderUid: 'member', text: '', timestamp: 1300,
+      mediaType, mediaUrl: `https://media.example/${fileName}`, fileName,
+    };
+    if (mediaType === 'video') payload.mediaThumbnail = 'https://media.example/clip.jpg';
+    if (mediaType === 'image' || mediaType === 'gif') payload.mediaThumbnail = payload.mediaUrl;
+    if (mediaType === 'audio') {
+      payload.audioDurationMs = 2400;
+      payload.audioWaveform = [0.1, 0.5, 0.9];
+    }
+    await assertSucceeds(set(groupRef('member', `messages/media-${mediaType}`), payload));
+  }
+});
+
+test('group media requires HTTPS, a recognized type, valid actor, and no unknown fields', async () => {
+  await seedMember();
+  const base = {
+    senderUid: 'member', text: '', timestamp: 1300,
+    mediaType: 'image', mediaUrl: 'https://media.example/photo.jpg',
+  };
+  await assertSucceeds(set(groupRef('member', 'messages/media-caption'), {...base, text: 'Mira la foto'}));
+  await assertFails(set(groupRef('member', 'messages/media-http'), {...base, mediaUrl: 'http://media.example/photo.jpg'}));
+  await assertFails(set(groupRef('member', 'messages/media-unknown'), {...base, mediaType: 'executable'}));
+  await assertFails(set(groupRef('member', 'messages/media-forged'), {...base, senderUid: 'owner'}));
+  await assertFails(set(groupRef('member', 'messages/media-extra'), {...base, admin: true}));
+  await assertFails(set(groupRef('outsider', 'messages/media-outsider'), {...base, senderUid: 'outsider'}));
+});
+
 test('admin can remove a member and removed member immediately loses message access', async () => {
   await seedMember();
   await assertSucceeds(remove(groupRef('owner', 'meta/members/member')));

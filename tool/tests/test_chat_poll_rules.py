@@ -32,13 +32,19 @@ class ChatPollRulesTests(unittest.TestCase):
             self.assertIn("optionId", vote[".validate"])
             self.assertIn("votedAt", vote[".validate"])
 
-    def test_existing_message_rules_are_not_changed_to_allow_poll_fields(self):
+    def test_group_messages_allow_member_attachments_without_weakening_unknown_field_checks(self):
         private_message = self.rules["privateChats"]["$chatId"]["messages"]["$messageId"]
         group_message = self.rules["groupChats"]["$groupId"]["messages"]["$messageId"]
         self.assertIs(private_message["$other"][".validate"], False)
         self.assertIs(group_message["$other"][".validate"], False)
         self.assertIn("newData.child('text').val().length > 0", private_message[".validate"])
-        self.assertIn("newData.child('text').val().length > 0", group_message[".validate"])
+        self.assertIn("newData.child('mediaType').isString()", group_message[".validate"])
+        self.assertIn("newData.child('mediaUrl').isString()", group_message[".validate"])
+        self.assertIn("newData.child('senderUid').val() == auth.uid", group_message[".validate"])
+        self.assertIn("newData.parent().child('mediaUrl').isString()", group_message['text']['.validate'])
+        self.assertIn('document', group_message['mediaType']['.validate'])
+        self.assertIn('audio', group_message['mediaType']['.validate'])
+        self.assertIs(group_message['$other']['.validate'], False)
 
 
     def test_poll_rules_use_supported_rtdb_rule_methods(self):
@@ -60,6 +66,10 @@ class ChatPollRulesTests(unittest.TestCase):
         self.assertEqual(
             emulator["groupChats"]["$groupId"]["polls"],
             self.rules["groupChats"]["$groupId"]["polls"],
+        )
+        self.assertEqual(
+            emulator['groupChats']['$groupId']['messages'],
+            self.rules['groupChats']['$groupId']['messages'],
         )
         self.assertTrue(
             (ROOT / "tool/social-chat-rules-emulator/test/polls.rules.test.mjs").is_file()

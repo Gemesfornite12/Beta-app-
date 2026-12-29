@@ -477,6 +477,7 @@ social_chat_requests_rules_emulator:
     - if: '$CI_COMMIT_BRANCH == "feat/stream-chat-capabilities-staging-20261226"'
     - if: '$CI_COMMIT_BRANCH == "feat/stream-polls-rtdb-staging-20261226"'
     - if: '$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feat/stream-polls-rtdb-staging-20261226"'
+    - if: '$CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "feat/sara-api-provider-request-ui-staging-20261120"'
 
 
 
