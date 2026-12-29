@@ -57,11 +57,22 @@ void main() {
     if (kOnvoHostOnboardingUiEnabled) {
       expect(disabledMessage, findsNothing);
     } else {
+      // ListView lazily builds children; scroll the gate into the test viewport.
+      await tester.scrollUntilVisible(
+        disabledMessage,
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(disabledMessage, findsOneWidget);
     }
-    final button = tester.widget<FilledButton>(
-      find.byKey(const ValueKey('onvo-host-onboarding-start')),
+
+    final startButton = find.byKey(const ValueKey('onvo-host-onboarding-start'));
+    await tester.scrollUntilVisible(
+      startButton,
+      300,
+      scrollable: find.byType(Scrollable).first,
     );
+    final button = tester.widget<FilledButton>(startButton);
     // No contact is saved and no consent is given in this test; never launch
     // onboarding as a side effect of rendering the screen.
     expect(button.onPressed, isNull);
