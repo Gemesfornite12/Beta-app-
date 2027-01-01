@@ -18,7 +18,7 @@ class _SaraAgentChatScreenState extends State<SaraAgentChatScreen> {
     agents: widget.client.agents,
     agent: 'sara',
     sessionId: widget.sessionId,
-    closeOnDispose: widget.sessionId == null,
+    closeOnDispose: false,
   );
 
   @override
