@@ -23,6 +23,7 @@ import 'sara_web_credentials_screen.dart';
 import 'sara_composio_platforms_screen.dart';
 import 'sara_vault_local_key_store.dart';
 import 'sara_vault_screen.dart';
+import 'sara_stream_agents_hub_screen.dart';
 /// Conversational Sara interface for Android and iOS.
 /// Conversations are persisted by the authenticated Cloudflare Worker.
 class SaraChatScreen extends StatefulWidget {
@@ -1364,6 +1365,9 @@ break;
 case 'rename':
 _renameConversation();
 break;
+case 'stream_agents':
+_open(const SaraStreamAgentsHubScreen());
+break;
 case 'tasks':
 case 'guide':
 case 'do_it_for_me':
@@ -1401,6 +1405,8 @@ PopupMenuItem(value: 'crypto', child: ListTile(
 leading: Icon(Icons.key), title: Text('Generador RSA y contraseñas'), dense: true)),
 PopupMenuItem(value: 'history', child: ListTile(
 leading: Icon(Icons.history), title: Text('Ver historial'), dense: true)),
+PopupMenuItem(value: 'stream_agents', child: ListTile(
+leading: Icon(Icons.graphic_eq), title: Text('Stream Agents · Chat y voz'), dense: true)),
 PopupMenuItem(value: 'rename', child: ListTile(
 leading: Icon(Icons.drive_file_rename_outline), title: Text('Cambiar nombre'), dense: true)),
 PopupMenuItem(value: 'image', child: ListTile(

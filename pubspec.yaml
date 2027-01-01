@@ -46,6 +46,8 @@ dependencies:
   mediapipe_face_tracker:
     path: packages/mediapipe_face_tracker
   stream_chat_flutter: ^10.8.0
+  stream_agents_ui: ^0.9.0
+  stream_agents_voice: ^0.9.0
   stream_chat_persistence: ^10.8.0
   stream_feeds: ^0.7.0
   stream_video_flutter: ^1.9.1
