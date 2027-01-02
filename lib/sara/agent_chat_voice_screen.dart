@@ -24,7 +24,7 @@ class _SaraAgentChatVoiceScreenState extends State<SaraAgentChatVoiceScreen> {
     agents: widget.client.agents,
     agent: 'sara',
     sessionId: widget.sessionId,
-    closeOnDispose: widget.sessionId == null,
+    closeOnDispose: false,
   );
 
   Future<bool> _requestMicrophone() async {
