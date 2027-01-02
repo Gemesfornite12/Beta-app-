@@ -24,6 +24,7 @@ import 'chat/private_chat_request_repository.dart';
 import 'chat/private_chat_repository.dart';
 import 'chat/group_chat.dart';
 import 'chat/chat_screen.dart';
+import 'chat/omnistudio_chat_home_screen.dart';
 import 'social/social_repository.dart';
 import 'social/social_screen.dart';
 import 'social/stream_activity_feed_bridge.dart';
@@ -585,16 +586,22 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             cameraBuilder: (_) => const CameraFilterScreen(),
             privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
           ),
-        BetaSection.chat => ChatScreen(
+        BetaSection.chat => OmniStudioChatHomeScreen(
             uid: widget.user.uid,
-            email: widget.user.email,
-            repository: widget.chatRepository ?? FirebaseChatRepository(),
-            callService: _callService,
-            privateChatRepository: _privateChatsIfFirebaseReady(),
-            privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
-            socialRepository: widget.socialRepository ?? FirebaseSocialRepository(),
-            groupChatRepository: _groupChatsIfFirebaseReady(),
-            onCallScreenChanged: (open) => _callScreenOpen = open,
+            displayName: widget.user.displayName ??
+                widget.user.email?.split('@').first ??
+                widget.user.uid,
+            legacyScreenBuilder: (_) => ChatScreen(
+              uid: widget.user.uid,
+              email: widget.user.email,
+              repository: widget.chatRepository ?? FirebaseChatRepository(),
+              callService: _callService,
+              privateChatRepository: _privateChatsIfFirebaseReady(),
+              privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
+              socialRepository: widget.socialRepository ?? FirebaseSocialRepository(),
+              groupChatRepository: _groupChatsIfFirebaseReady(),
+              onCallScreenChanged: (open) => _callScreenOpen = open,
+            ),
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
         BetaSection.notificaciones => NotificationCenterScreen(uid: widget.user.uid),

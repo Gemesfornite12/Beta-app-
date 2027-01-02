@@ -6,10 +6,12 @@ class OmniStudioChatChannelsScreen extends StatefulWidget {
   const OmniStudioChatChannelsScreen({
     super.key,
     required this.client,
-    this.title = 'Mensajes',
+    this.title = 'Chat',
+    this.onOpenLegacy,
   });
   final StreamChatClient client;
   final String title;
+  final VoidCallback? onOpenLegacy;
 
   @override
   State<OmniStudioChatChannelsScreen> createState() =>
@@ -46,7 +48,18 @@ class _OmniStudioChatChannelsScreenState
   Widget build(BuildContext context) => StreamChat(
         client: widget.client,
         child: Scaffold(
-          appBar: AppBar(title: Text(widget.title)),
+          appBar: AppBar(
+            title: Text(widget.title),
+            actions: [
+              if (widget.onOpenLegacy != null)
+                IconButton(
+                  key: const ValueKey('open-firebase-chat'),
+                  tooltip: 'Abrir chat anterior (Firebase)',
+                  icon: const Icon(Icons.history),
+                  onPressed: widget.onOpenLegacy,
+                ),
+            ],
+          ),
           body: StreamChannelListView(
             controller: _channels,
             onChannelTap: (channel) {
