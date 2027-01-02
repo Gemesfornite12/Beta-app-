@@ -802,9 +802,10 @@ void main() {
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
     expect(find.byType(OmniStudioChatHomeScreen), findsOneWidget);
-    expect(find.text('Chat'), findsOneWidget);
+    expect(find.byKey(const ValueKey('section-title-chat')), findsOneWidget);
     expect(find.text('Tus conversaciones'), findsNothing);
     expect(find.byKey(const ValueKey('chat-channel-search')), findsNothing);
   });
 }
 
+  
