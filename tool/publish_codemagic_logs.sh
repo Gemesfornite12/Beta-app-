@@ -1,35 +1,27 @@
 #!/usr/bin/env bash
-# Upload Codemagic console and Xcode logs to GitLab Generic Package Registry.
+# Upload sanitized Codemagic console and Xcode logs to GitLab Generic Package Registry.
 # Configure GITLAB_LOG_UPLOAD_USER and GITLAB_LOG_UPLOAD_TOKEN as Secret
 # environment variables in Codemagic. Use a deploy token with write_package_registry.
 set +e
 build_id="${CM_BUILD_ID:-unknown-build}"
-archive="$CM_BUILD_DIR/codemagic-logs-${build_id}.tar.gz"
-log_file="$CM_BUILD_DIR/codemagic-full-build.log"
-mkdir -p "$CM_BUILD_DIR"
+build_dir="${CM_BUILD_DIR:-$PWD}"
+archive="$build_dir/codemagic-logs-${build_id}.tar.gz"
+log_file="$build_dir/codemagic-full-build.log"
+mkdir -p "$build_dir"
 touch "$log_file"
 
-# Redact secret environment values before archiving or uploading logs.
-python3 - "$log_file" <<'PY'
-import os, re, sys
-from pathlib import Path
-p = Path(sys.argv[1])
-text = p.read_text(errors="replace")
-secrets = []
-for key, value in os.environ.items():
-    if re.search(r"(TOKEN|SECRET|PASSWORD|PRIVATE_KEY|API_KEY)", key, re.I) and value and len(value) >= 6:
-        secrets.append(value)
-for value in sorted(set(secrets), key=len, reverse=True):
-    text = text.replace(value, "[REDACTED]")
-p.write_text(text)
-PY
+# Sanitize both log sources in place before copying or archiving. This also
+# protects the standalone Xcode log artifacts Codemagic collects from /tmp.
+python3 tool/codemagic_log_sanitizer.py "$log_file" "$build_dir" /tmp/xcodebuild_logs
 
-mkdir -p "$CM_BUILD_DIR/codemagic-log-bundle"
-cp "$log_file" "$CM_BUILD_DIR/codemagic-log-bundle/" 2>/dev/null || true
+bundle="$build_dir/codemagic-log-bundle"
+rm -rf "$bundle"
+mkdir -p "$bundle"
+cp "$log_file" "$bundle/" 2>/dev/null || true
 if [ -d /tmp/xcodebuild_logs ]; then
-  cp -R /tmp/xcodebuild_logs "$CM_BUILD_DIR/codemagic-log-bundle/" 2>/dev/null || true
+  cp -R /tmp/xcodebuild_logs "$bundle/" 2>/dev/null || true
 fi
-tar -czf "$archive" -C "$CM_BUILD_DIR" codemagic-log-bundle 2>/dev/null
+tar -czf "$archive" -C "$build_dir" codemagic-log-bundle 2>/dev/null
 if [ ! -s "$archive" ]; then
   echo "Could not create Codemagic log archive."
   exit 0
