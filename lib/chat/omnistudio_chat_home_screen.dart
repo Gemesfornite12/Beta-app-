@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:stream_chat_flutter/stream_chat_flutter.dart';
 
 import 'omnistudio_chat_channels_screen.dart';
 import 'stream_chat_bridge.dart';
