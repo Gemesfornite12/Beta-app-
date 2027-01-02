@@ -6,6 +6,8 @@ workflows:
     integrations:
       app_store_connect: OmniStudio Codemagic iOS
     environment:
+      groups:
+        - Omnistudio
       flutter: 3.44.0
       xcode: latest
       cocoapods: default
@@ -110,13 +112,15 @@ workflows:
             #!/usr/bin/env bash
             bash tool/publish_codemagic_logs.sh
 
-    sara-ios-testflight-release:
+  sara-ios-testflight-release:
     name: Sara iOS TestFlight (manual release)
     instance_type: mac_mini_m2
     max_build_duration: 120
     integrations:
       app_store_connect: OmniStudio Codemagic iOS
     environment:
+      groups:
+        - Omnistudio
       flutter: 3.44.0
       xcode: latest
       cocoapods: default
