@@ -35,6 +35,11 @@ workflows:
     scripts:
       - name: Generate canonical Flutter platform projects
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           flutter --version
           flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
           python3 tool/prepare_platforms.py
@@ -46,17 +51,36 @@ workflows:
           ruby tool/configure_ios_broadcast_extension.rb
       - name: Fetch and verify pinned MediaPipe model
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           mkdir -p packages/mediapipe_face_tracker/ios/Resources
           curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
           echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | shasum -a 256 --check
       - name: Install Flutter dependencies
-        script: flutter pub get
+        script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          flutter pub get
       - name: Analyze Dart code
-        script: flutter analyze --no-fatal-infos lib test packages
+        script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          flutter analyze --no-fatal-infos lib test packages
       - name: Run Flutter tests
-        script: flutter test
+        script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          flutter test
       - name: Configure Apple code signing
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           keychain initialize
           app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype --type IOS_APP_STORE --create
           app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype.BroadcastUploadExtension --type IOS_APP_STORE --create
@@ -64,9 +88,19 @@ workflows:
           xcode-project use-profiles
       - name: Build signed iOS IPA
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN --export-options-plist=/Users/builder/export_options.plist
       - name: Build iOS simulator app
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           flutter build ios --simulator --debug --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN
     artifacts:
       - build/ios/ipa/*.ipa
@@ -92,6 +126,11 @@ workflows:
     scripts:
       - name: Generate canonical Flutter platform projects
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           flutter --version
           flutter create --platforms=android,ios --project-name=omnistudio_flutter_prototype --org=com.omnistudio --no-pub .ci_scaffold
           python3 tool/prepare_platforms.py
@@ -102,16 +141,31 @@ workflows:
           ruby tool/configure_ios_broadcast_extension.rb
       - name: Fetch and verify pinned MediaPipe model
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           mkdir -p packages/mediapipe_face_tracker/ios/Resources
           curl --fail --location --retry 3 https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task --output packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task
           echo '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff  packages/mediapipe_face_tracker/ios/Resources/face_landmarker.task' | shasum -a 256 --check
       - name: Install dependencies and validate
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           flutter pub get
           flutter analyze
           flutter test
       - name: Configure Apple code signing
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           keychain initialize
           app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype --type IOS_APP_STORE --create
           app-store-connect fetch-signing-files com.omnistudio.omnistudioFlutterPrototype.BroadcastUploadExtension --type IOS_APP_STORE --create
@@ -119,7 +173,18 @@ workflows:
           xcode-project use-profiles
       - name: Build signed IPA
         script: |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
+          |
+          # Keep this step's stdout/stderr in the GitLab-forwardable build log.
+          exec > >(tee -a "$CM_BUILD_DIR/codemagic-full-build.log") 2>&1
           flutter build ipa --release --dart-define=SARA_API_BASE_URL=$SARA_API_BASE_URL --dart-define=MAPBOX_ACCESS_TOKEN=$MAPBOX_ACCESS_TOKEN --export-options-plist=/Users/builder/export_options.plist
+
+    publishing:
+      scripts:
+        - name: Forward complete build logs to GitLab Package Registry
+          script: |
+            bash tool/publish_codemagic_logs.sh
     artifacts:
       - build/ios/ipa/*.ipa
       - /tmp/xcodebuild_logs/*.log
@@ -129,3 +194,9 @@ workflows:
         submit_to_testflight: true
         submit_to_app_store: false
 
+
+    publishing:
+      scripts:
+        - name: Forward complete build logs to GitLab Package Registry
+          script: |
+            bash tool/publish_codemagic_logs.sh
