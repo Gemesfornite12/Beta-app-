@@ -34,13 +34,13 @@ class _SaraStreamAgentsHubScreenState extends State<SaraStreamAgentsHubScreen> {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) throw StateError('Inicia sesión con Firebase.');
       await _agents.connect(firebaseUid: user.uid, displayName: user.displayName);
-      final streamChatClient = await StreamChatBridge.instance.connect(
+      // Keep OmniStudio's Stream Chat inbox connected independently.
+      // stream_agents_ui 0.9.0 does not expose the useChat(client) injection
+      // API, so Agent Sessions manage their own Stream Chat persistence.
+      await StreamChatBridge.instance.connect(
         uid: user.uid,
         displayName: user.displayName ?? user.uid,
       );
-      // Reuse OmniStudio's authenticated Stream Chat connection instead of
-      // opening a second Chat client inside Stream Agents.
-      _agents.agents.useChat(streamChatClient);
       if (!mounted) return;
       setState(() {
         _chatReady = true;
