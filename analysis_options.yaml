@@ -1,9 +1,12 @@
 include: package:flutter_lints/flutter.yaml
 
 analyzer:
+  exclude:
+    - build/**
   errors:
     unused_element: info
 
 linter:
   rules:
     avoid_print: true
+
