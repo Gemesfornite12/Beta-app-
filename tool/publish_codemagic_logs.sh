@@ -39,6 +39,24 @@ curl --fail --silent --show-error --retry 2 --user "$GITLAB_LOG_UPLOAD_USER:$GIT
 status=$?
 if [ "$status" -eq 0 ]; then
   echo "Codemagic logs uploaded to GitLab Generic Package Registry: codemagic-logs/${build_id}/${filename}"
+
+# Ask an isolated GitLab pipeline to print the uploaded log archive in a normal job.
+# Create a GitLab pipeline trigger token and store it as
+# GITLAB_LOG_PIPELINE_TRIGGER_TOKEN in the Codemagic group "Omnistudio grupo".
+if [ -n "${GITLAB_LOG_PIPELINE_TRIGGER_TOKEN:-}" ]; then
+  trigger_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+    --request POST \
+    --form-string "token=${GITLAB_LOG_PIPELINE_TRIGGER_TOKEN}" \
+    --form-string "ref=ci/codemagic-logs-console-staging-20270101" \
+    --form-string "variables[CODEMAGIC_LOG_BUILD_ID]=${build_id}" \
+    "https://gitlab.com/api/v4/projects/88716526/trigger/pipeline")"
+  case "$trigger_status" in
+    2*) echo "GitLab log console pipeline triggered for Codemagic build ${build_id}." ;;
+    *) echo "GitLab log console trigger failed (HTTP ${trigger_status}); archive remains in Package Registry." ;;
+  esac
+else
+  echo "GitLab log console trigger is not configured. Add GITLAB_LOG_PIPELINE_TRIGGER_TOKEN to Codemagic group 'Omnistudio grupo'."
+fi
 else
   echo "GitLab log upload failed (curl exit $status); Codemagic artifacts are retained."
 fi
