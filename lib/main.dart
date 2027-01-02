@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:mapbox_maps_flutter/mapbox_maps_flutter.dart' as mapbox;
 
+import 'package:stream_agents_ui/stream_agents_ui.dart';
+
 import 'firebase_options.dart';
 import 'package:mediapipe_face_tracker/mediapipe_face_tracker.dart';
 
@@ -38,6 +40,7 @@ import 'modules/local_modules.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  StreamAgentsFlutter.ensureInitialized();
   const mapboxAccessToken = String.fromEnvironment('MAPBOX_ACCESS_TOKEN');
   if (mapboxAccessToken.isNotEmpty) {
     mapbox.MapboxOptions.setAccessToken(mapboxAccessToken);
