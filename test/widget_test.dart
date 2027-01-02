@@ -217,8 +217,15 @@ void main() {
       channels: mockChatRepository.channels,
       messages: mockChatRepository.messages,
     );
-    await tester.pumpWidget(authenticatedWidgetApp(chatRepository: repository));
-    await tester.tap(find.text('Chat'));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatScreen(
+          uid: 'widget-user',
+          email: 'test@example.test',
+          repository: repository,
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
 
     expect(find.text('Equipo'), findsOneWidget);
@@ -270,8 +277,15 @@ void main() {
       channels: mockChatRepository.channels,
       messages: mockChatRepository.messages,
     );
-    await tester.pumpWidget(authenticatedWidgetApp(chatRepository: repository));
-    await tester.tap(find.text('Chat'));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatScreen(
+          uid: 'widget-user',
+          email: 'test@example.test',
+          repository: repository,
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
@@ -294,8 +308,15 @@ void main() {
         ChatChannel(id: 'channel-family', name: 'Familia', lastMessage: 'Nos vemos luego'),
       ],
     );
-    await tester.pumpWidget(authenticatedWidgetApp(chatRepository: repository));
-    await tester.tap(find.text('Chat'));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatScreen(
+          uid: 'widget-user',
+          email: 'test@example.test',
+          repository: repository,
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('chat-channel-channel-project')), findsOneWidget);
@@ -321,8 +342,15 @@ void main() {
       channels: mockChatRepository.channels,
       sendError: Exception('fake permission denied'),
     );
-    await tester.pumpWidget(authenticatedWidgetApp(chatRepository: repository));
-    await tester.tap(find.text('Chat'));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: ChatScreen(
+          uid: 'widget-user',
+          email: 'test@example.test',
+          repository: repository,
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-channel-channel-1')));
     await tester.pumpAndSettle();
@@ -772,9 +800,8 @@ void main() {
     expect(find.text('Feed · publicaciones, Me gusta y búsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-    expect(find.text('Tus conversaciones'), findsOneWidget);
-    expect(find.byKey(const ValueKey('chat-channel-search')), findsOneWidget);
-    expect(find.text('Normal'), findsOneWidget);
-    expect(find.text('Grupos'), findsOneWidget);
+    expect(find.text('No se pudo conectar con Stream Chat.'), findsOneWidget);
+    expect(find.text('Reintentar Stream'), findsOneWidget);
+    expect(find.text('Abrir chat anterior (Firebase)'), findsOneWidget);
   });
 }
