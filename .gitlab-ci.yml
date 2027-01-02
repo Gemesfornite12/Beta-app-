@@ -493,6 +493,40 @@ social_chat_requests_rules_emulator:
 
 # Explicit, manual sync only. Configure STREAM_API_KEY and STREAM_API_SECRET
 # as masked + protected CI/CD variables before running this job.
+
+# One isolated pipeline per Codemagic build. This branch contains only this receiver job.
+codemagic_logs_console:
+  stage: sync
+  image: alpine:3.21
+  interruptible: true
+  script:
+    - |
+      set -eu
+      build_id="${CODEMAGIC_LOG_BUILD_ID:?Missing CODEMAGIC_LOG_BUILD_ID}"
+      filename="codemagic-logs-${build_id}.tar.gz"
+      archive="codemagic-logs-${build_id}.tar.gz"
+      url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/codemagic-logs/${build_id}/${filename}"
+      apk add --no-cache curl tar
+      curl --fail --silent --show-error --header "JOB-TOKEN: ${CI_JOB_TOKEN}" --output "$archive" "$url"
+      test -s "$archive"
+      echo "=== Codemagic build ${build_id}: full build log ==="
+      tar -tzf "$archive" | while IFS= read -r entry; do
+        case "$entry" in
+          *.log)
+            echo "===== ${entry} ====="
+            tar -xOzf "$archive" "$entry"
+            ;;
+        esac
+      done
+  artifacts:
+    when: always
+    expire_in: 7 days
+    paths:
+      - codemagic-logs-*.tar.gz
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "trigger" && $CI_COMMIT_BRANCH == "ci/codemagic-logs-console-staging-20270101" && $CODEMAGIC_LOG_BUILD_ID'
+    - when: never
+
 stream_agents_sync:
   stage: test
   image: node:22-bookworm-slim
