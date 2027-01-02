@@ -51,7 +51,14 @@ class StreamScreenSharingContractTests(unittest.TestCase):
         self.assertIn("use_frameworks! :linkage => :static", source)
         self.assertNotIn("    use_frameworks!\n", source)
 
+    def test_replaykit_extension_matches_staging_ios_minimum_and_team(self):
+        source = (ROOT / "tool/configure_ios_broadcast_extension.rb").read_text(encoding="utf-8")
+        self.assertIn("project.new_target(:app_extension, EXTENSION_NAME, :ios, '15.0')", source)
+        self.assertIn("settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'", source)
+        self.assertIn("settings['DEVELOPMENT_TEAM'] = '779469WFTW'", source)
+
 
 if __name__ == "__main__":
     unittest.main()
+
 

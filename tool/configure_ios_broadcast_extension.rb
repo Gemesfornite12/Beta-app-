@@ -13,7 +13,7 @@ abort 'Runner target is missing' unless runner
 
 extension = project.targets.find { |target| target.name == EXTENSION_NAME }
 unless extension
-  extension = project.new_target(:app_extension, EXTENSION_NAME, :ios, '14.0')
+  extension = project.new_target(:app_extension, EXTENSION_NAME, :ios, '15.0')
   runner.add_dependency(extension)
   embed = runner.new_copy_files_build_phase('Embed App Extensions')
   embed.dst_subfolder_spec = '13'
@@ -69,7 +69,8 @@ extension.build_configurations.each do |config|
   settings['CODE_SIGN_ENTITLEMENTS'] = "Runner/#{EXTENSION_NAME}/#{EXTENSION_NAME}.entitlements"
   settings['GENERATE_INFOPLIST_FILE'] = 'NO'
   settings['INFOPLIST_FILE'] = "Runner/#{EXTENSION_NAME}/Info.plist"
-  settings['IPHONEOS_DEPLOYMENT_TARGET'] = '14.0'
+  settings['IPHONEOS_DEPLOYMENT_TARGET'] = '15.0'
+  settings['DEVELOPMENT_TEAM'] = '779469WFTW'
   settings['PRODUCT_BUNDLE_IDENTIFIER'] = EXTENSION_BUNDLE_ID
   settings['PRODUCT_NAME'] = '$(TARGET_NAME)'
   settings['SKIP_INSTALL'] = 'YES'
@@ -106,4 +107,5 @@ unless podfile.include?("target '#{EXTENSION_NAME}' do")
 end
 
 puts 'ReplayKit Broadcast Upload Extension configured for Staging.'
+
 
