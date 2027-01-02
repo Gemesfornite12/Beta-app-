@@ -7,18 +7,20 @@ PUBLISH = (ROOT / "tool" / "publish_codemagic_logs.sh").read_text(encoding="utf-
 
 
 class CodemagicGitLabLogConsoleTests(unittest.TestCase):
-    def test_receiver_job_is_isolated_to_triggered_dedicated_branch(self):
+    def test_receiver_accepts_api_and_trigger_on_the_dedicated_branch(self):
         self.assertIn("codemagic_logs_console:", CI)
         self.assertIn('CI_PIPELINE_SOURCE == "trigger"', CI)
-        self.assertIn('ci/codemagic-logs-console-staging-20270101', CI)
+        self.assertIn('CI_PIPELINE_SOURCE == "api"', CI)
+        self.assertIn('ci/codemagic-logs-console-api-staging-20270101', CI)
         self.assertIn('JOB-TOKEN: ${CI_JOB_TOKEN}', CI)
 
-    def test_publisher_triggers_console_only_after_successful_package_upload(self):
+    def test_publisher_triggers_the_same_dedicated_receiver_branch(self):
         upload_success = PUBLISH.index('Codemagic logs uploaded to GitLab Generic Package Registry')
         trigger = PUBLISH.index('GITLAB_LOG_PIPELINE_TRIGGER_TOKEN')
         upload_failure = PUBLISH.index('GitLab log upload failed')
         self.assertLess(upload_success, trigger)
         self.assertLess(trigger, upload_failure)
+        self.assertIn('ref=ci/codemagic-logs-console-api-staging-20270101', PUBLISH)
         self.assertIn('variables[CODEMAGIC_LOG_BUILD_ID]', PUBLISH)
 
 
