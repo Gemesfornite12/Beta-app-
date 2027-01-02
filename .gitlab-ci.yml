@@ -504,7 +504,11 @@ stream_agents_sync:
     - node --version
     - npm install --global @stream-io/cli@1.28.0
     - getstream --version
+    - apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git
+    - git clone --depth 1 https://gitlab.com/omnistudio-group/omnistudio-stream.git /tmp/omnistudio-stream-agent-source
+    - cd /tmp/omnistudio-stream-agent-source
     - getstream agents sync sara
+
 
 
 
