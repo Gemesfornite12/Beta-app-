@@ -493,6 +493,10 @@ stream_agents_sync:
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: manual
+    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
+      when: manual
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feat/sara-api-provider-request-ui-staging-20261120"'
+      when: manual
     - when: never
   script:
     - 'test -n "${STREAM_API_KEY:-}" || (echo "Missing protected CI/CD variable: STREAM_API_KEY" && exit 1)'
@@ -501,4 +505,5 @@ stream_agents_sync:
     - npm install --global @stream-io/cli@1.28.0
     - getstream --version
     - getstream agents sync sara
+
 
