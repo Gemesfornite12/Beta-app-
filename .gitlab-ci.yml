@@ -485,7 +485,7 @@ social_chat_requests_rules_emulator:
 # Explicit, manual sync only. Configure STREAM_API_KEY and STREAM_API_SECRET
 # as masked + protected CI/CD variables before running this job.
 stream_agents_sync:
-  stage: sync
+  stage: test
   image: node:22-bookworm-slim
   resource_group: stream-agents-sync
   interruptible: false
@@ -505,5 +505,6 @@ stream_agents_sync:
     - npm install --global @stream-io/cli@1.28.0
     - getstream --version
     - getstream agents sync sara
+
 
 
