@@ -7,7 +7,7 @@ workflows:
       app_store_connect: OmniStudio Codemagic iOS
     environment:
       groups:
-        - Omnistudio
+        - "Omnistudio grupo"
       flutter: 3.44.0
       xcode: latest
       cocoapods: default
@@ -120,7 +120,7 @@ workflows:
       app_store_connect: OmniStudio Codemagic iOS
     environment:
       groups:
-        - Omnistudio
+        - "Omnistudio grupo"
       flutter: 3.44.0
       xcode: latest
       cocoapods: default
