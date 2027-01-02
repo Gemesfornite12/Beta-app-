@@ -93,7 +93,7 @@ podfile_path = File.join('ios', 'Podfile')
 podfile = File.read(podfile_path)
 target_block = <<~POD
   target '#{EXTENSION_NAME}' do
-    use_frameworks!
+    use_frameworks! :linkage => :static
     pod 'stream_video_screen_sharing', :path => File.join('.symlinks', 'plugins', 'stream_video_screen_sharing', 'ios')
   end
 
@@ -106,3 +106,4 @@ unless podfile.include?("target '#{EXTENSION_NAME}' do")
 end
 
 puts 'ReplayKit Broadcast Upload Extension configured for Staging.'
+

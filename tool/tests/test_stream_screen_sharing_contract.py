@@ -46,6 +46,12 @@ class StreamScreenSharingContractTests(unittest.TestCase):
         self.assertIn("RTCScreenSharingExtension", source)
         self.assertIn("stream_video_screen_sharing", source)
 
+    def test_replaykit_cocoapods_target_uses_static_framework_linkage(self):
+        source = (ROOT / "tool/configure_ios_broadcast_extension.rb").read_text(encoding="utf-8")
+        self.assertIn("use_frameworks! :linkage => :static", source)
+        self.assertNotIn("    use_frameworks!\n", source)
+
 
 if __name__ == "__main__":
     unittest.main()
+
