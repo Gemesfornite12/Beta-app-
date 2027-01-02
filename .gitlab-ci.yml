@@ -524,7 +524,7 @@ codemagic_logs_console:
     paths:
       - codemagic-logs-*.tar.gz
   rules:
-    - if: '($CI_PIPELINE_SOURCE == "trigger" || $CI_PIPELINE_SOURCE == "api") && $CI_COMMIT_BRANCH == "ci/codemagic-logs-console-api-staging-20270101" && $CODEMAGIC_LOG_BUILD_ID'
+    - if: '($CI_PIPELINE_SOURCE == "trigger" || $CI_PIPELINE_SOURCE == "api") && $CI_COMMIT_BRANCH == "ci/codemagic-logs-console-staging-20270101" && $CODEMAGIC_LOG_BUILD_ID'
     - when: never
 
 stream_agents_sync:
