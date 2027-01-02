@@ -47,7 +47,7 @@ if [ -n "${GITLAB_LOG_PIPELINE_TRIGGER_TOKEN:-}" ]; then
   trigger_status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
     --request POST \
     --form-string "token=${GITLAB_LOG_PIPELINE_TRIGGER_TOKEN}" \
-    --form-string "ref=ci/codemagic-logs-console-api-staging-20270101" \
+    --form-string "ref=ci/codemagic-logs-console-staging-20270101" \
     --form-string "variables[CODEMAGIC_LOG_BUILD_ID]=${build_id}" \
     "https://gitlab.com/api/v4/projects/88716526/trigger/pipeline")"
   case "$trigger_status" in
