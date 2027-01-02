@@ -800,8 +800,11 @@ void main() {
     expect(find.text('Feed · publicaciones, Me gusta y búsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-    expect(find.text('No se pudo conectar con Stream Chat.'), findsOneWidget);
-    expect(find.text('Reintentar Stream'), findsOneWidget);
-    expect(find.text('Abrir chat anterior (Firebase)'), findsOneWidget);
+    expect(find.text('Tus conversaciones'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chat-channel-search')), findsOneWidget);
+    expect(find.text('Normal'), findsOneWidget);
+    expect(find.text('Grupos'), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-stream-chat-inbox')), findsOneWidget);
   });
 }
+
