@@ -1,3 +1,12 @@
+# Avoid duplicate push pipelines when a merge request is already open.
+# Keep MR pipelines as the canonical validation for those changes.
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS'
+      when: never
+    - when: always
+
 # Runner housekeeping: keep build outputs until GitLab finishes artifact upload.
 default:
   after_script:
