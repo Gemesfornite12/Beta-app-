@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 import unittest
 
 
@@ -45,6 +46,18 @@ class StreamScreenSharingContractTests(unittest.TestCase):
         self.assertIn("RTCAppGroupIdentifier", source)
         self.assertIn("RTCScreenSharingExtension", source)
         self.assertIn("stream_video_screen_sharing", source)
+
+
+    def test_broadcast_extension_does_not_wrap_static_flutter_pod_in_dynamic_framework(self):
+        source = (ROOT / "tool/configure_ios_broadcast_extension.rb").read_text(encoding="utf-8")
+        match = re.search(
+            r"target '#{EXTENSION_NAME}' do(.*?)^  end$",
+            source,
+            re.MULTILINE | re.DOTALL,
+        )
+        self.assertIsNotNone(match)
+        self.assertNotIn("use_frameworks!", match.group(1))
+        self.assertIn("pod 'stream_video_screen_sharing'", match.group(1))
 
 
 if __name__ == "__main__":
