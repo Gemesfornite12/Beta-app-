@@ -39,6 +39,7 @@ class ChatScreen extends StatefulWidget {
     this.privateChatRequestRepository,
     this.socialRepository,
     this.groupChatRepository,
+    this.onOpenStreamChat,
     this.videoControllerFactory = const PlatformChatVideoControllerFactory(),
   });
 
@@ -53,6 +54,7 @@ class ChatScreen extends StatefulWidget {
   final PrivateChatRequestRepository? privateChatRequestRepository;
   final SocialRepository? socialRepository;
   final GroupChatRepository? groupChatRepository;
+  final VoidCallback? onOpenStreamChat;
   final ChatVideoControllerFactory videoControllerFactory;
 
   @override
@@ -1055,6 +1057,13 @@ class _ChatScreenState extends State<ChatScreen> {
                       child: const Icon(Icons.forum_rounded, color: Colors.white, size: 25),
                     ),
                     const Spacer(),
+                    if (widget.onOpenStreamChat != null)
+                      IconButton(
+                        key: const ValueKey('open-stream-chat-inbox'),
+                        tooltip: 'Abrir bandeja de Stream',
+                        onPressed: widget.onOpenStreamChat,
+                        icon: const Icon(Icons.forum_outlined, color: Colors.white),
+                      ),
                     if (widget.groupChatRepository != null)
                       IconButton(
                         key: const ValueKey('open-firebase-group-chats'),
@@ -1861,4 +1870,5 @@ class _EmptyState extends StatelessWidget {
         ),
       );
 }
+
 

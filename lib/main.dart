@@ -577,6 +577,31 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
   GroupChatRepository? _groupChatsIfFirebaseReady() =>
       Firebase.apps.isEmpty ? null : FirebaseGroupChatRepository();
 
+  Widget _buildLegacyChatScreen() => ChatScreen(
+        uid: widget.user.uid,
+        email: widget.user.email,
+        repository: widget.chatRepository ?? FirebaseChatRepository(),
+        callService: _callService,
+        privateChatRepository: _privateChatsIfFirebaseReady(),
+        privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
+        socialRepository: widget.socialRepository ?? FirebaseSocialRepository(),
+        groupChatRepository: _groupChatsIfFirebaseReady(),
+        onCallScreenChanged: (open) => _callScreenOpen = open,
+      );
+
+  void _openStreamChatInbox() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => OmniStudioChatHomeScreen(
+          uid: widget.user.uid,
+          displayName: widget.user.displayName ??
+              widget.user.email?.split('@').first ?? widget.user.uid,
+          legacyScreenBuilder: (_) => _buildLegacyChatScreen(),
+        ),
+      ),
+    );
+  }
+
   Widget _sectionBody() => switch (_section) {
         BetaSection.inicio => _HomePage(onOpenSection: _selectSection),
         BetaSection.socialCamera => SocialScreen(
@@ -586,22 +611,17 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             cameraBuilder: (_) => const CameraFilterScreen(),
             privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
           ),
-        BetaSection.chat => OmniStudioChatHomeScreen(
+        BetaSection.chat => ChatScreen(
             uid: widget.user.uid,
-            displayName: widget.user.displayName ??
-                widget.user.email?.split('@').first ??
-                widget.user.uid,
-            legacyScreenBuilder: (_) => ChatScreen(
-              uid: widget.user.uid,
-              email: widget.user.email,
-              repository: widget.chatRepository ?? FirebaseChatRepository(),
-              callService: _callService,
-              privateChatRepository: _privateChatsIfFirebaseReady(),
-              privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
-              socialRepository: widget.socialRepository ?? FirebaseSocialRepository(),
-              groupChatRepository: _groupChatsIfFirebaseReady(),
-              onCallScreenChanged: (open) => _callScreenOpen = open,
-            ),
+            email: widget.user.email,
+            repository: widget.chatRepository ?? FirebaseChatRepository(),
+            callService: _callService,
+            privateChatRepository: _privateChatsIfFirebaseReady(),
+            privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
+            socialRepository: widget.socialRepository ?? FirebaseSocialRepository(),
+            groupChatRepository: _groupChatsIfFirebaseReady(),
+            onCallScreenChanged: (open) => _callScreenOpen = open,
+            onOpenStreamChat: _openStreamChatInbox,
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
         BetaSection.notificaciones => NotificationCenterScreen(uid: widget.user.uid),
@@ -1204,5 +1224,6 @@ class _FilterChoice extends StatelessWidget {
         backgroundColor: const Color(0xFF242132),
       );
 }
+
 
 
