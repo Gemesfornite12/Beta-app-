@@ -62,6 +62,20 @@ class _OmniStudioChatChannelsScreenState
           ),
           body: StreamChannelListView(
             controller: _channels,
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            itemBuilder: (context, channels, index, defaultTile) {
+              final colors = Theme.of(context).colorScheme;
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: colors.outlineVariant.withValues(alpha: .45)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: defaultTile,
+              );
+            },
             onChannelTap: (channel) {
               Navigator.of(context).push<void>(MaterialPageRoute(
                 builder: (_) => StreamChat(
@@ -77,3 +91,4 @@ class _OmniStudioChatChannelsScreenState
         ),
       );
 }
+
