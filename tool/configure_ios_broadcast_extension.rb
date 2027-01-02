@@ -93,7 +93,10 @@ podfile_path = File.join('ios', 'Podfile')
 podfile = File.read(podfile_path)
 target_block = <<~POD
   target '#{EXTENSION_NAME}' do
-    use_frameworks!
+    # Keep this as a static-library target. The Runner Podfile uses static
+    # framework linkage; forcing frameworks here makes CocoaPods wrap the
+    # extension in a framework whose transitive Flutter-static dependency is
+    # rejected by CocoaPods' target validator.
     pod 'stream_video_screen_sharing', :path => File.join('.symlinks', 'plugins', 'stream_video_screen_sharing', 'ios')
   end
 
