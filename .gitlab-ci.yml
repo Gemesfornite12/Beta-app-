@@ -486,16 +486,12 @@ social_chat_requests_rules_emulator:
 # as masked + protected CI/CD variables before running this job.
 stream_agents_sync:
   stage: sync
-  image: node:22-alpine
+  image: node:22-bookworm-slim
   resource_group: stream-agents-sync
   interruptible: false
   allow_failure: true
   rules:
     - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      when: manual
-    - if: '$CI_COMMIT_BRANCH == "feat/sara-api-provider-request-ui-staging-20261120"'
-      when: manual
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME == "feat/sara-api-provider-request-ui-staging-20261120"'
       when: manual
     - when: never
   script:
