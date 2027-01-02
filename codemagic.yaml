@@ -52,7 +52,7 @@ workflows:
       - name: Install Flutter dependencies
         script: flutter pub get
       - name: Analyze Dart code
-        script: flutter analyze --no-fatal-infos
+        script: flutter analyze --no-fatal-infos lib test packages
       - name: Run Flutter tests
         script: flutter test
       - name: Configure Apple code signing
@@ -128,3 +128,4 @@ workflows:
         auth: integration
         submit_to_testflight: true
         submit_to_app_store: false
+
