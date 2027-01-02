@@ -7,8 +7,8 @@ from typing import Iterable
 
 _REDACTED = "[REDACTED]"
 _PATTERNS = (
-    re.compile(r"(?im)(authorization\\s*:\\s*(?:bearer|basic)\\s+)\\S+"),
-    re.compile(r"(?im)([A-Z0-9_.-]*(?:TOKEN|SECRET|PASSWORD|API[_-]?KEY|PRIVATE[_-]?KEY)\\s*[=:]\\s*)[^\\s,;]+"),
+    re.compile(r"(?im)(authorization\s*:\s*(?:bearer|basic)\s+)\S+"),
+    re.compile(r"(?im)([A-Z0-9_.-]*(?:TOKEN|SECRET|PASSWORD|API[_-]?KEY|PRIVATE[_-]?KEY)\s*[=:]\s*)[^\s,;]+"),
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.S),
 )
 
