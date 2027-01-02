@@ -589,19 +589,6 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
         onCallScreenChanged: (open) => _callScreenOpen = open,
       );
 
-  void _openStreamChatInbox() {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => OmniStudioChatHomeScreen(
-          uid: widget.user.uid,
-          displayName: widget.user.displayName ??
-              widget.user.email?.split('@').first ?? widget.user.uid,
-          legacyScreenBuilder: (_) => _buildLegacyChatScreen(),
-        ),
-      ),
-    );
-  }
-
   Widget _sectionBody() => switch (_section) {
         BetaSection.inicio => _HomePage(onOpenSection: _selectSection),
         BetaSection.socialCamera => SocialScreen(
@@ -611,17 +598,11 @@ class _OmniStudioShellState extends State<OmniStudioShell> with WidgetsBindingOb
             cameraBuilder: (_) => const CameraFilterScreen(),
             privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
           ),
-        BetaSection.chat => ChatScreen(
+        BetaSection.chat => OmniStudioChatHomeScreen(
             uid: widget.user.uid,
-            email: widget.user.email,
-            repository: widget.chatRepository ?? FirebaseChatRepository(),
-            callService: _callService,
-            privateChatRepository: _privateChatsIfFirebaseReady(),
-            privateChatRequestRepository: _privateChatRequestsIfFirebaseReady(),
-            socialRepository: widget.socialRepository ?? FirebaseSocialRepository(),
-            groupChatRepository: _groupChatsIfFirebaseReady(),
-            onCallScreenChanged: (open) => _callScreenOpen = open,
-            onOpenStreamChat: _openStreamChatInbox,
+            displayName: widget.user.displayName ??
+                widget.user.email?.split('@').first ?? widget.user.uid,
+            legacyScreenBuilder: (_) => _buildLegacyChatScreen(),
           ),
         BetaSection.mapas => const OmniStudioMapsScreen(),
         BetaSection.notificaciones => NotificationCenterScreen(uid: widget.user.uid),

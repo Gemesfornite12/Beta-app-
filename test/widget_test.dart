@@ -9,6 +9,7 @@ import 'package:omnistudio_flutter_prototype/auth/auth_gateway.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_attachment_picker.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_repository.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_screen.dart';
+import 'package:omnistudio_flutter_prototype/chat/omnistudio_chat_home_screen.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_message_schema.dart';
 import 'package:omnistudio_flutter_prototype/chat/chat_video_player.dart';
 import 'package:omnistudio_flutter_prototype/main.dart';
@@ -800,11 +801,10 @@ void main() {
     expect(find.text('Feed · publicaciones, Me gusta y búsqueda'), findsOneWidget);
     await tester.tap(find.text('Chat'));
     await tester.pumpAndSettle();
-    expect(find.text('Tus conversaciones'), findsOneWidget);
-    expect(find.byKey(const ValueKey('chat-channel-search')), findsOneWidget);
-    expect(find.text('Normal'), findsOneWidget);
-    expect(find.text('Grupos'), findsOneWidget);
-    expect(find.byKey(const ValueKey('open-stream-chat-inbox')), findsOneWidget);
+    expect(find.byType(OmniStudioChatHomeScreen), findsOneWidget);
+    expect(find.text('Chat'), findsOneWidget);
+    expect(find.text('Tus conversaciones'), findsNothing);
+    expect(find.byKey(const ValueKey('chat-channel-search')), findsNothing);
   });
 }
 
